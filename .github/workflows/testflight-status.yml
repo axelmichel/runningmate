@@ -1,0 +1,25 @@
+name: iPhone app - TestFlight status
+
+# Shows the builds and TestFlight groups App Store Connect has for the companion app.
+on:
+  workflow_dispatch:
+  push:
+    branches: [fix/testflight-signing]
+    paths: [".github/workflows/testflight-status.yml", ".github/scripts/testflight-status.mjs"]
+
+permissions:
+  contents: read
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node .github/scripts/testflight-status.mjs
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
