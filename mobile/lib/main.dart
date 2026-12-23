@@ -1,37 +1,58 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
-void main() => runApp(const CompanionApp());
+import 'health/health_controller.dart';
+import 'health/health_kit_source.dart';
+import 'health/health_source.dart';
+import 'screens/home_screen.dart';
+import 'texts.dart';
 
-/// Start screen of the companion app; pairing with the desktop app and Apple Health follow.
-class CompanionApp extends StatelessWidget {
-  const CompanionApp({super.key});
+void main() => runApp(CompanionApp(source: HealthKitSource()));
+
+/// The companion app: shows what Apple Health has; pairing with the desktop app follows.
+class CompanionApp extends StatefulWidget {
+  const CompanionApp({
+    super.key,
+    required this.source,
+    this.now = DateTime.now,
+  });
+
+  final HealthSource source;
+  final DateTime Function() now;
+
+  @override
+  State<CompanionApp> createState() => _CompanionAppState();
+}
+
+class _CompanionAppState extends State<CompanionApp> {
+  late final _health = HealthController(widget.source, now: widget.now);
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _health.refresh();
+    // Back from the background, e.g. from granting access in the settings.
+    _lifecycle = AppLifecycleListener(onShow: _health.refresh);
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'RunningMate',
       theme: ThemeData(colorSchemeSeed: Colors.orange, useMaterial3: true),
-      home: const HomeScreen(),
-    );
-  }
-}
-
-class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('RunningMate')),
-      body: const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text(
-            'Companion app is installed.\n\nPairing with RunningMate on your computer comes next.',
-            textAlign: TextAlign.center,
-          ),
-        ),
-      ),
+      localizationsDelegates: const [
+        Texts.delegate,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      supportedLocales: Texts.supportedLocales,
+      home: HomeScreen(health: _health),
     );
   }
 }

@@ -1,0 +1,62 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+
+import '../health/model.dart';
+import '../texts.dart';
+import 'heart_rate_chart.dart';
+import 'value_row.dart';
+
+/// The details of one workout.
+class WorkoutScreen extends StatelessWidget {
+  const WorkoutScreen(this.workout, {super.key});
+
+  final Workout workout;
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = Texts.of(context);
+    final distance = workout.distanceMeters;
+    final energy = workout.energyKcal;
+    final beats = [for (final point in workout.heartRate) point.bpm];
+    final heartRateSource = workout.heartRateSource;
+    return Scaffold(
+      appBar: AppBar(title: Text(texts.sport(workout.sport))),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          ValueRow(texts.start, texts.dateTime(workout.start)),
+          ValueRow(texts.end, texts.dateTime(workout.end)),
+          if (distance != null)
+            ValueRow(texts.distance, texts.kilometers(distance)),
+          ValueRow(texts.duration, texts.clock(workout.duration)),
+          if (energy != null)
+            ValueRow(texts.energy, texts.kilocalories(energy)),
+          ValueRow(texts.source, workout.sourceName),
+          ValueRow(
+            texts.route,
+            workout.hasRoute
+                ? texts.routePoints(workout.route.length)
+                : texts.noRoute,
+          ),
+          const SizedBox(height: 16),
+          Text(texts.heartRate, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          if (beats.isEmpty)
+            Text(texts.noHeartRate)
+          else ...[
+            HeartRateChart(workout),
+            const SizedBox(height: 8),
+            ValueRow(
+              texts.averageHeartRate,
+              texts.bpm(beats.reduce((a, b) => a + b) / beats.length),
+            ),
+            ValueRow(texts.maximumHeartRate, texts.bpm(beats.reduce(max))),
+            if (heartRateSource != null)
+              Text(texts.heartRateFrom(heartRateSource)),
+          ],
+        ],
+      ),
+    );
+  }
+}
