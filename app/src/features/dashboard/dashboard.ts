@@ -48,6 +48,14 @@ export function dashboardMoment(day: Date | null, now: Date): Date {
   return day ? new Date(day.getFullYear(), day.getMonth(), day.getDate(), 23, 59, 59) : now;
 }
 
+/**
+ * Upper bound of the queries: the end of the shown day, also when it is today, so what arrives
+ * after the dashboard was opened is included when it reloads.
+ */
+export function queryEnd(moment: Date): number {
+  return Math.floor(dashboardMoment(moment, moment).getTime() / 1000);
+}
+
 /** Unix start of the current calendar year, local time. */
 export function yearStart(now = new Date()): number {
   return Math.floor(new Date(now.getFullYear(), 0, 1).getTime() / 1000);
