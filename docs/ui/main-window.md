@@ -33,6 +33,10 @@ At the bottom:
 
 The app opens on the dashboard.
 
+Lists, the dashboard and the details update by themselves when activities are added, changed or deleted, also in the
+background. Open windows stay open. The editor for fixing a route or its values is left as it is, so nothing you haven't
+saved is lost.
+
 ## Activities
 **All**, **Runs**, **Rides** and **Walks** show the activities of that sport. Switching sport keeps a search or filter,
 but goes back to the first page and to sorting by date.

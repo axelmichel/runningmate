@@ -15,9 +15,10 @@ import { cn } from "@/lib/utils";
 
 import { ActivityCalendar } from "./activity-calendar";
 import { ActivityFeed } from "./activity-feed";
-import { calendarWeeks, dashboardMoment, localDay, periodStart } from "./dashboard";
+import { calendarWeeks, dashboardMoment, localDay, periodStart, queryEnd } from "./dashboard";
 import { PeriodNav } from "./period-nav";
 import { SideStats } from "./side-stats";
+import { useToday } from "./use-today";
 import { VolumeChart } from "./volume-chart";
 
 /** Photos in the top row. */
@@ -102,7 +103,7 @@ function Overview({
   onTraining: () => void;
 }) {
   const from = periodStart(moment);
-  const to = Math.floor(moment.getTime() / 1000);
+  const to = queryEnd(moment);
   const { data: summary } = useQuery({
     queryKey: ["activities", "summary", "All", "dashboard", from, to],
     queryFn: () => api.activitySummary("All", { minDate: from, maxDate: to }),
@@ -213,7 +214,7 @@ export function DashboardPage({
   onTraining: () => void;
 }) {
   const [detailId, setDetailId] = useState<number | null>(null);
-  const [today] = useState(() => new Date());
+  const today = useToday();
   // The last day shown, picked with the arrows or the date field; `null` follows today.
   const [day, setDay] = useState<Date | null>(null);
   const moment = dashboardMoment(day, today);
@@ -250,7 +251,7 @@ export function DashboardPage({
             onTraining={onTraining}
           />
           <VolumeChart today={moment} />
-          <ActivityFeed onOpen={setDetailId} onLoaded={onLoaded} until={at} />
+          <ActivityFeed onOpen={setDetailId} onLoaded={onLoaded} until={at} keep={detailId} />
         </div>
         <aside className="w-80 shrink-0">
           {/* Stays in view while the feed scrolls, and scrolls itself when taller than the

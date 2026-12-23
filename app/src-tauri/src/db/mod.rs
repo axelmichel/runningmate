@@ -3,6 +3,7 @@
 
 pub mod activities;
 pub mod ai_summaries;
+pub mod changes;
 pub mod connectors;
 pub mod goals;
 pub mod locations;

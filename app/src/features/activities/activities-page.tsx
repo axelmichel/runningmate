@@ -6,6 +6,7 @@ import type { ActivityFilter } from "@/bindings/ActivityFilter";
 import type { ViewMode } from "@/bindings/ViewMode";
 import { Card, CardContent } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { useToday } from "@/features/dashboard/use-today";
 import { ActivityDetailDialog } from "@/features/detail/activity-detail-dialog";
 import { invalidateGoals } from "@/features/goals/goal-math";
 import { invalidateTraining } from "@/features/training/training-math";
@@ -151,19 +152,48 @@ export function ActivitiesPage({
   // the neighbour is at hand, at a page edge it's fetched and the table turns the page too.
   const rows = page.data?.rows ?? [];
   const total = page.data?.total ?? 0;
-  const detailIndex = detailId === null ? -1 : rows.findIndex((row) => row.id === detailId);
-  const detailPosition = detailIndex < 0 ? -1 : pageIndex * PAGE_SIZE + detailIndex;
+  const onPage = rows.some((row) => row.id === detailId);
+  // A reload can push the open activity off the loaded page. It's then looked for around where
+  // it was last seen, so previous and next keep working.
+  const [seenAt, setSeenAt] = useState<number | null>(null);
+  const lost = !onPage && detailId !== null && seenAt !== null;
+  const around = useQuery({
+    // Not keyed by `seenAt`: positions from several cached windows could disagree and send the
+    // state update below back and forth for good.
+    queryKey: ["activities", "around", view, query, sort],
+    queryFn: async () => {
+      const offset = Math.max(0, seenAt! - PAGE_SIZE);
+      const found = await api.listActivities({
+        viewMode: view,
+        offset,
+        limit: 2 * PAGE_SIZE + 1,
+        sortField: sort.field,
+        sortDirection: sort.direction,
+        filter: query,
+      });
+      return { offset, rows: found.rows };
+    },
+    enabled: lost,
+  });
+  const near = onPage ? { offset: pageIndex * PAGE_SIZE, rows } : lost ? around.data : undefined;
+  const detailIndex = near?.rows.findIndex((row) => row.id === detailId) ?? -1;
+  const detailPosition = detailIndex < 0 ? -1 : near!.offset + detailIndex;
+  // A window still loading may be an old one, which would move the search to the wrong place.
+  if (detailPosition >= 0 && detailPosition !== seenAt && !around.isFetching) {
+    setSeenAt(detailPosition);
+  }
   const showActivity = (id: number) => {
     setDetailId(id);
     setActiveId(id);
   };
   const step = async (delta: -1 | 1) => {
-    const neighbour = rows[detailIndex + delta];
+    const position = detailPosition + delta;
+    const neighbour = near?.rows[detailIndex + delta];
     if (neighbour) {
+      setPageIndex(Math.floor(position / PAGE_SIZE));
       showActivity(neighbour.id);
       return;
     }
-    const position = detailPosition + delta;
     try {
       const found = await queryClient.fetchQuery({
         queryKey: ["activities", "at", view, query, sort, position],
@@ -188,7 +218,8 @@ export function ActivitiesPage({
   const canStep = (delta: -1 | 1) =>
     detailPosition >= 0 && detailPosition + delta >= 0 && detailPosition + delta < total;
 
-  const heatmapEndDate = useMemo(() => heatmapEnd(query), [query]);
+  const today = useToday();
+  const heatmapEndDate = useMemo(() => heatmapEnd(query, today), [query, today]);
   const panelId = activeId ?? latest.data?.rows[0]?.id;
 
   return (

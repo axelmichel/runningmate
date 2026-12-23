@@ -21,17 +21,31 @@ mod storage;
 mod sync;
 mod training;
 
-use std::fs;
+use std::{fs, path::Path, time::Duration};
 
-use tauri::Manager;
+use tauri::{Emitter, Manager, Runtime};
 
 use crate::{db::Db, error::AppResult};
 
-/// Creates the data folder if needed and opens (and migrates) the database.
-fn open_database() -> AppResult<Db> {
-    let data_dir = paths::data_dir()?;
-    fs::create_dir_all(&data_dir)?;
-    Db::open(&data_dir.join(db::DB_FILE_NAME))
+/// Tells the frontend that activities were added, changed or deleted.
+const DATA_CHANGED_EVENT: &str = "data://changed";
+/// Changes closer together than this are reported as one; longer than the pause between two
+/// place name lookups, so catching those up doesn't reload every second.
+const CHANGES_QUIET: Duration = Duration::from_secs(2);
+/// Changes that keep coming (a long import) are reported this often.
+const CHANGES_LONGEST: Duration = Duration::from_secs(5);
+
+/// Opens (and migrates) the database at `path`, hands it to the app and reports its changes
+/// from then on.
+fn open_database<R: Runtime>(app: &impl Manager<R>, path: &Path) -> AppResult<()> {
+    let db = Db::open(path)?;
+    let handle = app.app_handle().clone();
+    let report = db::changes::coalesce(CHANGES_QUIET, CHANGES_LONGEST, move || {
+        let _ = handle.emit(DATA_CHANGED_EVENT, ());
+    });
+    db::changes::watch(&mut *db.conn()?, report)?;
+    app.manage(db);
+    Ok(())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -40,7 +54,9 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            app.manage(open_database()?);
+            let data_dir = paths::data_dir()?;
+            fs::create_dir_all(&data_dir)?;
+            open_database(app, &data_dir.join(db::DB_FILE_NAME))?;
             let handle = app.handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
                 commands::import::apply_data_fixes(&handle);
@@ -174,7 +190,36 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::paths;
+    use super::*;
+
+    // Without the mock app on Windows, see Cargo.toml.
+    #[cfg(not(windows))]
+    #[test]
+    fn changes_to_the_opened_database_reach_the_frontend_once() {
+        use std::sync::mpsc;
+
+        use tauri::{Listener, Manager};
+
+        let dir = tempfile::tempdir().unwrap();
+        let app = tauri::test::mock_app();
+        let (sender, events) = mpsc::channel();
+        app.listen(DATA_CHANGED_EVENT, move |_| sender.send(()).unwrap());
+        open_database(&app, &dir.path().join(db::DB_FILE_NAME)).unwrap();
+
+        let db = app.state::<Db>();
+        for id in [1, 2, 3] {
+            db::activities::tests::insert_activity(
+                &db.conn().unwrap(),
+                id,
+                "Running",
+                1_746_500_000,
+                5.0,
+                "x",
+            );
+        }
+        events.recv_timeout(CHANGES_LONGEST * 2).unwrap();
+        assert!(events.recv_timeout(CHANGES_QUIET * 2).is_err());
+    }
 
     #[test]
     fn data_dir_defaults_to_home() {

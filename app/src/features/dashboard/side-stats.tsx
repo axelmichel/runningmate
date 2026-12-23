@@ -12,6 +12,7 @@ import { api } from "@/lib/api";
 import { formatDate, formatDuration, formatHours, formatNumber, formatPace } from "@/lib/format";
 
 import { perWeek, periodStart, yearStart } from "./dashboard";
+import { useToday } from "./use-today";
 
 const SPORTS = VIEW_MODES.filter((v) => v.mode !== "All");
 
@@ -98,9 +99,9 @@ function recordDate(start: string | null): string {
  */
 export function SideStats({ onOpen }: { onOpen: (id: number) => void }) {
   const [sport, setSport] = useState<ViewMode>("Running");
-  const [now] = useState(() => new Date());
+  const now = useToday();
   const summary = (key: string, minDate?: number) => ({
-    queryKey: ["activities", "summary", sport, "dashboard", key],
+    queryKey: ["activities", "summary", sport, "dashboard", key, minDate],
     queryFn: () => api.activitySummary(sport, minDate === undefined ? {} : { minDate }),
   });
   const recent = useQuery(summary("weeks", periodStart(now)));
