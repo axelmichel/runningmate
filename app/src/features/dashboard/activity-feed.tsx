@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import type { ActivityRow } from "@/bindings/ActivityRow";
 import { Button } from "@/components/ui/button";
@@ -169,12 +169,15 @@ export function ActivityFeed({
   onOpen,
   onLoaded,
   until,
+  keep,
 }: {
   onOpen: (id: number) => void;
   /** Ids of the entries loaded so far, in order (for previous/next in the detail window). */
   onLoaded: (ids: number[]) => void;
   /** Unix timestamp of the latest start shown; unset for the newest. */
   until?: number;
+  /** The entry open in the detail window, which a reload shouldn't drop. */
+  keep: number | null;
 }) {
   const feed = useInfiniteQuery({
     queryKey: ["activities", "feed", until],
@@ -197,6 +200,17 @@ export function ActivityFeed({
   const ids = rows.map((row) => row.id).join(",");
   useEffect(() => onLoaded(ids ? ids.split(",").map(Number) : []), [ids, onLoaded]);
 
+  // A reload keeps as many pages as before, so newer activities push the oldest entries out.
+  // If the one in the detail window was among them, one more page brings it back.
+  const held = useRef<number | null>(null);
+  const loaded = rows.some((row) => row.id === keep);
+  const { fetchNextPage } = feed;
+  useEffect(() => {
+    if (loaded) held.current = keep;
+    // Runs once per drop: a deleted activity is on no further page either.
+    else if (keep !== null && held.current === keep) void fetchNextPage();
+  }, [keep, loaded, fetchNextPage]);
+
   if (feed.isPending) return <Skeleton className="h-96 w-full" />;
   if (rows.length === 0) {
     return <p className="text-sm text-muted-foreground">{t("No activity yet.")}</p>;
@@ -210,7 +224,8 @@ export function ActivityFeed({
         <Button
           variant="outline"
           className="justify-self-center"
-          disabled={feed.isFetchingNextPage}
+          // Asking for more during a reload would cancel it.
+          disabled={feed.isFetching}
           onClick={() => void feed.fetchNextPage()}
         >
           {t("Show more")}

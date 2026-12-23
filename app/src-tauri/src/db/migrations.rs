@@ -659,4 +659,39 @@ SET elevation_gain = (
             r#"ALTER TABLE activities ADD COLUMN location_longitude REAL"#,
         ],
     ),
+    // Where each activity comes from, and the sources of deleted ones so they stay deleted.
+    // Garmin downloads carry their ID in the file name (`garmin_activity_{date}_{id}`);
+    // everything else came from a file. See `db::sources`.
+    (
+        67,
+        &[
+            r#"ALTER TABLE activities ADD COLUMN source TEXT"#,
+            r#"ALTER TABLE activities ADD COLUMN source_id TEXT"#,
+            // First time in the file; existing activities get it from their archive
+            // (data fix "file-start").
+            r#"ALTER TABLE activities ADD COLUMN file_start INTEGER"#,
+            r#"UPDATE activities SET source = 'garmin', source_id = substr(file_id, 28)
+WHERE file_id GLOB 'garmin_activity_????-??-??_?*' AND substr(file_id, 28) NOT GLOB '*[^0-9]*'"#,
+            r#"UPDATE activities SET source = 'file', source_id = NULLIF(file_id, '')
+WHERE source IS NULL"#,
+            r#"CREATE TABLE IF NOT EXISTS deleted_sources (
+    source TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    start INTEGER NOT NULL,
+    -- 0: the ID counts only for a copy starting at about `start`.
+    id_tells INTEGER NOT NULL,
+    deleted_at INTEGER NOT NULL,
+    PRIMARY KEY (source, source_id, start)
+)"#,
+            // Other copies of an activity, skipped on import as similar. `connector_links`
+            // holds one ID per service only.
+            r#"CREATE TABLE IF NOT EXISTS skipped_sources (
+    activity_id INTEGER NOT NULL,
+    source TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    start INTEGER NOT NULL,
+    PRIMARY KEY (activity_id, source, source_id, start)
+)"#,
+        ],
+    ),
 ];

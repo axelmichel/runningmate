@@ -27,7 +27,8 @@ away. It waits until you draw its route in the route fix editor.
 ### Duplicates
 A file is skipped if a file with the same name (without `.tcx` or `.gpx`) was imported before, so a run exported in
 both formats is only imported once. It is also skipped if an activity on the same day has about the same distance:
-within 1 %, and at least within 50 m. That catches the same run recorded by two devices or apps.
+within 1 %, and at least within 50 m. That catches the same run recorded by two devices or apps. A file or Garmin
+activity RunningMate knows from an activity you deleted is skipped too, see [Deleting](../ui/main-window.md#deleting).
 
 ### Clock jumps
 Some devices write wrong times, for example a run whose first trackpoints are dated correctly and all later ones two
@@ -186,5 +187,8 @@ database, recomputing them from their archived files:
 5. **Grade-adjusted pace** is computed for runs and walks imported before it existed: the activity's GAP and the GAP
    of each split (see [Pace](pace.md)).
 
-Fixes 2 to 5 only change the values named; your title, comment, distance, duration and other edits stay as they are.
+6. **Start of the recording**: the first time in each activity's file is stored, which tells whether a later copy is
+   the same recording.
+
+Fixes 2 to 6 only change the values named; your title, comment, distance, duration and other edits stay as they are.
 Activities whose archived file is missing are skipped.

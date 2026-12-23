@@ -125,23 +125,6 @@ function App() {
     };
   }, [queryClient]);
 
-  // Place names are looked up in the background, up to one a second while older activities
-  // are caught up on, so the list is refreshed at most every few seconds.
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const unlisten = listen<number>("activity://located", ({ payload }) => {
-      queryClient.invalidateQueries({ queryKey: ["activity", payload] });
-      timer ??= setTimeout(() => {
-        timer = undefined;
-        queryClient.invalidateQueries({ queryKey: ["activities"] });
-      }, 3000);
-    });
-    return () => {
-      clearTimeout(timer);
-      unlisten.then((stop) => stop());
-    };
-  }, [queryClient]);
-
   // Passes over a new segment are found in the background.
   useEffect(() => {
     const unlisten = listen<number>("segments://updated", () => invalidateSegments(queryClient));

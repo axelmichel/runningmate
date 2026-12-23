@@ -12,6 +12,14 @@ export type ActivityDetail = { id: number, viewMode: ViewMode, date: number | nu
  */
 location: string | null, activityType: string | null, typeDetail: string | null, duration: number | null, distance: number | null, elevationGain: number | null, calories: number | null, fileId: string | null, 
 /**
+ * Where the activity comes from: "file", "garmin" or "apple_health".
+ */
+source: string | null, 
+/**
+ * The source's own ID of the activity (for a file its name without extension).
+ */
+sourceId: string | null, 
+/**
  * Imported but not yet reviewed.
  */
 isNew: boolean, edited: boolean, 

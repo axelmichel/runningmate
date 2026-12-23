@@ -33,6 +33,10 @@ At the bottom:
 
 The app opens on the dashboard.
 
+Lists, the dashboard and the details update by themselves when activities are added, changed or deleted, also in the
+background. Open windows stay open. The editor for fixing a route or its values is left as it is, so nothing you haven't
+saved is lost.
+
 ## Activities
 **All**, **Runs**, **Rides** and **Walks** show the activities of that sport. Switching sport keeps a search or filter,
 but goes back to the first page and to sorting by date.
@@ -105,7 +109,8 @@ The info cards, the training calendar and the table all follow the search and th
 ## Details panel
 The details panel shows the activity you clicked, or else the latest activity of the sport shown. From top to bottom:
 
-- **Overview**: title, date and time, the type, the place it started in (once looked up), **Duration**, **Pace (/km)**, for runs and walks **GAP (/km)** (the
+- **Overview**: title, date and time, the type, where the activity came from (**Source**: a file import, Garmin Connect
+  or Apple Health), the place it started in (once looked up), **Duration**, **Pace (/km)**, for runs and walks **GAP (/km)** (the
   [grade-adjusted pace](../metrics/pace.md#grade-adjusted-pace-gap)), the route map, **Distance** and
   **Elevation**. The button at the top right opens the [detail window](detail-window.md). Hover the route to get a
   button that saves it as an image (PNG or SVG, white lines on a transparent background). If the activity came from or
@@ -130,3 +135,15 @@ archived file (and the original kept by a fix), splits, weather, best performanc
 summary and Garmin link, and the photos and videos copied into RunningMate. Linked photos and videos stay where they
 are; only the link to them is removed. Goals and the distance of its shoe or bike are updated, and a training session it
 was linked to stays in the plan, unlinked. Segments drawn on the activity are kept. Deleting can't be undone.
+
+RunningMate remembers where a deleted activity came from and doesn't import that again, neither from a folder sync or
+Garmin sync nor when you pick the file yourself. It only knows the sources it has seen for this activity: the file or
+Garmin activity it was imported from, the Garmin activity it was linked to, and copies skipped as the same activity that
+started within ten minutes of it (copies skipped by version 1.0.0 or earlier weren't recorded). A file counts as the same
+if it has the same name and starts within ten minutes. A file named like a Garmin download
+(`garmin_activity_{date}_{id}`) counts by its Garmin ID instead. The ID alone is enough, whatever the start, except when
+it is only known from a Garmin link made by version 1.0.0 or earlier: then the start must be within ten minutes too. If you uploaded the activity and Garmin reported no ID for it, a Garmin activity or download
+that starts within a minute of it counts as that upload.
+
+The same recording from a source RunningMate never saw is imported again, for example the Garmin copy of a run you
+imported from a file and never synced with Garmin. Delete it once more and that source is remembered too.

@@ -39,6 +39,7 @@ import {
 } from "@/lib/format";
 
 import { hiddenBoxes, type PanelBox } from "./panel-boxes";
+import { sourceLabel } from "./source-label";
 import { weatherLabel } from "./weather";
 import { WeatherIcon } from "./weather-icon";
 
@@ -177,6 +178,11 @@ function Overview({
         )}
         <div className="text-xs text-muted-foreground">
           {formatDateTime(activity.date)} · {t(activity.typeDetail || activity.activityType || "")}
+          {activity.source && (
+            <span className="block" title={activity.sourceId ?? undefined}>
+              {t("Source: {{source}}", { source: sourceLabel(activity.source) })}
+            </span>
+          )}
           {activity.location && (
             <span className="flex items-center gap-1" title={activity.location}>
               <MapPin className="size-3 shrink-0" />
@@ -214,7 +220,7 @@ function Overview({
             align="right"
           />
         </div>
-        {shown("links") && <Links activityId={activity.id} />}
+        {shown("links") && <Links activityId={activity.id} source={activity.source} />}
       </CardContent>
     </Card>
   );
@@ -242,16 +248,19 @@ function AchievementsCard({ activityId }: { activityId: number }) {
 }
 
 /** Services this activity is linked to, e.g. "Garmin Connect · uploaded" with a link. */
-function Links({ activityId }: { activityId: number }) {
+function Links({ activityId, source }: { activityId: number; source: string | null }) {
   const { data: links = [] } = useQuery({
     queryKey: ["links", activityId],
     queryFn: () => api.activityLinks(activityId),
   });
   const garmin = links.find((link) => link.connector === "garmin");
   if (!garmin) return null;
+  // Garmin may also know an activity that came from elsewhere; the source line says from where.
+  const direction =
+    garmin.direction === "export" ? t("uploaded") : source === "garmin" ? t("imported") : null;
   return (
     <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-      <span>Garmin Connect · {garmin.direction === "import" ? t("imported") : t("uploaded")}</span>
+      <span>{direction ? `Garmin Connect · ${direction}` : "Garmin Connect"}</span>
       {garmin.remoteId && (
         <Button
           variant="ghost"

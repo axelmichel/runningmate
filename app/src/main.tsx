@@ -7,6 +7,7 @@ import App from "./App";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { reloadOnDataChanges } from "@/lib/data-changed";
 import { startPrivacyMode } from "@/lib/privacy";
 import "./index.css";
 
@@ -19,6 +20,8 @@ if (import.meta.env.DEV && import.meta.env.VITE_PRIVACY) {
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false, retry: false } },
 });
+// What arrives in the background is announced by the backend instead.
+reloadOnDataChanges(queryClient);
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

@@ -10,7 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 use crate::{
     db::{Db, locations},
@@ -18,8 +18,6 @@ use crate::{
     settings,
 };
 
-/// Sent with the activity id when its place name was stored.
-pub const LOCATED_EVENT: &str = "activity://located";
 /// How long lookups rest after the service couldn't be reached.
 const PAUSE: Duration = Duration::from_secs(30 * 60);
 
@@ -110,9 +108,6 @@ async fn locate_all(app: &AppHandle) {
             .and_then(|conn| locations::store(&conn, &candidate, name.as_deref()));
         if stored.is_err() {
             return;
-        }
-        if name.is_some() {
-            let _ = app.emit(LOCATED_EVENT, candidate.activity_id);
         }
     }
 }

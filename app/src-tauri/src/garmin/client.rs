@@ -267,6 +267,9 @@ pub struct ActivitySummary {
     pub activity_id: u64,
     /// "YYYY-MM-DD HH:MM:SS" in the activity's local time.
     pub start_time_local: String,
+    /// The same in UTC.
+    #[serde(default, rename = "startTimeGMT")]
+    pub start_time_gmt: Option<String>,
     #[serde(default)]
     pub activity_name: Option<String>,
     /// Metres.
@@ -277,6 +280,19 @@ pub struct ActivitySummary {
 impl ActivitySummary {
     pub fn distance_km(&self) -> Option<f64> {
         self.distance.map(|m| m / 1000.0)
+    }
+
+    /// Unix seconds of the start; without the UTC time, the local one is read as this
+    /// computer's.
+    pub fn start(&self) -> Option<i64> {
+        let parse = |s: &str| chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S").ok();
+        match self.start_time_gmt.as_deref().and_then(parse) {
+            Some(utc) => Some(utc.and_utc().timestamp()),
+            None => parse(&self.start_time_local)?
+                .and_local_timezone(chrono::Local)
+                .earliest()
+                .map(|t| t.timestamp()),
+        }
     }
 
     /// "YYYY-MM-DD" of the start.
@@ -520,9 +536,23 @@ mod tests {
             start_time_local: "2025-05-06 13:18:33".into(),
             activity_name: None,
             distance: Some(7210.0),
+            start_time_gmt: None,
         };
         assert_eq!(a.distance_km(), Some(7.21));
         assert_eq!(a.date(), "2025-05-06");
+
+        // Garmin's own field name, and the UTC time wins over the local one.
+        let listed: ActivitySummary = serde_json::from_str(
+            r#"{"activityId":1,"startTimeLocal":"2025-05-06 13:18:33",
+                "startTimeGMT":"2025-05-06 03:00:00"}"#,
+        )
+        .unwrap();
+        assert_eq!(listed.start(), Some(1_746_500_400));
+        let local = chrono::NaiveDateTime::parse_from_str("2025-05-06 13:18:33", "%F %T")
+            .unwrap()
+            .and_local_timezone(chrono::Local)
+            .unwrap();
+        assert_eq!(a.start(), Some(local.timestamp()));
     }
 }
 

@@ -3,6 +3,7 @@
 
 pub mod activities;
 pub mod ai_summaries;
+pub mod changes;
 pub mod connectors;
 pub mod goals;
 pub mod locations;
@@ -10,6 +11,7 @@ pub mod media;
 pub mod migrations;
 pub mod performances;
 pub mod route_segments;
+pub mod sources;
 pub mod tracks;
 pub mod training;
 pub mod users;
@@ -118,7 +120,7 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         let conn = db.conn().unwrap();
 
-        assert_eq!(current_version(&conn).unwrap(), 66);
+        assert_eq!(current_version(&conn).unwrap(), 67);
         assert_eq!(
             columns(&conn, "activities"),
             [
@@ -137,7 +139,10 @@ mod tests {
                 "type_detail",
                 "location",
                 "location_latitude",
-                "location_longitude"
+                "location_longitude",
+                "source",
+                "source_id",
+                "file_start"
             ]
         );
         assert_eq!(
@@ -198,6 +203,55 @@ mod tests {
         );
         assert!(columns(&conn, "training_plans").contains(&"baseline".to_string()));
         assert!(columns(&conn, "training_notes").contains(&"session_id".to_string()));
+    }
+
+    #[test]
+    fn upgrades_a_v1_0_0_database() {
+        let conn = Connection::open_in_memory().unwrap();
+        // v1.0.0 ran the migrations up to 66.
+        current_version(&conn).unwrap();
+        for (version, statements) in migrations::MIGRATIONS.iter().filter(|(v, _)| *v <= 66) {
+            for statement in *statements {
+                conn.execute_batch(statement).unwrap();
+            }
+            conn.execute("INSERT INTO schema_version VALUES (?1)", [version])
+                .unwrap();
+        }
+        conn.execute_batch(
+            "INSERT INTO activities (id, title, date, file_id) VALUES
+                (1, 'file', 1700000000, '2025-05-06_run'),
+                (2, 'garmin', 1700100000, 'garmin_activity_2025-05-07_18412345678'),
+                (3, 'no file', 1700200000, NULL),
+                (4, 'odd name', 1700300000, 'garmin_activity_2025-05-07_9 (1)'),
+                (5, 'empty', 1700400000, '');
+             INSERT INTO connector_links VALUES (1, 'garmin', '555', 'export', 0);",
+        )
+        .unwrap();
+
+        let db = Db::from_connection(conn).unwrap();
+        let conn = db.conn().unwrap();
+        type Row = (String, Option<String>, Option<String>);
+        let rows: Vec<Row> = conn
+            .prepare("SELECT title, source, source_id FROM activities ORDER BY id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let row = |title: &str, source: &str, id: Option<&str>| {
+            (title.into(), Some(source.into()), id.map(String::from))
+        };
+        assert_eq!(
+            rows,
+            [
+                row("file", "file", Some("2025-05-06_run")),
+                row("garmin", "garmin", Some("18412345678")),
+                row("no file", "file", None),
+                row("odd name", "file", Some("garmin_activity_2025-05-07_9 (1)")),
+                row("empty", "file", None),
+            ]
+        );
+        assert_eq!(connectors::links(&conn, 1).unwrap().len(), 1);
     }
 
     #[test]

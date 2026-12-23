@@ -6,7 +6,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::Mutex;
 use ts_rs::TS;
 
-use rusqlite::OptionalExtension;
+use rusqlite::{Connection, OptionalExtension};
 
 use super::import::{
     DateRange, ImportCancel, ImportProgress, ImportSummary, PROGRESS_EVENT, import_one,
@@ -15,11 +15,12 @@ use crate::{
     db::{
         Db,
         connectors::{self, ConnectorLink, Direction, ExportCandidate},
+        sources::{self, Origin},
     },
     error::{AppError, AppResult},
     garmin::{
         self,
-        client::{PendingSignIn, SignIn, Upload},
+        client::{ActivitySummary, PendingSignIn, SignIn, Upload},
     },
     importer::{self, ImportOutcome},
     paths, sync,
@@ -130,26 +131,7 @@ pub async fn garmin_sync(app: AppHandle, range: Option<DateRange>) -> AppResult<
             |name| format!("{name} ({})", activity.date()),
         );
 
-        // Already imported from Garmin, or the same activity from another source?
-        let known = {
-            let db = app.state::<Db>();
-            let conn = db.conn()?;
-            let by_file: Option<i64> = conn
-                .query_row(
-                    "SELECT id FROM activities WHERE file_id = ?1",
-                    [&file_id],
-                    |row| row.get(0),
-                )
-                .optional()?;
-            match by_file {
-                Some(activity_id) => Some(ImportOutcome::Duplicate { activity_id }),
-                None => match activity.distance_km() {
-                    Some(km) => importer::similar_activity(&conn, activity.date(), km)?
-                        .map(|activity_id| ImportOutcome::Similar { activity_id }),
-                    None => None,
-                },
-            }
-        };
+        let known = known_activity(&*app.state::<Db>().conn()?, activity)?;
         let outcome = match known {
             Some(outcome) => outcome,
             None => match api.download_tcx(activity.activity_id).await {
@@ -183,15 +165,7 @@ pub async fn garmin_sync(app: AppHandle, range: Option<DateRange>) -> AppResult<
         | ImportOutcome::Similar { activity_id } = outcome
         {
             let db = app.state::<Db>();
-            let conn = db.conn()?;
-            let remote = activity.activity_id.to_string();
-            connectors::link(
-                &conn,
-                activity_id,
-                connectors::GARMIN,
-                Some(&remote),
-                Direction::Import,
-            )?;
+            link_synced(&*db.conn()?, activity_id, activity, &outcome)?;
         }
         if newest_day
             .as_deref()
@@ -226,6 +200,69 @@ pub async fn garmin_sync(app: AppHandle, range: Option<DateRange>) -> AppResult<
     }
     sync::set_value(garmin::LAST_RUN_KEY, &chrono::Local::now().to_rfc3339())?;
     Ok(summary)
+}
+
+/// What a sync does with an activity it needn't download: already imported from Garmin, deleted
+/// before, or the same activity from another source.
+fn known_activity(
+    conn: &Connection,
+    activity: &ActivitySummary,
+) -> AppResult<Option<ImportOutcome>> {
+    let file_id = garmin::file_id(activity);
+    let origin = Origin::of_file(&file_id);
+    let by_file: Option<i64> = conn
+        .query_row(
+            "SELECT id FROM activities WHERE file_id = ?1",
+            [&file_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(activity_id) = by_file {
+        return Ok(Some(ImportOutcome::Duplicate { activity_id }));
+    }
+    let start = activity.start().unwrap_or(0);
+    if sources::was_deleted(conn, &origin, start)? {
+        return Ok(Some(ImportOutcome::Deleted));
+    }
+    let Some(km) = activity.distance_km() else {
+        return Ok(None);
+    };
+    let Some(activity_id) = importer::similar_activity(conn, activity.date(), km, start)? else {
+        return Ok(None);
+    };
+    // `connector_links` keeps only the last Garmin ID per activity.
+    sources::remember_skipped(conn, activity_id, &origin, start)?;
+    Ok(Some(ImportOutcome::Similar { activity_id }))
+}
+
+/// Links a synced Garmin activity to the one it became or matched. A similar activity recorded
+/// at another time is not linked, or deleting it would take this one with it; an upload that
+/// comes back stays an upload.
+fn link_synced(
+    conn: &Connection,
+    activity_id: i64,
+    activity: &ActivitySummary,
+    outcome: &ImportOutcome,
+) -> AppResult<()> {
+    if matches!(outcome, ImportOutcome::Similar { .. })
+        && !sources::same_start(conn, activity_id, activity.start().unwrap_or(0))?
+    {
+        return Ok(());
+    }
+    let uploaded = connectors::links(conn, activity_id)?
+        .iter()
+        .any(|l| l.connector == connectors::GARMIN && l.direction == Direction::Export);
+    connectors::link(
+        conn,
+        activity_id,
+        connectors::GARMIN,
+        Some(&activity.activity_id.to_string()),
+        if uploaded {
+            Direction::Export
+        } else {
+            Direction::Import
+        },
+    )
 }
 
 /// Activities since `since` (Unix timestamp) that could be uploaded to Garmin Connect.
@@ -312,4 +349,145 @@ pub async fn garmin_upload(app: AppHandle, ids: Vec<i64>) -> AppResult<ImportSum
 #[tauri::command(async)]
 pub fn activity_links(db: State<'_, Db>, id: i64) -> AppResult<Vec<ConnectorLink>> {
     connectors::links(&*db.conn()?, id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::activities::{self, tests::insert_activity};
+
+    #[test]
+    fn sync_skips_known_and_deleted_activities_before_downloading() {
+        let db = Db::open_in_memory().unwrap();
+        let mut conn = db.conn().unwrap();
+        let remote = ActivitySummary {
+            activity_id: 99,
+            start_time_local: "2025-05-06 13:18:33".into(),
+            activity_name: None,
+            distance: Some(5000.0),
+            start_time_gmt: None,
+        };
+        let noon = remote.start().unwrap();
+        assert_eq!(known_activity(&conn, &remote).unwrap(), None);
+
+        insert_activity(&conn, 1, "Running", noon, 5.0, "from a file");
+        assert_eq!(
+            known_activity(&conn, &remote).unwrap(),
+            Some(ImportOutcome::Similar { activity_id: 1 })
+        );
+        conn.execute(
+            "UPDATE activities SET file_id = 'garmin_activity_2025-05-06_99' WHERE id = 1",
+            [],
+        )
+        .unwrap();
+        assert_eq!(
+            known_activity(&conn, &remote).unwrap(),
+            Some(ImportOutcome::Duplicate { activity_id: 1 })
+        );
+
+        // A second recording of the same run, skipped as similar.
+        conn.execute(
+            "UPDATE activities SET file_id = 'from a file' WHERE id = 1",
+            [],
+        )
+        .unwrap();
+        let again = ActivitySummary {
+            activity_id: 100,
+            ..remote.clone()
+        };
+        for skipped in [&remote, &again] {
+            assert_eq!(
+                known_activity(&conn, skipped).unwrap(),
+                Some(ImportOutcome::Similar { activity_id: 1 })
+            );
+        }
+
+        activities::delete(&mut conn, 1).unwrap();
+        assert_eq!(
+            known_activity(&conn, &again).unwrap(),
+            Some(ImportOutcome::Deleted)
+        );
+        // Also with a similar activity left, which must not take its place.
+        insert_activity(&conn, 2, "Running", noon, 5.0, "another");
+        assert_eq!(
+            known_activity(&conn, &remote).unwrap(),
+            Some(ImportOutcome::Deleted)
+        );
+    }
+
+    fn synced(id: u64, start: &str) -> ActivitySummary {
+        ActivitySummary {
+            activity_id: id,
+            start_time_local: start.into(),
+            activity_name: None,
+            distance: Some(5000.0),
+            start_time_gmt: None,
+        }
+    }
+
+    #[test]
+    fn the_way_back_is_not_tied_to_the_way_there() {
+        let db = Db::open_in_memory().unwrap();
+        let mut conn = db.conn().unwrap();
+        let morning = synced(99, "2025-05-06 08:00:00");
+        let evening = synced(100, "2025-05-06 18:00:00");
+        let start = morning.start().unwrap();
+        insert_activity(&conn, 1, "Running", start, 5.0, "from a file");
+
+        let outcome = known_activity(&conn, &evening).unwrap().unwrap();
+        assert_eq!(outcome, ImportOutcome::Similar { activity_id: 1 });
+        link_synced(&conn, 1, &evening, &outcome).unwrap();
+        assert!(connectors::links(&conn, 1).unwrap().is_empty());
+
+        activities::delete(&mut conn, 1).unwrap();
+        assert_eq!(known_activity(&conn, &evening).unwrap(), None);
+    }
+
+    #[test]
+    fn a_copy_goes_to_the_similar_activity_recorded_at_its_time() {
+        let db = Db::open_in_memory().unwrap();
+        let mut conn = db.conn().unwrap();
+        let morning = synced(99, "2025-05-06 08:00:00");
+        let evening = synced(100, "2025-05-06 18:00:00");
+        for (id, run) in [(1, &morning), (2, &evening)] {
+            let start = run.start().unwrap();
+            insert_activity(&conn, id, "Running", start, 5.0, &format!("file {id}"));
+        }
+
+        assert_eq!(
+            known_activity(&conn, &evening).unwrap(),
+            Some(ImportOutcome::Similar { activity_id: 2 })
+        );
+        activities::delete(&mut conn, 1).unwrap();
+        activities::delete(&mut conn, 2).unwrap();
+        assert_eq!(
+            known_activity(&conn, &evening).unwrap(),
+            Some(ImportOutcome::Deleted)
+        );
+    }
+
+    #[test]
+    fn an_upload_stays_an_upload_and_stays_deleted() {
+        let db = Db::open_in_memory().unwrap();
+        let mut conn = db.conn().unwrap();
+        let copy = synced(99, "2025-05-06 08:00:00");
+        let start = copy.start().unwrap();
+        insert_activity(&conn, 1, "Running", start, 5.0, "from a file");
+        insert_activity(&conn, 2, "Running", start, 9.0, "uploaded without an id");
+        connectors::link(&conn, 1, connectors::GARMIN, None, Direction::Export).unwrap();
+        connectors::link(&conn, 2, connectors::GARMIN, None, Direction::Export).unwrap();
+
+        let outcome = ImportOutcome::Similar { activity_id: 1 };
+        link_synced(&conn, 1, &copy, &outcome).unwrap();
+        let link = connectors::links(&conn, 1).unwrap().remove(0);
+        assert_eq!(link.remote_id.as_deref(), Some("99"));
+        assert_eq!(link.direction, Direction::Export);
+
+        // Garmin's copy of the upload without an ID is only told by its start.
+        activities::delete(&mut conn, 2).unwrap();
+        assert_eq!(
+            known_activity(&conn, &synced(500, "2025-05-06 08:00:00")).unwrap(),
+            Some(ImportOutcome::Deleted)
+        );
+    }
 }

@@ -13,9 +13,9 @@ function Entry({ entry }: { entry: Progress }) {
   return (
     <li className="flex items-start gap-2 py-1">
       {outcome.status === "imported" && <CircleCheck className="mt-0.5 size-4 text-primary" />}
-      {(outcome.status === "duplicate" || outcome.status === "similar") && (
-        <Copy className="mt-0.5 size-4 text-muted-foreground" />
-      )}
+      {(outcome.status === "duplicate" ||
+        outcome.status === "similar" ||
+        outcome.status === "deleted") && <Copy className="mt-0.5 size-4 text-muted-foreground" />}
       {outcome.status === "needsRoute" && <MapPinOff className="mt-0.5 size-4 text-amber-500" />}
       {outcome.status === "failed" && <CircleAlert className="mt-0.5 size-4 text-destructive" />}
       <div className="min-w-0">
@@ -26,6 +26,11 @@ function Entry({ entry }: { entry: Progress }) {
         {outcome.status === "similar" && (
           <div className="text-xs text-muted-foreground">
             {t("Already there (same day and distance)")}
+          </div>
+        )}
+        {outcome.status === "deleted" && (
+          <div className="text-xs text-muted-foreground">
+            {t("Deleted before, not imported again")}
           </div>
         )}
         {outcome.status === "needsRoute" && (
@@ -79,6 +84,8 @@ export function ImportProgressView({ run, onCancel }: { run: ImportRun; onCancel
               duplicates: run.summary.duplicates,
               failed: run.summary.failed,
             })}
+          {!!run.summary?.deleted &&
+            ` · ${t("{{count}} deleted before", { count: run.summary.deleted })}`}
           {!!run.summary?.needsRoute &&
             ` · ${t("{{count}} without GPS", { count: run.summary.needsRoute })}`}
           {run.summary?.cancelled && ` · ${t("stopped")}`}

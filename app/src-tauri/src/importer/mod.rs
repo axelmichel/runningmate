@@ -23,7 +23,11 @@ use ts_rs::TS;
 use self::{metrics::ActivityMetrics, segments::Segment, track::Track};
 use crate::{
     activity_type::ViewMode,
-    db::{Db, activities, ai_summaries, performances, route_segments, tracks, users},
+    db::{
+        Db, activities, ai_summaries, performances, route_segments,
+        sources::{self, Origin},
+        tracks, users,
+    },
     error::{AppError, AppResult},
 };
 
@@ -61,6 +65,8 @@ pub enum ImportOutcome {
     NeedsRoute {
         file_id: String,
     },
+    /// The activity was deleted before and isn't imported again.
+    Deleted,
     Failed {
         error: String,
     },
@@ -69,6 +75,11 @@ pub enum ImportOutcome {
 /// A parsed and computed activity, ready to store.
 pub struct Processed {
     pub file_id: String,
+    /// Stored with a new activity.
+    pub origin: Origin,
+    /// First time in the file (Unix seconds), with or without a position. Stored with a new
+    /// activity, to recognise the file when it is sent again.
+    pub file_start: i64,
     pub sport: String,
     pub view: ViewMode,
     pub metrics: ActivityMetrics,
@@ -102,6 +113,8 @@ pub fn process(file_id: &str, xml: &str, weight: f64) -> AppResult<Processed> {
     let track = Track::new(activity.points, view, weight);
     Ok(Processed {
         file_id: file_id.to_string(),
+        origin: Origin::of_file(file_id),
+        file_start: activity.samples[0].time.timestamp(),
         sport: activity.sport,
         view,
         metrics: metrics::compute(&track),
@@ -176,7 +189,12 @@ pub fn import_file(
         return Ok((ImportOutcome::Duplicate { activity_id }, None));
     }
     let (xml, gpx) = read_as_tcx(path)?;
-    if pending::needs_route(&tcx::parse(&xml)?) {
+    let activity = tcx::parse(&xml)?;
+    if pending::needs_route(&activity) {
+        let start = activity.samples[0].time.timestamp();
+        if sources::was_deleted(conn, &Origin::of_file(&file_id), start)? {
+            return Ok((ImportOutcome::Deleted, None));
+        }
         pending::keep(imports_dir, &file_id, &xml)?;
         return Ok((ImportOutcome::NeedsRoute { file_id }, None));
     }
@@ -191,8 +209,9 @@ pub fn import_file(
     )
 }
 
-/// Stores a new activity from a TCX document and archives it with `extra` files, unless an
-/// activity on the same day with about the same distance exists.
+/// Stores a new activity from a TCX document and archives it with `extra` files, unless it was
+/// deleted before or an activity on the same day with about the same distance exists. A skipped
+/// copy from the same time is remembered with that one, so deleting it covers both.
 fn import_tcx(
     conn: &mut Connection,
     file_id: &str,
@@ -202,13 +221,19 @@ fn import_tcx(
     language: &str,
 ) -> AppResult<(ImportOutcome, Option<WeatherPoint>)> {
     let processed = process(file_id, xml, body_weight(conn)?)?;
+    let origin = &processed.origin;
+    let start = processed.file_start;
+    if sources::was_deleted(conn, origin, start)? {
+        return Ok((ImportOutcome::Deleted, None));
+    }
     let day = processed
         .metrics
         .start
         .with_timezone(&chrono::Local)
         .format("%Y-%m-%d")
         .to_string();
-    if let Some(activity_id) = similar_activity(conn, &day, processed.metrics.distance)? {
+    if let Some(activity_id) = similar_activity(conn, &day, processed.metrics.distance, start)? {
+        sources::remember_skipped(conn, activity_id, origin, start)?;
         return Ok((ImportOutcome::Similar { activity_id }, None));
     }
     let activity_id = store(conn, &processed, None, language)?;
@@ -225,8 +250,14 @@ fn same_distance(a: f64, b: f64) -> bool {
     (a - b).abs() <= (0.01 * a.max(b)).max(0.05)
 }
 
-/// An existing activity on the same local day ("YYYY-MM-DD") with about the same distance (km).
-pub fn similar_activity(conn: &Connection, day: &str, distance: f64) -> AppResult<Option<i64>> {
+/// An existing activity on the same local day ("YYYY-MM-DD") with about the same distance (km);
+/// of several, one recorded at `start` (Unix seconds) comes first.
+pub fn similar_activity(
+    conn: &Connection,
+    day: &str,
+    distance: f64,
+    start: i64,
+) -> AppResult<Option<i64>> {
     let mut stmt = conn.prepare(
         "SELECT id, distance FROM activities
          WHERE date(date, 'unixepoch', 'localtime') = ?1 AND distance IS NOT NULL",
@@ -234,10 +265,17 @@ pub fn similar_activity(conn: &Connection, day: &str, distance: f64) -> AppResul
     let candidates: Vec<(i64, f64)> = stmt
         .query_map([day], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<Result<_, _>>()?;
-    Ok(candidates
-        .into_iter()
-        .find(|(_, d)| same_distance(*d, distance))
-        .map(|(id, _)| id))
+    let mut first = None;
+    for (id, d) in candidates {
+        if !same_distance(d, distance) {
+            continue;
+        }
+        if sources::same_start(conn, id, start)? {
+            return Ok(Some(id));
+        }
+        first.get_or_insert(id);
+    }
+    Ok(first)
 }
 
 /// Start of a TCX or GPX file, read from its first trackpoint time without parsing the whole
@@ -650,7 +688,7 @@ fn mark_data_fix(db: &Db, name: &str) -> AppResult<()> {
 /// clock jump ([`fix_clock_jumps`]), calories and power from the ACSM estimates
 /// ([`recompute_energy`]), pauses and segment cuts ([`recompute_pauses_and_segments`]), then
 /// best segments across a clock running backwards, then the grade-adjusted pace
-/// ([`recompute_grade_adjusted_pace`]). Returns where to look the weather up again.
+/// ([`recompute_grade_adjusted_pace`]), then the start of each activity's file. Returns where to look the weather up again.
 pub fn apply_data_fixes(
     db: &Db,
     imports_dir: &Path,
@@ -680,6 +718,17 @@ pub fn apply_data_fixes(
         recompute_grade_adjusted_pace(db, imports_dir)?;
         mark_data_fix(db, "grade-adjusted-pace")?;
     }
+    // Activities from before the upgrade learn when their file starts, see `db::sources`.
+    if !data_fix_applied(db, "file-start")? {
+        update_archived(db, imports_dir, |tx, activity_id, processed| {
+            tx.execute(
+                "UPDATE activities SET file_start = ?1 WHERE id = ?2",
+                params![processed.file_start, activity_id],
+            )?;
+            Ok(())
+        })?;
+        mark_data_fix(db, "file-start")?;
+    }
     Ok(weather)
 }
 
@@ -697,8 +746,8 @@ pub(crate) fn store(
         None => {
             tx.execute(
                 "INSERT INTO activities (distance, activity_type, comment, title, duration, date,
-                    calories, file_id, elevation_gain, edited, new)
-                 VALUES (?1, ?2, '', ?3, ?4, ?5, ?6, ?7, ?8, 0, 1)",
+                    calories, file_id, elevation_gain, edited, new, source, source_id, file_start)
+                 VALUES (?1, ?2, '', ?3, ?4, ?5, ?6, ?7, ?8, 0, 1, ?9, ?10, ?11)",
                 params![
                     m.distance,
                     p.sport,
@@ -707,7 +756,10 @@ pub(crate) fn store(
                     m.start.timestamp(),
                     m.calories,
                     p.file_id,
-                    m.elevation_gain
+                    m.elevation_gain,
+                    p.origin.source,
+                    p.origin.id,
+                    p.file_start
                 ],
             )?;
             tx.last_insert_rowid()
