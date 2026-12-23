@@ -25,5 +25,8 @@ for (const b of builds.data) {
     `internal=${beta?.attributes.internalBuildState}, encryption-declared=${b.attributes.usesNonExemptEncryption}, groups=[${groups.join(', ')}]`)
 }
 if (!builds.data.length) console.log('No builds')
-for (const g of (await get(`/v1/apps/${app.id}/betaGroups?include=betaTesters&limit=50`)).data)
-  console.log(`Group "${g.attributes.name}": internal=${g.attributes.isInternalGroup}, all-builds=${g.attributes.hasAccessToAllBuilds}, testers=${g.relationships.betaTesters?.data?.length ?? '?'}`)
+for (const g of (await get(`/v1/apps/${app.id}/betaGroups?limit=50`)).data) {
+  const testers = (await get(`/v1/betaGroups/${g.id}/betaTesters?limit=50`)).data
+  console.log(`Group "${g.attributes.name}": internal=${g.attributes.isInternalGroup}, all-builds=${g.attributes.hasAccessToAllBuilds}, ` +
+    `testers=${testers.length} (invite states: ${testers.map(t => t.attributes.state).join(', ') || 'none'})`)
+}
