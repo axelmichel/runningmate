@@ -121,7 +121,8 @@ pub fn source(conn: &Connection, imports_dir: &Path, file_id: &str) -> AppResult
 
 /// Imports a pending file with its drawn route. When it becomes an activity (or one with its
 /// name exists), the pending file moves to the activity's original archive, so the fix can be
-/// reverted like any other; when a similar activity exists, it stays pending.
+/// reverted like any other; when a similar activity exists, it stays pending. A file of a
+/// deleted activity is never imported, so it is dropped.
 pub fn import(
     conn: &mut Connection,
     file_id: &str,
@@ -143,8 +144,12 @@ pub fn import(
         imports_dir,
         language,
     )?;
-    if let (ImportOutcome::Imported { .. }, _) = result {
-        std::fs::rename(&pending, archive::original_path(imports_dir, file_id))?;
+    match result.0 {
+        ImportOutcome::Imported { .. } => {
+            std::fs::rename(&pending, archive::original_path(imports_dir, file_id))?;
+        }
+        ImportOutcome::Deleted => std::fs::remove_file(&pending)?,
+        _ => {}
     }
     Ok(result)
 }

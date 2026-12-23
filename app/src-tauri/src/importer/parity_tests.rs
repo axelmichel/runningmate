@@ -788,4 +788,220 @@ fn a_file_without_gps_waits_for_its_drawn_route() {
     );
     assert!(revert_fix(&mut conn, activity_id, &imports, "en").is_err());
     assert!(archive::archive_path(&imports, "treadmill").exists());
+
+    // Deleted, the file is not kept for another route.
+    activities::delete(&mut conn, activity_id).unwrap();
+    let (outcome, _) = import_file(&mut conn, &source, &imports, "en").unwrap();
+    assert_eq!(outcome, ImportOutcome::Deleted);
+    assert!(pending::list(&imports).unwrap().is_empty());
+
+    // One that was still waiting when its activity was deleted is refused as well.
+    pending::keep(
+        &imports,
+        "treadmill",
+        &std::fs::read_to_string(&source).unwrap(),
+    )
+    .unwrap();
+    let edit = FixEdit {
+        from: found.samples[0].time,
+        to: found.samples[600].time,
+        path: vec![(48.0, 2.0), (48.0 + 1800.0 / 111_200.0, 2.0)],
+    };
+    let (outcome, _) = pending::import(&mut conn, "treadmill", &[edit], &imports, "en").unwrap();
+    assert_eq!(outcome, ImportOutcome::Deleted);
+    assert!(pending::list(&imports).unwrap().is_empty());
+}
+
+#[test]
+fn deleted_activities_are_not_imported_again() {
+    use crate::db::{Db, activities, connectors};
+
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let dir = tempfile::tempdir().unwrap();
+    let copy = |name: &str| {
+        let path = dir.path().join(name);
+        std::fs::copy(fixtures.join("synthetic_run.tcx"), &path).unwrap();
+        path
+    };
+    let imports = dir.path().join("imports");
+    let db = Db::open_in_memory().unwrap();
+    let mut conn = db.conn().unwrap();
+    let import = |conn: &mut rusqlite::Connection, path: &Path| {
+        import_file(conn, path, &imports, "en").unwrap().0
+    };
+
+    let source = copy("synthetic_run.tcx");
+    let ImportOutcome::Imported { activity_id } = import(&mut conn, &source) else {
+        panic!("expected an import");
+    };
+    let detail = activities::get(&conn, activity_id).unwrap();
+    assert_eq!(detail.source.as_deref(), Some("file"));
+    assert_eq!(detail.source_id.as_deref(), Some("synthetic_run"));
+
+    // The same run from Garmin and under another name is skipped, and remembered with it.
+    let garmin = copy("garmin_activity_2025-05-06_99.tcx");
+    assert_eq!(
+        import(&mut conn, &garmin),
+        ImportOutcome::Similar { activity_id }
+    );
+    let other = copy("same_run.tcx");
+    assert_eq!(
+        import(&mut conn, &other),
+        ImportOutcome::Similar { activity_id }
+    );
+    // A second device started ten minutes earlier: every skipped copy counts, not just the last.
+    let third = dir.path().join("second_device.tcx");
+    let shifted = std::fs::read_to_string(fixtures.join("synthetic_run.tcx"))
+        .unwrap()
+        .replace("<Time>2025-03-01T07:3", "<Time>2025-03-01T07:2")
+        .replace("<Time>2025-03-01T07:4", "<Time>2025-03-01T07:3");
+    std::fs::write(&third, shifted).unwrap();
+    assert_eq!(
+        import(&mut conn, &third),
+        ImportOutcome::Similar { activity_id }
+    );
+    // Skipping doesn't claim a link to a service.
+    assert!(connectors::links(&conn, activity_id).unwrap().is_empty());
+
+    activities::delete(&mut conn, activity_id).unwrap();
+    for path in [&source, &garmin, &other, &third] {
+        assert_eq!(import(&mut conn, path), ImportOutcome::Deleted, "{path:?}");
+    }
+    assert_eq!(
+        activities::count(&conn, ViewMode::All, &Default::default()).unwrap(),
+        0
+    );
+
+    // Another activity that happens to have a deleted file's name is imported.
+    let later = std::fs::read_to_string(fixtures.join("synthetic_run.tcx"))
+        .unwrap()
+        .replace("<Time>2025-03-01", "<Time>2025-03-02");
+    std::fs::write(&source, later).unwrap();
+    assert!(matches!(
+        import(&mut conn, &source),
+        ImportOutcome::Imported { .. }
+    ));
+}
+
+#[test]
+fn garmin_downloads_store_their_id() {
+    use crate::db::{Db, activities};
+
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("garmin_activity_2025-05-06_99.tcx");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/synthetic_run.tcx");
+    std::fs::copy(fixture, &source).unwrap();
+    let db = Db::open_in_memory().unwrap();
+    let mut conn = db.conn().unwrap();
+    let (outcome, _) = import_file(&mut conn, &source, dir.path(), "en").unwrap();
+    let ImportOutcome::Imported { activity_id } = outcome else {
+        panic!("expected an import");
+    };
+    let detail = activities::get(&conn, activity_id).unwrap();
+    assert_eq!(detail.source.as_deref(), Some("garmin"));
+    assert_eq!(detail.source_id.as_deref(), Some("99"));
+
+    let stored: (String, String) = conn
+        .query_row("SELECT source, source_id FROM activities", [], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .unwrap();
+    assert_eq!(stored, ("garmin".into(), "99".into()));
+
+    // Rows without a source (written by the Python app) are read from the file name.
+    conn.execute("UPDATE activities SET source = NULL, source_id = NULL", [])
+        .unwrap();
+    let detail = activities::get(&conn, activity_id).unwrap();
+    assert_eq!(detail.source_id.as_deref(), Some("99"));
+}
+
+/// Imports `tests/fixtures/synthetic_run.tcx`, changed by `change`, as `name` in `dir`.
+fn import_changed(
+    conn: &mut rusqlite::Connection,
+    dir: &Path,
+    name: &str,
+    change: impl Fn(String) -> String,
+) -> ImportOutcome {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/synthetic_run.tcx");
+    let path = dir.join(name);
+    std::fs::write(&path, change(std::fs::read_to_string(fixture).unwrap())).unwrap();
+    import_file(conn, &path, &dir.join("imports"), "en")
+        .unwrap()
+        .0
+}
+
+#[test]
+fn deleting_does_not_block_the_same_distance_at_another_time() {
+    use crate::db::{Db, activities};
+
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open_in_memory().unwrap();
+    let mut conn = db.conn().unwrap();
+    let evening = |xml: String| xml.replace("<Time>2025-03-01T07", "<Time>2025-03-01T18");
+    let ImportOutcome::Imported { activity_id } =
+        import_changed(&mut conn, dir.path(), "there.tcx", |xml| xml)
+    else {
+        panic!("expected an import");
+    };
+    assert_eq!(
+        import_changed(&mut conn, dir.path(), "back.tcx", evening),
+        ImportOutcome::Similar { activity_id }
+    );
+    activities::delete(&mut conn, activity_id).unwrap();
+    assert!(matches!(
+        import_changed(&mut conn, dir.path(), "back.tcx", evening),
+        ImportOutcome::Imported { .. }
+    ));
+}
+
+#[test]
+fn a_deleted_file_is_known_by_its_own_start_not_the_date() {
+    use crate::db::{Db, activities};
+
+    let dir = tempfile::tempdir().unwrap();
+    let imports = dir.path().join("imports");
+    let db = Db::open_in_memory().unwrap();
+    // No GPS for the first quarter of an hour.
+    let late_gps = |xml: String| {
+        let mut parts: Vec<String> = xml.split("<Trackpoint>").map(String::from).collect();
+        for part in parts.iter_mut().skip(1).take(900) {
+            let from = part.find("<Position>").unwrap();
+            let to = part.find("</Position>").unwrap() + "</Position>".len();
+            part.replace_range(from..to, "");
+        }
+        parts.join("<Trackpoint>")
+    };
+    let first_time = chrono::DateTime::parse_from_rfc3339("2025-03-01T07:30:01Z")
+        .unwrap()
+        .timestamp();
+    for upgraded in [false, true] {
+        let mut conn = db.conn().unwrap();
+        let ImportOutcome::Imported { activity_id } =
+            import_changed(&mut conn, dir.path(), "late.tcx", late_gps)
+        else {
+            panic!("expected an import");
+        };
+        // The date as corrected by hand or moved by a drawn route.
+        conn.execute("UPDATE activities SET date = date + 3600", [])
+            .unwrap();
+        if upgraded {
+            // Stored before the start of the file was.
+            conn.execute_batch("UPDATE activities SET file_start = NULL; DELETE FROM data_fixes;")
+                .unwrap();
+            drop(conn);
+            apply_data_fixes(&db, &imports, "en").unwrap();
+            conn = db.conn().unwrap();
+        }
+        let start: i64 = conn
+            .query_row("SELECT file_start FROM activities", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(start, first_time);
+
+        activities::delete(&mut conn, activity_id).unwrap();
+        assert_eq!(
+            import_changed(&mut conn, dir.path(), "late.tcx", late_gps),
+            ImportOutcome::Deleted
+        );
+        conn.execute("DELETE FROM deleted_sources", []).unwrap();
+    }
 }

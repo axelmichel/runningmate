@@ -6,6 +6,10 @@ export type ImportSummary = { imported: number, duplicates: number, failed: numb
  */
 needsRoute: number, 
 /**
+ * Activities deleted before, left out.
+ */
+deleted: number, 
+/**
  * Stopped early by the user.
  */
 cancelled: boolean, };

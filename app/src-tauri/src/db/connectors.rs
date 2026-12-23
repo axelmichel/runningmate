@@ -21,7 +21,7 @@ pub enum Direction {
 }
 
 impl Direction {
-    fn as_str(self) -> &'static str {
+    pub(super) fn as_str(self) -> &'static str {
         match self {
             Self::Import => "import",
             Self::Export => "export",
@@ -29,6 +29,9 @@ impl Direction {
     }
 }
 
+/// Links an activity to its copy in a service. Without an ID the known one stays, unless the
+/// direction changes: an import link's ID may be another activity's (up to version 1.0.0) and
+/// must not pass for the upload's.
 pub fn link(
     conn: &Connection,
     activity_id: i64,
@@ -39,7 +42,9 @@ pub fn link(
     conn.execute(
         "INSERT INTO connector_links (activity_id, connector, remote_id, direction, linked_at)
          VALUES (?1, ?2, ?3, ?4, ?5)
-         ON CONFLICT (activity_id, connector) DO UPDATE SET remote_id = excluded.remote_id,
+         ON CONFLICT (activity_id, connector) DO UPDATE SET
+            remote_id = CASE WHEN excluded.direction = direction
+                THEN COALESCE(excluded.remote_id, remote_id) ELSE excluded.remote_id END,
             direction = excluded.direction, linked_at = excluded.linked_at",
         params![
             activity_id,
@@ -125,6 +130,20 @@ pub fn export_candidates(
 mod tests {
     use super::*;
     use crate::db::{Db, activities::tests::insert_activity};
+
+    #[test]
+    fn linking_again_without_an_id_keeps_the_known_one_of_the_same_direction() {
+        let db = crate::db::Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        let id = || links(&conn, 1).unwrap()[0].remote_id.clone();
+        link(&conn, 1, GARMIN, Some("555"), Direction::Export).unwrap();
+        link(&conn, 1, GARMIN, None, Direction::Export).unwrap();
+        assert_eq!(id().as_deref(), Some("555"));
+        // An upload Garmin reports no ID for doesn't take over an import's.
+        link(&conn, 1, GARMIN, Some("556"), Direction::Import).unwrap();
+        link(&conn, 1, GARMIN, None, Direction::Export).unwrap();
+        assert_eq!(id(), None);
+    }
 
     #[test]
     fn candidates_skip_linked_and_garmin_files() {

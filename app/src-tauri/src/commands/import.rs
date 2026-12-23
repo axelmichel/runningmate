@@ -153,6 +153,8 @@ pub struct ImportSummary {
     pub failed: usize,
     /// Files without GPS, waiting for their route to be drawn.
     pub needs_route: usize,
+    /// Activities deleted before, left out.
+    pub deleted: usize,
     /// Stopped early by the user.
     pub cancelled: bool,
 }
@@ -219,6 +221,7 @@ impl ImportSummary {
             ImportOutcome::Imported { .. } => self.imported += 1,
             ImportOutcome::Duplicate { .. } | ImportOutcome::Similar { .. } => self.duplicates += 1,
             ImportOutcome::NeedsRoute { .. } => self.needs_route += 1,
+            ImportOutcome::Deleted => self.deleted += 1,
             ImportOutcome::Failed { .. } => self.failed += 1,
         }
     }
@@ -374,6 +377,14 @@ mod tests {
         )
         .unwrap();
         path
+    }
+
+    #[test]
+    fn counts_deleted_activities_apart() {
+        let mut summary = ImportSummary::default();
+        summary.count(&ImportOutcome::Deleted);
+        assert_eq!(summary.deleted, 1);
+        assert_eq!(summary.duplicates + summary.imported + summary.failed, 0);
     }
 
     #[test]

@@ -7,7 +7,10 @@ use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter, typ
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::value::{bool_or, opt_f64, opt_i64, opt_string};
+use super::{
+    sources,
+    value::{bool_or, opt_f64, opt_i64, opt_string},
+};
 use crate::{
     activity_type::ViewMode,
     error::{AppError, AppResult},
@@ -431,6 +434,10 @@ pub struct ActivityDetail {
     #[ts(type = "number | null")]
     pub calories: Option<i64>,
     pub file_id: Option<String>,
+    /// Where the activity comes from: "file", "garmin" or "apple_health".
+    pub source: Option<String>,
+    /// The source's own ID of the activity (for a file its name without extension).
+    pub source_id: Option<String>,
     /// Imported but not yet reviewed.
     pub is_new: bool,
     pub edited: bool,
@@ -569,6 +576,9 @@ pub fn get(conn: &Connection, id: i64) -> AppResult<ActivityDetail> {
         steps("avg_gap"),
     );
 
+    let origin = sources::origin(conn, id)?;
+    let (source, source_id) = origin.map_or((None, None), |o| (Some(o.source), o.id));
+
     Ok(conn.query_row(&sql, [id], |row| {
         let equipment = match opt_i64(row, "equipment_id")? {
             Some(equipment_id) => Some(AssignedEquipment {
@@ -599,6 +609,8 @@ pub fn get(conn: &Connection, id: i64) -> AppResult<ActivityDetail> {
             elevation_gain: opt_f64(row, "elevation_gain")?,
             calories: opt_i64(row, "calories")?,
             file_id: opt_string(row, "file_id")?,
+            source: source.clone(),
+            source_id: source_id.clone(),
             is_new: bool_or(row, "new", false)?,
             edited,
             avg_speed: opt_f64(row, "avg_speed")?,
@@ -741,8 +753,8 @@ pub struct DeletedFiles {
 
 /// Deletes an activity with everything belonging to it: its per-type row, splits, weather,
 /// photo and video rows and derived data. A training session it was linked to stays, unlinked;
-/// segments drawn on it stay too. The assigned shoe or bike gives the distance back. Returns the
-/// files to remove.
+/// segments drawn on it stay too. The assigned shoe or bike gives the distance back. Its sources
+/// are remembered, so it isn't imported again. Returns the files to remove.
 pub fn delete(conn: &mut Connection, id: i64) -> AppResult<DeletedFiles> {
     let view = ViewMode::from_activity_type(&activity_type_of(conn, id)?);
     let tx = conn.transaction()?;
@@ -757,6 +769,7 @@ pub fn delete(conn: &mut Connection, id: i64) -> AppResult<DeletedFiles> {
             .collect::<rusqlite::Result<Vec<String>>>()?
     };
     add_to_equipment(&tx, id, -distance_of(&tx, id)?)?;
+    sources::remember_deleted(&tx, id)?;
     if let Some(table) = view.table() {
         tx.execute(&format!("DELETE FROM {table} WHERE activity_id = ?1"), [id])?;
     }
