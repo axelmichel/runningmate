@@ -1,0 +1,83 @@
+import 'model.dart';
+
+/// Reads Apple Health. The app only knows this interface; tests use a fake.
+///
+/// Apple Health does not tell whether read access was denied: such reads are just empty.
+/// Every read can throw [HealthAccessDenied] when Apple Health reports missing access itself.
+abstract interface class HealthSource {
+  /// Asks for read access to every [HealthKind]. iOS shows its sheet only the first time.
+  /// Throws [HealthRequestFailed] when that is not possible.
+  Future<void> requestAccess();
+
+  /// The [limit] newest workouts, newest first, without route and heart rate.
+  Future<List<Workout>> newestWorkouts(int limit);
+
+  /// The routes that start in the range.
+  Future<List<HealthRoute>> routes(DateTime from, DateTime to);
+
+  /// The heart rate, resting heart rate, HRV, weight or VO2max entries that start in the range.
+  Future<List<HealthSample>> samples(
+    HealthKind kind,
+    DateTime from,
+    DateTime to,
+  );
+
+  /// The periods asleep that start in the range, in any order; they can overlap.
+  Future<List<HealthEntry>> asleep(DateTime from, DateTime to);
+
+  /// Steps in the range, with those counted by several devices at once only counted once.
+  Future<int> steps(DateTime from, DateTime to);
+
+  /// Every entry of [kind] there is, in batches. Cancelling stops the read.
+  Stream<List<HealthEntry>> allEntries(HealthKind kind);
+}
+
+/// Apple Health reports that the app has no access.
+class HealthAccessDenied implements Exception {
+  const HealthAccessDenied();
+}
+
+/// The request for access failed, which says nothing about what the user allowed: for example,
+/// the device has no Apple Health.
+class HealthRequestFailed implements Exception {
+  const HealthRequestFailed();
+}
+
+/// An entry with its period and the app or device that wrote it.
+class HealthEntry {
+  const HealthEntry({
+    required this.start,
+    required this.end,
+    required this.sourceId,
+    required this.sourceName,
+  });
+
+  final DateTime start;
+  final DateTime end;
+  final String sourceId;
+  final String sourceName;
+}
+
+class HealthSample extends HealthEntry {
+  const HealthSample({
+    required super.start,
+    required super.end,
+    required super.sourceId,
+    required super.sourceName,
+    required this.value,
+  });
+
+  final double value;
+}
+
+class HealthRoute extends HealthEntry {
+  const HealthRoute({
+    required super.start,
+    required super.end,
+    required super.sourceId,
+    required super.sourceName,
+    required this.points,
+  });
+
+  final List<RoutePoint> points;
+}
