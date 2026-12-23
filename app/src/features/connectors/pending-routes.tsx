@@ -26,7 +26,13 @@ import { formatDateTime, formatDuration, formatNumber } from "@/lib/format";
 const PENDING_KEY = ["activities", "pendingRoutes"];
 
 /** Draws the whole route of a file without GPS, then imports it. */
-function DrawRouteDialog({ file, onClose }: { file: PendingRoute | null; onClose: () => void }) {
+export function DrawRouteDialog({
+  file,
+  onClose,
+}: {
+  file: PendingRoute | null;
+  onClose: () => void;
+}) {
   const queryClient = useQueryClient();
   const { data: source } = useQuery({
     queryKey: ["pendingFixSource", file?.fileId],
@@ -42,6 +48,12 @@ function DrawRouteDialog({ file, onClose }: { file: PendingRoute | null; onClose
       invalidateTraining(queryClient);
       if (outcome.status === "similar") {
         toast.info(t("Already there (same day and distance)"));
+        return;
+      }
+      if (outcome.status === "deleted") {
+        // The file is gone from the list, so there is nothing left to draw.
+        toast.info(t("Deleted before, not imported again"));
+        onClose();
         return;
       }
       toast.success(
