@@ -1,0 +1,252 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:runningmate_companion/health/health_kit_source.dart';
+import 'package:runningmate_companion/health/health_source.dart';
+import 'package:runningmate_companion/health/model.dart';
+import 'package:runningmate_companion/sport_names.dart';
+
+/// Runs the real plugin against a native side that answers like HealthKit's.
+void main() {
+  final messenger =
+      TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+  const channel = MethodChannel('flutter_health');
+  final start = DateTime(2030, 5, 20, 8);
+  final end = DateTime(2030, 5, 20, 9);
+
+  final source = HealthKitSource();
+  late List<MethodCall> calls;
+  late Object? Function(MethodCall call) answer;
+
+  setUp(() {
+    calls = [];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return answer(call);
+    });
+  });
+  tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+  Map<String, Object?> point([Map<String, Object?> more = const {}]) => {
+    'uuid': 'id-1',
+    'date_from': start.millisecondsSinceEpoch,
+    'date_to': end.millisecondsSinceEpoch,
+    'source_id': 'com.example.watch',
+    'source_name': 'Watch',
+    'recording_method': 2,
+    ...more,
+  };
+
+  /// Answers reads of [type] with [points], those of other types with nothing.
+  void answerWith(String type, List<Object?> points) {
+    answer = (call) => {
+      'data': (call.arguments as Map)['dataTypeKey'] == type
+          ? points
+          : <Object?>[],
+      'nextPageToken': null,
+    };
+  }
+
+  List<Object?> readTypes() => [
+    for (final call in calls)
+      if (call.method == 'getDataPage') (call.arguments as Map)['dataTypeKey'],
+  ];
+
+  group('access', () {
+    test('asks to read exactly the needed kinds and to write none', () async {
+      answer = (_) => true;
+      await source.requestAccess();
+      final arguments = calls.single.arguments as Map;
+      expect(calls.single.method, 'requestAuthorization');
+      expect((arguments['types'] as List).toSet(), {
+        'WORKOUT',
+        'WORKOUT_ROUTE',
+        'HEART_RATE',
+        'RESTING_HEART_RATE',
+        'HEART_RATE_VARIABILITY_SDNN',
+        // All one kind, sleep, in HealthKit.
+        'SLEEP_ASLEEP',
+        'SLEEP_LIGHT',
+        'SLEEP_DEEP',
+        'SLEEP_REM',
+        'SLEEP_AWAKE',
+        'SLEEP_IN_BED',
+        'WEIGHT',
+        'VO2_MAX',
+        'STEPS',
+      });
+      // 0 is read only.
+      expect(arguments['permissions'], everyElement(0));
+      expect(
+        arguments['permissions'],
+        hasLength((arguments['types'] as List).length),
+      );
+    });
+
+    test('reports a request that HealthKit could not complete', () {
+      answer = (_) => false;
+      expect(source.requestAccess(), throwsA(isA<HealthRequestFailed>()));
+    });
+
+    test('reports missing access in every kind of read', () async {
+      answer = (_) => throw PlatformException(code: 'PERMISSION_DENIED');
+      final denied = throwsA(isA<HealthAccessDenied>());
+      await expectLater(source.newestWorkouts(1), denied);
+      await expectLater(source.steps(start, end), denied);
+      await expectLater(source.allEntries(HealthKind.steps).toList(), denied);
+    });
+
+    test('passes other errors on', () async {
+      answer = (_) => throw PlatformException(code: 'DEVICE_LOCKED');
+      final passedOn = throwsA(isNot(isA<HealthAccessDenied>()));
+      await expectLater(source.newestWorkouts(1), passedOn);
+      await expectLater(source.allEntries(HealthKind.steps).toList(), passedOn);
+    });
+  });
+
+  test('reads the newest workouts', () async {
+    answerWith('WORKOUT', [
+      point({
+        'workoutActivityType': 'RUNNING_TREADMILL',
+        'totalDistance': 10000.4,
+        'totalDistanceUnit': 'METER',
+        'totalEnergyBurned': 600.0,
+        'totalEnergyBurnedUnit': 'KILOCALORIE',
+        'duration': 3000.5,
+      }),
+    ]);
+    final workout = (await source.newestWorkouts(5)).single;
+    expect((calls.last.arguments as Map)['limit'], 5);
+    expect((calls.last.arguments as Map)['newestFirst'], isTrue);
+    expect(workout.id, 'id-1');
+    expect(workout.sport, 'running_treadmill');
+    expect((workout.start, workout.end), (start, end));
+    expect(workout.duration, const Duration(milliseconds: 3000500));
+    expect(
+      (workout.sourceId, workout.sourceName),
+      ('com.example.watch', 'Watch'),
+    );
+    expect((workout.distanceMeters, workout.energyKcal), (10000, 600));
+  });
+
+  test('a workout without distance, energy and duration', () async {
+    answerWith('WORKOUT', [
+      point({'workoutActivityType': 'YOGA', 'totalDistance': 0.0}),
+    ]);
+    final workout = (await source.newestWorkouts(5)).single;
+    expect((workout.distanceMeters, workout.energyKcal), (null, null));
+    expect(workout.duration, const Duration(hours: 1));
+  });
+
+  test('tells indoor rides and walks from those outdoors', () async {
+    for (final (type, indoor, sport) in [
+      ('BIKING', true, 'biking_stationary'),
+      ('BIKING', false, 'biking'),
+      ('BIKING', null, 'biking'),
+      ('WALKING', true, 'walking_treadmill'),
+      ('WALKING', null, 'walking'),
+      ('YOGA', true, 'yoga'),
+    ]) {
+      answerWith('WORKOUT', [
+        point({'workoutActivityType': type, 'indoorWorkout': indoor}),
+      ]);
+      expect((await source.newestWorkouts(1)).single.sport, sport);
+      expect(sportNames, contains(sport));
+    }
+  });
+
+  test('reads routes with their points', () async {
+    answerWith('WORKOUT_ROUTE', [
+      point({
+        'route': [
+          {
+            'latitude': 1.5,
+            'longitude': 2.5,
+            'altitude': 3.5,
+            'timestamp': start.millisecondsSinceEpoch,
+          },
+          {
+            'latitude': 1.6,
+            'longitude': 2.6,
+            'timestamp': end.millisecondsSinceEpoch,
+          },
+        ],
+      }),
+    ]);
+    final route = (await source.routes(start, end)).single;
+    expect(
+      (route.start, route.end, route.sourceId),
+      (start, end, 'com.example.watch'),
+    );
+    expect(
+      [
+        for (final point in route.points)
+          (point.time, point.latitude, point.longitude, point.altitude),
+      ],
+      [(start, 1.5, 2.5, 3.5), (end, 1.6, 2.6, null)],
+    );
+  });
+
+  test('reads each kind of value from its HealthKit type', () async {
+    for (final (kind, type) in [
+      (HealthKind.heartRate, 'HEART_RATE'),
+      (HealthKind.restingHeartRate, 'RESTING_HEART_RATE'),
+      (HealthKind.hrv, 'HEART_RATE_VARIABILITY_SDNN'),
+      (HealthKind.weight, 'WEIGHT'),
+      (HealthKind.vo2max, 'VO2_MAX'),
+    ]) {
+      answerWith(type, [
+        point({'value': 50.5}),
+      ]);
+      final sample = (await source.samples(kind, start, end)).single;
+      expect(
+        (sample.value, sample.start, sample.sourceName),
+        (50.5, start, 'Watch'),
+        reason: type,
+      );
+    }
+  });
+
+  test('time asleep leaves out lying awake and in bed', () async {
+    answerWith('SLEEP_DEEP', [point()]);
+    final periods = await source.asleep(start, end);
+    expect(readTypes(), [
+      'SLEEP_ASLEEP',
+      'SLEEP_LIGHT',
+      'SLEEP_DEEP',
+      'SLEEP_REM',
+    ]);
+    expect((periods.single.start, periods.single.end), (start, end));
+  });
+
+  test('asks HealthKit for the total of steps', () async {
+    answer = (_) => 4321;
+    expect(await source.steps(start, end), 4321);
+    expect(calls.single.method, 'getTotalStepsInInterval');
+    expect(
+      (calls.single.arguments as Map)['startTime'],
+      start.millisecondsSinceEpoch,
+    );
+    expect(
+      (calls.single.arguments as Map)['endTime'],
+      end.millisecondsSinceEpoch,
+    );
+  });
+
+  test('reads all entries page by page from the beginning', () async {
+    answer = (call) {
+      final first = (call.arguments as Map)['pageToken'] == null;
+      return {
+        'data': [
+          point({'uuid': first ? 'id-1' : 'id-2', 'value': 5}),
+        ],
+        'nextPageToken': first ? 'more' : null,
+      };
+    };
+    final pages = await source.allEntries(HealthKind.steps).toList();
+    expect(pages.map((page) => page.single.sourceId), [
+      'com.example.watch',
+      'com.example.watch',
+    ]);
+    expect(calls.map((call) => (call.arguments as Map)['startTime']), [0, 0]);
+  });
+}
