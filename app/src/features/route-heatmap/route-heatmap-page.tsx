@@ -3,7 +3,7 @@ import "leaflet/dist/leaflet.css";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import L, { type LatLngBoundsExpression, type LatLngTuple } from "leaflet";
 import { Flame, Loader2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, useMap } from "react-leaflet";
 
 import type { ActivityFilter } from "@/bindings/ActivityFilter";
@@ -60,17 +60,31 @@ function TrackLayer({ tracks, dark }: { tracks: LatLngTuple[][]; dark: boolean }
   return null;
 }
 
-/** Fits the tracks whenever the selection changes, and keeps the map sized to its container. */
-function FitTracks({ bounds }: { bounds: LatLngBoundsExpression | null }) {
+/**
+ * Fits the tracks when the selection changes, and keeps the map sized to its container. Tracks
+ * loaded again for the same selection leave zoom and position alone. `selection` is `null` while
+ * the tracks shown are still those of the one before.
+ */
+function FitTracks({
+  bounds,
+  selection,
+}: {
+  bounds: LatLngBoundsExpression | null;
+  selection: string | null;
+}) {
   const map = useMap();
+  const fitted = useRef<string | null>(null);
   useEffect(() => {
     const observer = new ResizeObserver(() => map.invalidateSize({ animate: false }));
     observer.observe(map.getContainer());
     return () => observer.disconnect();
   }, [map]);
   useEffect(() => {
+    if (selection === null || selection === fitted.current) return;
     if (bounds) map.fitBounds(bounds, { padding: [24, 24], animate: false });
-  }, [map, bounds]);
+    // Without tracks there was nothing to fit yet: the first ones to arrive still are.
+    fitted.current = bounds ? selection : null;
+  }, [map, bounds, selection]);
   return null;
 }
 
@@ -84,7 +98,7 @@ export function RouteHeatmapPage() {
   }, [range]);
   // Tracks are stored once per activity, so a result stays valid until activities change;
   // imports, edits and deletes invalidate the "activities" key.
-  const { data, isPending, isFetching } = useQuery({
+  const { data, isPending, isFetching, isPlaceholderData } = useQuery({
     queryKey: ["activities", "routeHeatmap", view, filter],
     queryFn: () => api.routeHeatmap(view, filter),
     staleTime: Infinity,
@@ -140,7 +154,10 @@ export function RouteHeatmapPage() {
           >
             <Basemap dark={dark} />
             <TrackLayer tracks={tracks} dark={dark} />
-            <FitTracks bounds={bounds} />
+            <FitTracks
+              bounds={bounds}
+              selection={isPlaceholderData ? null : JSON.stringify([view, filter])}
+            />
           </MapContainer>
           <MapCredit />
           {tracks.length === 0 && (
