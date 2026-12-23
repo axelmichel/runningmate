@@ -43,7 +43,7 @@ already has.
 Every source has optional **From** and **To** dates. With dates set, only activities in that period are imported;
 **Any time** clears them. Without dates:
 
-- Folder sync imports every new file.
+- Folder sync imports every new file, except those of [deleted](main-window.md#deleting) activities.
 - Garmin Connect imports everything since the last sync.
 
 After a folder sync or Garmin sync with dates, the next sync still starts where the last complete one ended, so
@@ -61,6 +61,8 @@ A bar and a list show each file as it is done:
   the same file.
 - **Already there (same day and distance)**: an activity on the same day with about the same distance (within 1 %,
   at least 50 m) exists, for example the same run recorded by your watch and your phone. The file is not imported.
+- **Deleted before, not imported again**: the file or Garmin activity belongs to an activity you
+  [deleted](main-window.md#deleting).
 - **No GPS: draw its route under Waiting for a route** (see below)
 - failed, with the reason
 
@@ -71,7 +73,8 @@ file; what was imported so far stays. While a sync runs, the dialog can't be clo
 A file with times but no GPS positions, such as a treadmill run or a watch with GPS off, isn't imported straight away.
 It is listed under **Waiting for a route** at the bottom of the Sync dialog, with its date, sport, duration and the
 distance the device measured. Click **Draw route**, then click the route you ran on the map, from start to finish, and
-save. Only then does it become an activity, with the same duplicate check as above. The bin icon removes a file from the
+save. Only then does it become an activity, with the same duplicate check as above; a file of an activity you deleted
+is refused and removed from the list. The bin icon removes a file from the
 list. Drawing on the map works as in the route fix editor of the [detail window](detail-window.md).
 
 ## After the import
