@@ -12,6 +12,7 @@ class SegmentedSwitch<T> extends StatelessWidget {
     required this.onChanged,
     this.columns,
     this.quiet = false,
+    this.unavailable = const {},
   });
 
   /// The values with their labels, from left to right.
@@ -24,6 +25,9 @@ class SegmentedSwitch<T> extends StatelessWidget {
 
   /// Marks the selected segment without the main colour.
   final bool quiet;
+
+  /// Values that cannot be picked yet. They look like the others; VoiceOver says they are dimmed.
+  final Set<T> unavailable;
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +66,7 @@ class SegmentedSwitch<T> extends StatelessWidget {
     final (value, label) = segment;
     return Semantics(
       button: true,
+      enabled: !unavailable.contains(value),
       selected: value == selected,
       inMutuallyExclusiveGroup: true,
       child: Material(
@@ -71,7 +76,7 @@ class SegmentedSwitch<T> extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.segmentedInner),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: () => onChanged(value),
+          onTap: unavailable.contains(value) ? null : () => onChanged(value),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: AppSpacing.tapTarget),
             // As high as the label needs, not as high as there is room.
