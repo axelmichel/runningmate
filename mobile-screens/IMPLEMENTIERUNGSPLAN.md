@@ -1,12 +1,12 @@
 # Implementierungsplan: Design der iPhone-App
 
-Stand: 24.12.2026. Arbeitsbranch: `feature/mobile-app-design`. Geprüft gegen `main` (90521c8), `origin/preview/companion` (391f71a) und `fix/ai-coach` (2a20254).
+Stand: 25.12.2026. Arbeitsbranch: `feature/mobile-app-design`. Geprüft gegen `main` (90521c8), `origin/preview/companion` (391f71a) und `fix/ai-coach` (2a20254).
 
 ## 1. Was in diesem Ordner liegt
 
 | Ordner | Inhalt |
 |---|---|
-| `png/hell`, `png/dunkel` | Alle zehn Screens als Bild, 2× (780 px breit) |
+| `png/hell`, `png/dunkel` | Alle Screens als Bild, 2× (780 px breit) |
 | `html` | Dieselben Screens zum Anklicken, offline im Browser. Einstieg: `html/01-uebersicht-monat-hell.html` |
 
 | Nr. | Screen | Ersetzt oder ergänzt in `mobile/lib` |
@@ -21,6 +21,16 @@ Stand: 24.12.2026. Arbeitsbranch: `feature/mobile-app-design`. Geprüft gegen `m
 | 08 | Mac koppeln | neu |
 | 09 | Auswertung | neu; Einstieg über eine Zeile in 04 |
 | 10 | Auswertung ohne Herzfrequenz | Zustand von 09 |
+| 11 | Tageswerte Tag | Tab „Tageswerte“, bisher `day_card.dart` |
+| 12 | Tageswerte Woche | neu |
+| 13 | Tageswerte Monat | neu |
+| 14 | Trends | neu; Einstieg über „Trend anzeigen“ in 13 |
+| 15 | Ziele | neu; Einstieg über „Alle zeigen“ in 12 und 13 |
+| 16 | Einstellungen | neu; Einstieg oben rechts in 06. `16b` zeigt das Eingabeblatt |
+| 17 | Einstellungen ohne Angaben | Zustand von 16 |
+| 18 | Herzfrequenzzonen | neu; Einstieg über 16 |
+| 19 | Herzfrequenzzonen ohne Maximalpuls | Zustand von 18 |
+| 20 | Angaben abgleichen | neu; erscheint beim Koppeln, wenn sich Angaben unterscheiden |
 
 Alle Werte in den Entwürfen sind Beispieldaten.
 
@@ -44,6 +54,9 @@ Alle Werte in den Entwürfen sind Beispieldaten.
 - **Strava:** zuerst mit deinen Zugangsdaten, für andere mit einem kleinen Server, der nur die Anmeldung abwickelt.
 - **Weitere Anbieter** kommen dazu. Garmin und Strava sind die ersten zwei, keine Sonderfälle.
 
+- **Tageswerte** (25.12.2026): Tag, Woche und Monat wie bei den Aktivitäten. Statt Ringen zeigt der Tag einen Tagesverlauf von 0 bis 24 Uhr.
+- **Einstellungen** (25.12.2026): Geburtstag, Geschlecht, Gewicht und Herzfrequenzzonen. Alle Angaben sind und bleiben freiwillig. Mit der Desktop-App werden sie nur abgeglichen, wenn sie benutzt wird.
+
 ### Offen
 
 | | Frage | Empfehlung | Nötig vor |
@@ -52,6 +65,7 @@ Alle Werte in den Entwürfen sind Beispieldaten.
 | O2 | Woher kommen die Kartendaten? | OpenStreetMap als Vektorkacheln, zum Beispiel über OpenFreeMap | Phase 3c |
 | O3 | Rust-Code teilen oder in Dart nachbauen? | Teilen | Phase 4 |
 | O4 | Wie koppeln iPhone und Mac? | Direkt im WLAN mit Code wie in Screen 08 | Phase 7 |
+| O5 | Soll es ein Schrittziel geben? Die Desktop-App kennt nur Distanz, Dauer, Höhenmeter und Anzahl. | Erst einmal nicht; der Vergleich mit dem üblichen Wert reicht | Phase 7b |
 
 ### Zu O1: Aufbau für beliebig viele Anbieter
 
@@ -132,6 +146,9 @@ Quelle ist `app/src/index.css`. Werte, die dort nicht stehen, sind mit * markier
 | Kachel Laufen* | `#FCE9EB` | `#35191C` |
 | Kachel Radfahren* | `#F0EAFB` | `#271D38` |
 | Kachel Gehen* | `#FDF0E6` | `#302217` |
+| Tageswerte: Schlaf* | `#DDD0E1` | `#3D2B45` |
+| Tageswerte: üblicher Bereich* | `#E3CFDD` | `#4A2D25` |
+| Tageswerte: übliche Schritte* | `#E6E6E6` | `#343434` |
 | Karte: Grund* | `#EFECF0` | `#211D23` |
 | Karte: Grünfläche* | `#DFEADD` | `#1C2922` |
 | Karte: Wasser* | `#DFE8F0` | `#16232E` |
@@ -167,7 +184,7 @@ Jeder nummerierte Schritt ist eine eigene Änderung im Sinn von `scope-lock` und
 3. Geist als Asset samt Lizenzdatei. Die Desktop-App nutzt das npm-Paket mit `woff2`; Flutter braucht `ttf` oder `otf`.
 4. Bausteine in `lib/widgets`: Karte, Umschalter (Tag/Woche/Monat, Tempo/Puls/Höhe), Wertkachel, Sportsymbol, Tab-Leiste.
 5. Sportsymbole: Läufer und Geher aus `app/src/components/icons.tsx` übernehmen, Fahrrad aus Lucide. Andere Sportarten aus `sport_names.dart` bekommen ein gemeinsames neutrales Symbol.
-6. `inventory_screen.dart` und `day_card.dart` übernehmen nur Farben und Schrift. Für „Tageswerte“ gibt es noch keinen Entwurf.
+6. `inventory_screen.dart` und `day_card.dart` übernehmen nur Farben und Schrift. Die neue Gestaltung der Tageswerte kommt mit Phase 3d.
 
 **Fertig, wenn** die App in beiden Modi mit den neuen Farben startet und alle Funktionen von vorher noch da sind.
 
@@ -240,6 +257,27 @@ MapLibre kann Vektorkacheln mit eigenem Stil zeichnen. Welches Flutter-Paket daf
 
 **Fertig, wenn** ein Lauf an einem bekannten Fluss diesen am richtigen Ort zeigt, in beiden Modi, auch im Flugmodus nach dem ersten Laden.
 
+### Phase 3d: Tageswerte (Screens 11 bis 14)
+
+Braucht nur Apple Health, weder Netz noch Mac. Sie hängt nicht von Phase 3c ab.
+
+1. **Daten:** `HealthSource.steps(from, to)` je Stunde abfragen, `asleep(from, to)` für den Schlafblock. Die übrigen Werte stehen in `DailyValues`. Stunden nur für den gezeigten Tag und den üblichen Verlauf laden, nicht für alle Tage im Voraus.
+2. **Berechnung ohne Oberfläche**, eigene Datei in `lib/health`:
+   - **Üblicher Bereich:** 10. bis 90. Perzentil der 60 Tage davor. In Trends gilt er für den gewählten Zeitraum. Vorschlag: erst ab 14 Messwerten zeigen, vorher nur den Wert.
+   - **Übliche Schritte:** Mittel je Stunde aus denselben 60 Tagen. „Üblich bis jetzt“ ist die Summe bis zur aktuellen Uhrzeit.
+   - **Training und Alltag:** Schritte im Zeitraum einer Aktivität zählen als Training, alle anderen als Alltag.
+   - **Schlaf** gehört zu dem Tag, an dem du aufwachst.
+3. **Tag (11):** Schlaf als Block, Alltagsschritte je Stunde als Balken, Aktivitäten in ihrer Sportfarbe, dahinter blass die üblichen Schritte. Aktivitätsblöcke haben immer volle Höhe und zeigen nur, wann etwas war. Die gestrichelte Linie für „jetzt“ gibt es nur heute. Tage mit Zeitumstellung haben 23 oder 25 Stunden.
+4. **Messwerte (11):** Schlaf, Ruhepuls, HRV, VO2max und Gewicht als Punkt im üblichen Bereich. Die Beschriftung nennt nur die Lage, etwa „niedriger als üblich“, ohne Wertung wie gut oder schlecht. Fehlt der Wert an diesem Tag, steht der letzte mit Datum da. Gibt es gar keinen, entfällt die Zeile.
+5. **Woche (12):** Schritte je Tag, geteilt in Alltag und Training, mit Linie für den üblichen Wert. Darunter jeder Messwert als Wochenschnitt mit Unterschied zur Vorwoche.
+6. **Monat (13):** Ein Messwert zur Auswahl, der Kalender füllt sich danach. Schritte beginnen bei null, die anderen Werte knapp unter dem Tiefstwert des Monats, sonst wären keine Unterschiede zu sehen. „Veränderung“ vergleicht den Monatsschnitt mit den Tagen davor; Vorschlag: mit dem Vormonat.
+7. **Trends (14):** 1, 3 oder 6 Monate oder 1 Jahr. Linie im 7-Tage-Schnitt, bei Gewicht und VO2max über 14 Tage, weil sie seltener gemessen werden. „Veränderung“ vergleicht den Anfang der Linie mit dem Ende. Darunter Kilometer pro Woche auf derselben Zeitachse. Ziehen liest einen Tag ab.
+8. **Ziele** erscheinen erst mit Phase 7b. Bis dahin entfällt der Abschnitt „Ziele“ in 12 und 13.
+
+**Tests:** Tag ohne Schlafdaten, Nacht über Mitternacht, Zeitumstellung, Aktivität über eine volle Stunde hinweg, weniger als 14 Messwerte, Messwert ohne jeden Eintrag, Jahreswechsel.
+
+**Fertig, wenn** die Schritte eines Tages mit Apple Health übereinstimmen und Alltag und Training zusammen genau diese Zahl ergeben.
+
 ### Phase 4: Eigener Speicher und gemeinsamer Kern
 
 Bisher liest die App Apple Health bei jedem Start neu. Für Konten braucht sie eigene Daten.
@@ -281,9 +319,25 @@ Bisher liest die App Apple Health bei jedem Start neu. Für Konten braucht sie e
 
 **Fertig, wenn** ein neuer Anbieter nur aus einem Modul, einem Listeneintrag und Texten besteht.
 
+### Phase 5c: Einstellungen (Screens 16 bis 19)
+
+Voraussetzung: Phase 4, weil die Angaben im gemeinsamen Speicher liegen. Muss vor Phase 6 fertig sein.
+
+1. **Angaben:** Geburtstag, Geschlecht, Gewicht, Maximalpuls, Ruhepuls. Jede ist einzeln leer, änderbar und entfernbar. Die App fragt nie beim Start danach und sperrt nichts. Fehlt etwas, nennt die Zeile, wofür die Angabe gut wäre.
+2. **Grenzen** wie am Desktop (`validation.ts`): Gewicht 20 bis 300 kg, Ruhepuls 30 bis 120, Maximalpuls 100 bis 230 und über dem Ruhepuls. Die Entwürfe prüfen Letzteres nicht.
+3. **Eingabe** in einem Blatt von unten (16b). „Fertig“ speichert, Schließen verwirft, „Entfernen“ leert. Tippen auf die Zahl öffnet die Tastatur, sonst dauert ein Sprung um 20 kg zu lange. Für den Geburtstag die Datumsauswahl von iOS nehmen.
+4. **Apple Health** ergänzt nur, was du nicht selbst angegeben hast. Das Gewicht folgt der letzten Messung. Der Ruhepuls (Schnitt der letzten 7 Tage) ist nur ein Vorschlag zum Antippen, sonst verschieben sich die Zonen nach Karvonen jeden Tag. Ob das Paket `health` auch Geburtstag und Geschlecht liest, ist zu prüfen; beides braucht eine zusätzliche Freigabe.
+5. **Zonen** aus dem Kern (`resolve_zones`), mit denselben drei Methoden: Prozent vom Maximalpuls, Karvonen, eigene Grenzen. Eigene Grenzen bleiben beim Wechsel erhalten. Der Vorschlag dafür kommt aus dem Maximalpuls, sonst aus 220 minus Alter.
+6. **Fehlt etwas für die Methode,** zeigt Screen 19, was. Der Hinweis in der Auswertung führt ebenfalls hierher.
+7. **„Alle Angaben löschen“** fragt vorher nach. Ist ein Mac gekoppelt, muss die Nachfrage sagen, dass die Angaben auch dort verschwinden.
+
+**Tests:** alles leer, nur Geburtstag, nur Maximalpuls, Karvonen ohne Ruhepuls, 29. Februar, Entfernen einer Angabe aus Apple Health, Zonen gegen die Beispiele in `docs/metrics/heart-rate-zones.md`.
+
+**Fertig, wenn** die App ohne jede Angabe vollständig benutzbar ist und die Zonen bei gleichen Angaben mit dem Desktop übereinstimmen.
+
 ### Phase 6: Zonen, Effekt und Fitness-Trend (Screens 09 und 10, unterer Teil)
 
-1. **Profil auf dem iPhone:** Maximalpuls, Ruhepuls, Zonen, Geburtstag. Ruhepuls und VO2max gibt es oft schon in Apple Health. Der Screen dafür ist noch nicht gestaltet.
+1. **Angaben** kommen aus Phase 5c. VO2max gibt es oft schon in Apple Health.
 2. **Werte aus dem Kern:** Zeit in Zonen, Trainingseffekt, Effekt-Score, Fitness-Trend. Ersatzwerte wie in `docs/metrics/trainings-effect.md`, mit Hinweis, was fehlt.
 3. **Fitness-Trend:** Die Kurve beginnt bei der ersten bekannten Aktivität mit Herzfrequenz. Kennt das iPhone weniger Historie als der Mac, weichen die Werte ab, bis beide abgeglichen sind.
 4. **Erholungszeit:** Am Desktop gibt es zwei, aus EPOC und aus dem Effekt-Score, und sie können weit auseinanderliegen. Der Entwurf zeigt nur die aus EPOC.
@@ -298,12 +352,39 @@ Voraussetzung: O4 entschieden.
 2. **Mac, Backend:** kleiner Dienst, nur aktiv, wenn die Kopplung eingeschaltet ist, per Bonjour auffindbar. ADR-0001 bleibt gewahrt.
 3. **Mac, Oberfläche:** neuer Eintrag „iPhone“ in `connectors-dialog.tsx` mit Codeeingabe und „Trennen“. Screen 08 setzt ihn voraus.
 4. **iPhone:** `Info.plist` braucht `NSLocalNetworkUsageDescription` und `NSBonjourServices`, auf Deutsch und Englisch.
-5. **Abgleich in beide Richtungen:** Aktivitäten als TCX mit Quelle und ID, dazu Löschungen und Profil. Haben beide dasselbe Garmin-Konto, erkennt der Kern die gleiche Garmin-ID.
+5. **Abgleich in beide Richtungen:** Aktivitäten als TCX mit Quelle und ID, dazu Löschungen. Die persönlichen Angaben folgen mit Phase 7a. Haben beide dasselbe Garmin-Konto, erkennt der Kern die gleiche Garmin-ID.
 6. **Regel für Konflikte** festlegen: Titel am Mac geändert, Aktivität am iPhone gelöscht. Vorschlag: Die letzte Änderung gewinnt, Löschen schlägt Ändern.
 
 **Sicherheit:** Es gehen Gesundheits- und Ortsdaten durchs WLAN. Die Verbindung ist verschlüsselt. Der Code gilt kurz und nur einmal und wird nach wenigen Fehlversuchen ungültig. Aus sechs Ziffern allein darf kein Schlüssel abgeleitet werden; dafür gibt es passwortbasierte Verfahren wie SPAKE2. Bitte nicht selbst entwerfen.
 
 **Fertig, wenn** ein Lauf vom iPhone am Mac erscheint und umgekehrt, ein zweiter Abgleich nichts ändert und ein fremdes Gerät abgewiesen wird.
+
+### Phase 7a: Angaben abgleichen (Screens 16 und 20)
+
+Voraussetzung: Phasen 5c und 7.
+
+1. **Desktop muss leere Angaben zulassen.** Die Tabelle `users` kann das schon, das Formular nicht: `UserInput` und `validateProfile` verlangen Name, Gewicht, Größe, Geburtstag, Ruhe- und Maximalpuls. Nur das Geschlecht ist freiwillig, lässt sich aber nicht wieder leeren. Ohne diese Änderung kann das iPhone keine unvollständigen Angaben abgleichen, die der Desktop danach noch speichern kann.
+2. **Zeitpunkt der Änderung je Angabe** speichern, auch für entfernte. `users` kennt ihn heute nicht; das braucht eine neue Migration am Ende von `MIGRATIONS`.
+3. **Erstes Koppeln:** Was nur ein Gerät kennt, wird übernommen. Unterscheidet sich etwas, fragt Screen 20. Gleiche Werte werden nicht gezeigt.
+4. **Danach** gilt je Angabe die letzte Änderung, ohne Nachfrage. Entfernen zählt als Änderung.
+5. **Zonen:** Methode und eigene Grenzen übertragen, nie die berechneten Zonen.
+6. **Nur am Desktop** bleiben Name, Größe, eigene VO2max, Schuhe und Fahrräder. Der Abgleich fasst sie nicht an.
+7. **Schalter aus:** Beide Seiten behalten ihren Stand. Beim Einschalten gilt wieder die Regel für das erste Koppeln.
+8. **Gewicht:** Ein neues Gewicht gilt am Desktop nur für Aktivitäten, die danach importiert oder neu berechnet werden. Das bleibt so.
+
+**Fertig, wenn** eine Änderung und ein Entfernen in beide Richtungen ankommen und ein leeres iPhone nie Angaben am Mac löscht.
+
+### Phase 7b: Ziele (Screen 15, Abschnitt „Ziele“ in 12 und 13)
+
+Voraussetzung: Phase 7. Die Ziele entstehen am Mac (`docs/ui/goals.md`), das iPhone zeigt sie nur an.
+
+1. **Abgleich** um Ziele erweitern, vorerst nur vom Mac zum iPhone.
+2. **Berechnung aus dem gemeinsamen Kern:** Stand, Serie, frühere Zeiträume. Nicht in Dart nachbauen.
+3. **Anzeige:** Wochenziele in 12, Monatsziele in 13, alle in 15. Höchstens zwölf frühere Zeiträume als Balken, wie am Desktop.
+4. **Ohne gekoppelten Mac** entfällt der Abschnitt. Ziele auf dem iPhone anzulegen, ist ein späterer Schritt.
+5. **Schrittziel** nur, wenn O5 so entschieden wird. Es wäre auch am Desktop neu.
+
+**Fertig, wenn** jedes Ziel auf beiden Geräten denselben Stand und dieselbe Serie zeigt.
 
 ## 6. Für alle Phasen
 
@@ -316,12 +397,13 @@ Voraussetzung: O4 entschieden.
 
 ## 7. Noch nicht gestaltet
 
-- Tageswerte und „Was in Apple Health steht“
+- „Was in Apple Health steht“
+- Tageswerte ohne Daten oder mit zu wenigen Messwerten
+- Ziele auf dem iPhone anlegen, Jahresziele und abgelaufene Ziele
 - Verbindungen ohne gekoppelten Mac (der Entwurf stellt ihn nach oben) und ohne Konto
 - Anmeldung bei Garmin, Eingabe der Strava-Zugangsdaten
 - Verbundener Anbieter: Einstellungen, letzter Abgleich, Fehler, Abmelden
 - Auswahl bei vielen Anbietern, mit Suche
-- Profil mit Zonen und Pulswerten
 - Mac nicht erreichbar, Zugriff verweigert, Synchronisierung fehlgeschlagen
 - Quellenangabe auf der Karte
 - Erster Start: Zugriff auf Apple Health erlauben
@@ -331,10 +413,10 @@ Voraussetzung: O4 entschieden.
 ## 8. Reihenfolge
 
 1. **Phase 0 bis 3b:** gestaltete App mit Apple Health, ohne Netz und ohne Änderung am Desktop. Erster sinnvoller TestFlight-Stand.
-2. **Phase 3c:** echte Karte.
+2. **Phase 3d:** Tageswerte. **Phase 3c:** echte Karte. Beide sind voneinander unabhängig.
 3. **Phase 4 und 5:** eigenständige App mit Garmin. Erster Stand für andere Tester.
 4. **Phase 5b:** Strava, danach weitere Anbieter. Kann neben Phase 6 und 7 laufen.
-5. **Phase 6:** vollständige Auswertung.
-6. **Phase 7:** Abgleich mit dem Mac.
+5. **Phase 5c und 6:** Einstellungen, danach vollständige Auswertung.
+6. **Phase 7, 7a und 7b:** Abgleich mit dem Mac, danach Angaben und Ziele.
 
 Bis Phase 5 zeigt der Tab „Verbindungen“ nur Apple Health und den Weg zu „Was in Apple Health steht“.
