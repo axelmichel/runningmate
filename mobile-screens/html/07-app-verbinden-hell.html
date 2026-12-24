@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RunningMate – Strava verbinden</title>
+<style>
+@font-face{font-family:Geist;src:url(geist.woff2) format("woff2");font-weight:100 900}
+body{margin:0;min-height:100vh;display:flex;align-items:flex-start;justify-content:center;background:#fafafa}
+a{color:inherit;text-decoration:none}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<template id="vorlage">
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; background: #fafafa; color: #0a0a0a; font-family: Geist, Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 16px; padding: 56px 16px 34px">
+<header style="display: flex; align-items: center; gap: 12px"><a href="06-verbindungen-hell.html" aria-label="Zurück zu Verbindungen" style="flex: none; width: 44px; height: 44px; border-radius: 14px; background: #ffffff; border: 1px solid #e5e5e5; box-sizing: border-box; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></a><span style="font-size: 16px; font-weight: 600">Verbindungen</span></header>
+<div style="display: flex; align-items: center; gap: 14px; padding: 6px 0"><span style="flex: none; width: 60px; height: 60px; border-radius: 18px; background: #ffffff; border: 1px solid #e5e5e5; box-sizing: border-box; display: flex; align-items: center; justify-content: center"><svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 3 4 8 5-5 5 15H2L8 3Z"></path></svg></span><div><h1 style="margin: 0; font-size: 24px; line-height: 30px; font-weight: 600; letter-spacing: -0.02em">Strava verbinden</h1><p style="margin: 2px 0 0; font-size: 14px; line-height: 19px; color: #737373">Wähle, was übertragen wird.</p></div></div>
+<section aria-label="Richtung" style="background: #ffffff; border: 1px solid #e5e5e5; border-radius: 18px; padding: 2px 16px"><div style="display: flex; align-items: center; gap: 12px; min-height: 68px; border-bottom: 1px solid #e5e5e5"><span style="flex: 1; display: flex; flex-direction: column; gap: 1px"><span id="imp" style="font-size: 16px; line-height: 21px; font-weight: 500">Import</span><span style="font-size: 13px; line-height: 18px; color: #737373">Neue Aktivitäten aus Strava holen</span></span><button role="switch" aria-labelledby="imp" aria-checked="{{ imp.on }}" onClick="{{ imp.flip }}" style="flex: none; width: 56px; height: 44px; border: 0; background: none; padding: 0; display: flex; align-items: center"><span style="width: 52px; height: 32px; border-radius: 16px; background: {{ imp.bg }}; box-sizing: border-box; padding: 3px; display: flex; justify-content: {{ imp.side }}"><span style="width: 26px; height: 26px; border-radius: 50%; background: #ffffff"></span></span></button></div><div style="display: flex; align-items: center; gap: 12px; min-height: 68px"><span style="flex: 1; display: flex; flex-direction: column; gap: 1px"><span id="exp" style="font-size: 16px; line-height: 21px; font-weight: 500">Export</span><span style="font-size: 13px; line-height: 18px; color: #737373">Aktivitäten zu Strava hochladen</span></span><button role="switch" aria-labelledby="exp" aria-checked="{{ exp.on }}" onClick="{{ exp.flip }}" style="flex: none; width: 56px; height: 44px; border: 0; background: none; padding: 0; display: flex; align-items: center"><span style="width: 52px; height: 32px; border-radius: 16px; background: {{ exp.bg }}; box-sizing: border-box; padding: 3px; display: flex; justify-content: {{ exp.side }}"><span style="width: 26px; height: 26px; border-radius: 50%; background: #ffffff"></span></span></button></div></section>
+<section aria-labelledby="art" style="display: flex; flex-direction: column; gap: 10px"><h2 id="art" style="margin: 0; font-size: 17px; font-weight: 600">Sportarten</h2><div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px"><sc-for list="{{ sports }}" as="s" hint-placeholder-count="3"><button onClick="{{ s.pick }}" aria-pressed="{{ s.on }}" style="height: 84px; border-radius: 16px; border: 2px solid {{ s.line }}; background: #ffffff; color: #0a0a0a; font: inherit; font-size: 14px; font-weight: 500; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="{{ s.color }}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ s.icon }}"></path></svg>{{ s.name }}</button></sc-for></div></section>
+<section style="background: #ffffff; border: 1px solid #e5e5e5; border-radius: 18px; padding: 0 16px; min-height: 56px; display: flex; align-items: center; justify-content: space-between"><label for="since" style="font-size: 16px; font-weight: 500">Aktivitäten seit</label><input id="since" type="text" value="24.11.2026" inputmode="numeric" style="width: 116px; height: 44px; border: 0; background: none; font: inherit; font-size: 16px; font-weight: 500; text-align: right; color: #701f57; padding: 0"></section>
+<p style="margin: 0; font-size: 13px; line-height: 19px; color: #737373">Doppelte Aktivitäten erkennt RunningMate an Tag und Distanz. Dein Passwort gibst du nur bei Strava ein.</p>
+<div style="margin-top: auto"><button disabled="{{ blocked }}" style="width: 100%; height: 54px; border: 0; border-radius: 16px; background: #701f57; color: #fefefe; font: inherit; font-size: 16px; font-weight: 600; opacity: {{ ctaAlpha }}">Bei Strava anmelden</button></div>
+</div>
+</div>
+</template>
+<script src="vorschau.js"></script>
+<script>
+
+const SPORT = {
+  r: { name: 'Laufen', color: '#e13342', tint: '#fce9eb', icon: 'M14 4a1 1 0 1 0 2 0a1 1 0 1 0-2 0M14 7.5 11 13M8.500 10.500l2-3H14l2.500 3H19M11 13l3.500 2.500-.5 5M11 13l-2.500 4H4.500' },
+  b: { name: 'Radfahren', color: '#7c4ddb', tint: '#f0eafb', icon: 'M15 17.500a3.500 3.500 0 1 0 7 0a3.500 3.500 0 1 0-7 0M2 17.500a3.500 3.500 0 1 0 7 0a3.500 3.500 0 1 0-7 0M14 5a1 1 0 1 0 2 0a1 1 0 1 0-2 0M12 17.500V14l-3-3 4-3 2 3h2' },
+  w: { name: 'Gehen', color: '#e8802f', tint: '#fdf0e6', icon: 'M12 4a1 1 0 1 0 2 0a1 1 0 1 0-2 0M12.500 7.500l-2 6M8 11l4.500-3.500 2.500 3.500M6.500 21l2-3.500 2-4M10.500 13.500l2.500 3.500 1 4' },
+};
+const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const ACTS = [
+  [24, 'w', '08:31', 3.10, 2194, 1], [24, 'r', '07:12', 8.42, 2778, 1], [23, 'b', '14:05', 31.6, 5045, 1],
+  [21, 'r', '07:20', 6.05, 2042, 0], [20, 'r', '09:48', 14.3, 4968, 0], [18, 'r', '07:15', 5.20, 1706, 0],
+  [16, 'b', '13:40', 24.8, 4110, 0], [15, 'r', '07:10', 7.00, 2331, 0], [13, 'r', '10:02', 12.6, 4435, 0],
+  [12, 'w', '15:20', 5.40, 3812, 0], [10, 'r', '07:18', 6.40, 2125, 0], [8, 'r', '07:14', 5.80, 1938, 0],
+  [6, 'b', '11:30', 38.2, 6240, 0], [3, 'r', '07:22', 6.10, 2050, 0], [1, 'r', '07:11', 5.00, 1690, 0],
+];
+const num = (v, d) => v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+const clock = (s) => { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + x : m + ':' + x; };
+const dayName = (n) => WD[(n + 1) % 7] + ', ' + n + '. Dez.';
+const row = (a) => ({ ...SPORT[a[1]], when: dayName(a[0]) + ' · ' + a[2], km: num(a[3], 2), time: clock(a[4]), isNew: !!a[5], day: a[0] });
+const sum = (list) => { const s = list.reduce((t, a) => t + a[4], 0); return { km: num(list.reduce((t, a) => t + a[3], 0), 1), time: Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0'), days: new Set(list.map((a) => a[0])).size }; };
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { imp: true, exp: true, r: true, b: true, w: false }; }
+  renderVals() {
+    const st = this.state;
+    const sw = (k) => ({ on: st[k], bg: st[k] ? '#701f57' : '#c9c9c9', side: st[k] ? 'flex-end' : 'flex-start', flip: () => this.setState({ [k]: !st[k] }) });
+    const blocked = !(st.imp || st.exp) || !(st.r || st.b || st.w);
+    return { imp: sw('imp'), exp: sw('exp'), blocked, ctaAlpha: blocked ? 0.45 : 1,
+      sports: ['r', 'b', 'w'].map((k) => ({ ...SPORT[k], on: st[k], line: st[k] ? '#701f57' : '#e5e5e5', pick: () => this.setState({ [k]: !st[k] }) })) };
+  }
+}
+starte(Component);
+</script>
+</body>
+</html>
