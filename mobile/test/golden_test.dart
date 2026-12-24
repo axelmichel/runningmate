@@ -2,8 +2,12 @@
 @TestOn('linux')
 library;
 
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:runningmate_companion/health/health_source.dart';
+import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/main.dart';
 
 import 'fake_health.dart';
@@ -28,50 +32,86 @@ const sample = [
   (1, 'running', 7, 11, 5000, 1690),
 ];
 
-void main() {
-  for (final brightness in Brightness.values) {
-    testWidgets('screen 01, the month, in ${brightness.name}', (tester) async {
-      await tester.runAsync(loadGeist);
-      WidgetsApp.debugAllowBannerOverride = false;
-      addTearDown(() => WidgetsApp.debugAllowBannerOverride = true);
-      tester.view.physicalSize = const Size(390, 844);
-      tester.view.devicePixelRatio = 1;
-      // The status bar and the home indicator of an iPhone of this size.
-      tester.view.padding = const FakeViewPadding(top: 47, bottom: 34);
-      tester.platformDispatcher.localesTestValue = [const Locale('de')];
-      tester.platformDispatcher.platformBrightnessTestValue = brightness;
-      addTearDown(tester.view.reset);
-      addTearDown(tester.platformDispatcher.clearLocalesTestValue);
-      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-      final health = FakeHealth()
-        ..allWorkouts = [
-          for (final (index, (day, sport, hour, minute, meters, seconds))
-              in sample.indexed)
-            workout(
-              '$index',
-              DateTime(2026, 12, day, hour, minute),
-              sport: sport,
-              distanceMeters: meters,
-              length: Duration(seconds: seconds),
-            ),
-        ];
-      var now = DateTime(2026, 12, 24, 15);
-      await tester.pumpWidget(
-        CompanionApp(
-          source: health,
-          now: () => now,
-          // The three the draft marks as new.
-          newActivities: const {'0', '1', '2'},
+/// A loop around a made-up place, for the route of the activity [index] of [sample].
+HealthRoute loop(int index, double east, double north) {
+  final (day, _, hour, minute, _, seconds) = sample[index];
+  final start = DateTime(2026, 12, day, hour, minute);
+  final length = Duration(seconds: seconds);
+  return HealthRoute(
+    start: start,
+    end: start.add(length),
+    sourceId: watch,
+    sourceName: 'Watch',
+    points: [
+      for (var i = 0; i <= 100; i++)
+        RoutePoint(
+          time: start.add(length * (i / 100)),
+          latitude:
+              north * sin(2 * pi * i / 100) + 0.0015 * sin(10 * pi * i / 100),
+          longitude:
+              east * cos(2 * pi * i / 100) + 0.002 * sin(6 * pi * i / 100),
         ),
-      );
-      await tester.pumpAndSettle();
-      now = now.add(const Duration(minutes: 4));
-      await tester.pump(const Duration(seconds: 30));
+    ],
+  );
+}
 
-      await expectLater(
-        find.byType(MaterialApp),
-        matchesGoldenFile('goldens/01-month-${brightness.name}.png'),
-      );
-    });
+const screens = [
+  ('01', 'month', 'Monat'),
+  ('02', 'week', 'Woche'),
+  ('03', 'day', 'Tag'),
+];
+
+void main() {
+  for (final (number, name, label) in screens) {
+    for (final brightness in Brightness.values) {
+      testWidgets('screen $number, the $name, in ${brightness.name}', (
+        tester,
+      ) async {
+        await tester.runAsync(loadGeist);
+        WidgetsApp.debugAllowBannerOverride = false;
+        addTearDown(() => WidgetsApp.debugAllowBannerOverride = true);
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        // The status bar and the home indicator of an iPhone of this size.
+        tester.view.padding = const FakeViewPadding(top: 47, bottom: 34);
+        tester.platformDispatcher.localesTestValue = [const Locale('de')];
+        tester.platformDispatcher.platformBrightnessTestValue = brightness;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+        addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+        final health = FakeHealth()
+          ..allWorkouts = [
+            for (final (index, (day, sport, hour, minute, meters, seconds))
+                in sample.indexed)
+              workout(
+                '$index',
+                DateTime(2026, 12, day, hour, minute),
+                sport: sport,
+                distanceMeters: meters,
+                length: Duration(seconds: seconds),
+              ),
+          ];
+        health.allRoutes = [loop(0, 0.006, 0.004), loop(1, 0.013, 0.006)];
+        var now = DateTime(2026, 12, 24, 15);
+        await tester.pumpWidget(
+          CompanionApp(
+            source: health,
+            now: () => now,
+            // The three the draft marks as new.
+            newActivities: const {'0', '1', '2'},
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+        now = now.add(const Duration(minutes: 4));
+        await tester.pump(const Duration(seconds: 30));
+
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('goldens/$number-$name-${brightness.name}.png'),
+        );
+      });
+    }
   }
 }
