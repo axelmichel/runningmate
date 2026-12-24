@@ -1,0 +1,151 @@
+import 'package:flutter/material.dart';
+
+import '../health/period.dart';
+import '../texts.dart';
+import '../theme/colors.dart';
+import '../theme/theme.dart';
+
+/// The days of a week from Monday to Sunday; swiping pages through the weeks up to [today].
+class CalendarStrip extends StatefulWidget {
+  const CalendarStrip({
+    super.key,
+    required this.selected,
+    required this.shownWeek,
+    required this.today,
+    required this.activitiesOn,
+    required this.onSelected,
+    required this.onWeekShown,
+  });
+
+  final DateTime selected;
+
+  /// A day of the week to begin with, also when the strip is built again after it was scrolled away.
+  final DateTime shownWeek;
+
+  /// The last day that can be picked.
+  final DateTime today;
+
+  /// How many activities a day has; null while that is not known.
+  final int? Function(DateTime day) activitiesOn;
+  final ValueChanged<DateTime> onSelected;
+
+  /// Called with the Monday of a week when it was paged to.
+  final ValueChanged<DateTime> onWeekShown;
+
+  @override
+  State<CalendarStrip> createState() => _CalendarStripState();
+}
+
+class _CalendarStripState extends State<CalendarStrip> {
+  late final _pages = PageController(
+    initialPage: Period.weekNumber(widget.shownWeek),
+  );
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 76,
+      // Seven days do not get any wider, so their text grows only a little.
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.3,
+        child: PageView.builder(
+          controller: _pages,
+          itemCount: Period.weekNumber(widget.today) + 1,
+          onPageChanged: (page) =>
+              widget.onWeekShown(Period.weekNumbered(page).start),
+          itemBuilder: (context, page) => Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
+            child: LayoutBuilder(
+              builder: (context, box) => Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                // Less on a narrow iPhone, for days wide enough to tap.
+                spacing: ((box.maxWidth - 7 * AppSpacing.tapTarget) / 6).clamp(
+                  0,
+                  6,
+                ),
+                children: [
+                  for (final day in Period.weekNumbered(page).days)
+                    Expanded(child: _day(context, day)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _day(BuildContext context, DateTime day) {
+    final theme = Theme.of(context);
+    final colors = theme.extension<AppColors>()!;
+    final texts = Texts.of(context);
+    final selected = day == widget.selected;
+    final enabled = !day.isAfter(widget.today);
+    final activities = enabled ? widget.activitiesOn(day) : null;
+    final onTap = enabled ? () => widget.onSelected(day) : null;
+    final color = selected
+        ? colors.onPrimary
+        : enabled
+        ? colors.text
+        : colors.textMuted;
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: enabled,
+      selected: selected,
+      label: texts.calendarDay(day, activities),
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Material(
+        color: selected
+            ? colors.primary
+            : enabled
+            ? colors.card
+            : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.row),
+          side: BorderSide(color: selected ? colors.primary : colors.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: 3,
+            children: [
+              Text(
+                texts.weekday(day),
+                style: theme.textTheme.bodySmall!.copyWith(
+                  fontSize: 12,
+                  color: color,
+                ),
+              ),
+              Text(
+                '${day.day}',
+                style: theme.textTheme.titleMedium!.copyWith(color: color),
+              ),
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: (activities ?? 0) == 0
+                      ? null
+                      : selected
+                      ? colors.onPrimary
+                      : colors.primary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

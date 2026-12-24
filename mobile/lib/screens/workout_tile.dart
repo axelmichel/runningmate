@@ -4,16 +4,22 @@ import '../health/health_source.dart';
 import '../health/model.dart';
 import '../texts.dart';
 import '../widgets/sport_icon.dart';
-import 'workout_screen.dart';
+import 'activity_screen.dart';
 
 /// A workout in the list; a tap opens its details.
 class WorkoutTile extends StatelessWidget {
-  const WorkoutTile(this.workout, {super.key, required this.source});
+  const WorkoutTile(
+    this.workout, {
+    super.key,
+    required this.source,
+    required this.now,
+  });
 
   final Workout workout;
 
   /// Where its details are read from.
   final HealthSource source;
+  final DateTime Function() now;
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +45,7 @@ class WorkoutTile extends StatelessWidget {
       trailing: const Icon(Icons.chevron_right),
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => WorkoutScreen(workout, source: source),
+          builder: (_) => ActivityScreen(workout, source: source, now: now),
         ),
       ),
     );

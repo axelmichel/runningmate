@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../health/values.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
 import 'line_icon.dart';
@@ -9,40 +10,50 @@ import 'line_icon.dart';
 ///
 /// It only decorates: whoever shows it also names the sport.
 class SportIcon extends StatelessWidget {
-  const SportIcon(this.sport, {super.key});
+  const SportIcon(this.sport, {super.key, this.large = false});
 
   final String sport;
+
+  /// Next to the title of an activity.
+  final bool large;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<AppColors>()!;
-    final (icon, color, tile) = switch (sport) {
-      'running' || 'running_treadmill' => (
+    final (icon, color, tile) = switch (sportFamily(sport)) {
+      SportFamily.running => (
         LineIcons.running,
         colors.running,
         colors.runningTile,
       ),
-      'walking' || 'walking_treadmill' => (
+      SportFamily.walking => (
         LineIcons.walking,
         colors.walking,
         colors.walkingTile,
       ),
-      'biking' || 'biking_stationary' => (
+      SportFamily.cycling => (
         LineIcons.bike,
         colors.cycling,
         colors.cyclingTile,
       ),
-      _ => (LineIcons.activity, colors.textMutedOnSurface, colors.surface),
+      SportFamily.other => (
+        LineIcons.activity,
+        colors.textMutedOnSurface,
+        colors.surface,
+      ),
     };
+    final size = large ? 48.0 : 42.0;
     return Container(
-      width: 42,
-      height: 42,
+      width: size,
+      height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: tile,
-        borderRadius: BorderRadius.circular(AppRadius.sportTile),
+        borderRadius: BorderRadius.circular(
+          large ? AppRadius.largeSportTile : AppRadius.sportTile,
+        ),
       ),
-      child: LineIcon(icon, color: color),
+      child: LineIcon(icon, color: color, size: large ? 27 : 24),
     );
   }
 }

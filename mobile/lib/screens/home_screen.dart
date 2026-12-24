@@ -81,7 +81,11 @@ class _HomeScreenState extends State<HomeScreen> {
       ? [NothingFound(texts.noWorkouts)]
       : [
           for (final workout in snapshot.workouts)
-            WorkoutTile(workout, source: widget.health.source),
+            WorkoutTile(
+              workout,
+              source: widget.health.source,
+              now: widget.health.now,
+            ),
         ];
 
   List<Widget> _days(Texts texts, HealthSnapshot snapshot) =>

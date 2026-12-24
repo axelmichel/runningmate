@@ -3,8 +3,13 @@
 The iPhone app beside [RunningMate](../README.md). It reads Apple Health, where the Apple Watch and
 many other apps write, and shows in English or German:
 
-- the 30 newest activities with distance, duration and source; opening one reads its route and heart
-  rate curve,
+- the 30 newest activities with distance, duration and source,
+- an activity with its values, the shape of its route (no map), its heart rate curve and its source;
+  route and heart rate are read when it is shown. A calendar strip leads to every other day and
+  reads a week each time you page to it. The elevation gain is the sum of all climbs, as in the
+  [desktop app](../docs/metrics/activity-data.md#elevation-gain). Pace and speed are the distance
+  over the duration in Apple Health, which leaves pauses out; the desktop app
+  [calculates them differently](../docs/metrics/pace.md#values-of-an-activity),
 - resting heart rate, HRV, sleep, weight, VO2max and steps of the last 14 days,
 - **What is in Apple Health**: how many entries of each kind every app and device wrote, and how
   many of its activities have a route.
@@ -16,7 +21,8 @@ the Health app: profile picture > Privacy > Apps > RunningMate. (iOS does not te
 ## Layout
 - `lib/health/model.dart`: workouts and daily values, free of plugin types.
 - `lib/health/period.dart`: the activities of a day, a week (from Monday) or a month and their
-  totals; no screen shows them yet.
+  totals, for the calendar strip of an activity.
+- `lib/health/values.dart`: pace, speed, elevation gain, heart rate range and the gaps of a route.
 - `lib/health/health_source.dart`: the interface to Apple Health. `health_kit_source.dart`
   implements it with the [health](https://pub.dev/packages/health) plugin, `test/fake_health.dart`
   in memory.
@@ -32,6 +38,10 @@ the Health app: profile picture > Privacy > Apps > RunningMate. (iOS does not te
 ```sh
 flutter pub get
 flutter analyze && flutter test   # also on Linux
+flutter test --update-goldens test/activity_golden_test.dart   # draws test/goldens again
 ```
+
+`test/goldens` shows screens at 390 x 844 in light and dark, with made-up values. They are only
+compared on Linux, because macOS draws text differently.
 
 Building needs macOS; the **iPhone app - TestFlight** workflow does it on every change on `main`.

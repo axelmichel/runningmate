@@ -10,6 +10,7 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.text,
     required this.textMuted,
     required this.textMutedOnSurface,
+    required this.selectedOnSurface,
     required this.primary,
     required this.onPrimary,
     required this.newLabel,
@@ -26,6 +27,7 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.runningTile,
     required this.cyclingTile,
     required this.walkingTile,
+    required this.heartRate,
     required this.mapGround,
     required this.mapGreen,
     required this.mapWater,
@@ -41,6 +43,7 @@ class AppColors extends ThemeExtension<AppColors> {
     text: Color(0xFF0A0A0A),
     textMuted: Color(0xFF737373),
     textMutedOnSurface: Color(0xFF5F5F5F),
+    selectedOnSurface: Color(0xFFFFFFFF),
     primary: Color(0xFF701F57),
     onPrimary: Color(0xFFFFFFFF),
     newLabel: Color(0xFFAD1759),
@@ -57,6 +60,7 @@ class AppColors extends ThemeExtension<AppColors> {
     runningTile: Color(0xFFFCE9EB),
     cyclingTile: Color(0xFFF0EAFB),
     walkingTile: Color(0xFFFDF0E6),
+    heartRate: Color(0xFFE13342),
     mapGround: Color(0xFFEFECF0),
     mapGreen: Color(0xFFDFEADD),
     mapWater: Color(0xFFDFE8F0),
@@ -78,6 +82,7 @@ class AppColors extends ThemeExtension<AppColors> {
     text: Color(0xFFFAFAFA),
     textMuted: Color(0xFFA1A1A1),
     textMutedOnSurface: Color(0xFFB4B4B4),
+    selectedOnSurface: Color(0xFF454545),
     primary: Color(0xFFF37651),
     onPrimary: Color(0xFF35193E),
     newLabel: Color(0xFFF6B48F),
@@ -94,6 +99,7 @@ class AppColors extends ThemeExtension<AppColors> {
     runningTile: Color(0xFF35191C),
     cyclingTile: Color(0xFF271D38),
     walkingTile: Color(0xFF302217),
+    heartRate: Color(0xFFE13342),
     mapGround: Color(0xFF211D23),
     mapGreen: Color(0xFF1C2922),
     mapWater: Color(0xFF16232E),
@@ -127,6 +133,9 @@ class AppColors extends ThemeExtension<AppColors> {
 
   /// Secondary text on [surface].
   final Color textMutedOnSurface;
+
+  /// Behind the selected one of several activities on [surface]; from the drafts.
+  final Color selectedOnSurface;
 
   /// Main colour.
   final Color primary;
@@ -176,6 +185,9 @@ class AppColors extends ThemeExtension<AppColors> {
   /// Behind the walking icon.
   final Color walkingTile;
 
+  /// Heart rate curve; from the drafts.
+  final Color heartRate;
+
   /// Map: ground.
   final Color mapGround;
 
@@ -207,6 +219,7 @@ class AppColors extends ThemeExtension<AppColors> {
       text: mix(text, other.text),
       textMuted: mix(textMuted, other.textMuted),
       textMutedOnSurface: mix(textMutedOnSurface, other.textMutedOnSurface),
+      selectedOnSurface: mix(selectedOnSurface, other.selectedOnSurface),
       primary: mix(primary, other.primary),
       onPrimary: mix(onPrimary, other.onPrimary),
       newLabel: mix(newLabel, other.newLabel),
@@ -223,6 +236,7 @@ class AppColors extends ThemeExtension<AppColors> {
       runningTile: mix(runningTile, other.runningTile),
       cyclingTile: mix(cyclingTile, other.cyclingTile),
       walkingTile: mix(walkingTile, other.walkingTile),
+      heartRate: mix(heartRate, other.heartRate),
       mapGround: mix(mapGround, other.mapGround),
       mapGreen: mix(mapGreen, other.mapGreen),
       mapWater: mix(mapWater, other.mapWater),

@@ -174,6 +174,8 @@ void main() {
         expect(selected, 'day');
         expectSelected('Day');
 
+        // As high as its segments, too.
+        expect(tester.getSize(find.byType(SegmentedSwitch<String>)).height, 52);
         final box =
             tester
                     .widget<Container>(
@@ -190,6 +192,53 @@ void main() {
         expect(box.borderRadius, BorderRadius.circular(16));
         expect(segment('Day').borderRadius, BorderRadius.circular(12));
         semantics.dispose();
+      });
+
+      testWidgets('a quiet switch wraps and marks without the main colour', (
+        tester,
+      ) async {
+        var selected = 1;
+        await show(
+          tester,
+          brightness,
+          StatefulBuilder(
+            builder: (context, setState) => SegmentedSwitch(
+              segments: const [(1, 'One'), (2, 'Two'), (3, 'Three')],
+              selected: selected,
+              onChanged: (value) => setState(() => selected = value),
+              columns: 2,
+              quiet: true,
+            ),
+          ),
+        );
+        Rect rect(String label) => tester.getRect(
+          find.ancestor(of: find.text(label), matching: find.byType(InkWell)),
+        );
+        expect(rect('Two').top, rect('One').top);
+        expect(rect('Three').top, rect('One').bottom + 4);
+        expect(rect('Three').size, rect('One').size);
+        await tester.tap(find.text('Three'));
+        await tester.pumpAndSettle();
+        expect(selected, 3);
+        for (final (label, fill, text) in [
+          ('Three', colors.selectedOnSurface, colors.text),
+          ('One', Colors.transparent, colors.textMutedOnSurface),
+        ]) {
+          final material = tester.widget<Material>(
+            find
+                .ancestor(of: find.text(label), matching: find.byType(Material))
+                .first,
+          );
+          expect(material.color, fill);
+          expect(styleOf(tester, label).color, text);
+          expect(styleOf(tester, label).fontWeight, FontWeight.w500);
+        }
+      });
+
+      testWidgets('a sport icon is larger next to a title', (tester) async {
+        await show(tester, brightness, const SportIcon('running', large: true));
+        expect(tester.getSize(find.byType(SportIcon)), const Size.square(48));
+        expect(tester.getSize(find.byType(LineIcon)), const Size.square(27));
       });
 
       testWidgets('a switch keeps long labels inside their segment', (

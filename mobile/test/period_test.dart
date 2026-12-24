@@ -35,6 +35,21 @@ void main() {
       }
     });
 
+    test('of a week has a number that counts on from week to week', () async {
+      for (final zone in ['UTC', 'Europe/Berlin', 'America/New_York']) {
+        await inTimeZone(zone, () async {
+          var monday = DateTime(1970, 1, 5);
+          for (var number = 0; number < 4000; number++) {
+            final week = Period.weekNumbered(number);
+            expect(week.start, monday);
+            expect(Period.weekNumber(monday), number);
+            expect(Period.weekNumber(week.days.last), number);
+            monday = week.end;
+          }
+        });
+      }
+    });
+
     test('has a calendar row per week it touches', () {
       for (final (month, rows, first, last) in [
         (DateTime(2027, 2), 4, DateTime(2027, 2, 1), DateTime(2027, 2, 28)),

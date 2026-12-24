@@ -3,9 +3,12 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../health/model.dart';
+import '../health/values.dart';
 import '../texts.dart';
+import '../theme/colors.dart';
 
-/// The heart rate of a workout from its start to its end.
+/// The heart rate of a workout from its start to its end, with its maximum and, if it was not the
+/// workout's own source, who measured it. Needs at least one value.
 class HeartRateChart extends StatelessWidget {
   const HeartRateChart(this.workout, {super.key});
 
@@ -14,35 +17,51 @@ class HeartRateChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final texts = Texts.of(context);
-    final beats = [for (final point in workout.heartRate) point.bpm];
-    final lowest = beats.reduce(min);
-    final highest = beats.reduce(max);
-    final style = Theme.of(context).textTheme.bodySmall;
+    final theme = Theme.of(context);
+    final colors = theme.extension<AppColors>()!;
+    final small = theme.textTheme.bodySmall!;
+    final range = heartRateRange(workout.heartRate)!;
+    final length = workout.end.difference(workout.start);
+    final source = workout.heartRateSource;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
       children: [
-        Text(texts.bpm(highest), style: style),
-        SizedBox(
-          height: 180,
-          child: CustomPaint(
-            painter: HeartRatePainter(
-              points: heartRateCurve(workout),
-              line: Theme.of(context).colorScheme.primary,
-              grid: Theme.of(context).colorScheme.outlineVariant,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.end,
+          spacing: 12,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(texts.heartRate, style: theme.textTheme.titleMedium),
+            ),
+            Text(texts.maximum(range.highest), style: small),
+          ],
+        ),
+        Semantics(
+          container: true,
+          image: true,
+          label: texts.heartRateCurve(length, range.lowest, range.highest),
+          child: SizedBox(
+            height: 84,
+            child: CustomPaint(
+              painter: HeartRatePainter(
+                points: heartRateCurve(workout),
+                line: colors.heartRate,
+                grid: colors.border,
+              ),
             ),
           ),
         ),
-        Text(texts.bpm(lowest), style: style),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(texts.clock(Duration.zero), style: style),
-            Text(
-              texts.clock(workout.end.difference(workout.start)),
-              style: style,
-            ),
+            for (final time in [Duration.zero, length])
+              Text(texts.clock(time), style: small.copyWith(fontSize: 12)),
           ],
         ),
+        if (source != null) Text(texts.heartRateFrom(source), style: small),
       ],
     );
   }
@@ -51,9 +70,8 @@ class HeartRateChart extends StatelessWidget {
 /// The points of the curve in a box of size 1: x from start to end of the workout, y from the
 /// highest heart rate (0) to the lowest (1). An even heart rate runs through the middle.
 List<Offset> heartRateCurve(Workout workout) {
-  final beats = [for (final point in workout.heartRate) point.bpm];
-  final lowest = beats.reduce(min);
-  final range = beats.reduce(max) - lowest;
+  final (:lowest, average: _, :highest) = heartRateRange(workout.heartRate)!;
+  final range = highest - lowest;
   final length = max(1, workout.end.difference(workout.start).inMilliseconds);
   return [
     for (final point in workout.heartRate)

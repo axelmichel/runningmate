@@ -11,6 +11,7 @@ import 'package:runningmate_companion/widgets/app_tab_bar.dart';
 import 'package:runningmate_companion/widgets/line_icon.dart';
 
 import 'fake_health.dart';
+import 'geist.dart';
 
 void main() {
   final morning = DateTime(2030, 5, 20, 8);
@@ -203,6 +204,11 @@ void main() {
         AppColors.dark.tabBarBorder,
       ),
       (
+        colors().selectedOnSurface,
+        AppColors.light.selectedOnSurface,
+        AppColors.dark.selectedOnSurface,
+      ),
+      (
         colors().routeGradient.first,
         AppColors.light.routeGradient.first,
         AppColors.dark.routeGradient.first,
@@ -215,15 +221,8 @@ void main() {
     expect(colors(), same(AppColors.dark));
   });
 
-  /// The test font is wider than Geist, so titles need the real one.
-  Future<void> loadTitleFont(WidgetTester tester) => tester.runAsync(
-    () => (FontLoader(
-      'Geist',
-    )..addFont(rootBundle.load('assets/fonts/Geist-SemiBold.ttf'))).load(),
-  );
-
   testWidgets('a long sport name is shown in full', (tester) async {
-    await loadTitleFont(tester);
+    await tester.runAsync(loadGeist);
     await open(
       tester,
       Brightness.light,
@@ -233,18 +232,14 @@ void main() {
     );
     await tester.tap(find.text('Hochintensives Intervalltraining'));
     await tester.pumpAndSettle();
-    final title = find.descendant(
-      of: find.byType(AppBar),
-      matching: find.text('Hochintensives Intervalltraining'),
-    );
+    final title = find.text('Hochintensives Intervalltraining');
     final paragraph = tester.renderObject<RenderParagraph>(
       find.descendant(of: title, matching: find.byType(RichText)),
     );
     expect(paragraph.didExceedMaxLines, isFalse);
-    // Scaled down into the room next to the back button.
-    final shown = tester.getRect(title);
-    expect(shown.width, lessThan(paragraph.size.width));
-    expect(shown.right, lessThanOrEqualTo(375 - 16));
+    // Broken between its words, next to the icon.
+    expect(paragraph.size.height, 2 * paragraph.preferredLineHeight);
+    expect(tester.getRect(title).right, lessThanOrEqualTo(375 - 16));
   });
 
   // The second scale is larger than the first steps of the text size on iOS.
@@ -252,7 +247,7 @@ void main() {
     testWidgets('the longest title fits on a narrow iPhone at scale $scale', (
       tester,
     ) async {
-      await loadTitleFont(tester);
+      await tester.runAsync(loadGeist);
       tester.platformDispatcher.textScaleFactorTestValue = scale;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await open(tester, Brightness.light, width: 375, language: 'de');
