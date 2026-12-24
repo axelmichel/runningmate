@@ -32,24 +32,28 @@ void main() {
       return (averagePace(activity), averageSpeed(activity));
     }
 
-    test('runs and walks have a pace, rides a speed, others neither', () {
-      for (final sport in [
-        'running',
-        'running_treadmill',
-        'walking',
-        'walking_treadmill',
-      ]) {
-        expect(of(sport), (const Duration(minutes: 5), null), reason: sport);
-      }
-      for (final sport in ['biking', 'biking_stationary']) {
-        final (pace, speed) = of(sport);
-        expect(pace, isNull);
-        expect(speed, closeTo(12, 1e-9), reason: sport);
-      }
-      for (final sport in ['yoga', 'swimming', 'hiking']) {
-        expect(of(sport), (null, null), reason: sport);
-      }
-    });
+    test(
+      'runs, walks and hikes have a pace, rides a speed, others neither',
+      () {
+        for (final sport in [
+          'running',
+          'running_treadmill',
+          'walking',
+          'walking_treadmill',
+          'hiking',
+        ]) {
+          expect(of(sport), (const Duration(minutes: 5), null), reason: sport);
+        }
+        for (final sport in ['biking', 'biking_stationary']) {
+          final (pace, speed) = of(sport);
+          expect(pace, isNull);
+          expect(speed, closeTo(12, 1e-9), reason: sport);
+        }
+        for (final sport in ['yoga', 'swimming']) {
+          expect(of(sport), (null, null), reason: sport);
+        }
+      },
+    );
 
     test('a pace is rounded to the second', () {
       // 329.93 seconds per kilometre.

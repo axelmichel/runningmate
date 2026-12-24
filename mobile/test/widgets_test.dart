@@ -391,7 +391,7 @@ void main() {
             colors.runningTile,
           ),
           (
-            ['walking', 'walking_treadmill'],
+            ['walking', 'walking_treadmill', 'hiking'],
             LineIcons.walking,
             colors.walking,
             colors.walkingTile,
@@ -427,6 +427,7 @@ void main() {
           'running_treadmill',
           'walking',
           'walking_treadmill',
+          'hiking',
           'biking',
           'biking_stationary',
         };

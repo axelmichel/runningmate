@@ -7,12 +7,13 @@ import 'dart:math';
 
 import 'model.dart';
 
-/// The sports the design tells apart; indoors and outdoors are the same.
+/// The sports the design tells apart; indoors and outdoors are the same. A hike is a walk, as in
+/// the desktop app (`docs/metrics/activity-data.md`).
 enum SportFamily { running, walking, cycling, other }
 
 SportFamily sportFamily(String sport) => switch (sport) {
   'running' || 'running_treadmill' => SportFamily.running,
-  'walking' || 'walking_treadmill' => SportFamily.walking,
+  'walking' || 'walking_treadmill' || 'hiking' => SportFamily.walking,
   'biking' || 'biking_stationary' => SportFamily.cycling,
   _ => SportFamily.other,
 };
@@ -51,6 +52,10 @@ double? elevationGain(List<RoutePoint> route) {
   return gain;
 }
 
+/// Null without any.
+double? mean(List<double> values) =>
+    values.isEmpty ? null : values.reduce((a, b) => a + b) / values.length;
+
 /// Lowest, average and highest heart rate; null without any.
 ({double lowest, double average, double highest})? heartRateRange(
   List<HeartRatePoint> heartRate,
@@ -59,7 +64,7 @@ double? elevationGain(List<RoutePoint> route) {
   final beats = [for (final point in heartRate) point.bpm];
   return (
     lowest: beats.reduce(min),
-    average: beats.reduce((a, b) => a + b) / beats.length,
+    average: mean(beats)!,
     highest: beats.reduce(max),
   );
 }
