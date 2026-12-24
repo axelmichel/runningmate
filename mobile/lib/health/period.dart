@@ -23,6 +23,23 @@ class Period {
     : start = DateTime(date.year, date.month),
       end = DateTime(date.year, date.month + 1);
 
+  /// The week with this [weekNumber].
+  Period.weekNumbered(int number)
+    : this.week(_daysAfter(_firstMonday, 7 * number));
+
+  static final _firstMonday = DateTime(1970, 1, 5);
+
+  /// Counts the weeks from the first one that began in 1970, as Apple Health has nothing before.
+  static int weekNumber(DateTime date) {
+    // In UTC every day has 24 hours.
+    final days = DateTime.utc(
+      date.year,
+      date.month,
+      date.day,
+    ).difference(DateTime.utc(1970, 1, 5)).inDays;
+    return (days / 7).floor();
+  }
+
   /// Midnight of the first day.
   final DateTime start;
 
