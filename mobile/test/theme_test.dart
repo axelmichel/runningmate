@@ -240,6 +240,12 @@ void main() {
         AppColors.light.selectedOnSurface,
         AppColors.dark.selectedOnSurface,
       ),
+      (colors().elevation, AppColors.light.elevation, AppColors.dark.elevation),
+      (
+        colors().paceBehind,
+        AppColors.light.paceBehind,
+        AppColors.dark.paceBehind,
+      ),
       (
         colors().routeGradient.first,
         AppColors.light.routeGradient.first,
