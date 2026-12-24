@@ -21,17 +21,25 @@ const _summaryValues = 3;
 /// A heart rate value covers the stretch of this length it falls into.
 const _heartRateStretch = Duration(minutes: 2);
 
-/// Reads the activities of [month], without route and heart rate, and the daily values up to
+/// Reads the activities of [period], without route and heart rate, and the daily values up to
 /// [now].
 Future<HealthSnapshot> readSnapshot(
   HealthSource source,
   DateTime now,
-  Period month,
+  Period period,
 ) async => HealthSnapshot(
-  activities: await readPeriod(source, month),
+  activities: await readPeriod(source, period),
   days: await _readDays(source, now),
   readAt: now,
 );
+
+/// Reads the route of [workout] alone, for its preview.
+Future<List<RoutePoint>> readRoute(
+  HealthSource source,
+  Workout workout,
+) async => [
+  for (final route in await _readRoutes(source, workout)) ...route.points,
+];
 
 /// Reads route and heart rate of [workout], for where they are shown.
 Future<Workout> readDetails(HealthSource source, Workout workout) async {

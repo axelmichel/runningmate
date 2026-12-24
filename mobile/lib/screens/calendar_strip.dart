@@ -37,9 +37,25 @@ class CalendarStrip extends StatefulWidget {
 }
 
 class _CalendarStripState extends State<CalendarStrip> {
+  // The week comes from outside alone. A stored page would be that of the list around the strip,
+  // which shares its place in the storage: its scroll offset is not a week.
   late final _pages = PageController(
     initialPage: Period.weekNumber(widget.shownWeek),
+    keepPage: false,
   );
+
+  /// Follows a week that was changed from outside, as when the day moves on past midnight.
+  @override
+  void didUpdateWidget(CalendarStrip old) {
+    super.didUpdateWidget(old);
+    final week = Period.weekNumber(widget.shownWeek);
+    if (week == Period.weekNumber(old.shownWeek)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _pages.hasClients && _pages.page?.round() != week) {
+        _pages.jumpToPage(week);
+      }
+    });
+  }
 
   @override
   void dispose() {

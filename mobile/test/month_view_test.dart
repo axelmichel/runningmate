@@ -13,7 +13,6 @@ import 'package:runningmate_companion/texts.dart';
 import 'package:runningmate_companion/theme/colors.dart';
 import 'package:runningmate_companion/widgets/app_tab_bar.dart';
 import 'package:runningmate_companion/widgets/line_icon.dart';
-import 'package:runningmate_companion/widgets/segmented_switch.dart';
 
 import 'fake_health.dart';
 
@@ -958,9 +957,7 @@ void main() {
     expect(position().pixels, 100);
   });
 
-  testWidgets('day and week keep the month until they have their views', (
-    tester,
-  ) async {
+  testWidgets('day and week can be picked', (tester) async {
     final semantics = tester.ensureSemantics();
     addMay();
     await open(tester);
@@ -970,21 +967,18 @@ void main() {
         isSemantics(
           isButton: true,
           hasEnabledState: true,
-          isEnabled: false,
-          hasTapAction: false,
+          isEnabled: true,
+          hasTapAction: true,
         ),
         reason: label,
       );
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
-      expect(calendar, findsOneWidget);
+      expect(calendar, findsNothing);
     }
-    expect(
-      tester
-          .widget<SegmentedSwitch<String>>(find.byType(SegmentedSwitch<String>))
-          .selected,
-      'month',
-    );
+    await tester.tap(find.text('Month'));
+    await tester.pumpAndSettle();
+    expect(calendar, findsOneWidget);
     semantics.dispose();
   });
 

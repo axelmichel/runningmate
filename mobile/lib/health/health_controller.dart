@@ -14,35 +14,80 @@ class HealthController extends ChangeNotifier {
   Future<void>? _running;
   bool _again = false;
 
+  /// What the running read is for.
+  late Period _reading;
+
   /// The last successful read; stays when a later one fails.
   HealthSnapshot? snapshot;
 
-  /// The month to show.
-  late Period month = Period.month(now());
+  /// Whether a day, a week or a month is shown.
+  PeriodKind get view => _view;
+  PeriodKind _view = PeriodKind.month;
 
-  /// Whether [month] is the current one and moves on with it, not an older one that was turned to.
-  bool _follows = true;
+  /// An earlier day that was turned to; null for today, which moves on with the clock.
+  DateTime? _chosen;
 
-  bool get isCurrentMonth => month.start == Period.month(now()).start;
+  /// Today, as of the last read or the last change of what is shown.
+  late DateTime _today = dayOf(now());
 
-  /// The activities of [month]; null until they are read.
+  /// The day that is shown, or one of the shown week or month.
+  DateTime get date => _chosen ?? _today;
+
+  /// The day, week or month that is shown.
+  Period get period => Period.of(_view, date);
+
+  bool get isCurrent => period.contains(now());
+
+  /// What is read to show [date] in [view]: a day comes with its week, for the calendar strip.
+  static Period _readFor(PeriodKind view, DateTime date) =>
+      view == PeriodKind.month ? Period.month(date) : Period.week(date);
+
+  /// The activities of the month shown, or of the week of the day or week shown; null until they
+  /// are read.
   PeriodActivities? get activities {
     final read = snapshot?.activities;
-    return read?.period.start == month.start ? read : null;
+    return read != null && read.period.sameAs(_readFor(_view, date))
+        ? read
+        : null;
   }
 
-  /// Shows the month [months] after [month], or before it if negative, and reads it. There is
-  /// none after the current one.
-  void turnMonth(int months) {
-    final shown = month.start;
-    final next = Period.month(DateTime(shown.year, shown.month + months));
-    final current = Period.month(now());
-    _follows = !next.start.isBefore(current.start);
-    month = next;
-    // Why the month before could not be read says nothing about this one.
-    error = null;
+  /// Shows another [view], another [day] or both, and reads what is neither held nor being read
+  /// for it; a failed read is tried again. There is nothing after today: a later day stands for
+  /// today.
+  void show({PeriodKind? view, DateTime? day}) {
+    final before = _readFor(_view, date);
+    // What is held does not count after a failure: it is read again, also when it is turned back to.
+    final failed = error != null;
+    _today = dayOf(now());
+    final wanted = dayOf(day ?? date);
+    _view = view ?? _view;
+    _chosen = wanted.isBefore(_today) ? wanted : null;
+    final needed = _readFor(_view, date);
+    // Why the period before could not be read says nothing about this one.
+    if (!needed.sameAs(before)) error = null;
+    // A running read has the last word on what is held afterwards.
+    final coming = _running != null
+        ? _reading
+        : failed
+        ? null
+        : snapshot?.activities.period;
     notifyListeners();
-    refresh();
+    if (coming == null || !coming.sameAs(needed)) refresh();
+  }
+
+  /// Shows the week or month [steps] after the shown one, or before it if negative: its last day.
+  void turn(int steps) {
+    final start = period.start;
+    final next = _view == PeriodKind.month
+        ? DateTime(start.year, start.month + steps)
+        : DateTime(start.year, start.month, start.day + 7 * steps);
+    show(day: Period.of(_view, next).lastDay);
+  }
+
+  /// Tries a failed read again, for a tap that changes nothing of what is read, as on a day of
+  /// the week or month shown. Does nothing while a read is running.
+  void retry() {
+    if (error != null && _running == null) refresh();
   }
 
   /// Why the last read failed, null if it succeeded.
@@ -70,26 +115,42 @@ class HealthController extends ChangeNotifier {
   }
 
   Future<void> _read() async {
-    final shown = month;
-    final wanted = _follows ? Period.month(now()) : shown;
+    final shown = (_view, _chosen, _today);
+    final today = dayOf(now());
+    final kept = switch (_chosen) {
+      final chosen? when !_leftBehind(chosen, today) => chosen,
+      _ => null,
+    };
+    final period = _reading = _readFor(_view, kept ?? today);
     HealthSnapshot? read;
     try {
       await source.requestAccess();
-      read = await readSnapshot(source, now(), wanted);
+      read = await readSnapshot(source, now(), period);
       error = null;
     } on Exception catch (failure) {
-      // If another read follows, that one says whether it worked: the month can have changed.
+      // If another read follows, that one says whether it worked: what is shown can have changed.
       if (!_again) error = failure;
     }
-    // Only now, so that turning during the read starts from the month on the screen. A month
+    // Only now, so that turning during the read starts from what is on the screen. What was
     // turned to meanwhile stays.
-    if (identical(month, shown)) month = wanted;
-    // A month that was turned away from must not take the place of what is held: the read that
+    if (shown == (_view, _chosen, _today)) {
+      _today = today;
+      _chosen = kept;
+    }
+    // A period that was turned away from must not take the place of what is held: the read that
     // follows is for the one on the screen. With nothing held yet, it has the daily values.
     if (read != null &&
-        (snapshot == null || read.activities.period.start == month.start)) {
+        (snapshot == null ||
+            read.activities.period.sameAs(_readFor(_view, date)))) {
       snapshot = read;
     }
     notifyListeners();
+  }
+
+  /// Whether the clock went past the week or month shown while it was the current one. It then
+  /// moves on to the new one, although an earlier day of it had been turned to.
+  bool _leftBehind(DateTime chosen, DateTime today) {
+    final shown = Period.of(_view, chosen);
+    return shown.contains(_today) && !shown.contains(today);
   }
 }

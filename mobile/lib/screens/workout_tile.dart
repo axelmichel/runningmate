@@ -17,6 +17,8 @@ class WorkoutTile extends StatelessWidget {
     required this.source,
     required this.now,
     this.isNew = false,
+    this.timeOnly = false,
+    this.preview,
   });
 
   final Workout workout;
@@ -28,81 +30,105 @@ class WorkoutTile extends StatelessWidget {
   /// Whether it carries the "New" label.
   final bool isNew;
 
+  /// Where the day is already said.
+  final bool timeOnly;
+
+  /// Below the values, as wide as the card; makes it one of the larger cards.
+  final Widget? preview;
+
   @override
   Widget build(BuildContext context) {
     final texts = Texts.of(context);
     final theme = Theme.of(context).textTheme;
     final colors = Theme.of(context).extension<AppColors>()!;
     final distance = workout.distanceMeters;
-    return AppCard(
-      radius: AppRadius.row,
+    final preview = this.preview;
+    final values = Padding(
       padding: const EdgeInsets.fromLTRB(11, 11, 14, 11),
+      child: _values(texts, theme, colors, distance),
+    );
+    return AppCard(
+      radius: preview == null ? AppRadius.row : AppRadius.card,
+      padding: EdgeInsets.zero,
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => ActivityScreen(workout, source: source, now: now),
         ),
       ),
-      child: Row(
-        children: [
-          SportIcon(workout.sport),
-          const SizedBox(width: 12),
-          // With large text the values move below the name.
-          Expanded(
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 12,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          texts.sport(workout.sport),
-                          style: theme.titleSmall,
-                        ),
-                        if (isNew)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7),
-                            decoration: BoxDecoration(
-                              color: colors.newLabel,
-                              borderRadius: BorderRadius.circular(9),
-                            ),
-                            child: Text(
-                              texts.newMark,
-                              style: theme.bodySmall!.copyWith(
-                                fontSize: 11,
-                                height: 18 / 11,
-                                fontWeight: FontWeight.w600,
-                                color: colors.onNewLabel,
-                              ),
+      child: preview == null
+          ? values
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [values, preview],
+            ),
+    );
+  }
+
+  Widget _values(
+    Texts texts,
+    TextTheme theme,
+    AppColors colors,
+    int? distance,
+  ) {
+    return Row(
+      children: [
+        SportIcon(workout.sport),
+        const SizedBox(width: 12),
+        // With large text the values move below the name.
+        Expanded(
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(texts.sport(workout.sport), style: theme.titleSmall),
+                      if (isNew)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7),
+                          decoration: BoxDecoration(
+                            color: colors.newLabel,
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: Text(
+                            texts.newMark,
+                            style: theme.bodySmall!.copyWith(
+                              fontSize: 11,
+                              height: 18 / 11,
+                              fontWeight: FontWeight.w600,
+                              color: colors.onNewLabel,
                             ),
                           ),
-                      ],
-                    ),
-                    Text(
-                      '${texts.shortDay(workout.start)} · '
-                      '${texts.timeOfDay(workout.start)}',
-                      style: theme.bodySmall,
-                    ),
-                  ],
-                ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    if (distance != null)
-                      Text(texts.kilometers(distance), style: theme.titleSmall),
-                    Text(texts.clock(workout.duration), style: theme.bodySmall),
-                  ],
-                ),
-              ],
-            ),
+                        ),
+                    ],
+                  ),
+                  Text(
+                    timeOnly
+                        ? texts.atTime(workout.start)
+                        : '${texts.shortDay(workout.start)} · '
+                              '${texts.timeOfDay(workout.start)}',
+                    style: theme.bodySmall,
+                  ),
+                ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  if (distance != null)
+                    Text(texts.kilometers(distance), style: theme.titleSmall),
+                  Text(texts.clock(workout.duration), style: theme.bodySmall),
+                ],
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

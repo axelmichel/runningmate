@@ -60,6 +60,8 @@ class Texts {
 
   String get previousMonth => _text('Previous month', 'Voriger Monat');
   String get nextMonth => _text('Next month', 'Nächster Monat');
+  String get previousWeek => _text('Previous week', 'Vorige Woche');
+  String get nextWeek => _text('Next week', 'Nächste Woche');
   String get showAll => _text('Show all', 'Alle zeigen');
   String get today => _text('today', 'heute');
   String get newMark => _text('New', 'Neu');
@@ -104,6 +106,59 @@ class Texts {
       DateFormat.MMMEd(_locale).format(day).replaceFirst('.,', ',');
 
   String timeOfDay(DateTime time) => DateFormat.jm(_locale).format(time);
+
+  /// A total distance in kilometres, without the unit: `49.2`.
+  String totalDistance(int meters) => number(meters / 1000, decimals: 1);
+
+  /// The week from [monday] to [sunday]: `December 21–27`, in German `21.–27. Dezember`. The year
+  /// is named if it is not that of [today].
+  String weekRange(DateTime monday, DateTime sunday, DateTime today) {
+    final withYear = monday.year != today.year || sunday.year != today.year;
+    String short(DateTime day, {required bool year}) =>
+        (year ? DateFormat.yMMMd(_locale) : DateFormat.MMMd(_locale)).format(
+          day,
+        );
+    if (monday.month != sunday.month) {
+      return '${short(monday, year: monday.year != sunday.year)} – '
+          '${short(sunday, year: withYear)}';
+    }
+    final month = DateFormat.MMMM(_locale).format(monday);
+    return _text(
+      '$month ${monday.day}–${sunday.day}${withYear ? ', ${sunday.year}' : ''}',
+      '${monday.day}.–${sunday.day}. $month${withYear ? ' ${sunday.year}' : ''}',
+    );
+  }
+
+  /// [shortDay], with the year if it is not that of [today].
+  String dayTitle(DateTime day, DateTime today) =>
+      day.year == today.year ? shortDay(day) : '${shortDay(day)} ${day.year}';
+
+  /// `7:12 AM`, in German `07:12 Uhr`.
+  String atTime(DateTime time) {
+    final clock = timeOfDay(time);
+    return _text(clock, '$clock Uhr');
+  }
+
+  /// A full [hour] below the timeline of a day, 24 for its end: `6 AM`, in German `6 Uhr` at the
+  /// ends and `10` between them.
+  String hourOfDay(int hour, {required bool atEnd}) => _text(
+    DateFormat.j(_locale).format(DateTime(2000, 1, 1, hour)),
+    atEnd ? '$hour Uhr' : '$hour',
+  );
+
+  /// The timeline of a day for VoiceOver.
+  String timeline(int from, int to, List<Workout> activities) {
+    String end(int hour) => hourOfDay(hour, atEnd: true);
+    final list = [
+      for (final activity in activities)
+        '${sport(activity.sport)} ${atTime(activity.start)} '
+            '${_text('to', 'bis')} ${atTime(activity.end)}',
+    ].join(', ');
+    return _text(
+      'Timeline from ${end(from)} to ${end(to)}: $list',
+      'Tagesverlauf von ${end(from)} bis ${end(to)}: $list',
+    );
+  }
 
   /// A total time in hours and minutes: `13:11`.
   String totalTime(Duration duration) =>
@@ -181,11 +236,13 @@ class Texts {
     DateTime day,
     int? activities, {
     bool isToday = false,
+    int distanceMeters = 0,
     bool hasNew = false,
   }) => [
     DateFormat.MMMMEEEEd(_locale).format(day),
     if (isToday) today,
     if (activities != null) activityCount(activities),
+    if (distanceMeters > 0) '${totalDistance(distanceMeters)} km',
     if (hasNew) newMarkSpoken,
   ].join(', ');
 
@@ -240,8 +297,7 @@ class Texts {
   String dayAndTime(DateTime time) {
     // Not `MMMEd`, which puts a full stop after the German weekday.
     final day = '${weekday(time)}, ${DateFormat.MMMd(_locale).format(time)}';
-    final clock = DateFormat.jm(_locale).format(time);
-    return '$day · ${_text(clock, '$clock Uhr')}';
+    return '$day · ${atTime(time)}';
   }
 
   /// `December 2026`.

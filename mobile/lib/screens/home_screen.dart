@@ -11,13 +11,18 @@ import '../widgets/app_tab_bar.dart';
 import '../widgets/line_icon.dart';
 import '../widgets/segmented_switch.dart';
 import 'activities_header.dart';
+import 'calendar_strip.dart';
 import 'day_card.dart';
+import 'day_timeline.dart';
 import 'inventory_screen.dart';
 import 'messages.dart';
 import 'month_calendar.dart';
+import 'no_activity.dart';
+import 'route_preview.dart';
+import 'week_chart.dart';
 import 'workout_tile.dart';
 
-/// Start screen: the activities of a month and, on a second tab, the daily values.
+/// Start screen: the activities of a day, a week or a month and, on a second tab, the daily values.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -50,14 +55,21 @@ class _HomeScreenState extends State<HomeScreen> {
     ),
   );
 
-  /// Forgets the picked day once the month on the screen has no activities on it: they were
-  /// deleted, or another month is shown. It does not come back with them.
+  /// Forgets the picked day once the week or month on the screen has no activities on it: they
+  /// were deleted, or another one is shown. It does not come back with them.
   void _dropEmptyDay() {
     final found = widget.health.activities;
     if (found == null ||
         !found.activities.any((activity) => dayOf(activity.start) == _day)) {
       _day = null;
     }
+  }
+
+  /// Switches to the day, week or month of the picked day, or else of what is shown.
+  void _showView(PeriodKind view) {
+    final day = _day;
+    setState(() => _day = null);
+    widget.health.show(view: view, day: day);
   }
 
   @override
@@ -121,29 +133,21 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget _page(
+    Widget child, {
+    Key? key,
+    double top = AppSpacing.betweenCards,
+  }) => Padding(
+    key: key,
+    padding: EdgeInsets.fromLTRB(AppSpacing.page, top, AppSpacing.page, 0),
+    child: child,
+  );
+
   List<Widget> _activities(Texts texts) {
     final health = widget.health;
     final error = health.error;
-    final month = health.month;
-    final found = health.activities;
-    final day = _day;
-    final newCount =
-        found?.activities
-            .where((activity) => widget.newActivities.contains(activity.id))
-            .length ??
-        0;
-    Widget page(Widget child, {double top = AppSpacing.betweenCards}) =>
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            AppSpacing.page,
-            top,
-            AppSpacing.page,
-            0,
-          ),
-          child: child,
-        );
     return [
-      page(
+      _page(
         ActivitiesHeader(
           readAt: health.snapshot?.readAt,
           now: health.now,
@@ -159,40 +163,71 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         top: AppSpacing.betweenRows,
       ),
-      if (error != null) ReadError(error),
-      page(
+      // Also without an error, so that what follows keeps its place in the list, and its state.
+      error == null ? const SizedBox.shrink() : ReadError(error),
+      _page(
         SegmentedSwitch(
           segments: [
-            ('day', texts.dayPeriod),
-            ('week', texts.weekPeriod),
-            ('month', texts.monthPeriod),
+            (PeriodKind.day, texts.dayPeriod),
+            (PeriodKind.week, texts.weekPeriod),
+            (PeriodKind.month, texts.monthPeriod),
           ],
-          selected: 'month',
-          // There are no views of a day and a week yet.
-          unavailable: const {'day', 'week'},
-          onChanged: (_) {},
+          selected: health.view,
+          onChanged: _showView,
         ),
       ),
-      page(
-        MonthCalendar(
-          month: month,
-          activities: found,
-          today: health.now(),
-          selected: day,
-          newActivities: widget.newActivities,
-          onDayTapped: (tapped) =>
-              setState(() => _day = tapped == day ? null : tapped),
-          onPrevious: () => health.turnMonth(-1),
-          onNext: health.isCurrentMonth ? null : () => health.turnMonth(1),
-        ),
+      ...health.view == PeriodKind.day ? _oneDay(texts) : _weekOrMonth(texts),
+    ];
+  }
+
+  /// Instead of the activities until they are read; nothing if they cannot be.
+  List<Widget> get _reading => [
+    if (widget.health.error == null)
+      _page(const Center(child: CircularProgressIndicator())),
+  ];
+
+  List<Widget> _weekOrMonth(Texts texts) {
+    final health = widget.health;
+    final found = health.activities;
+    final day = _day;
+    final newCount = found?.newCount(widget.newActivities) ?? 0;
+    void pick(DateTime tapped) {
+      setState(() => _day = tapped == day ? null : tapped);
+      health.retry();
+    }
+
+    void previous() => health.turn(-1);
+    final next = health.isCurrent ? null : () => health.turn(1);
+    return [
+      _page(
+        health.view == PeriodKind.week
+            ? WeekChart(
+                week: health.period,
+                activities: found,
+                today: health.now(),
+                selected: day,
+                newActivities: widget.newActivities,
+                onDayTapped: pick,
+                onPrevious: previous,
+                onNext: next,
+              )
+            : MonthCalendar(
+                month: health.period,
+                activities: found,
+                today: health.now(),
+                selected: day,
+                newActivities: widget.newActivities,
+                onDayTapped: pick,
+                onPrevious: previous,
+                onNext: next,
+              ),
       ),
-      if (found == null) ...[
-        if (error == null)
-          page(const Center(child: CircularProgressIndicator())),
-      ] else if (found.activities.isEmpty)
+      if (found == null)
+        ..._reading
+      else if (found.activities.isEmpty)
         NothingFound(texts.noWorkouts)
       else ...[
-        page(
+        _page(
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -220,24 +255,78 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
         ),
-        for (final activity
-            in (day == null
-                    ? found
-                    : PeriodActivities(Period.day(day), found.activities))
-                .activities)
-          page(
-            WorkoutTile(
-              activity,
-              source: health.source,
-              now: health.now,
-              isNew: widget.newActivities.contains(activity.id),
+        for (final activity in (day == null ? found : found.on(day)).activities)
+          _page(_tile(activity), top: AppSpacing.betweenRows),
+        const SizedBox(height: 20),
+      ],
+    ];
+  }
+
+  /// The calendar strip, the timeline of the picked day and its activities.
+  List<Widget> _oneDay(Texts texts) {
+    final health = widget.health;
+    final found = health.activities;
+    final day = health.date;
+    final ofDay = found?.on(day);
+    final today = dayOf(health.now());
+    return [
+      Padding(
+        padding: const EdgeInsets.only(top: AppSpacing.betweenCards),
+        child: CalendarStrip(
+          selected: day,
+          shownWeek: day,
+          today: today,
+          activitiesOn: (other) => found != null && found.period.contains(other)
+              ? found.on(other).activities.length
+              : null,
+          onSelected: (other) => health.show(day: other),
+          // Paging picks the same weekday, so that what is below belongs to the week shown.
+          onWeekShown: (monday) => health.show(
+            day: DateTime(
+              monday.year,
+              monday.month,
+              monday.day + health.date.weekday - DateTime.monday,
             ),
-            top: AppSpacing.betweenRows,
+          ),
+        ),
+      ),
+      if (found == null)
+        ..._reading
+      // Without anything in the whole week, access can be what is missing.
+      else if (found.activities.isEmpty)
+        NothingFound(texts.noWorkouts)
+      else if (ofDay!.activities.isEmpty)
+        _page(const NoActivity())
+      else ...[
+        _page(DayTimeline(ofDay, today: today)),
+        for (final activity in ofDay.activities)
+          _page(
+            _tile(
+              activity,
+              timeOnly: true,
+              preview: RoutePreview(
+                activity,
+                source: health.source,
+                read: found,
+              ),
+            ),
+            // The card keeps its route when another one comes before it.
+            key: ValueKey(activity.id),
           ),
         const SizedBox(height: 20),
       ],
     ];
   }
+
+  Widget _tile(Workout activity, {bool timeOnly = false, Widget? preview}) =>
+      WorkoutTile(
+        activity,
+        source: widget.health.source,
+        now: widget.health.now,
+        isNew: widget.newActivities.contains(activity.id),
+        timeOnly: timeOnly,
+        preview: preview,
+      );
 
   List<Widget> _days(Texts texts, HealthSnapshot snapshot) =>
       snapshot.days.every((day) => day.isEmpty)
