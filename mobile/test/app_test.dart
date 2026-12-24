@@ -473,6 +473,18 @@ void main() {
       expect(find.textContaining('Privacy > Apps'), findsNothing);
     });
 
+    testWidgets('a failed request shows the reason HealthKit gave', (
+      tester,
+    ) async {
+      health.accessError = const HealthRequestFailed('Missing entitlement.');
+      await open(tester);
+      expect(
+        find.textContaining('could not be asked for access'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Missing entitlement.'), findsOneWidget);
+    });
+
     testWidgets('another failure is named and keeps what was read before', (
       tester,
     ) async {

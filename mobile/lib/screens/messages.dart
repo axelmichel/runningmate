@@ -45,6 +45,8 @@ class ReadError extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Text(switch (error) {
           HealthAccessDenied() => texts.accessHint,
+          HealthRequestFailed(:final reason?) =>
+            '${texts.requestFailed}\n\n$reason',
           HealthRequestFailed() => texts.requestFailed,
           _ => '${texts.readFailed}\n\n$error',
         }),

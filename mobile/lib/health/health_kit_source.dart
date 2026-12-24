@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:health/health.dart';
 
 import 'health_source.dart';
@@ -38,11 +39,26 @@ class HealthKitSource implements HealthSource {
   @override
   Future<void> requestAccess() async {
     final types = _types.values.expand((types) => types).toList();
+    final permissions = List.filled(types.length, HealthDataAccess.READ);
     final completed = await _health.requestAuthorization(
       types,
-      permissions: List.filled(types.length, HealthDataAccess.READ),
+      permissions: permissions,
     );
-    if (!completed) throw const HealthRequestFailed();
+    if (completed) return;
+    // The plugin drops HealthKit's reason for a failed request; asking for the request status with
+    // the same types fails for the same reason and passes it on.
+    String? reason;
+    try {
+      await _health.getRequestStatusForAuthorization(
+        types,
+        permissions: permissions,
+      );
+    } on PlatformException catch (failure) {
+      reason = failure.message ?? failure.code;
+    } on Object {
+      // Without a reason, the request failed all the same.
+    }
+    throw HealthRequestFailed(reason);
   }
 
   @override

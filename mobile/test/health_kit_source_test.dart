@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:health/health.dart';
 import 'package:runningmate_companion/health/health_kit_source.dart';
 import 'package:runningmate_companion/health/health_source.dart';
 import 'package:runningmate_companion/health/model.dart';
@@ -85,6 +86,27 @@ void main() {
     test('reports a request that HealthKit could not complete', () {
       answer = (_) => false;
       expect(source.requestAccess(), throwsA(isA<HealthRequestFailed>()));
+    });
+
+    test('passes on why HealthKit could not complete the request', () async {
+      // The plugin asks HealthKit for the request status only on iOS.
+      final source = HealthKitSource(_OnIos());
+      answer = (call) => call.method == 'requestAuthorization'
+          ? false
+          : throw PlatformException(
+              code: 'PERMISSION_ERROR',
+              message: 'Missing com.apple.developer.healthkit entitlement.',
+            );
+      await expectLater(
+        source.requestAccess(),
+        throwsA(
+          isA<HealthRequestFailed>().having(
+            (failure) => failure.reason,
+            'reason',
+            'Missing com.apple.developer.healthkit entitlement.',
+          ),
+        ),
+      );
     });
 
     test('reports missing access in every kind of read', () async {
@@ -264,4 +286,10 @@ void main() {
     ]);
     expect(calls.map((call) => (call.arguments as Map)['startTime']), [0, 0]);
   });
+}
+
+/// The plugin as it behaves on an iPhone.
+class _OnIos extends Health {
+  @override
+  HealthPlatformType get platformType => HealthPlatformType.appleHealth;
 }

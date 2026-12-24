@@ -40,7 +40,13 @@ class HealthAccessDenied implements Exception {
 /// The request for access failed, which says nothing about what the user allowed: for example,
 /// the device has no Apple Health.
 class HealthRequestFailed implements Exception {
-  const HealthRequestFailed();
+  const HealthRequestFailed([this.reason]);
+
+  /// What HealthKit gave as the reason, if it gave one.
+  final String? reason;
+
+  @override
+  String toString() => 'HealthRequestFailed: ${reason ?? 'no reason given'}';
 }
 
 /// An entry with its period and the app or device that wrote it.
