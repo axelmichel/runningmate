@@ -65,27 +65,74 @@ class Texts {
   String get pulse => _text('Heart rate', 'Puls');
   String get elevation => _text('Elevation', 'Höhe');
 
-  String get route => _text('Route', 'Strecke');
   String get noRoute => _text('No route', 'Keine Strecke');
   String get heartRate => _text('Heart rate', 'Herzfrequenz');
   String get noHeartRate => _text('No heart rate', 'Keine Herzfrequenz');
 
-  String get start => _text('Start', 'Beginn');
-  String get end => _text('End', 'Ende');
   String get distance => _text('Distance', 'Distanz');
   String get duration => _text('Duration', 'Dauer');
   String get energy => _text('Energy', 'Energie');
   String get source => _text('Source', 'Quelle');
-  String get averageHeartRate =>
-      _text('Average heart rate', 'Durchschnittliche Herzfrequenz');
-  String get maximumHeartRate =>
-      _text('Maximum heart rate', 'Maximale Herzfrequenz');
+  String get averageSpeed => _text('Speed (average)', 'Tempo (Schnitt)');
+  String get elevationGain => _text('Elevation gain', 'Höhenmeter');
+  String get syncedWith => _text('Synced with', 'Synchronisiert mit');
+  String get runningMateOnMac =>
+      _text('RunningMate on the Mac', 'RunningMate am Mac');
+  String get connect => _text('Connect', 'Verbinden');
+
+  /// Who wrote an activity to Apple Health, which need not be who recorded it.
+  String from(String source) => _text('From $source', 'Von $source');
+
+  String get analysis => _text('Analysis', 'Auswertung');
+  String get analysisParts => _text(
+    'Curves, zones, effect and fitness',
+    'Verlauf, Zonen, Effekt und Fitness',
+  );
+  String get openMap => _text('Open map', 'Karte öffnen');
+  String get noActivity => _text('No activity', 'Keine Aktivität');
+  String get noActivityThatDay => _text(
+    'RunningMate found none in Apple Health for this day.',
+    'RunningMate hat für diesen Tag keine in Apple Health gefunden.',
+  );
+  String maximum(double bpm) => 'Max. ${this.bpm(bpm)}';
+
+  /// The heart rate curve for VoiceOver.
+  String heartRateCurve(Duration length, double lowest, double highest) {
+    final (low, high) = (number(lowest), bpm(highest));
+    final range = bpm(lowest) == high
+        ? high
+        : _text('$low to $high', '$low bis $high');
+    return _text(
+      'Heart rate over ${clock(length)}: $range',
+      'Herzfrequenz über ${clock(length)}: $range',
+    );
+  }
+
   String heartRateFrom(String source) => _text(
     'Heart rate measured by $source',
     'Herzfrequenz gemessen von $source',
   );
-  String routePoints(int count) =>
-      _text('${number(count)} points', '${number(count)} Punkte');
+
+  /// The drawing of a route for VoiceOver.
+  String routeShape(int points, int parts) => points == 1
+      ? _text('Route with a single point', 'Strecke mit nur einem Punkt')
+      : parts == 1
+      ? _text('Shape of the route', 'Verlauf der Strecke')
+      : _text(
+          'Shape of the route, with gaps in the recording',
+          'Verlauf der Strecke, mit Lücken in der Aufzeichnung',
+        );
+
+  /// A day of the calendar for VoiceOver; [activities] is null while it is not known.
+  String calendarDay(DateTime day, int? activities) => [
+    DateFormat.MMMMEEEEd(_locale).format(day),
+    ?switch (activities) {
+      null => null,
+      0 => _text('no activity', 'keine Aktivität'),
+      1 => _text('1 activity', '1 Aktivität'),
+      _ => _text('$activities activities', '$activities Aktivitäten'),
+    },
+  ].join(', ');
 
   String counting(HealthKind kind) =>
       _text('Counting: ${kindName(kind)}', 'Zähle: ${kindName(kind)}');
@@ -117,6 +164,15 @@ class Texts {
     return _text(english, german);
   }
 
+  /// To tell the activities of a day apart: sport and distance, or duration without one.
+  String activityName(Workout activity) => [
+    sport(activity.sport),
+    switch (activity.distanceMeters) {
+      final distance? => kilometers(distance),
+      null => clock(activity.duration),
+    },
+  ].join(' · ');
+
   String number(num value, {int decimals = 0}) =>
       NumberFormat.decimalPatternDigits(
         locale: _locale,
@@ -126,10 +182,19 @@ class Texts {
   String day(DateTime day) => DateFormat.yMMMEd(_locale).format(day);
   String dateTime(DateTime time) =>
       DateFormat.yMMMEd(_locale).add_jm().format(time);
-  String kilometers(int meters) => '${number(meters / 1000, decimals: 2)} km';
-  String kilocalories(int kcal) => '${number(kcal)} kcal';
-  String bpm(double value) =>
-      _text('${number(value)} bpm', '${number(value)} S/min');
+  String dayAndTime(DateTime time) {
+    // Not `MMMEd`, which puts a full stop after the German weekday.
+    final day = '${weekday(time)}, ${DateFormat.MMMd(_locale).format(time)}';
+    final clock = DateFormat.jm(_locale).format(time);
+    return '$day · ${_text(clock, '$clock Uhr')}';
+  }
+
+  String month(DateTime day) => DateFormat.yMMMM(_locale).format(day);
+  String weekday(DateTime day) => DateFormat('ccc', _locale).format(day);
+  String inKilometers(int meters) => number(meters / 1000, decimals: 2);
+  String kilometers(int meters) => '${inKilometers(meters)} km';
+  String get bpmUnit => _text('bpm', 'S/min');
+  String bpm(double value) => '${number(value)} $bpmUnit';
   String milliseconds(double value) => '${number(value)} ms';
   String kilograms(double value) => '${number(value, decimals: 1)} kg';
 

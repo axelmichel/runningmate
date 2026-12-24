@@ -6,6 +6,7 @@ import 'package:runningmate_companion/health/health_source.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/main.dart';
 import 'package:runningmate_companion/screens/heart_rate_chart.dart';
+import 'package:runningmate_companion/screens/route_map.dart';
 import 'package:runningmate_companion/widgets/app_tab_bar.dart';
 import 'package:runningmate_companion/widgets/sport_icon.dart';
 
@@ -130,15 +131,13 @@ void main() {
       for (final text in [
         '10.25 km',
         '600 kcal',
-        'Run app',
-        '2 points',
-        'Average heart rate',
+        'From Run app',
         '130 bpm',
+        'Max. 160 bpm',
       ]) {
         expect(find.text(text), findsOneWidget, reason: text);
       }
-      // At the top of the curve and as the maximum.
-      expect(find.text('160 bpm'), findsNWidgets(2));
+      expect(tester.widget<RouteMap>(find.byType(RouteMap)).route.length, 2);
       expect(find.textContaining('measured by'), findsNothing);
       final chart = tester.widget<CustomPaint>(
         find.descendant(
@@ -197,7 +196,7 @@ void main() {
       health.routesError = null;
       await pullDown(tester);
       expect(find.textContaining('Privacy > Apps'), findsNothing);
-      expect(find.text('2 points'), findsOneWidget);
+      expect(find.byType(RouteMap), findsOneWidget);
     });
 
     testWidgets('keep the details read before when reading again fails', (
@@ -208,7 +207,7 @@ void main() {
       health.routesError = const FormatException('broken');
       await pullDown(tester);
       expect(find.textContaining('could not be read'), findsOneWidget);
-      expect(find.text('2 points'), findsOneWidget);
+      expect(find.byType(RouteMap), findsOneWidget);
     });
 
     testWidgets('show what was read last, however late an older read ends', (
@@ -227,13 +226,13 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
         health.detailsGate = null;
         await pullDown(tester);
-        expect(find.text('2 points'), findsOneWidget);
+        expect(find.byType(RouteMap), findsOneWidget);
 
         health.allRoutes = [];
         health.routesError = error;
         first.complete();
         await tester.pumpAndSettle();
-        expect(find.text('2 points'), findsOneWidget);
+        expect(find.byType(RouteMap), findsOneWidget);
         expect(find.textContaining('Privacy > Apps'), findsNothing);
         await tester.pumpWidget(const SizedBox());
       }
@@ -251,7 +250,7 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(seconds: 1));
         expect(find.byType(CircularProgressIndicator), findsOneWidget);
-        await tester.tap(find.byType(BackButton));
+        await tester.tap(find.byTooltip('Back'));
         await tester.pumpAndSettle();
         health.detailsGate!.complete();
         await tester.pumpAndSettle();
@@ -649,12 +648,19 @@ void main() {
     await tester.tap(find.text('Laufen'));
     await tester.pumpAndSettle();
     for (final text in [
-      'Strecke',
-      'Herzfrequenz',
-      'Durchschnittliche Herzfrequenz',
+      'Mai 2030',
+      'Mo, 20. Mai · 08:00 Uhr',
+      'Distanz',
+      '5:51 /km',
+      '130 S/min',
+      'Max. 160 S/min',
+      'Synchronisiert mit',
+      'Quelle',
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
+    // As a value and above the curve.
+    expect(find.text('Herzfrequenz'), findsNWidgets(2));
   });
 
   testWidgets('explains the access in German', (tester) async {
