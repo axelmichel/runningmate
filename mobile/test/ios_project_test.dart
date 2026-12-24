@@ -1,6 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:runningmate_companion/theme/colors.dart';
 
 /// The iOS build only runs on macOS; this checks what HealthKit needs in the project files.
 void main() {
@@ -28,6 +31,35 @@ void main() {
         contains('CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;'),
       ),
     );
+  });
+
+  test('starts on the background of the app in light and dark', () {
+    final set = jsonDecode(
+      read('Runner/Assets.xcassets/LaunchBackground.colorset/Contents.json'),
+    ) as Map<String, dynamic>;
+    final colors = {
+      for (final entry
+          in (set['colors'] as List<dynamic>).cast<Map<String, dynamic>>())
+        entry.containsKey('appearances'): Color.from(
+          alpha: 1,
+          red: int.parse(entry['color']['components']['red'] as String) / 255,
+          green:
+              int.parse(entry['color']['components']['green'] as String) / 255,
+          blue: int.parse(entry['color']['components']['blue'] as String) / 255,
+        ).toARGB32(),
+    };
+    expect(colors, {
+      false: AppColors.light.background.toARGB32(),
+      true: AppColors.dark.background.toARGB32(),
+    });
+    // The launch screen, and the view of Flutter until its first frame.
+    for (final storyboard in ['LaunchScreen', 'Main']) {
+      expect(
+        read('Runner/Base.lproj/$storyboard.storyboard'),
+        contains('<color key="backgroundColor" name="LaunchBackground"/>'),
+        reason: storyboard,
+      );
+    }
   });
 
   test('says in English and German why it reads health data', () {
