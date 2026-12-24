@@ -16,14 +16,10 @@ class CompanionApp extends StatefulWidget {
     super.key,
     required this.source,
     this.now = DateTime.now,
-    this.newActivities = const {},
   });
 
   final HealthSource source;
   final DateTime Function() now;
-
-  /// The ids of the activities to mark as new; nothing tells them apart yet.
-  final Set<String> newActivities;
 
   @override
   State<CompanionApp> createState() => _CompanionAppState();
@@ -37,8 +33,14 @@ class _CompanionAppState extends State<CompanionApp> {
   void initState() {
     super.initState();
     _health.refresh();
-    // Back from the background, e.g. from granting access in the settings.
-    _lifecycle = AppLifecycleListener(onShow: _health.refresh);
+    _lifecycle = AppLifecycleListener(
+      onHide: _health.newActivities.leave,
+      // Back from the background, e.g. from granting access in the settings.
+      onShow: () {
+        _health.newActivities.comeBack();
+        _health.refresh();
+      },
+    );
   }
 
   @override
@@ -58,7 +60,7 @@ class _CompanionAppState extends State<CompanionApp> {
         ...GlobalMaterialLocalizations.delegates,
       ],
       supportedLocales: Texts.supportedLocales,
-      home: HomeScreen(health: _health, newActivities: widget.newActivities),
+      home: HomeScreen(health: _health),
     );
   }
 }

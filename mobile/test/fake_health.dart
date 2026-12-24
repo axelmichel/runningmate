@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:runningmate_companion/health/health_source.dart';
 import 'package:runningmate_companion/health/model.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const watch = 'com.example.watch';
 const phone = 'com.example.phone';
@@ -133,6 +134,18 @@ class FakeHealth implements HealthSource {
     }
   }
 }
+
+/// Stores what an earlier opening of the app would have seen: every activity of [health] but
+/// those in [added], and one that is gone meanwhile.
+void openedBefore(FakeHealth health, {required Set<String> added}) =>
+    SharedPreferences.setMockInitialValues({
+      'allActivitiesSeen': true,
+      'knownActivities': [
+        'gone',
+        for (final activity in health.allWorkouts)
+          if (!added.contains(activity.id)) activity.id,
+      ],
+    });
 
 Workout workout(
   String id,

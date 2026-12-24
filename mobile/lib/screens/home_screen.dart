@@ -24,16 +24,9 @@ import 'workout_tile.dart';
 
 /// Start screen: the activities of a day, a week or a month and, on a second tab, the daily values.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({
-    super.key,
-    required this.health,
-    this.newActivities = const {},
-  });
+  const HomeScreen({super.key, required this.health});
 
   final HealthController health;
-
-  /// The ids of the activities to mark as new.
-  final Set<String> newActivities;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -41,6 +34,9 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _tab = 0;
+
+  /// The ids of the activities to mark as new.
+  Set<String> get _newIds => widget.health.newActivities.ids;
 
   /// The day the list is filtered by.
   DateTime? _day;
@@ -93,7 +89,10 @@ class _HomeScreenState extends State<HomeScreen> {
         child: SafeArea(
           bottom: false,
           child: ListenableBuilder(
-            listenable: widget.health,
+            listenable: Listenable.merge([
+              widget.health,
+              widget.health.newActivities,
+            ]),
             builder: (context, _) {
               // Here, and not with the list: this also runs while the other tab is shown.
               _dropEmptyDay();
@@ -190,7 +189,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final health = widget.health;
     final found = health.activities;
     final day = _day;
-    final newCount = found?.newCount(widget.newActivities) ?? 0;
+    final newCount = found?.newCount(_newIds) ?? 0;
     void pick(DateTime tapped) {
       setState(() => _day = tapped == day ? null : tapped);
       health.retry();
@@ -206,7 +205,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 activities: found,
                 today: health.now(),
                 selected: day,
-                newActivities: widget.newActivities,
+                newActivities: _newIds,
                 onDayTapped: pick,
                 onPrevious: previous,
                 onNext: next,
@@ -216,7 +215,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 activities: found,
                 today: health.now(),
                 selected: day,
-                newActivities: widget.newActivities,
+                newActivities: _newIds,
                 onDayTapped: pick,
                 onPrevious: previous,
                 onNext: next,
@@ -323,7 +322,7 @@ class _HomeScreenState extends State<HomeScreen> {
         activity,
         source: widget.health.source,
         now: widget.health.now,
-        isNew: widget.newActivities.contains(activity.id),
+        isNew: _newIds.contains(activity.id),
         timeOnly: timeOnly,
         preview: preview,
       );

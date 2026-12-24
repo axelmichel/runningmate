@@ -38,13 +38,8 @@ void main() {
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearLocalesTestValue);
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-    await tester.pumpWidget(
-      CompanionApp(
-        source: health,
-        now: () => now,
-        newActivities: newActivities,
-      ),
-    );
+    if (newActivities.isNotEmpty) openedBefore(health, added: newActivities);
+    await tester.pumpWidget(CompanionApp(source: health, now: () => now));
     await tester.pumpAndSettle();
   }
 

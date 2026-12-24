@@ -93,14 +93,9 @@ void main() {
           ];
         health.allRoutes = [loop(0, 0.006, 0.004), loop(1, 0.013, 0.006)];
         var now = DateTime(2026, 12, 24, 15);
-        await tester.pumpWidget(
-          CompanionApp(
-            source: health,
-            now: () => now,
-            // The three the draft marks as new.
-            newActivities: const {'0', '1', '2'},
-          ),
-        );
+        // The three the draft marks as new.
+        openedBefore(health, added: const {'0', '1', '2'});
+        await tester.pumpWidget(CompanionApp(source: health, now: () => now));
         await tester.pumpAndSettle();
         await tester.tap(find.text(label));
         await tester.pumpAndSettle();

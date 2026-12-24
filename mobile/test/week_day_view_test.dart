@@ -43,13 +43,8 @@ void main() {
     tester.platformDispatcher.localesTestValue = [Locale(language)];
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(
-      CompanionApp(
-        source: health,
-        now: () => now,
-        newActivities: newActivities,
-      ),
-    );
+    if (newActivities.isNotEmpty) openedBefore(health, added: newActivities);
+    await tester.pumpWidget(CompanionApp(source: health, now: () => now));
     await tester.pumpAndSettle();
     if (view != null) {
       await tester.tap(find.text(view));

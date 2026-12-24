@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import 'health_reader.dart';
 import 'health_source.dart';
 import 'model.dart';
+import 'new_activities.dart';
 import 'period.dart';
 
 /// Holds what was last read from Apple Health and reads it again on request.
@@ -11,8 +14,14 @@ class HealthController extends ChangeNotifier {
 
   final HealthSource source;
   final DateTime Function() now;
+
+  /// Which activities carry the "New" label.
+  late final newActivities = NewActivities(source, now: now);
   Future<void>? _running;
   bool _again = false;
+
+  /// Whether the next successful read also looks for new activities in all of Apple Health.
+  bool _lookForNew = false;
 
   /// What the running read is for.
   late Period _reading;
@@ -72,7 +81,7 @@ class HealthController extends ChangeNotifier {
         ? null
         : snapshot?.activities.period;
     notifyListeners();
-    if (coming == null || !coming.sameAs(needed)) refresh();
+    if (coming == null || !coming.sameAs(needed)) _start();
   }
 
   /// Shows the week or month [steps] after the shown one, or before it if negative: its last day.
@@ -87,15 +96,21 @@ class HealthController extends ChangeNotifier {
   /// Tries a failed read again, for a tap that changes nothing of what is read, as on a day of
   /// the week or month shown. Does nothing while a read is running.
   void retry() {
-    if (error != null && _running == null) refresh();
+    if (error != null && _running == null) _start();
   }
 
   /// Why the last read failed, null if it succeeded.
   Exception? error;
 
-  /// Asks for access and reads. A call during a read makes it read once more afterwards: access
-  /// can have been granted since it began.
+  /// Asks for access and reads, and looks for new activities: for when the app is opened or pulled
+  /// down. A call during a read makes it read once more afterwards: access can have been granted
+  /// since it began.
   Future<void> refresh() {
+    _lookForNew = true;
+    return _start();
+  }
+
+  Future<void> _start() {
     if (_running case final running?) {
       _again = true;
       return running;
@@ -127,6 +142,12 @@ class HealthController extends ChangeNotifier {
       await source.requestAccess();
       read = await readSnapshot(source, now(), period);
       error = null;
+      unawaited(newActivities.see(read.activities.activities));
+      // Not waited for: it takes all of Apple Health, and only marks what is shown.
+      if (_lookForNew) {
+        _lookForNew = false;
+        unawaited(newActivities.read());
+      }
     } on Exception catch (failure) {
       // If another read follows, that one says whether it worked: what is shown can have changed.
       if (!_again) error = failure;
