@@ -27,9 +27,6 @@ abstract interface class HealthSource {
 
   /// Steps in the range, with those counted by several devices at once only counted once.
   Future<int> steps(DateTime from, DateTime to);
-
-  /// Every entry of [kind] there is, in batches. Cancelling stops the read.
-  Stream<List<HealthEntry>> allEntries(HealthKind kind);
 }
 
 /// Apple Health reports that the app has no access.

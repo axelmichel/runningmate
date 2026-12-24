@@ -114,14 +114,12 @@ void main() {
       final denied = throwsA(isA<HealthAccessDenied>());
       await expectLater(source.workouts(start, end), denied);
       await expectLater(source.steps(start, end), denied);
-      await expectLater(source.allEntries(HealthKind.steps).toList(), denied);
     });
 
     test('passes other errors on', () async {
       answer = (_) => throw PlatformException(code: 'DEVICE_LOCKED');
       final passedOn = throwsA(isNot(isA<HealthAccessDenied>()));
       await expectLater(source.workouts(start, end), passedOn);
-      await expectLater(source.allEntries(HealthKind.steps).toList(), passedOn);
     });
   });
 
@@ -267,24 +265,6 @@ void main() {
       (calls.single.arguments as Map)['endTime'],
       end.millisecondsSinceEpoch,
     );
-  });
-
-  test('reads all entries page by page from the beginning', () async {
-    answer = (call) {
-      final first = (call.arguments as Map)['pageToken'] == null;
-      return {
-        'data': [
-          point({'uuid': first ? 'id-1' : 'id-2', 'value': 5}),
-        ],
-        'nextPageToken': first ? 'more' : null,
-      };
-    };
-    final pages = await source.allEntries(HealthKind.steps).toList();
-    expect(pages.map((page) => page.single.sourceId), [
-      'com.example.watch',
-      'com.example.watch',
-    ]);
-    expect(calls.map((call) => (call.arguments as Map)['startTime']), [0, 0]);
   });
 }
 

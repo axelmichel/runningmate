@@ -889,9 +889,11 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('leads to what is in Apple Health', (tester) async {
+    testWidgets('its button reads Apple Health again and says how it went', (
+      tester,
+    ) async {
       await open(tester);
-      final button = find.byTooltip('What is in Apple Health');
+      final button = find.byTooltip('Read Apple Health again');
       expect(
         tester
             .widget<LineIcon>(
@@ -900,9 +902,44 @@ void main() {
             .icon,
         LineIcons.refresh,
       );
+      addMay();
+      final reads = health.accessRequests;
+      health.gate = Completer();
       await tester.tap(button);
+      await tester.pump();
+      // Busy while it reads: a spinner, and a second tap does nothing.
+      expect(
+        find.descendant(
+          of: button,
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(button);
+      health.gate!.complete();
+      health.gate = null;
       await tester.pumpAndSettle();
-      expect(find.text('No entries found'), findsOneWidget);
+      expect(health.accessRequests, reads + 1);
+      // The three of May, the month shown.
+      expect(find.text('Updated: 3 activities'), findsOneWidget);
+      expect(
+        find.descendant(of: button, matching: find.byType(LineIcon)),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('its button says so when the read fails', (tester) async {
+      await open(tester);
+      health.accessError = const FormatException('broken');
+      await tester.tap(find.byTooltip('Read Apple Health again'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.textContaining('could not be read'),
+        ),
+        findsOneWidget,
+      );
     });
   });
 

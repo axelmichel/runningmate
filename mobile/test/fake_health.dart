@@ -19,32 +19,14 @@ class FakeHealth implements HealthSource {
   /// Steps by the start of the asked range.
   Map<DateTime, int> stepsFrom = {};
 
-  /// Batches per kind for the inventory.
-  Map<HealthKind, List<List<HealthEntry>>> entries = {};
-
   /// Thrown by [requestAccess].
   Exception? accessError;
-
-  /// Thrown when the entries of this kind are counted.
-  (HealthKind, Object)? entriesError;
-
-  /// While set, counting the entries of a kind that starts then waits for it.
-  Completer<void>? entriesGate;
 
   /// Called before the workouts are read.
   void Function()? onRead;
 
   /// While set, [requestAccess] waits for it.
   Completer<void>? gate;
-
-  /// Thrown after the entries of this kind were read.
-  (HealthKind, Object)? lateEntriesError;
-
-  /// How long reading a batch of entries takes.
-  Duration batchTime = Duration.zero;
-
-  /// How many batches of entries were read.
-  int batchesRead = 0;
 
   int accessRequests = 0;
   final workoutRanges = <(DateTime, DateTime)>[];
@@ -114,24 +96,6 @@ class FakeHealth implements HealthSource {
   Future<int> steps(DateTime from, DateTime to) async {
     stepRanges.add((from, to));
     return stepsFrom[from] ?? 0;
-  }
-
-  @override
-  Stream<List<HealthEntry>> allEntries(HealthKind kind) async* {
-    if (entriesError case (final failing, final error) when failing == kind) {
-      throw error;
-    }
-    final found = entries[kind] ?? const [];
-    await entriesGate?.future;
-    for (final batch in found) {
-      await Future<void>.delayed(batchTime);
-      batchesRead++;
-      yield batch;
-    }
-    if (lateEntriesError case (final failing, final error)
-        when failing == kind) {
-      throw error;
-    }
   }
 }
 

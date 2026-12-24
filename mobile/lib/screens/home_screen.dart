@@ -14,7 +14,6 @@ import 'activities_header.dart';
 import 'calendar_strip.dart';
 import 'day_card.dart';
 import 'day_timeline.dart';
-import 'inventory_screen.dart';
 import 'messages.dart';
 import 'month_calendar.dart';
 import 'no_activity.dart';
@@ -41,15 +40,44 @@ class _HomeScreenState extends State<HomeScreen> {
   /// The day the list is filtered by.
   DateTime? _day;
 
-  Widget _inventoryButton(Texts texts, Widget icon) => IconButton(
-    icon: icon,
-    tooltip: texts.inventoryTitle,
-    onPressed: () => Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => InventoryScreen(source: widget.health.source),
-      ),
-    ),
-  );
+  /// While the button beside the title reads Apple Health again.
+  bool _readingAgain = false;
+
+  /// Reads Apple Health again and says how it went.
+  Future<void> _readAgain() async {
+    setState(() => _readingAgain = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final texts = Texts.of(context);
+    await widget.health.refresh();
+    if (!mounted) return;
+    setState(() => _readingAgain = false);
+    final health = widget.health;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            health.error == null
+                ? texts.updated(health.activities?.activities.length ?? 0)
+                : texts.readFailed,
+          ),
+        ),
+      );
+  }
+
+  Widget _readAgainButton(Texts texts) {
+    final primary = Theme.of(context).extension<AppColors>()!.primary;
+    return IconButton(
+      tooltip: texts.readAgain,
+      onPressed: _readingAgain ? null : _readAgain,
+      icon: _readingAgain
+          ? SizedBox.square(
+              dimension: 20,
+              child: CircularProgressIndicator(strokeWidth: 2, color: primary),
+            )
+          : LineIcon(LineIcons.refresh, size: 20, color: primary),
+    );
+  }
 
   /// Forgets the picked day once the week or month on the screen has no activities on it: they
   /// were deleted, or another one is shown. It does not come back with them.
@@ -73,14 +101,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final texts = Texts.of(context);
     final activitiesTab = _tab == 0;
     return Scaffold(
-      appBar: activitiesTab
-          ? null
-          : AppBar(
-              title: const Text('RunningMate'),
-              actions: [
-                _inventoryButton(texts, const Icon(Icons.fact_check_outlined)),
-              ],
-            ),
+      appBar: activitiesTab ? null : AppBar(title: const Text('RunningMate')),
       // Without an app bar nothing else says how the status bar has to look.
       body: AnnotatedRegion<SystemUiOverlayStyle>(
         value: Theme.of(context).brightness == Brightness.light
@@ -150,15 +171,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ActivitiesHeader(
           readAt: health.snapshot?.readAt,
           now: health.now,
-          // The sync button of the design; for now it leads to what is in Apple Health.
-          action: _inventoryButton(
-            texts,
-            LineIcon(
-              LineIcons.refresh,
-              size: 20,
-              color: Theme.of(context).extension<AppColors>()!.primary,
-            ),
-          ),
+          action: _readAgainButton(texts),
         ),
         top: AppSpacing.betweenRows,
       ),

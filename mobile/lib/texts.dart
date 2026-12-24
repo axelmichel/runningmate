@@ -27,8 +27,12 @@ class Texts {
   String get workouts => _text('Activities', 'Aktivitäten');
   String get dailyValues => _text('Daily values', 'Tageswerte');
   String get connections => _text('Connections', 'Verbindungen');
-  String get inventoryTitle =>
-      _text('What is in Apple Health', 'Was in Apple Health steht');
+  String get readAgain =>
+      _text('Read Apple Health again', 'Apple Health neu lesen');
+  String updated(int activities) => _text(
+    'Updated: ${activityCount(activities)}',
+    'Aktualisiert: ${activityCount(activities)}',
+  );
 
   String get noWorkouts =>
       _text('No activities found', 'Keine Aktivitäten gefunden');
@@ -36,7 +40,6 @@ class Texts {
     'No daily values in the last $recentDays days',
     'Keine Tageswerte in den letzten $recentDays Tagen',
   );
-  String get noEntries => _text('No entries found', 'Keine Einträge gefunden');
   String get accessHint => _text(
     'RunningMate may not have access to your health data. To allow it, open the Health app, tap your '
         'profile picture, then Privacy > Apps > RunningMate, and turn everything on. You can also do this in '
@@ -345,19 +348,6 @@ class Texts {
     if (distanceMeters > 0) '${totalDistance(distanceMeters)} km',
     if (hasNew) newMarkSpoken,
   ].join(', ');
-
-  String counting(HealthKind kind) =>
-      _text('Counting: ${kindName(kind)}', 'Zähle: ${kindName(kind)}');
-  String countingStopped(HealthKind kind) => _text(
-    'Incomplete: counting stopped at ${kindName(kind)}.',
-    'Unvollständig: Das Zählen brach ab bei ${kindName(kind)}.',
-  );
-  String withRoute(int count) =>
-      _text('with route: ${number(count)}', 'mit Strecke: ${number(count)}');
-  String withoutRoute(int count) => _text(
-    'without route: ${number(count)}',
-    'ohne Strecke: ${number(count)}',
-  );
 
   String kindName(HealthKind kind) => switch (kind) {
     HealthKind.workouts => workouts,

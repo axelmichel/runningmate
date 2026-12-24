@@ -34,8 +34,6 @@ class HealthKitSource implements HealthSource {
     HealthKind.heartRate: [HealthDataType.HEART_RATE],
   };
 
-  static final _beginning = DateTime.fromMillisecondsSinceEpoch(0);
-
   @override
   Future<void> requestAccess() async {
     final types = _types.values.expand((types) => types).toList();
@@ -112,19 +110,6 @@ class HealthKitSource implements HealthSource {
   @override
   Future<int> steps(DateTime from, DateTime to) =>
       _guard(() => _health.getTotalStepsInInterval(from, to));
-
-  @override
-  Stream<List<HealthEntry>> allEntries(HealthKind kind) => _health
-      .getHealthDataPages(
-        types: _types[kind]!,
-        startTime: _beginning,
-        endTime: DateTime.now(),
-      )
-      .map((page) => [for (final point in page.points) _entry(point)])
-      .handleError(
-        (Object _) => throw const HealthAccessDenied(),
-        test: _isDenied,
-      );
 
   Future<List<HealthDataPoint>> _read(
     List<HealthDataType> types,

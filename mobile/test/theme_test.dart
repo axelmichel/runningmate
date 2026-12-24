@@ -7,18 +7,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/main.dart';
 import 'package:runningmate_companion/theme/colors.dart';
-import 'package:runningmate_companion/screens/activities_header.dart';
 import 'package:runningmate_companion/widgets/app_tab_bar.dart';
 import 'package:runningmate_companion/widgets/line_icon.dart';
 
 import 'fake_health.dart';
 import 'geist.dart';
-
-/// The button beside the title of the activities, which leads to what is in Apple Health.
-final inventoryButton = find.descendant(
-  of: find.byType(ActivitiesHeader),
-  matching: find.byType(IconButton),
-);
 
 void main() {
   final morning = DateTime(2030, 5, 20, 8);
@@ -279,29 +272,6 @@ void main() {
     expect(paragraph.size.height, 2 * paragraph.preferredLineHeight);
     expect(tester.getRect(title).right, lessThanOrEqualTo(375 - 16));
   });
-
-  // The second scale is larger than the first steps of the text size on iOS.
-  for (final scale in [1.0, 1.23]) {
-    testWidgets('the longest title fits on a narrow iPhone at scale $scale', (
-      tester,
-    ) async {
-      await tester.runAsync(loadGeist);
-      tester.platformDispatcher.textScaleFactorTestValue = scale;
-      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      await open(tester, Brightness.light, width: 375, language: 'de');
-      await tester.tap(inventoryButton);
-      await tester.pumpAndSettle();
-      final title = find.descendant(
-        of: find.byType(AppBar),
-        matching: find.text('Was in Apple Health steht'),
-      );
-      final paragraph = tester.renderObject<RenderParagraph>(
-        find.descendant(of: title, matching: find.byType(RichText)),
-      );
-      expect(paragraph.didExceedMaxLines, isFalse);
-      expect(tester.getRect(title).right, lessThanOrEqualTo(375 - 16));
-    });
-  }
 
   test('ships Geist in four weights with its licence', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
