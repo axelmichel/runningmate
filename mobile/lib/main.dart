@@ -6,6 +6,7 @@ import 'health/health_kit_source.dart';
 import 'health/health_source.dart';
 import 'screens/home_screen.dart';
 import 'texts.dart';
+import 'theme/theme.dart';
 
 void main() => runApp(CompanionApp(source: HealthKitSource()));
 
@@ -46,7 +47,8 @@ class _CompanionAppState extends State<CompanionApp> {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'RunningMate',
-      theme: ThemeData(colorSchemeSeed: Colors.orange, useMaterial3: true),
+      theme: appTheme(Brightness.light),
+      darkTheme: appTheme(Brightness.dark),
       localizationsDelegates: const [
         Texts.delegate,
         ...GlobalMaterialLocalizations.delegates,

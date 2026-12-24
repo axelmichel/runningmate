@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../health/model.dart';
 import '../texts.dart';
+import '../theme/screen_title.dart';
 import 'heart_rate_chart.dart';
 import 'value_row.dart';
 
@@ -21,7 +22,7 @@ class WorkoutScreen extends StatelessWidget {
     final beats = [for (final point in workout.heartRate) point.bpm];
     final heartRateSource = workout.heartRateSource;
     return Scaffold(
-      appBar: AppBar(title: Text(texts.sport(workout.sport))),
+      appBar: AppBar(title: ScreenTitle(texts.sport(workout.sport))),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

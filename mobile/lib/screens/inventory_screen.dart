@@ -6,6 +6,7 @@ import '../health/health_source.dart';
 import '../health/inventory.dart';
 import '../health/model.dart';
 import '../texts.dart';
+import '../theme/screen_title.dart';
 import 'messages.dart';
 import 'value_row.dart';
 
@@ -54,7 +55,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     final error = _error;
     final counting = error == null ? inventory?.counting : null;
     return Scaffold(
-      appBar: AppBar(title: Text(texts.inventoryTitle)),
+      appBar: AppBar(title: ScreenTitle(texts.inventoryTitle)),
       body: RefreshIndicator(
         onRefresh: _read,
         child: ListView(
