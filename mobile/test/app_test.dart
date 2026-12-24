@@ -52,7 +52,7 @@ void main() {
     ];
   }
 
-  group('workouts', () {
+  group('activities', () {
     testWidgets(
       'are listed with date, sport, distance, duration, source, route and heart rate',
       (tester) async {
@@ -282,7 +282,7 @@ void main() {
   group('without access', () {
     testWidgets('empty lists explain how to grant it', (tester) async {
       await open(tester);
-      expect(find.text('No workouts found'), findsOneWidget);
+      expect(find.text('No activities found'), findsOneWidget);
       expect(
         find.textContaining('Privacy > Apps > RunningMate'),
         findsOneWidget,
@@ -432,12 +432,12 @@ void main() {
     ) async {
       await openWhileCounting(tester);
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
-      expect(find.text('Counting: Workouts'), findsOneWidget);
+      expect(find.text('Counting: Activities'), findsOneWidget);
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       health.entriesGate!.complete();
       await tester.pumpAndSettle();
-      expect(find.text('No workouts found'), findsOneWidget);
+      expect(find.text('No activities found'), findsOneWidget);
     });
 
     testWidgets('leaving it stops the reading', (tester) async {
@@ -519,7 +519,7 @@ void main() {
     addRun();
     await open(tester, language: 'de');
     for (final text in [
-      'Trainings',
+      'Aktivitäten',
       'Tageswerte',
       'Laufen',
       '10,25 km · 1:00:00',
@@ -536,7 +536,7 @@ void main() {
 
   testWidgets('explains the access in German', (tester) async {
     await open(tester, language: 'de');
-    expect(find.text('Keine Trainings gefunden'), findsOneWidget);
+    expect(find.text('Keine Aktivitäten gefunden'), findsOneWidget);
     expect(
       find.textContaining('Datenschutz > Apps > RunningMate'),
       findsOneWidget,
@@ -545,6 +545,6 @@ void main() {
 
   testWidgets('falls back to English for other languages', (tester) async {
     await open(tester, language: 'fr');
-    expect(find.text('No workouts found'), findsOneWidget);
+    expect(find.text('No activities found'), findsOneWidget);
   });
 }

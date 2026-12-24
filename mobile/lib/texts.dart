@@ -23,13 +23,13 @@ class Texts {
 
   String _text(String english, String german) => _german ? german : english;
 
-  String get workouts => _text('Workouts', 'Trainings');
+  String get workouts => _text('Activities', 'Aktivitäten');
   String get dailyValues => _text('Daily values', 'Tageswerte');
   String get inventoryTitle =>
       _text('What is in Apple Health', 'Was in Apple Health steht');
 
   String get noWorkouts =>
-      _text('No workouts found', 'Keine Trainings gefunden');
+      _text('No activities found', 'Keine Aktivitäten gefunden');
   String get noDailyValues => _text(
     'No daily values in the last $recentDays days',
     'Keine Tageswerte in den letzten $recentDays Tagen',
