@@ -22,9 +22,26 @@ many other apps write, and shows in English or German:
   reads a week each time you page to it. The elevation gain is the sum of all climbs, as in the
   [desktop app](../docs/metrics/activity-data.md#elevation-gain). Pace and speed are the distance
   over the duration in Apple Health, which leaves pauses out; the desktop app
-  [calculates them differently](../docs/metrics/pace.md#values-of-an-activity). **Analysis**,
-  **Open map** and **Connect** (Mac, Garmin Connect, Strava) are there as designed but do nothing
-  yet,
+  [calculates them differently](../docs/metrics/pace.md#values-of-an-activity). **Open map** and
+  **Connect** (Mac, Garmin Connect, Strava) are there as designed but do nothing yet,
+- the **Analysis** of an activity: elevation, heart rate and pace above each other on one axis. A
+  finger moves one line through all of them and shows the values there. The row that leads there is
+  missing if there is nothing to draw.
+  - The axis is the distance along the recorded route, which can differ a little from the distance
+    in Apple Health. Heart rate measured before or after the route is left out; the screen of the
+    activity shows all of it. Without a route, with one shorter than 100 m, or with nothing to draw
+    along it, the axis is the time, with the whole heart rate as the only curve.
+  - Runs, walks and hikes have the pace and, with altitude, the
+    [grade-adjusted pace](../docs/metrics/pace.md#grade-adjusted-pace-gap) (GAP); every other sport
+    has a speed. Pace and GAP at each point are calculated from the recorded times and positions
+    as in the desktop app, with the same
+    [limits](../docs/metrics/activity-data.md#speed-and-pace-per-point) for what is plausible; where
+    nothing is, the line breaks. After more than 10 seconds without a point there is no GAP, so a
+    route recorded that sparsely has none. A hike counts as a walk everywhere, as in the
+    desktop app; sports other than these and cycling keep whatever is plausible for one of them.
+  - A curve has at most 300 points, each the mean of its neighbours. The ranges of elevation and
+    heart rate are those of all values recorded along the axis. A chart spans at least 20 m, 20 bpm,
+    1 min/km or 5 km/h, so that small changes look small,
 - resting heart rate, HRV, sleep, weight, VO2max and steps of the last 14 days,
 - **What is in Apple Health**: how many entries of each kind every app and device wrote, and how
   many of its activities have a route.
@@ -44,6 +61,9 @@ the Health app: profile picture > Privacy > Apps > RunningMate. (iOS does not te
 - `lib/health/new_activities.dart`: which activities are new, stored with
   [shared_preferences](https://pub.dev/packages/shared_preferences).
 - `lib/health/values.dart`: pace, speed, elevation gain, heart rate range and the gaps of a route.
+- `lib/health/course.dart`: which curves an activity has and their points. `track.dart` and
+  `grade.dart` calculate pace and GAP as `importer/track.rs` and `importer/grade.rs` of the desktop
+  app do; a change there belongs here, too.
 - `lib/health/health_source.dart`: the interface to Apple Health. `health_kit_source.dart`
   implements it with the [health](https://pub.dev/packages/health) plugin, `test/fake_health.dart`
   in memory.
@@ -59,7 +79,7 @@ the Health app: profile picture > Privacy > Apps > RunningMate. (iOS does not te
 ```sh
 flutter pub get
 flutter analyze && flutter test   # also on Linux
-flutter test --update-goldens test/activity_golden_test.dart test/golden_test.dart   # Linux only
+flutter test --update-goldens test/activity_golden_test.dart test/analysis_golden_test.dart test/golden_test.dart   # Linux only
 ```
 
 `test/goldens` shows screens at 390 x 844 in light and dark, with made-up values, to compare with
