@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RunningMate – Übersicht Monat (dunkel)</title>
+<style>
+@font-face{font-family:Geist;src:url(geist.woff2) format("woff2");font-weight:100 900}
+body{margin:0;min-height:100vh;display:flex;align-items:flex-start;justify-content:center;background:#0a0a0a}
+a{color:inherit;text-decoration:none}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<template id="vorlage">
+<div style="width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; background: #0a0a0a; color: #fafafa; font-family: Geist, Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums">
+<div style="flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 14px; padding: 56px 16px 20px">
+
+<header style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 3px">
+<h1 style="margin: 0; font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.02em">Aktivitäten</h1>
+<p style="margin: 0; font-size: 13px; line-height: 18px; color: #a1a1a1">Abgeglichen vor 4 Min.</p>
+</div>
+<a href="06-verbindungen-dunkel.html" aria-label="Verbindungen und Abgleich" style="width: 44px; height: 44px; border-radius: 14px; background: #171717; border: 1px solid #2e2e2e; box-sizing: border-box; display: flex; align-items: center; justify-content: center; color: #f37651">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5"></path></svg>
+</a>
+</header>
+<nav aria-label="Zeitraum" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 16px; background: #262626; flex: none">
+<a href="03-uebersicht-tag-dunkel.html" style="height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 500; color: #b4b4b4">Tag</a>
+<a href="02-uebersicht-woche-dunkel.html" style="height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 500; color: #b4b4b4">Woche</a>
+<a href="01-uebersicht-monat-dunkel.html" aria-current="page" style="height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; background: #f37651; color: #35193e">Monat</a>
+</nav>
+
+<section aria-label="Kalender" style="flex: none; background: #171717; border: 1px solid #2e2e2e; border-radius: 18px; padding: 6px 10px 14px; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<button aria-label="Voriger Monat" style="width: 44px; height: 44px; border: 0; background: none; color: #fafafa; padding: 0; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></button>
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">Dezember 2026</h2>
+<button aria-label="Nächster Monat" disabled style="width: 44px; height: 44px; border: 0; background: none; color: #fafafa; opacity: 0.35; padding: 0; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></button>
+</div>
+<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; text-align: center; font-size: 12px; line-height: 18px; color: #a1a1a1"><span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span></div>
+<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0">
+<sc-for list="{{ days }}" as="d" hint-placeholder-count="35">
+<button onClick="{{ d.pick }}" disabled="{{ d.off }}" aria-label="{{ d.label }}" aria-pressed="{{ d.on }}" style="position: relative; height: 44px; border: 0; padding: 0; background: none; font: inherit; display: flex; align-items: center; justify-content: center">
+<span style="width: {{ d.size }}px; height: {{ d.size }}px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: {{ d.weight }}; background: {{ d.bg }}; color: {{ d.fg }}; opacity: {{ d.alpha }}; box-shadow: {{ d.ring }}">{{ d.n }}</span>
+<sc-if value="{{ d.isNew }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; top: 2px; right: 5px; width: 9px; height: 9px; border-radius: 50%; background: #e13342; border: 2px solid #171717"></span></sc-if>
+</button>
+</sc-for>
+</div>
+<div style="display: flex; justify-content: space-between; gap: 8px; margin: 8px 6px 0; padding-top: 12px; border-top: 1px solid #2e2e2e; font-size: 13px; color: #a1a1a1">
+<span><strong style="font-size: 15px; font-weight: 600; color: #fafafa">{{ sumKm }}</strong> km</span>
+<span><strong style="font-size: 15px; font-weight: 600; color: #fafafa">{{ sumTime }}</strong> Std.</span>
+<span><strong style="font-size: 15px; font-weight: 600; color: #fafafa">{{ sumDays }}</strong> aktive Tage</span>
+</div>
+</section>
+
+<section aria-label="Aktivitäten" style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; justify-content: space-between; min-height: 28px">
+<h2 style="margin: 0; font-size: 17px; font-weight: 600">{{ listTitle }}</h2>
+<sc-if value="{{ picked }}" hint-placeholder-val="{{ false }}"><button onClick="{{ clear }}" style="border: 0; background: none; font: inherit; font-size: 14px; font-weight: 500; color: #f37651; padding: 12px 0; margin: -10px 0">Alle zeigen</button></sc-if>
+<sc-if value="{{ showNew }}" hint-placeholder-val="{{ true }}"><span style="font-size: 14px; font-weight: 500; color: #f6b48f">{{ newCount }} neu</span></sc-if>
+</div>
+<sc-for list="{{ items }}" as="a" hint-placeholder-count="4">
+<a href="04-aktivitaet-dunkel.html" style="display: flex; align-items: center; gap: 12px; padding: 11px 14px 11px 11px; border-radius: 16px; background: #171717; border: 1px solid #2e2e2e">
+<span style="flex: none; width: 42px; height: 42px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: {{ a.tint }}; color: {{ a.color }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ a.icon }}"></path></svg></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 21px; font-weight: 600">{{ a.name }}<sc-if value="{{ a.isNew }}" hint-placeholder-val="{{ false }}"><span style="font-size: 11px; line-height: 18px; font-weight: 600; padding: 0 7px; border-radius: 9px; background: #f6b48f; color: #35193e">Neu</span></sc-if></span>
+<span style="font-size: 13px; line-height: 18px; color: #a1a1a1">{{ a.when }}</span>
+</span>
+<span style="display: flex; flex-direction: column; align-items: flex-end; gap: 2px">
+<span style="font-size: 16px; line-height: 21px; font-weight: 600">{{ a.km }} km</span>
+<span style="font-size: 13px; line-height: 18px; color: #a1a1a1">{{ a.time }}</span>
+</span>
+</a>
+</sc-for>
+</section>
+</div>
+
+<nav aria-label="Hauptnavigation" style="flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 8px 12px 26px; background: #35193e; border-top: 1px solid #4a2c54; font-size: 12px; font-weight: 500">
+<a href="01-uebersicht-monat-dunkel.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; gap: 3px; color: #ffffff"><span style="width: 60px; height: 32px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: #701f57; color: #171717"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-2.5a2 2 0 0 0-1.9 1.5l-2.4 8.3a.25.25 0 0 1-.4 0L9.2 2.2a.25.25 0 0 0-.4 0l-2.4 8.3A2 2 0 0 1 4.500 12H2"></path></svg></span>Aktivitäten</a>
+<button style="border: 0; background: none; font: inherit; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; color: #d3c8d7"><span style="width: 60px; height: 32px; display: flex; align-items: center; justify-content: center"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.500-1.500 3-3.200 3-5.500A5.500 5.500 0 0 0 16.500 3c-1.800 0-3 .5-4.500 2-1.500-1.500-2.700-2-4.500-2A5.500 5.500 0 0 0 2 8.500c0 2.300 1.500 4 3 5.500l7 7ZM3.200 12H9.500l.5-1 2 4.500 2-7 1.500 3.500h5.300"></path></svg></span>Tageswerte</button>
+<a href="06-verbindungen-dunkel.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; color: #d3c8d7"><span style="width: 60px; height: 32px; display: flex; align-items: center; justify-content: center"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8"></path></svg></span>Verbindungen</a>
+</nav>
+</div>
+</template>
+<script src="vorschau.js"></script>
+<script>
+const SPORT = {
+  r: { name: 'Laufen', color: '#e13342', tint: '#35191c', icon: 'M14 4a1 1 0 1 0 2 0a1 1 0 1 0-2 0M14 7.5 11 13M8.500 10.500l2-3H14l2.500 3H19M11 13l3.500 2.500-.5 5M11 13l-2.500 4H4.500' },
+  b: { name: 'Radfahren', color: '#9b6cf0', tint: '#271d38', icon: 'M15 17.500a3.500 3.500 0 1 0 7 0a3.500 3.500 0 1 0-7 0M2 17.500a3.500 3.500 0 1 0 7 0a3.500 3.500 0 1 0-7 0M14 5a1 1 0 1 0 2 0a1 1 0 1 0-2 0M12 17.500V14l-3-3 4-3 2 3h2' },
+  w: { name: 'Gehen', color: '#d4762a', tint: '#302217', icon: 'M12 4a1 1 0 1 0 2 0a1 1 0 1 0-2 0M12.500 7.500l-2 6M8 11l4.500-3.500 2.500 3.500M6.500 21l2-3.500 2-4M10.500 13.500l2.500 3.500 1 4' },
+};
+const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const ACTS = [
+  [24, 'w', '08:31', 3.10, 2194, 1], [24, 'r', '07:12', 8.42, 2778, 1], [23, 'b', '14:05', 31.6, 5045, 1],
+  [21, 'r', '07:20', 6.05, 2042, 0], [20, 'r', '09:48', 14.3, 4968, 0], [18, 'r', '07:15', 5.20, 1706, 0],
+  [16, 'b', '13:40', 24.8, 4110, 0], [15, 'r', '07:10', 7.00, 2331, 0], [13, 'r', '10:02', 12.6, 4435, 0],
+  [12, 'w', '15:20', 5.40, 3812, 0], [10, 'r', '07:18', 6.40, 2125, 0], [8, 'r', '07:14', 5.80, 1938, 0],
+  [6, 'b', '11:30', 38.2, 6240, 0], [3, 'r', '07:22', 6.10, 2050, 0], [1, 'r', '07:11', 5.00, 1690, 0],
+];
+const num = (v, d) => v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+const clock = (s) => { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + x : m + ':' + x; };
+const dayName = (n) => WD[(n + 1) % 7] + ', ' + n + '. Dez.';
+const row = (a) => ({ ...SPORT[a[1]], when: dayName(a[0]) + ' · ' + a[2], km: num(a[3], 2), time: clock(a[4]), isNew: !!a[5], day: a[0] });
+const sum = (list) => { const s = list.reduce((t, a) => t + a[4], 0); return { km: num(list.reduce((t, a) => t + a[3], 0), 1), time: Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0'), days: new Set(list.map((a) => a[0])).size }; };
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { sel: null }; }
+  renderVals() {
+    const sel = this.state.sel;
+    const days = [];
+    for (let i = 0; i < 35; i++) {
+      const n = i, inMonth = n >= 1 && n <= 31;
+      const own = ACTS.filter((a) => a[0] === n);
+      const active = own.length > 0;
+      const km = own.reduce((t, a) => t + a[3], 0);
+      const today = n === 24, on = sel === n;
+      days.push({
+        n: inMonth ? n : (n < 1 ? 30 : n - 31),
+        off: !active, on, label: inMonth ? dayName(n) + (active ? ', aktiv' : '') : '',
+        size: active ? Math.round(29 + Math.min(1, km / 32) * 9) : 32,
+        bg: active ? '#f37651' : 'transparent',
+        fg: active ? '#35193e' : (inMonth && n <= 24 ? '#fafafa' : '#a1a1a1'),
+        weight: active ? 600 : 400,
+        alpha: active ? (sel && !on ? 0.45 : 1) : (inMonth ? 1 : 0.5),
+        ring: today || on ? '0 0 0 2px #171717, 0 0 0 4px #f37651' : 'none',
+        isNew: own.some((a) => a[5]),
+        pick: () => this.setState({ sel: on ? null : n }),
+      });
+    }
+    const list = sel ? ACTS.filter((a) => a[0] === sel) : ACTS;
+    const s = sum(ACTS);
+    return {
+      days, items: list.map(row), picked: !!sel, showNew: !sel, clear: () => this.setState({ sel: null }),
+      listTitle: sel ? dayName(sel) : ACTS.length + ' Aktivitäten', newCount: ACTS.filter((a) => a[5]).length,
+      sumKm: s.km, sumTime: s.time, sumDays: s.days,
+    };
+  }
+}
+starte(Component);
+</script>
+</body>
+</html>
