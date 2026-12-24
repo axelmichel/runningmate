@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:runningmate_companion/health/health_source.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/main.dart';
+import 'package:runningmate_companion/screens/activity_screen.dart';
+import 'package:runningmate_companion/screens/workout_tile.dart';
 import 'package:runningmate_companion/screens/calendar_strip.dart';
 import 'package:runningmate_companion/screens/heart_rate_chart.dart';
 import 'package:runningmate_companion/screens/route_map.dart';
@@ -18,7 +20,8 @@ import 'package:runningmate_companion/widgets/value_tile.dart';
 import 'fake_health.dart';
 import 'geist.dart';
 
-/// Apple Health whose activities of a range can be slow or fail to be read.
+/// Apple Health whose activities of a week or less can fail to be read, and those of a week can
+/// be slow.
 class _Health extends FakeHealth {
   Exception? workoutsError;
 
@@ -28,11 +31,16 @@ class _Health extends FakeHealth {
 
   @override
   Future<List<Workout>> workouts(DateTime from, DateTime to) async {
-    if (to.difference(from) > const Duration(days: 5)) {
-      weeksRead.add(from);
-      await weeksGate?.future;
+    // The strip reads weeks and the details about a day; the month of the list behind them is
+    // neither counted, held up nor failed.
+    final span = to.difference(from);
+    if (span < const Duration(days: 10)) {
+      if (span > const Duration(days: 5)) {
+        weeksRead.add(from);
+        await weeksGate?.future;
+      }
+      if (workoutsError case final error?) throw error;
     }
-    if (workoutsError case final error?) throw error;
     return super.workouts(from, to);
   }
 }
@@ -61,7 +69,15 @@ void main() {
     addTearDown(tester.platformDispatcher.clearAllTestValues);
     await tester.pumpWidget(CompanionApp(source: health, now: () => now));
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining(activity).first);
+    // Below the calendar of the month the row can be further down.
+    final row = find.textContaining(activity);
+    for (var i = 0; i < 10 && row.evaluate().isEmpty; i++) {
+      await tester.drag(find.byType(ListView), const Offset(0, -200));
+      await tester.pumpAndSettle();
+    }
+    await tester.ensureVisible(row.first);
+    await tester.pumpAndSettle();
+    await tester.tap(row.first);
     await tester.pumpAndSettle();
   }
 
@@ -868,7 +884,8 @@ void main() {
     );
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
-    expect(find.text('RunningMate'), findsOneWidget);
+    expect(find.byType(ActivityScreen), findsNothing);
+    expect(find.byType(WorkoutTile), findsOneWidget);
   });
 
   testWidgets('days are wide enough to tap on a narrow iPhone', (tester) async {

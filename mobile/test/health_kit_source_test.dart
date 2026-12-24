@@ -90,7 +90,6 @@ void main() {
     test('reports missing access in every kind of read', () async {
       answer = (_) => throw PlatformException(code: 'PERMISSION_DENIED');
       final denied = throwsA(isA<HealthAccessDenied>());
-      await expectLater(source.newestWorkouts(1), denied);
       await expectLater(source.workouts(start, end), denied);
       await expectLater(source.steps(start, end), denied);
       await expectLater(source.allEntries(HealthKind.steps).toList(), denied);
@@ -99,12 +98,12 @@ void main() {
     test('passes other errors on', () async {
       answer = (_) => throw PlatformException(code: 'DEVICE_LOCKED');
       final passedOn = throwsA(isNot(isA<HealthAccessDenied>()));
-      await expectLater(source.newestWorkouts(1), passedOn);
+      await expectLater(source.workouts(start, end), passedOn);
       await expectLater(source.allEntries(HealthKind.steps).toList(), passedOn);
     });
   });
 
-  test('reads the newest workouts', () async {
+  test('reads a workout', () async {
     answerWith('WORKOUT', [
       point({
         'workoutActivityType': 'RUNNING_TREADMILL',
@@ -115,9 +114,7 @@ void main() {
         'duration': 3000.5,
       }),
     ]);
-    final workout = (await source.newestWorkouts(5)).single;
-    expect((calls.last.arguments as Map)['limit'], 5);
-    expect((calls.last.arguments as Map)['newestFirst'], isTrue);
+    final workout = (await source.workouts(start, end)).single;
     expect(workout.id, 'id-1');
     expect(workout.sport, 'running_treadmill');
     expect((workout.start, workout.end), (start, end));
@@ -150,7 +147,7 @@ void main() {
     answerWith('WORKOUT', [
       point({'workoutActivityType': 'YOGA', 'totalDistance': 0.0}),
     ]);
-    final workout = (await source.newestWorkouts(5)).single;
+    final workout = (await source.workouts(start, end)).single;
     expect((workout.distanceMeters, workout.energyKcal), (null, null));
     expect(workout.duration, const Duration(hours: 1));
   });
@@ -167,7 +164,7 @@ void main() {
       answerWith('WORKOUT', [
         point({'workoutActivityType': type, 'indoorWorkout': indoor}),
       ]);
-      expect((await source.newestWorkouts(1)).single.sport, sport);
+      expect((await source.workouts(start, end)).single.sport, sport);
       expect(sportNames, contains(sport));
     }
   });

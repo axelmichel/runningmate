@@ -16,10 +16,14 @@ class CompanionApp extends StatefulWidget {
     super.key,
     required this.source,
     this.now = DateTime.now,
+    this.newActivities = const {},
   });
 
   final HealthSource source;
   final DateTime Function() now;
+
+  /// The ids of the activities to mark as new; nothing tells them apart yet.
+  final Set<String> newActivities;
 
   @override
   State<CompanionApp> createState() => _CompanionAppState();
@@ -54,7 +58,7 @@ class _CompanionAppState extends State<CompanionApp> {
         ...GlobalMaterialLocalizations.delegates,
       ],
       supportedLocales: Texts.supportedLocales,
-      home: HomeScreen(health: _health),
+      home: HomeScreen(health: _health, newActivities: widget.newActivities),
     );
   }
 }

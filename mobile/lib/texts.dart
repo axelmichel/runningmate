@@ -25,6 +25,7 @@ class Texts {
 
   String get workouts => _text('Activities', 'Aktivitäten');
   String get dailyValues => _text('Daily values', 'Tageswerte');
+  String get connections => _text('Connections', 'Verbindungen');
   String get inventoryTitle =>
       _text('What is in Apple Health', 'Was in Apple Health steht');
 
@@ -56,6 +57,57 @@ class Texts {
     'Apple Health konnte nicht um Zugriff gebeten werden. Manche Geräte haben es nicht, zum Beispiel '
         'ältere iPads. Zieh nach unten, um es erneut zu versuchen.',
   );
+
+  String get previousMonth => _text('Previous month', 'Voriger Monat');
+  String get nextMonth => _text('Next month', 'Nächster Monat');
+  String get showAll => _text('Show all', 'Alle zeigen');
+  String get today => _text('today', 'heute');
+  String get newMark => _text('New', 'Neu');
+  String get newMarkSpoken => _text('new', 'neu');
+  String newCount(int count) =>
+      _text('${number(count)} new', '${number(count)} neu');
+  String get hoursUnit => _text('h', 'Std.');
+
+  String activityCount(int count) => switch (count) {
+    0 => _text('no activity', 'keine Aktivität'),
+    1 => _text('1 activity', '1 Aktivität'),
+    _ => _text('${number(count)} activities', '${number(count)} Aktivitäten'),
+  };
+  String activeDays(int count) => count == 1
+      ? _text('active day', 'aktiver Tag')
+      : _text('active days', 'aktive Tage');
+
+  /// How long ago Apple Health was read, seen at [now].
+  String readAgo(DateTime readAt, DateTime now) {
+    final ago = now.difference(readAt);
+    if (ago.inMinutes < 1) {
+      return _text('Updated just now', 'Gerade abgeglichen');
+    }
+    if (ago.inHours < 1) {
+      return _text(
+        'Updated ${ago.inMinutes} min ago',
+        'Abgeglichen vor ${ago.inMinutes} Min.',
+      );
+    }
+    if (ago.inDays < 1) {
+      return _text(
+        'Updated ${ago.inHours} h ago',
+        'Abgeglichen vor ${ago.inHours} Std.',
+      );
+    }
+    final date = DateFormat.MMMd(_locale).format(readAt);
+    return _text('Updated on $date', 'Abgeglichen am $date');
+  }
+
+  /// `Thu, Dec 24`, in German `Do, 24. Dez.`.
+  String shortDay(DateTime day) =>
+      DateFormat.MMMEd(_locale).format(day).replaceFirst('.,', ',');
+
+  String timeOfDay(DateTime time) => DateFormat.jm(_locale).format(time);
+
+  /// A total time in hours and minutes: `13:11`.
+  String totalTime(Duration duration) =>
+      '${duration.inHours}:${duration.inMinutes.remainder(60).toString().padLeft(2, '0')}';
 
   String get dayPeriod => _text('Day', 'Tag');
   String get weekPeriod => _text('Week', 'Woche');
@@ -123,15 +175,18 @@ class Texts {
           'Verlauf der Strecke, mit Lücken in der Aufzeichnung',
         );
 
-  /// A day of the calendar for VoiceOver; [activities] is null while it is not known.
-  String calendarDay(DateTime day, int? activities) => [
+  /// A day of a calendar for VoiceOver: `Thursday, December 24, today, 1 activity`.
+  /// [activities] is null while it is not known.
+  String calendarDay(
+    DateTime day,
+    int? activities, {
+    bool isToday = false,
+    bool hasNew = false,
+  }) => [
     DateFormat.MMMMEEEEd(_locale).format(day),
-    ?switch (activities) {
-      null => null,
-      0 => _text('no activity', 'keine Aktivität'),
-      1 => _text('1 activity', '1 Aktivität'),
-      _ => _text('$activities activities', '$activities Aktivitäten'),
-    },
+    if (isToday) today,
+    if (activities != null) activityCount(activities),
+    if (hasNew) newMarkSpoken,
   ].join(', ');
 
   String counting(HealthKind kind) =>
@@ -189,7 +244,10 @@ class Texts {
     return '$day · ${_text(clock, '$clock Uhr')}';
   }
 
+  /// `December 2026`.
   String month(DateTime day) => DateFormat.yMMMM(_locale).format(day);
+
+  /// `Mon`, in German `Mo`.
   String weekday(DateTime day) => DateFormat('ccc', _locale).format(day);
   String inKilometers(int meters) => number(meters / 1000, decimals: 2);
   String kilometers(int meters) => '${inKilometers(meters)} km';

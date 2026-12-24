@@ -5,8 +5,7 @@ import 'model.dart';
 import 'period.dart';
 import 'routes.dart';
 
-/// How many workouts and days the app shows.
-const recentWorkouts = 30;
+/// How many days of daily values the app shows.
 const recentDays = 14;
 
 /// Sleep that begins from this hour on counts for the next day.
@@ -22,12 +21,17 @@ const _summaryValues = 3;
 /// A heart rate value covers the stretch of this length it falls into.
 const _heartRateStretch = Duration(minutes: 2);
 
-/// Reads the recent workouts, without route and heart rate, and the daily values up to [now].
-Future<HealthSnapshot> readSnapshot(HealthSource source, DateTime now) async =>
-    HealthSnapshot(
-      workouts: await source.newestWorkouts(recentWorkouts),
-      days: await _readDays(source, now),
-    );
+/// Reads the activities of [month], without route and heart rate, and the daily values up to
+/// [now].
+Future<HealthSnapshot> readSnapshot(
+  HealthSource source,
+  DateTime now,
+  Period month,
+) async => HealthSnapshot(
+  activities: await readPeriod(source, month),
+  days: await _readDays(source, now),
+  readAt: now,
+);
 
 /// Reads route and heart rate of [workout], for where they are shown.
 Future<Workout> readDetails(HealthSource source, Workout workout) async {
