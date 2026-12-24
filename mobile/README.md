@@ -3,10 +3,15 @@
 The iPhone app beside [RunningMate](../README.md). It reads Apple Health, where the Apple Watch and
 many other apps write, and shows in English or German:
 
-- the activities month by month: a calendar with a circle per active day, larger the longer the
-  distance, the totals of the month and its activities; tapping a day filters them (day and week
-  views and the **Connections** tab are not there yet; the sync button leads to **What is in Apple
-  Health**),
+- the activities by day, week or month, each with its totals:
+  - **Month**: a calendar with a circle per active day, larger the longer the distance.
+  - **Week**: a bar per day, by distance relative to the longest day of the week; days without
+    distance keep a low one.
+  - **Day**: a calendar strip and a timeline from 6 to 22 h, wider when an activity lies before or
+    after, and the activities with the shape of their route (no map).
+
+  Tapping a day of the month or week filters the list. The **Connections** tab is not there yet; the
+  sync button leads to **What is in Apple Health**,
 - an activity with its values, the shape of its route (no map), its heart rate curve and its source;
   route and heart rate are read when it is shown. A calendar strip leads to every other day and
   reads a week each time you page to it. The elevation gain is the sum of all climbs, as in the
@@ -19,9 +24,11 @@ many other apps write, and shows in English or German:
 - **What is in Apple Health**: how many entries of each kind every app and device wrote, and how
   many of its activities have a route.
 
-It reads when it opens or comes back from the background, when you turn to another month and when
-you pull down. It only asks for
-read access and sends nothing anywhere. If nothing shows up or a kind is missing, allow the access in
+It reads when it opens or comes back from the background and when you pull down. It holds one week
+or month at a time (a day comes with its week), so turning or switching to another one reads that,
+also if it was read before. After a failed read, the next tap on a view, or on a day that can be picked, tries again, also when
+it leads back to what is still held. Routes are also read for the activities of the day view. It only asks for read access and sends nothing
+anywhere. If nothing shows up or a kind is missing, allow the access in
 the Health app: profile picture > Privacy > Apps > RunningMate. (iOS does not tell apps what was denied.)
 
 ## Layout
