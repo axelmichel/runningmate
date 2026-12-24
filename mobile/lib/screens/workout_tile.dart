@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../health/model.dart';
 import '../texts.dart';
+import '../widgets/sport_icon.dart';
 import 'workout_screen.dart';
 
 /// A workout in the list; a tap opens its details.
@@ -15,6 +16,7 @@ class WorkoutTile extends StatelessWidget {
     final texts = Texts.of(context);
     final distance = workout.distanceMeters;
     return ListTile(
+      leading: SportIcon(workout.sport),
       title: Text(texts.sport(workout.sport)),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -68,7 +70,10 @@ class _Flag extends StatelessWidget {
       children: [
         Icon(icon, size: 16, color: color),
         const SizedBox(width: 4),
-        Text(present ? yes : no, style: TextStyle(color: color)),
+        // With large text the words are wider than the line.
+        Flexible(
+          child: Text(present ? yes : no, style: TextStyle(color: color)),
+        ),
       ],
     );
   }

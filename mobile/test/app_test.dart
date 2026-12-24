@@ -6,6 +6,8 @@ import 'package:runningmate_companion/health/health_source.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/main.dart';
 import 'package:runningmate_companion/screens/heart_rate_chart.dart';
+import 'package:runningmate_companion/widgets/app_tab_bar.dart';
+import 'package:runningmate_companion/widgets/sport_icon.dart';
 
 import 'fake_health.dart';
 
@@ -86,8 +88,38 @@ void main() {
           expect(inTile('Yoga', text), findsOneWidget, reason: text);
         }
         expect(inTile('Yoga', 'km'), findsNothing);
+        for (final (name, sport) in [
+          ('Running', 'running'),
+          ('Yoga', 'yoga'),
+        ]) {
+          final icon = tester.widget<SportIcon>(
+            find.descendant(
+              of: find.widgetWithText(ListTile, name),
+              matching: find.byType(SportIcon),
+            ),
+          );
+          expect(icon.sport, sport);
+        }
       },
     );
+
+    testWidgets('fit a narrow iPhone with very large text', (tester) async {
+      health.workouts = [workout('a', morning)];
+      // The second accessibility size of iOS.
+      tester.platformDispatcher.textScaleFactorTestValue = 1.94;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await open(tester, language: 'de');
+      tester.view.physicalSize = const Size(375, 812);
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final flag = find.text('Keine Herzfrequenz');
+      final arrow = find.byIcon(Icons.chevron_right);
+      expect(
+        tester.getRect(flag).right,
+        lessThanOrEqualTo(tester.getRect(arrow).left),
+      );
+    });
 
     testWidgets('open their details with the heart rate curve', (tester) async {
       addRun();
@@ -177,6 +209,7 @@ void main() {
     await open(tester);
     await tester.tap(find.text('Daily values'));
     await tester.pumpAndSettle();
+    expect(tester.widget<AppTabBar>(find.byType(AppTabBar)).selected, 1);
 
     final today = find.widgetWithText(Card, 'Mon, May 20, 2030');
     for (final text in [

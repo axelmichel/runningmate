@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/main.dart';
 import 'package:runningmate_companion/theme/colors.dart';
+import 'package:runningmate_companion/widgets/app_tab_bar.dart';
+import 'package:runningmate_companion/widgets/line_icon.dart';
 
 import 'fake_health.dart';
 
@@ -131,7 +133,7 @@ void main() {
       }
       expect(materialColor(tester, find.byType(Scaffold)), colors.background);
       expect(materialColor(tester, find.byType(AppBar)), colors.background);
-      expect(materialColor(tester, find.byType(NavigationBar)), colors.tabBar);
+      expect(materialColor(tester, find.byType(AppTabBar)), colors.tabBar);
 
       // App bar, row and its secondary line.
       expectType(styleOf(tester, 'RunningMate'), 24, FontWeight.w600);
@@ -146,18 +148,18 @@ void main() {
       expectType(active, 12, FontWeight.w500);
       expect(active.color, colors.text);
       expect(styleOf(tester, 'Daily values').color, colors.tabLabel);
-      Color? iconColor(IconData icon) =>
-          IconTheme.of(tester.element(find.byIcon(icon))).color;
-      expect(iconColor(Icons.directions_run), colors.onActiveTab);
-      expect(iconColor(Icons.calendar_today), colors.tabLabel);
-      final indicator = tester.widget<NavigationIndicator>(
-        find.byType(NavigationIndicator).first,
-      );
-      expect(indicator.color, colors.activeTab);
-      expect(
-        indicator.shape,
-        RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      );
+      Color iconColor(LineIcons icon) => tester
+          .widget<LineIcon>(
+            find.descendant(
+              of: find.byType(AppTabBar),
+              matching: find.byWidgetPredicate(
+                (widget) => widget is LineIcon && widget.icon == icon,
+              ),
+            ),
+          )
+          .color;
+      expect(iconColor(LineIcons.activity), colors.onActiveTab);
+      expect(iconColor(LineIcons.heartPulse), colors.tabLabel);
 
       // Daily values: a card with a section title.
       await tester.tap(find.text('Daily values'));
@@ -192,6 +194,11 @@ void main() {
         colors().background,
         AppColors.light.background,
         AppColors.dark.background,
+      ),
+      (
+        colors().tabBarBorder,
+        AppColors.light.tabBarBorder,
+        AppColors.dark.tabBarBorder,
       ),
       (
         colors().routeGradient.first,

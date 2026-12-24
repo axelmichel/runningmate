@@ -10,6 +10,9 @@ abstract final class AppRadius {
   static const segmentedOuter = 16.0;
   static const segmentedInner = 12.0;
 
+  /// Behind a sport icon; from the drafts.
+  static const sportTile = 12.0;
+
   /// Behind the icon of the active tab; from the drafts.
   static const tab = 12.0;
 }
@@ -88,27 +91,6 @@ ThemeData appTheme(Brightness brightness) {
     filledButtonTheme: FilledButtonThemeData(style: button),
     outlinedButtonTheme: OutlinedButtonThemeData(style: button),
     textButtonTheme: TextButtonThemeData(style: button),
-    navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: colors.tabBar,
-      indicatorColor: colors.activeTab,
-      indicatorShape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.tab),
-      ),
-      iconTheme: WidgetStateProperty.resolveWith(
-        (states) => IconThemeData(
-          color: states.contains(WidgetState.selected)
-              ? colors.onActiveTab
-              : colors.tabLabel,
-        ),
-      ),
-      labelTextStyle: WidgetStateProperty.resolveWith(
-        (states) => text.labelMedium!.copyWith(
-          color: states.contains(WidgetState.selected)
-              ? colors.text
-              : colors.tabLabel,
-        ),
-      ),
-    ),
   );
 }
 

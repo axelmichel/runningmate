@@ -57,6 +57,14 @@ class Texts {
         'ältere iPads. Zieh nach unten, um es erneut zu versuchen.',
   );
 
+  String get dayPeriod => _text('Day', 'Tag');
+  String get weekPeriod => _text('Week', 'Woche');
+  String get monthPeriod => _text('Month', 'Monat');
+
+  String get pace => _text('Pace', 'Tempo');
+  String get pulse => _text('Heart rate', 'Puls');
+  String get elevation => _text('Elevation', 'Höhe');
+
   String get route => _text('Route', 'Strecke');
   String get noRoute => _text('No route', 'Keine Strecke');
   String get heartRate => _text('Heart rate', 'Herzfrequenz');

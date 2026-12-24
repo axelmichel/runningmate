@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../health/health_controller.dart';
 import '../health/model.dart';
 import '../texts.dart';
+import '../widgets/app_tab_bar.dart';
+import '../widgets/line_icon.dart';
 import 'day_card.dart';
 import 'inventory_screen.dart';
 import 'messages.dart';
@@ -63,18 +65,12 @@ class _HomeScreenState extends State<HomeScreen> {
           );
         },
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (tab) => setState(() => _tab = tab),
-        destinations: [
-          NavigationDestination(
-            icon: const Icon(Icons.directions_run),
-            label: texts.workouts,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.calendar_today),
-            label: texts.dailyValues,
-          ),
+      bottomNavigationBar: AppTabBar(
+        selected: _tab,
+        onSelected: (tab) => setState(() => _tab = tab),
+        tabs: [
+          (LineIcons.activity, texts.workouts),
+          (LineIcons.heartPulse, texts.dailyValues),
         ],
       ),
     );

@@ -16,6 +16,7 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.onNewLabel,
     required this.newDot,
     required this.tabBar,
+    required this.tabBarBorder,
     required this.activeTab,
     required this.onActiveTab,
     required this.tabLabel,
@@ -46,6 +47,7 @@ class AppColors extends ThemeExtension<AppColors> {
     onNewLabel: Color(0xFFFFFFFF),
     newDot: Color(0xFFE13342),
     tabBar: Color(0xFFFAFAFA),
+    tabBarBorder: Color(0xFFE5E5E5),
     activeTab: Color(0xFF701F57),
     onActiveTab: Color(0xFFFFFFFF),
     tabLabel: Color(0xFF5F5F5F),
@@ -82,6 +84,7 @@ class AppColors extends ThemeExtension<AppColors> {
     onNewLabel: Color(0xFF35193E),
     newDot: Color(0xFFE13342),
     tabBar: Color(0xFF35193E),
+    tabBarBorder: Color(0xFF4A2C54),
     activeTab: Color(0xFF701F57),
     onActiveTab: Color(0xFFFFFFFF),
     tabLabel: Color(0xFFD3C8D7),
@@ -142,6 +145,9 @@ class AppColors extends ThemeExtension<AppColors> {
 
   /// Tab bar.
   final Color tabBar;
+
+  /// Line above the tab bar; from the drafts.
+  final Color tabBarBorder;
 
   /// Behind the icon of the active tab.
   final Color activeTab;
@@ -207,6 +213,7 @@ class AppColors extends ThemeExtension<AppColors> {
       onNewLabel: mix(onNewLabel, other.onNewLabel),
       newDot: mix(newDot, other.newDot),
       tabBar: mix(tabBar, other.tabBar),
+      tabBarBorder: mix(tabBarBorder, other.tabBarBorder),
       activeTab: mix(activeTab, other.activeTab),
       onActiveTab: mix(onActiveTab, other.onActiveTab),
       tabLabel: mix(tabLabel, other.tabLabel),

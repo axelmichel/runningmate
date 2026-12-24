@@ -1,0 +1,58 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+
+/// Line icons on a 24 px grid with 2 px round strokes, as the desktop app draws them.
+///
+/// `running` and `walking` are the figures of `app/src/components/icons.tsx`. The others are from
+/// Lucide (https://lucide.dev, ISC licence, Copyright (c) Lucide Icons and Contributors).
+enum LineIcons {
+  running(
+    '<circle cx="15" cy="4" r="1"/><path d="M14 7.5 11 13"/>'
+    '<path d="m8.5 10.5 2-3H14l2.5 3H19"/><path d="M11 13l3.5 2.5-.5 5"/>'
+    '<path d="m11 13-2.5 4H4.5"/>',
+  ),
+  walking(
+    '<circle cx="13" cy="4" r="1"/><path d="M12.5 7.5 10.5 13.5"/><path d="m8 11 4.5-3.5 2.5 3.5"/>'
+    '<path d="m6.5 21 2-3.5 2-4"/><path d="m10.5 13.5 2.5 3.5 1 4"/>',
+  ),
+  bike(
+    '<circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/>'
+    '<circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/>',
+  ),
+  activity(
+    '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18'
+    'a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
+  ),
+  heartPulse(
+    '<path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5'
+    'c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"/>'
+    '<path d="M3.22 13H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"/>',
+  );
+
+  const LineIcons(this._shapes);
+
+  final String _shapes;
+
+  String get svg =>
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" '
+      'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">$_shapes</svg>';
+}
+
+/// One of the [LineIcons] in one colour.
+class LineIcon extends StatelessWidget {
+  const LineIcon(this.icon, {super.key, required this.color, this.size = 24});
+
+  final LineIcons icon;
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => SvgPicture.string(
+    icon.svg,
+    width: size,
+    height: size,
+    // It only decorates, as an [Icon] does; VoiceOver would call it an image.
+    excludeFromSemantics: true,
+    colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+  );
+}

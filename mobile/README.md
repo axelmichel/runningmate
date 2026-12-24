@@ -19,6 +19,8 @@ the Health app: profile picture > Privacy > Apps > RunningMate. (iOS does not te
   in memory.
 - `lib/theme`: colours, type, radii and spacing of the design, in light and dark as the system is
   set. The font is Geist (`assets/fonts`, with its OFL licence).
+- `lib/widgets`: the building blocks of the design: card, segmented switch, value tile, sport icon
+  and tab bar. The icons are line icons drawn with `flutter_svg`.
 - `lib/screens`: the screens; `lib/texts.dart` and `lib/sport_names.dart`: all texts. The reason iOS
   shows when asking for access is in `ios/Runner/*.lproj/InfoPlist.strings`. The one for writing is
   never shown; App Store Connect can ask for it because the plugin contains code that writes.
