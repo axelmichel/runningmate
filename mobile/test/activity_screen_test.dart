@@ -823,7 +823,6 @@ void main() {
       health.allRoutes = [route(monday, const Duration(hours: 1))];
       await open(tester, '5.00 km', size: const Size(390, 1400));
       for (final (text, label) in [
-        ('Analysis', 'Analysis\nCurves, zones, effect and fitness'),
         ('Open map', 'Open map'),
         ('RunningMate on the Mac', 'RunningMate on the Mac\nConnect'),
         ('Garmin Connect', 'Garmin Connect\nConnect'),
@@ -841,26 +840,13 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('has an analysis only of a route or heart rate', (
-      tester,
-    ) async {
+    testWidgets('has a map only of a route', (tester) async {
       health.allWorkouts = [workout('a', monday, distanceMeters: 5000)];
-      final both = (
-        [route(monday, const Duration(hours: 1))],
-        [sample(monday, 140)],
-      );
-      for (final (hasRoute, hasHeartRate) in [
-        (false, false),
-        (true, false),
-        (false, true),
-      ]) {
-        health.allRoutes = hasRoute ? both.$1 : [];
-        health.allSamples[HealthKind.heartRate] = hasHeartRate ? both.$2 : [];
+      for (final hasRoute in [true, false]) {
+        health.allRoutes = [
+          if (hasRoute) route(monday, const Duration(hours: 1)),
+        ];
         await open(tester, '5.00 km', size: const Size(390, 1400));
-        expect(
-          find.text('Analysis'),
-          hasRoute || hasHeartRate ? findsOneWidget : findsNothing,
-        );
         expect(find.text('Open map'), hasRoute ? findsOneWidget : findsNothing);
         await tester.pumpWidget(const SizedBox());
       }

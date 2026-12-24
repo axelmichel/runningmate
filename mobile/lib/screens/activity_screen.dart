@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../health/course.dart';
 import '../health/health_reader.dart';
 import '../health/health_source.dart';
 import '../health/latest_read.dart';
@@ -11,12 +12,14 @@ import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/screen_title.dart';
 import '../theme/theme.dart';
+import '../widgets/app_back_button.dart';
 import '../widgets/app_card.dart';
 import '../widgets/line_icon.dart';
 import '../widgets/segmented_switch.dart';
 import '../widgets/sport_icon.dart';
 import '../widgets/without_function.dart';
 import 'activity_values.dart';
+import 'analysis_screen.dart';
 import 'calendar_strip.dart';
 import 'heart_rate_chart.dart';
 import 'messages.dart';
@@ -58,6 +61,9 @@ class _ActivityScreenState extends State<ActivityScreen> {
   /// The activity with route and heart rate, and the id it was read for.
   var _details = LatestRead<Workout>();
   String? _detailsId;
+
+  /// The curves of [_details], found only once for each read.
+  Course? _course;
 
   late final AppLifecycleListener _lifecycle;
 
@@ -113,12 +119,17 @@ class _ActivityScreenState extends State<ActivityScreen> {
     if (activity?.id != _detailsId) {
       _detailsId = activity?.id;
       _details = LatestRead();
+      _course = null;
     } else if (!again && _details.error == null) {
       return;
     }
     if (activity == null) return;
-    await _details.run(() => readDetails(widget.source, activity));
-    if (mounted) setState(() {});
+    final details = _details;
+    await details.run(() => readDetails(widget.source, activity));
+    // Another activity can have been picked meanwhile.
+    if (!mounted || details != _details) return;
+    final read = details.value;
+    setState(() => _course = read == null ? null : Course.of(read));
   }
 
   Future<void> _refresh() async {
@@ -166,24 +177,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
         title: Row(
           spacing: 12,
           children: [
-            IconButton(
-              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-              onPressed: () => Navigator.of(context).maybePop(),
-              style: IconButton.styleFrom(
-                fixedSize: const Size.square(AppSpacing.tapTarget),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                backgroundColor: colors.card,
-                side: BorderSide(color: colors.border),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.button),
-                ),
-              ),
-              icon: LineIcon(
-                LineIcons.chevronLeft,
-                size: 20,
-                color: colors.text,
-              ),
-            ),
+            const AppBackButton(),
             Flexible(
               child: DefaultTextStyle.merge(
                 style: theme.textTheme.titleSmall,
@@ -259,11 +253,11 @@ class _ActivityScreenState extends State<ActivityScreen> {
   }) {
     final texts = Texts.of(context);
     final details = _details.value;
+    final course = _course;
     return [
       _Title(activity),
       ActivityValues(details ?? activity),
-      if (details != null && (details.hasRoute || details.hasHeartRate))
-        const _AnalysisRow(),
+      if (course != null) _AnalysisRow(activity, course),
       if (details != null)
         details.hasRoute
             ? AppCard(
@@ -334,17 +328,25 @@ class _Title extends StatelessWidget {
   }
 }
 
-/// Leads to the analysis once there is one.
+/// Leads to the analysis and says which curves it has.
 class _AnalysisRow extends StatelessWidget {
-  const _AnalysisRow();
+  const _AnalysisRow(this.activity, this.course);
+
+  final Workout activity;
+  final Course course;
 
   @override
   Widget build(BuildContext context) {
     final texts = Texts.of(context);
     final theme = Theme.of(context);
     final colors = theme.extension<AppColors>()!;
-    return WithoutFunction(
+    return MergeSemantics(
       child: AppCard(
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => AnalysisScreen(activity, course),
+          ),
+        ),
         padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
         child: Row(
           spacing: 12,
@@ -365,7 +367,10 @@ class _AnalysisRow extends StatelessWidget {
                 spacing: 1,
                 children: [
                   Text(texts.analysis, style: theme.textTheme.titleSmall),
-                  Text(texts.analysisParts, style: theme.textTheme.bodySmall),
+                  Text(
+                    texts.analysisParts(course),
+                    style: theme.textTheme.bodySmall,
+                  ),
                 ],
               ),
             ),

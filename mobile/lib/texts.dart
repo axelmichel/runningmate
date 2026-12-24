@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
 
+import 'health/course.dart';
 import 'health/health_reader.dart';
 import 'health/model.dart';
 import 'sport_names.dart';
@@ -191,9 +192,108 @@ class Texts {
   String from(String source) => _text('From $source', 'Von $source');
 
   String get analysis => _text('Analysis', 'Auswertung');
-  String get analysisParts => _text(
-    'Curves, zones, effect and fitness',
-    'Verlauf, Zonen, Effekt und Fitness',
+  String get course => _text('Curves', 'Verlauf');
+  String get speed => _text('Speed', 'Geschwindigkeit');
+  String get gap => 'GAP';
+  String get paceAndGap => _text('Pace and GAP', 'Tempo und GAP');
+  String get fasterAtTop => _text('faster at the top', 'oben schneller');
+  String get placeOnCourse =>
+      _text('Position on the curves', 'Stelle im Verlauf');
+
+  /// What the analysis of an activity shows: `Elevation, heart rate, pace and GAP`.
+  String analysisParts(Course course) {
+    final names = [for (final curve in course.curves.keys) curveName(curve)];
+    final last = names.removeLast();
+    final all = [
+      if (names.isNotEmpty) names.join(', '),
+      last,
+    ].join(_text(' and ', ' und '));
+    if (_german) return all;
+    // Only the first name keeps its capital, and GAP.
+    return all.replaceAllMapped(
+      RegExp('(?<=[, ])[A-Z](?=[a-z])'),
+      (letter) => letter[0]!.toLowerCase(),
+    );
+  }
+
+  String curveName(CourseCurve curve) => switch (curve) {
+    CourseCurve.elevation => elevation,
+    CourseCurve.heartRate => heartRate,
+    CourseCurve.pace => pace,
+    CourseCurve.gap => gap,
+    CourseCurve.speed => speed,
+  };
+
+  String curveUnit(CourseCurve curve) => switch (curve) {
+    CourseCurve.elevation => 'm',
+    CourseCurve.heartRate => bpmUnit,
+    CourseCurve.pace || CourseCurve.gap => '/km',
+    CourseCurve.speed => 'km/h',
+  };
+
+  /// A value of [curve] without its unit; a dash if there is none.
+  String curveValue(CourseCurve curve, double? value) => switch (curve) {
+    _ when value == null => '–',
+    CourseCurve.elevation || CourseCurve.heartRate => number(value),
+    CourseCurve.pace ||
+    CourseCurve.gap => clock(Duration(seconds: (value * 60).round())),
+    CourseCurve.speed => number(value, decimals: 1),
+  };
+
+  /// `12–58 m`; in words with a value below zero, whose minus would be lost among the dashes.
+  String curveRange(CourseCurve curve, double lowest, double highest) =>
+      lowest < 0
+      ? curveRangeSpoken(curve, lowest, highest)
+      : _curveRange(curve, lowest, highest, '–');
+
+  /// `12 to 58 m`.
+  String curveRangeSpoken(CourseCurve curve, double lowest, double highest) =>
+      _curveRange(curve, lowest, highest, _text(' to ', ' bis '));
+
+  String _curveRange(
+    CourseCurve curve,
+    double lowest,
+    double highest,
+    String between,
+  ) =>
+      '${{
+        curveValue(curve, lowest), //
+        curveValue(curve, highest),
+      }.join(between)} ${curveUnit(curve)}';
+
+  /// A curve for VoiceOver: `Elevation over 8.4 km: 12 to 58 m`.
+  String curveSummary(Course course, CourseCurve curve) {
+    final (:lowest, :highest) = course.ranges[curve]!;
+    final axis = switch (course.meters) {
+      final meters? => '${coursePlace(meters, meters)} km',
+      null => clock(course.timeAt(1)),
+    };
+    final range = curveRangeSpoken(curve, lowest, highest);
+    return '${curveName(curve)} ${_text('over', 'über')} $axis: $range';
+  }
+
+  /// Kilometres along a route of [length] metres, finer on a short one.
+  String coursePlace(double meters, double length) =>
+      number(meters / 1000, decimals: length < 1000 ? 2 : 1);
+
+  String afterTime(Duration time) =>
+      _text('after ${clock(time)}', 'nach ${clock(time)}');
+
+  /// Everything at [position] on the axis for VoiceOver:
+  /// `Kilometer 3.6, after 19:33, Elevation 43 m`.
+  String courseAt(Course course, double position) => [
+    if (course.meters case final meters?)
+      'Kilometer ${coursePlace(meters * position, meters)}',
+    afterTime(course.timeAt(position)),
+    for (final curve in course.curves.keys)
+      if (course.valueAt(curve, position) case final value?)
+        '${curveName(curve)} ${curveValue(curve, value)} ${curveUnit(curve)}',
+  ].join(', ');
+
+  /// Also true if there is one, but only before or after the route.
+  String get noHeartRateFound => _text(
+    'RunningMate found none in Apple Health along this route.',
+    'RunningMate hat auf dieser Strecke keine in Apple Health gefunden.',
   );
   String get openMap => _text('Open map', 'Karte öffnen');
   String get noActivity => _text('No activity', 'Keine Aktivität');
