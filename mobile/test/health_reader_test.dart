@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:runningmate_companion/health/health_reader.dart';
 import 'package:runningmate_companion/health/health_source.dart';
 import 'package:runningmate_companion/health/model.dart';
+import 'package:runningmate_companion/health/period.dart';
 
 import 'fake_health.dart';
 
@@ -10,11 +11,11 @@ void main() {
   late FakeHealth health;
   setUp(() => health = FakeHealth());
 
-  Future<HealthSnapshot> read() => readSnapshot(health, now);
+  Future<HealthSnapshot> read() => readSnapshot(health, now, Period.month(now));
 
   /// The listed workouts with what their screen reads.
   Future<List<Workout>> readDetailed() async => [
-    for (final workout in (await read()).workouts)
+    for (final workout in (await read()).activities.activities)
       await readDetails(health, workout),
   ];
   Future<DailyValues> readDay(int daysAgo) async =>
@@ -23,7 +24,7 @@ void main() {
   group('workouts', () {
     final morning = DateTime(2030, 5, 20, 8);
 
-    test('keep what the source says and their order', () async {
+    test('keep what the source says, newest first', () async {
       health.allWorkouts = [
         workout(
           'b',
@@ -36,7 +37,7 @@ void main() {
         ),
         workout('a', DateTime(2030, 5, 18, 8)),
       ];
-      final workouts = (await read()).workouts;
+      final workouts = (await read()).activities.activities;
       expect(workouts.map((workout) => workout.id), ['b', 'a']);
       final first = workouts.first;
       expect(first.sport, 'biking');
@@ -49,8 +50,9 @@ void main() {
       expect(first.sourceName, 'Other app');
       expect(first.hasRoute, isFalse);
       expect(first.hasHeartRate, isFalse);
-      expect(health.askedLimit, recentWorkouts);
+      expect(health.workoutRanges, [(DateTime(2030, 5), DateTime(2030, 6))]);
       expect((health.routeReads, health.heartRateReads), (0, 0));
+      expect((await read()).readAt, now);
     });
 
     test('keep what the source says when their details are read', () async {
@@ -137,7 +139,8 @@ void main() {
           route(DateTime(2030, 5, 20, 8, 58), const Duration(hours: 1)),
         ];
         final workouts = await readDetailed();
-        expect(workouts.map((workout) => workout.hasRoute), [false, true]);
+        // Newest first: b has the route.
+        expect(workouts.map((workout) => workout.hasRoute), [true, false]);
       },
     );
 

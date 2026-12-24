@@ -46,17 +46,6 @@ class HealthKitSource implements HealthSource {
   }
 
   @override
-  Future<List<Workout>> newestWorkouts(int limit) async => [
-    for (final point in await _read(
-      [HealthDataType.WORKOUT],
-      _beginning,
-      DateTime.now(),
-      limit: limit,
-    ))
-      _workout(point),
-  ];
-
-  @override
   Future<List<Workout>> workouts(DateTime from, DateTime to) async => [
     for (final point in await _read([HealthDataType.WORKOUT], from, to))
       _workout(point),
@@ -124,14 +113,12 @@ class HealthKitSource implements HealthSource {
   Future<List<HealthDataPoint>> _read(
     List<HealthDataType> types,
     DateTime from,
-    DateTime to, {
-    int? limit,
-  }) => _guard(
+    DateTime to,
+  ) => _guard(
     () => _health.getHealthDataFromTypes(
       types: types,
       startTime: from,
       endTime: to,
-      limit: limit,
     ),
   );
 

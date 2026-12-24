@@ -11,6 +11,7 @@ class AppCard extends StatelessWidget {
     this.onTap,
     this.fill,
     this.padding = const EdgeInsets.all(14),
+    this.radius = AppRadius.card,
   });
 
   final Widget child;
@@ -22,6 +23,9 @@ class AppCard extends StatelessWidget {
   final Color? fill;
 
   final EdgeInsetsGeometry padding;
+
+  /// Of the corners.
+  final double radius;
 
   @override
   Widget build(BuildContext context) {
@@ -47,9 +51,10 @@ class AppCard extends StatelessWidget {
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       color: fill,
-      shape: fill == null
-          ? null
-          : shape.copyWith(side: BorderSide(color: fill)),
+      shape: shape.copyWith(
+        borderRadius: BorderRadius.circular(radius),
+        side: fill == null ? null : BorderSide(color: fill),
+      ),
       child: content,
     );
   }

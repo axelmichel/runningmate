@@ -5,11 +5,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:runningmate_companion/health/health_source.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/main.dart';
+import 'package:runningmate_companion/screens/activities_header.dart';
 import 'package:runningmate_companion/screens/heart_rate_chart.dart';
+import 'package:runningmate_companion/screens/workout_tile.dart';
 import 'package:runningmate_companion/widgets/app_tab_bar.dart';
 import 'package:runningmate_companion/widgets/sport_icon.dart';
 
 import 'fake_health.dart';
+
+/// The button beside the title of the activities, which leads to what is in Apple Health.
+final inventoryButton = find.descendant(
+  of: find.byType(ActivitiesHeader),
+  matching: find.byType(IconButton),
+);
 
 void main() {
   final now = DateTime(2030, 5, 20, 15);
@@ -56,7 +64,7 @@ void main() {
 
   group('activities', () {
     testWidgets(
-      'are listed with date, sport, distance, duration and source, without their details',
+      'are listed with date, sport, distance and duration, without their details',
       (tester) async {
         addRun();
         health.allWorkouts.add(
@@ -70,24 +78,34 @@ void main() {
         await open(tester);
 
         Finder inTile(String sport, String text) => find.descendant(
-          of: find.widgetWithText(ListTile, sport),
+          of: find.widgetWithText(WorkoutTile, sport),
           matching: find.textContaining(text),
         );
-        for (final text in ['May 20, 2030', '10.25 km · 1:00:00', 'Run app']) {
+        for (final text in ['Mon, May 20 · 8:00', '10.25 km', '1:00:00']) {
           expect(inTile('Running', text), findsOneWidget, reason: text);
         }
         expect((health.routeReads, health.heartRateReads), (0, 0));
-        for (final text in ['May 18, 2030', '1:00:00', 'Yoga app']) {
+        await tester.scrollUntilVisible(
+          find.text('Yoga'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        for (final text in ['Sat, May 18 · 6:00', '1:00:00']) {
           expect(inTile('Yoga', text), findsOneWidget, reason: text);
         }
         expect(inTile('Yoga', 'km'), findsNothing);
         for (final (name, sport) in [
-          ('Running', 'running'),
           ('Yoga', 'yoga'),
+          ('Running', 'running'),
         ]) {
+          await tester.scrollUntilVisible(
+            find.text(name),
+            sport == 'yoga' ? 100 : -100,
+            scrollable: find.byType(Scrollable).first,
+          );
           final icon = tester.widget<SportIcon>(
             find.descendant(
-              of: find.widgetWithText(ListTile, name),
+              of: find.widgetWithText(WorkoutTile, name),
               matching: find.byType(SportIcon),
             ),
           );
@@ -101,8 +119,8 @@ void main() {
         workout(
           'a',
           morning,
-          distanceMeters: 10250,
-          sourceName: 'An app with a very long name for its source',
+          sport: 'high_intensity_interval_training',
+          distanceMeters: 100250,
         ),
       ];
       // The second accessibility size of iOS.
@@ -113,12 +131,21 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      final name = find.textContaining('very long name');
-      final arrow = find.byIcon(Icons.chevron_right);
-      expect(
-        tester.getRect(name).right,
-        lessThanOrEqualTo(tester.getRect(arrow).left),
+      // The totals wrap instead of overflowing.
+      double top(String text) => tester.getRect(find.textContaining(text)).top;
+      expect(top('aktiver Tag'), greaterThan(top(' km')));
+      // In the row the values move below the name.
+      await tester.scrollUntilVisible(
+        find.text('100,25 km'),
+        200,
+        scrollable: find.byType(Scrollable).first,
       );
+      final name = find.text('Hochintensives Intervalltraining');
+      expect(
+        tester.getRect(find.text('100,25 km')).top,
+        greaterThanOrEqualTo(tester.getRect(name).bottom),
+      );
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('open their details with the heart rate curve', (tester) async {
@@ -467,7 +494,7 @@ void main() {
       String language = 'en',
     }) async {
       await open(tester, language: language);
-      await tester.tap(find.byIcon(Icons.fact_check_outlined));
+      await tester.tap(inventoryButton);
       await tester.pumpAndSettle();
     }
 
@@ -541,7 +568,7 @@ void main() {
     Future<void> openWhileCounting(WidgetTester tester) async {
       health.entriesGate = Completer();
       await open(tester);
-      await tester.tap(find.byIcon(Icons.fact_check_outlined));
+      await tester.tap(inventoryButton);
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
     }
@@ -567,7 +594,7 @@ void main() {
         ],
       };
       await open(tester);
-      await tester.tap(find.byIcon(Icons.fact_check_outlined));
+      await tester.tap(inventoryButton);
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(health.batchesRead, greaterThan(1));
@@ -637,15 +664,22 @@ void main() {
   testWidgets('speaks German', (tester) async {
     addRun();
     await open(tester, language: 'de');
+    // Title and tab.
+    expect(find.text('Aktivitäten'), findsNWidgets(2));
     for (final text in [
-      'Aktivitäten',
       'Tageswerte',
+      'Tag',
+      'Woche',
+      'Monat',
+      'Mai 2030',
+      '1 Aktivität',
       'Laufen',
-      '10,25 km · 1:00:00',
+      '10,25 km',
+      'Mo, 20. Mai · 08:00',
+      'Gerade abgeglichen',
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
-    expect(find.textContaining('20. Mai 2030'), findsOneWidget);
     await tester.tap(find.text('Laufen'));
     await tester.pumpAndSettle();
     for (final text in [

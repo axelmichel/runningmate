@@ -25,6 +25,7 @@ class Texts {
 
   String get workouts => _text('Activities', 'Aktivitäten');
   String get dailyValues => _text('Daily values', 'Tageswerte');
+  String get connections => _text('Connections', 'Verbindungen');
   String get inventoryTitle =>
       _text('What is in Apple Health', 'Was in Apple Health steht');
 
@@ -56,6 +57,63 @@ class Texts {
     'Apple Health konnte nicht um Zugriff gebeten werden. Manche Geräte haben es nicht, zum Beispiel '
         'ältere iPads. Zieh nach unten, um es erneut zu versuchen.',
   );
+
+  String get previousMonth => _text('Previous month', 'Voriger Monat');
+  String get nextMonth => _text('Next month', 'Nächster Monat');
+  String get showAll => _text('Show all', 'Alle zeigen');
+  String get today => _text('today', 'heute');
+  String get hoursUnit => _text('h', 'Std.');
+
+  String activityCount(int count) => switch (count) {
+    0 => _text('no activities', 'keine Aktivitäten'),
+    1 => _text('1 activity', '1 Aktivität'),
+    _ => _text('${number(count)} activities', '${number(count)} Aktivitäten'),
+  };
+  String activeDays(int count) => count == 1
+      ? _text('active day', 'aktiver Tag')
+      : _text('active days', 'aktive Tage');
+
+  /// How long ago Apple Health was read, seen at [now].
+  String readAgo(DateTime readAt, DateTime now) {
+    final ago = now.difference(readAt);
+    if (ago.inMinutes < 1) {
+      return _text('Updated just now', 'Gerade abgeglichen');
+    }
+    if (ago.inHours < 1) {
+      return _text(
+        'Updated ${ago.inMinutes} min ago',
+        'Abgeglichen vor ${ago.inMinutes} Min.',
+      );
+    }
+    if (ago.inDays < 1) {
+      return _text(
+        'Updated ${ago.inHours} h ago',
+        'Abgeglichen vor ${ago.inHours} Std.',
+      );
+    }
+    final date = DateFormat.MMMd(_locale).format(readAt);
+    return _text('Updated on $date', 'Abgeglichen am $date');
+  }
+
+  /// `December 2026`.
+  String month(DateTime month) => DateFormat.yMMMM(_locale).format(month);
+
+  /// `Mon`, in German `Mo`.
+  String weekday(DateTime day) =>
+      DateFormat.E(_locale).format(day).replaceAll('.', '');
+
+  /// `Thu, Dec 24`, in German `Do, 24. Dez.`.
+  String shortDay(DateTime day) =>
+      DateFormat.MMMEd(_locale).format(day).replaceFirst('.,', ',');
+
+  /// The day as VoiceOver reads it: `Thursday, December 24`.
+  String spokenDay(DateTime day) => DateFormat.MMMMEEEEd(_locale).format(day);
+
+  String timeOfDay(DateTime time) => DateFormat.jm(_locale).format(time);
+
+  /// A total time in hours and minutes: `13:11`.
+  String totalTime(Duration duration) =>
+      '${duration.inHours}:${duration.inMinutes.remainder(60).toString().padLeft(2, '0')}';
 
   String get dayPeriod => _text('Day', 'Tag');
   String get weekPeriod => _text('Week', 'Woche');

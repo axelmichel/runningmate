@@ -7,10 +7,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/main.dart';
 import 'package:runningmate_companion/theme/colors.dart';
+import 'package:runningmate_companion/screens/activities_header.dart';
 import 'package:runningmate_companion/widgets/app_tab_bar.dart';
 import 'package:runningmate_companion/widgets/line_icon.dart';
 
 import 'fake_health.dart';
+
+/// The button beside the title of the activities, which leads to what is in Apple Health.
+final inventoryButton = find.descendant(
+  of: find.byType(ActivitiesHeader),
+  matching: find.byType(IconButton),
+);
 
 void main() {
   final morning = DateTime(2030, 5, 20, 8);
@@ -134,19 +141,41 @@ void main() {
         );
       }
       expect(materialColor(tester, find.byType(Scaffold)), colors.background);
-      expect(materialColor(tester, find.byType(AppBar)), colors.background);
       expect(materialColor(tester, find.byType(AppTabBar)), colors.tabBar);
 
-      // App bar, row and its secondary line.
-      expectType(styleOf(tester, 'RunningMate'), 24, FontWeight.w600);
-      expect(styleOf(tester, 'RunningMate').color, colors.text);
-      expectType(styleOf(tester, 'Running'), 16, FontWeight.w400);
-      final secondary = styleOf(tester, '10.25 km · 1:00:00');
+      // Title of the screen, row and its secondary line.
+      Finder tabLabel(String text) => find.descendant(
+        of: find.byType(AppTabBar),
+        matching: find.text(text),
+      );
+      TextStyle tabStyle(String text) => tester
+          .widget<RichText>(
+            find.descendant(
+              of: tabLabel(text),
+              matching: find.byType(RichText),
+            ),
+          )
+          .text
+          .style!;
+      final title = tester
+          .widgetList<RichText>(
+            find.descendant(
+              of: find.byType(ListView),
+              matching: find.text('Activities', findRichText: true),
+            ),
+          )
+          .first
+          .text
+          .style!;
+      expectType(title, 28, FontWeight.w600);
+      expect(title.color, colors.text);
+      expectType(styleOf(tester, 'Running'), 16, FontWeight.w600);
+      final secondary = styleOf(tester, '1:00:00');
       expectType(secondary, 13, FontWeight.w400);
       expect(secondary.color, colors.textMuted);
 
       // Tab bar.
-      final active = styleOf(tester, 'Activities');
+      final active = tabStyle('Activities');
       expectType(active, 12, FontWeight.w500);
       expect(active.color, colors.text);
       expect(styleOf(tester, 'Daily values').color, colors.tabLabel);
@@ -166,6 +195,9 @@ void main() {
       // Daily values: a card with a section title.
       await tester.tap(find.text('Daily values'));
       await tester.pumpAndSettle();
+      expect(materialColor(tester, find.byType(AppBar)), colors.background);
+      expectType(styleOf(tester, 'RunningMate'), 24, FontWeight.w600);
+      expect(styleOf(tester, 'RunningMate').color, colors.text);
       final card = find.widgetWithText(Card, 'Mon, May 20, 2030');
       final material = tester.widget<Material>(
         find.descendant(of: card, matching: find.byType(Material)).first,
@@ -256,7 +288,7 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = scale;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await open(tester, Brightness.light, width: 375, language: 'de');
-      await tester.tap(find.byIcon(Icons.fact_check_outlined));
+      await tester.tap(inventoryButton);
       await tester.pumpAndSettle();
       final title = find.descendant(
         of: find.byType(AppBar),

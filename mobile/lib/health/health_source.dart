@@ -9,9 +9,6 @@ abstract interface class HealthSource {
   /// Throws [HealthRequestFailed] when that is not possible.
   Future<void> requestAccess();
 
-  /// The [limit] newest workouts, newest first, without route and heart rate.
-  Future<List<Workout>> newestWorkouts(int limit);
-
   /// The workouts that start in the range, in any order, without route and heart rate.
   Future<List<Workout>> workouts(DateTime from, DateTime to);
 

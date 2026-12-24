@@ -2,11 +2,21 @@
 /// and, later, sent to the desktop app.
 library;
 
-/// One read of Apple Health: the recent workouts and the daily values, both newest first.
-class HealthSnapshot {
-  const HealthSnapshot({required this.workouts, required this.days});
+import 'period.dart';
 
-  final List<Workout> workouts;
+/// One read of Apple Health: the activities of a month and the daily values, both newest first.
+class HealthSnapshot {
+  const HealthSnapshot({
+    required this.activities,
+    required this.days,
+    required this.readAt,
+  });
+
+  /// Without route and heart rate.
+  final PeriodActivities activities;
+
+  /// When it was read.
+  final DateTime readAt;
 
   /// One entry per calendar day, also for days without any value.
   final List<DailyValues> days;

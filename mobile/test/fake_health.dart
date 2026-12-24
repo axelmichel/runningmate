@@ -46,7 +46,7 @@ class FakeHealth implements HealthSource {
   int batchesRead = 0;
 
   int accessRequests = 0;
-  int? askedLimit;
+  final workoutRanges = <(DateTime, DateTime)>[];
   final stepRanges = <(DateTime, DateTime)>[];
 
   static bool _in(DateTime time, DateTime from, DateTime to) =>
@@ -60,17 +60,14 @@ class FakeHealth implements HealthSource {
   }
 
   @override
-  Future<List<Workout>> newestWorkouts(int limit) async {
-    askedLimit = limit;
+  Future<List<Workout>> workouts(DateTime from, DateTime to) async {
     onRead?.call();
-    return allWorkouts.take(limit).toList();
+    workoutRanges.add((from, to));
+    return [
+      for (final workout in allWorkouts)
+        if (_in(workout.start, from, to)) workout,
+    ];
   }
-
-  @override
-  Future<List<Workout>> workouts(DateTime from, DateTime to) async => [
-    for (final workout in allWorkouts)
-      if (_in(workout.start, from, to)) workout,
-  ];
 
   /// How often routes and heart rate were read.
   int routeReads = 0;
