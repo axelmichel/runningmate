@@ -12,6 +12,7 @@ abstract final class AppRadius {
 
   /// Behind a sport icon; from the drafts.
   static const sportTile = 12.0;
+  static const largeSportTile = 14.0;
 
   /// Behind the icon of the active tab; from the drafts.
   static const tab = 12.0;

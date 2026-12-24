@@ -3,8 +3,9 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 /// Line icons on a 24 px grid with 2 px round strokes, as the desktop app draws them.
 ///
-/// `running` and `walking` are the figures of `app/src/components/icons.tsx`. The others are from
-/// Lucide (https://lucide.dev, ISC licence, Copyright (c) Lucide Icons and Contributors).
+/// `running` and `walking` are the figures of `app/src/components/icons.tsx`, `laptop` and `watch`
+/// are from the drafts. The others are from Lucide (https://lucide.dev, ISC licence, Copyright (c)
+/// Lucide Icons and Contributors).
 enum LineIcons {
   running(
     '<circle cx="15" cy="4" r="1"/><path d="M14 7.5 11 13"/>'
@@ -19,6 +20,20 @@ enum LineIcons {
     '<circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/>'
     '<circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/>',
   ),
+  chevronLeft('<path d="m15 18-6-6 6-6"/>'),
+  chevronRight('<path d="m9 18 6-6-6-6"/>'),
+  chart('<path d="M3 3v16a2 2 0 0 0 2 2h16M7 14l4-4 3 3 6-6"/>'),
+  expand('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>'),
+  heart(
+    '<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2'
+    '-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/>',
+  ),
+  laptop('<path d="M5 5h14a1 1 0 0 1 1 1v10H4V6a1 1 0 0 1 1-1M2 19h20"/>'),
+  watch(
+    '<path d="M12 10v2.2l1.6 1M6 12a6 6 0 1 0 12 0a6 6 0 1 0-12 0M16.1 7.7l-.8-3.6a2 2 0 0 0-2-1.6'
+    'h-2.7a2 2 0 0 0-2 1.6L7.9 7.7M7.9 16.3l.8 3.6a2 2 0 0 0 2 1.6h2.7a2 2 0 0 0 2-1.6l.8-3.6"/>',
+  ),
+  mountain('<path d="m8 3 4 8 5-5 5 15H2L8 3Z"/>'),
   activity(
     '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18'
     'a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
