@@ -26,6 +26,11 @@ Stand: 25.12.2026. Arbeitsbranch: `feature/mobile-app-design`. Geprüft gegen `m
 | 13 | Tageswerte Monat | neu |
 | 14 | Trends | neu; Einstieg über „Trend anzeigen“ in 13 |
 | 15 | Ziele | neu; Einstieg über „Alle zeigen“ in 12 und 13 |
+| 16 | Einstellungen | neu; Einstieg oben rechts in 06. `16b` zeigt das Eingabeblatt |
+| 17 | Einstellungen ohne Angaben | Zustand von 16 |
+| 18 | Herzfrequenzzonen | neu; Einstieg über 16 |
+| 19 | Herzfrequenzzonen ohne Maximalpuls | Zustand von 18 |
+| 20 | Angaben abgleichen | neu; erscheint beim Koppeln, wenn sich Angaben unterscheiden |
 
 Alle Werte in den Entwürfen sind Beispieldaten.
 
@@ -50,6 +55,7 @@ Alle Werte in den Entwürfen sind Beispieldaten.
 - **Weitere Anbieter** kommen dazu. Garmin und Strava sind die ersten zwei, keine Sonderfälle.
 
 - **Tageswerte** (25.12.2026): Tag, Woche und Monat wie bei den Aktivitäten. Statt Ringen zeigt der Tag einen Tagesverlauf von 0 bis 24 Uhr.
+- **Einstellungen** (25.12.2026): Geburtstag, Geschlecht, Gewicht und Herzfrequenzzonen. Alle Angaben sind und bleiben freiwillig. Mit der Desktop-App werden sie nur abgeglichen, wenn sie benutzt wird.
 
 ### Offen
 
@@ -313,9 +319,25 @@ Bisher liest die App Apple Health bei jedem Start neu. Für Konten braucht sie e
 
 **Fertig, wenn** ein neuer Anbieter nur aus einem Modul, einem Listeneintrag und Texten besteht.
 
+### Phase 5c: Einstellungen (Screens 16 bis 19)
+
+Voraussetzung: Phase 4, weil die Angaben im gemeinsamen Speicher liegen. Muss vor Phase 6 fertig sein.
+
+1. **Angaben:** Geburtstag, Geschlecht, Gewicht, Maximalpuls, Ruhepuls. Jede ist einzeln leer, änderbar und entfernbar. Die App fragt nie beim Start danach und sperrt nichts. Fehlt etwas, nennt die Zeile, wofür die Angabe gut wäre.
+2. **Grenzen** wie am Desktop (`validation.ts`): Gewicht 20 bis 300 kg, Ruhepuls 30 bis 120, Maximalpuls 100 bis 230 und über dem Ruhepuls. Die Entwürfe prüfen Letzteres nicht.
+3. **Eingabe** in einem Blatt von unten (16b). „Fertig“ speichert, Schließen verwirft, „Entfernen“ leert. Tippen auf die Zahl öffnet die Tastatur, sonst dauert ein Sprung um 20 kg zu lange. Für den Geburtstag die Datumsauswahl von iOS nehmen.
+4. **Apple Health** ergänzt nur, was du nicht selbst angegeben hast. Das Gewicht folgt der letzten Messung. Der Ruhepuls (Schnitt der letzten 7 Tage) ist nur ein Vorschlag zum Antippen, sonst verschieben sich die Zonen nach Karvonen jeden Tag. Ob das Paket `health` auch Geburtstag und Geschlecht liest, ist zu prüfen; beides braucht eine zusätzliche Freigabe.
+5. **Zonen** aus dem Kern (`resolve_zones`), mit denselben drei Methoden: Prozent vom Maximalpuls, Karvonen, eigene Grenzen. Eigene Grenzen bleiben beim Wechsel erhalten. Der Vorschlag dafür kommt aus dem Maximalpuls, sonst aus 220 minus Alter.
+6. **Fehlt etwas für die Methode,** zeigt Screen 19, was. Der Hinweis in der Auswertung führt ebenfalls hierher.
+7. **„Alle Angaben löschen“** fragt vorher nach. Ist ein Mac gekoppelt, muss die Nachfrage sagen, dass die Angaben auch dort verschwinden.
+
+**Tests:** alles leer, nur Geburtstag, nur Maximalpuls, Karvonen ohne Ruhepuls, 29. Februar, Entfernen einer Angabe aus Apple Health, Zonen gegen die Beispiele in `docs/metrics/heart-rate-zones.md`.
+
+**Fertig, wenn** die App ohne jede Angabe vollständig benutzbar ist und die Zonen bei gleichen Angaben mit dem Desktop übereinstimmen.
+
 ### Phase 6: Zonen, Effekt und Fitness-Trend (Screens 09 und 10, unterer Teil)
 
-1. **Profil auf dem iPhone:** Maximalpuls, Ruhepuls, Zonen, Geburtstag. Ruhepuls und VO2max gibt es oft schon in Apple Health. Der Screen dafür ist noch nicht gestaltet.
+1. **Angaben** kommen aus Phase 5c. VO2max gibt es oft schon in Apple Health.
 2. **Werte aus dem Kern:** Zeit in Zonen, Trainingseffekt, Effekt-Score, Fitness-Trend. Ersatzwerte wie in `docs/metrics/trainings-effect.md`, mit Hinweis, was fehlt.
 3. **Fitness-Trend:** Die Kurve beginnt bei der ersten bekannten Aktivität mit Herzfrequenz. Kennt das iPhone weniger Historie als der Mac, weichen die Werte ab, bis beide abgeglichen sind.
 4. **Erholungszeit:** Am Desktop gibt es zwei, aus EPOC und aus dem Effekt-Score, und sie können weit auseinanderliegen. Der Entwurf zeigt nur die aus EPOC.
@@ -330,12 +352,27 @@ Voraussetzung: O4 entschieden.
 2. **Mac, Backend:** kleiner Dienst, nur aktiv, wenn die Kopplung eingeschaltet ist, per Bonjour auffindbar. ADR-0001 bleibt gewahrt.
 3. **Mac, Oberfläche:** neuer Eintrag „iPhone“ in `connectors-dialog.tsx` mit Codeeingabe und „Trennen“. Screen 08 setzt ihn voraus.
 4. **iPhone:** `Info.plist` braucht `NSLocalNetworkUsageDescription` und `NSBonjourServices`, auf Deutsch und Englisch.
-5. **Abgleich in beide Richtungen:** Aktivitäten als TCX mit Quelle und ID, dazu Löschungen und Profil. Haben beide dasselbe Garmin-Konto, erkennt der Kern die gleiche Garmin-ID.
+5. **Abgleich in beide Richtungen:** Aktivitäten als TCX mit Quelle und ID, dazu Löschungen. Die persönlichen Angaben folgen mit Phase 7a. Haben beide dasselbe Garmin-Konto, erkennt der Kern die gleiche Garmin-ID.
 6. **Regel für Konflikte** festlegen: Titel am Mac geändert, Aktivität am iPhone gelöscht. Vorschlag: Die letzte Änderung gewinnt, Löschen schlägt Ändern.
 
 **Sicherheit:** Es gehen Gesundheits- und Ortsdaten durchs WLAN. Die Verbindung ist verschlüsselt. Der Code gilt kurz und nur einmal und wird nach wenigen Fehlversuchen ungültig. Aus sechs Ziffern allein darf kein Schlüssel abgeleitet werden; dafür gibt es passwortbasierte Verfahren wie SPAKE2. Bitte nicht selbst entwerfen.
 
 **Fertig, wenn** ein Lauf vom iPhone am Mac erscheint und umgekehrt, ein zweiter Abgleich nichts ändert und ein fremdes Gerät abgewiesen wird.
+
+### Phase 7a: Angaben abgleichen (Screens 16 und 20)
+
+Voraussetzung: Phasen 5c und 7.
+
+1. **Desktop muss leere Angaben zulassen.** Die Tabelle `users` kann das schon, das Formular nicht: `UserInput` und `validateProfile` verlangen Name, Gewicht, Größe, Geburtstag, Ruhe- und Maximalpuls. Nur das Geschlecht ist freiwillig, lässt sich aber nicht wieder leeren. Ohne diese Änderung kann das iPhone keine unvollständigen Angaben abgleichen, die der Desktop danach noch speichern kann.
+2. **Zeitpunkt der Änderung je Angabe** speichern, auch für entfernte. `users` kennt ihn heute nicht; das braucht eine neue Migration am Ende von `MIGRATIONS`.
+3. **Erstes Koppeln:** Was nur ein Gerät kennt, wird übernommen. Unterscheidet sich etwas, fragt Screen 20. Gleiche Werte werden nicht gezeigt.
+4. **Danach** gilt je Angabe die letzte Änderung, ohne Nachfrage. Entfernen zählt als Änderung.
+5. **Zonen:** Methode und eigene Grenzen übertragen, nie die berechneten Zonen.
+6. **Nur am Desktop** bleiben Name, Größe, eigene VO2max, Schuhe und Fahrräder. Der Abgleich fasst sie nicht an.
+7. **Schalter aus:** Beide Seiten behalten ihren Stand. Beim Einschalten gilt wieder die Regel für das erste Koppeln.
+8. **Gewicht:** Ein neues Gewicht gilt am Desktop nur für Aktivitäten, die danach importiert oder neu berechnet werden. Das bleibt so.
+
+**Fertig, wenn** eine Änderung und ein Entfernen in beide Richtungen ankommen und ein leeres iPhone nie Angaben am Mac löscht.
 
 ### Phase 7b: Ziele (Screen 15, Abschnitt „Ziele“ in 12 und 13)
 
@@ -367,7 +404,6 @@ Voraussetzung: Phase 7. Die Ziele entstehen am Mac (`docs/ui/goals.md`), das iPh
 - Anmeldung bei Garmin, Eingabe der Strava-Zugangsdaten
 - Verbundener Anbieter: Einstellungen, letzter Abgleich, Fehler, Abmelden
 - Auswahl bei vielen Anbietern, mit Suche
-- Profil mit Zonen und Pulswerten
 - Mac nicht erreichbar, Zugriff verweigert, Synchronisierung fehlgeschlagen
 - Quellenangabe auf der Karte
 - Erster Start: Zugriff auf Apple Health erlauben
@@ -380,7 +416,7 @@ Voraussetzung: Phase 7. Die Ziele entstehen am Mac (`docs/ui/goals.md`), das iPh
 2. **Phase 3d:** Tageswerte. **Phase 3c:** echte Karte. Beide sind voneinander unabhängig.
 3. **Phase 4 und 5:** eigenständige App mit Garmin. Erster Stand für andere Tester.
 4. **Phase 5b:** Strava, danach weitere Anbieter. Kann neben Phase 6 und 7 laufen.
-5. **Phase 6:** vollständige Auswertung.
-6. **Phase 7 und 7b:** Abgleich mit dem Mac, danach die Ziele.
+5. **Phase 5c und 6:** Einstellungen, danach vollständige Auswertung.
+6. **Phase 7, 7a und 7b:** Abgleich mit dem Mac, danach Angaben und Ziele.
 
 Bis Phase 5 zeigt der Tab „Verbindungen“ nur Apple Health und den Weg zu „Was in Apple Health steht“.
