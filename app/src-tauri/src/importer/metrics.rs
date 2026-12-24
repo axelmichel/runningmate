@@ -45,7 +45,7 @@ fn mean(values: impl Iterator<Item = f64>) -> Option<f64> {
     let (sum, count) = values
         .filter(|v| !v.is_nan())
         .fold((0.0, 0usize), |(s, c), v| (s + v, c + 1));
-    (count > 0).then(|| sum / count as f64)
+    (count > 0).then_some(sum / count as f64)
 }
 
 /// numpy/pandas `quantile(q, interpolation="nearest")` over the non-NaN values.
@@ -73,7 +73,7 @@ fn flat_ratio(track: &Track) -> Option<f64> {
                     f + track.geodesic[i] * track.grade_factor[i],
                 )
             });
-    (flat > 0.0).then(|| distance / flat)
+    (flat > 0.0).then_some(distance / flat)
 }
 
 pub fn compute(track: &Track) -> ActivityMetrics {
