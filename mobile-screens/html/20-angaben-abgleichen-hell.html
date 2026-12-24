@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RunningMate – Angaben abgleichen</title>
+<style>
+@font-face{font-family:Geist;src:url(geist.woff2) format("woff2");font-weight:100 900}
+body{margin:0;min-height:100vh;display:flex;align-items:flex-start;justify-content:center;background:#fafafa}
+a{color:inherit;text-decoration:none}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<template id="vorlage">
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; background: #fafafa; color: #0a0a0a; font-family: Geist, Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 56px 16px 34px">
+<header style="display: flex; align-items: center; gap: 12px"><a href="16-einstellungen-hell.html" aria-label="Zurück zu Einstellungen" style="flex: none; width: 44px; height: 44px; border-radius: 14px; background: #ffffff; border: 1px solid #e5e5e5; box-sizing: border-box; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></a><span style="font-size: 16px; font-weight: 600">Einstellungen</span></header>
+<div><h1 style="margin: 0; font-size: 24px; line-height: 30px; font-weight: 600; letter-spacing: -0.02em">Was soll gelten?</h1><p style="margin: 4px 0 0; font-size: 14px; line-height: 20px; color: #737373">Drei Angaben unterscheiden sich zwischen iPhone und Mac.</p></div>
+<sc-for list="{{ diffs }}" as="f" hint-placeholder-count="3"><section aria-label="{{ f.name }}" style="display: flex; flex-direction: column; gap: 8px"><h2 style="margin: 2px 0 0; font-size: 16px; line-height: 21px; font-weight: 600">{{ f.name }}</h2><div role="radiogroup" aria-label="{{ f.name }}" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px"><sc-for list="{{ f.sides }}" as="s" hint-placeholder-count="2"><button role="radio" aria-checked="{{ s.on }}" onClick="{{ s.pick }}" style="min-height: 84px; border-radius: 16px; border: 2px solid {{ s.line }}; background: #ffffff; color: #0a0a0a; font: inherit; padding: 10px 12px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; text-align: left"><span style="font-size: 13px; line-height: 18px; color: #737373">{{ s.dev }}</span><span style="font-size: 17px; line-height: 22px; font-weight: 600">{{ s.val }}</span><span style="font-size: 12px; line-height: 16px; color: #737373">{{ s.sub }}</span></button></sc-for></div></section></sc-for>
+<p style="margin: 0; font-size: 13px; line-height: 19px; color: #737373">Geburtstag und Geschlecht hast du nur auf dem Mac angegeben. Sie werden übernommen.</p>
+<a href="16-einstellungen-hell.html" style="margin-top: auto; height: 54px; border-radius: 16px; background: #701f57; color: #fefefe; font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center">Auf beiden Geräten übernehmen</a>
+</div>
+</div>
+</template>
+<script src="vorschau.js"></script>
+<script>
+const D = [['Gewicht', '72,1 kg', 'Apple Health, 21. Dez.', '74,0 kg', 'Eingegeben'], ['Maximalpuls', '185 S/min', 'Eingegeben', '182 S/min', 'Eingegeben'], ['Herzfrequenzzonen', 'Prozent', 'Vom Maximalpuls', 'Eigene Grenzen', '110, 128, 146, 164, 182']];
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { s: [0, 0, 0] }; }
+  renderVals() {
+    const s = this.state.s;
+    return { diffs: D.map((x, i) => ({ name: x[0], sides: [0, 1].map((j) => ({ dev: j ? 'Mac' : 'iPhone', val: x[1 + j * 2], sub: x[2 + j * 2], on: s[i] === j, line: s[i] === j ? '#701f57' : '#e5e5e5', pick: () => this.setState({ s: s.map((q, n) => n === i ? j : q) }) })) })) };
+  }
+}
+starte(Component);
+</script>
+</body>
+</html>
