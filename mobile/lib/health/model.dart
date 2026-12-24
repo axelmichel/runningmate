@@ -45,10 +45,10 @@ class Workout {
   final int? distanceMeters;
   final int? energyKcal;
 
-  /// Oldest first; empty without a route.
+  /// Oldest first; empty without a route, and until it is read to show the workout.
   final List<RoutePoint> route;
 
-  /// Oldest first; empty without heart rate.
+  /// Oldest first; empty without heart rate, and until it is read like [route].
   final List<HeartRatePoint> heartRate;
 
   /// Who measured [heartRate], if it was not the workout's own source.

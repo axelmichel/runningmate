@@ -30,7 +30,9 @@ void main() {
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     final health = FakeHealth()
-      ..workouts = [workout('a', morning, sport: sport, distanceMeters: 10250)]
+      ..allWorkouts = [
+        workout('a', morning, sport: sport, distanceMeters: 10250),
+      ]
       ..allSamples = {
         HealthKind.restingHeartRate: [sample(morning, 50)],
       };

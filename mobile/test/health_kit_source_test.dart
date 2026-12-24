@@ -91,6 +91,7 @@ void main() {
       answer = (_) => throw PlatformException(code: 'PERMISSION_DENIED');
       final denied = throwsA(isA<HealthAccessDenied>());
       await expectLater(source.newestWorkouts(1), denied);
+      await expectLater(source.workouts(start, end), denied);
       await expectLater(source.steps(start, end), denied);
       await expectLater(source.allEntries(HealthKind.steps).toList(), denied);
     });
@@ -126,6 +127,23 @@ void main() {
       ('com.example.watch', 'Watch'),
     );
     expect((workout.distanceMeters, workout.energyKcal), (10000, 600));
+  });
+
+  test('reads all workouts of a range', () async {
+    answerWith('WORKOUT', [
+      point({'workoutActivityType': 'RUNNING'}),
+      point({'uuid': 'id-2', 'workoutActivityType': 'YOGA'}),
+    ]);
+    final workouts = await source.workouts(start, end);
+    expect(workouts.map((workout) => (workout.id, workout.sport)), [
+      ('id-1', 'running'),
+      ('id-2', 'yoga'),
+    ]);
+    final arguments = calls.single.arguments as Map;
+    expect(arguments['startTime'], start.millisecondsSinceEpoch);
+    expect(arguments['endTime'], end.millisecondsSinceEpoch);
+    expect(arguments['limit'], isNull);
+    expect(readTypes(), ['WORKOUT']);
   });
 
   test('a workout without distance, energy and duration', () async {

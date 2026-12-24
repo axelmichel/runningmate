@@ -3,7 +3,8 @@
 The iPhone app beside [RunningMate](../README.md). It reads Apple Health, where the Apple Watch and
 many other apps write, and shows in English or German:
 
-- the 30 newest activities with distance, duration, source, route and heart rate curve,
+- the 30 newest activities with distance, duration and source; opening one reads its route and heart
+  rate curve,
 - resting heart rate, HRV, sleep, weight, VO2max and steps of the last 14 days,
 - **What is in Apple Health**: how many entries of each kind every app and device wrote, and how
   many of its activities have a route.
@@ -14,6 +15,8 @@ the Health app: profile picture > Privacy > Apps > RunningMate. (iOS does not te
 
 ## Layout
 - `lib/health/model.dart`: workouts and daily values, free of plugin types.
+- `lib/health/period.dart`: the activities of a day, a week (from Monday) or a month and their
+  totals; no screen shows them yet.
 - `lib/health/health_source.dart`: the interface to Apple Health. `health_kit_source.dart`
   implements it with the [health](https://pub.dev/packages/health) plugin, `test/fake_health.dart`
   in memory.

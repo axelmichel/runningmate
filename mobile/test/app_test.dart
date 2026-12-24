@@ -37,7 +37,7 @@ void main() {
   }
 
   void addRun() {
-    health.workouts = [
+    health.allWorkouts = [
       workout(
         'a',
         morning,
@@ -56,10 +56,10 @@ void main() {
 
   group('activities', () {
     testWidgets(
-      'are listed with date, sport, distance, duration, source, route and heart rate',
+      'are listed with date, sport, distance, duration and source, without their details',
       (tester) async {
         addRun();
-        health.workouts.add(
+        health.allWorkouts.add(
           workout(
             'b',
             DateTime(2030, 5, 18, 18),
@@ -76,15 +76,8 @@ void main() {
         for (final text in ['May 20, 2030', '10.25 km · 1:00:00', 'Run app']) {
           expect(inTile('Running', text), findsOneWidget, reason: text);
         }
-        expect(inTile('Running', 'Route'), findsOneWidget);
-        expect(inTile('Running', 'Heart rate'), findsOneWidget);
-        for (final text in [
-          'May 18, 2030',
-          '1:00:00',
-          'Yoga app',
-          'No route',
-          'No heart rate',
-        ]) {
+        expect((health.routeReads, health.heartRateReads), (0, 0));
+        for (final text in ['May 18, 2030', '1:00:00', 'Yoga app']) {
           expect(inTile('Yoga', text), findsOneWidget, reason: text);
         }
         expect(inTile('Yoga', 'km'), findsNothing);
@@ -104,7 +97,14 @@ void main() {
     );
 
     testWidgets('fit a narrow iPhone with very large text', (tester) async {
-      health.workouts = [workout('a', morning)];
+      health.allWorkouts = [
+        workout(
+          'a',
+          morning,
+          distanceMeters: 10250,
+          sourceName: 'An app with a very long name for its source',
+        ),
+      ];
       // The second accessibility size of iOS.
       tester.platformDispatcher.textScaleFactorTestValue = 1.94;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -113,10 +113,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      final flag = find.text('Keine Herzfrequenz');
+      final name = find.textContaining('very long name');
       final arrow = find.byIcon(Icons.chevron_right);
       expect(
-        tester.getRect(flag).right,
+        tester.getRect(name).right,
         lessThanOrEqualTo(tester.getRect(arrow).left),
       );
     });
@@ -157,7 +157,7 @@ void main() {
       tester,
     ) async {
       addRun();
-      health.workouts = [workout('a', morning, sourceId: other)];
+      health.allWorkouts = [workout('a', morning, sourceId: other)];
       await open(tester);
       await tester.tap(find.text('Running'));
       await tester.pumpAndSettle();
@@ -165,13 +165,71 @@ void main() {
     });
 
     testWidgets('without heart rate have no curve', (tester) async {
-      health.workouts = [workout('a', morning)];
+      health.allWorkouts = [workout('a', morning)];
       await open(tester);
       await tester.tap(find.text('Running'));
       await tester.pumpAndSettle();
       expect(find.byType(HeartRateChart), findsNothing);
       expect(find.text('No heart rate'), findsOneWidget);
       expect(find.text('No route'), findsOneWidget);
+    });
+
+    Future<void> openRun(WidgetTester tester) async {
+      await open(tester);
+      await tester.tap(find.text('Running'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('say why their details could not be read, until they can', (
+      tester,
+    ) async {
+      addRun();
+      health.routesError = const HealthAccessDenied();
+      await openRun(tester);
+      expect(
+        find.textContaining('Privacy > Apps > RunningMate'),
+        findsOneWidget,
+      );
+      expect(find.text('10.25 km'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('No route'), findsNothing);
+
+      health.routesError = null;
+      await pullDown(tester);
+      expect(find.textContaining('Privacy > Apps'), findsNothing);
+      expect(find.text('2 points'), findsOneWidget);
+    });
+
+    testWidgets('keep the details read before when reading again fails', (
+      tester,
+    ) async {
+      addRun();
+      await openRun(tester);
+      health.routesError = const FormatException('broken');
+      await pullDown(tester);
+      expect(find.textContaining('could not be read'), findsOneWidget);
+      expect(find.text('2 points'), findsOneWidget);
+    });
+
+    testWidgets('can be left while their details are still being read', (
+      tester,
+    ) async {
+      addRun();
+      for (final error in [null, const HealthAccessDenied()]) {
+        health.detailsGate = Completer();
+        health.routesError = error;
+        await open(tester);
+        await tester.tap(find.text('Running'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+        health.detailsGate!.complete();
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      }
     });
 
     test('an even heart rate runs through the middle of the curve', () {
@@ -556,15 +614,19 @@ void main() {
       'Tageswerte',
       'Laufen',
       '10,25 km · 1:00:00',
-      'Strecke',
-      'Herzfrequenz',
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
     expect(find.textContaining('20. Mai 2030'), findsOneWidget);
     await tester.tap(find.text('Laufen'));
     await tester.pumpAndSettle();
-    expect(find.text('Durchschnittliche Herzfrequenz'), findsOneWidget);
+    for (final text in [
+      'Strecke',
+      'Herzfrequenz',
+      'Durchschnittliche Herzfrequenz',
+    ]) {
+      expect(find.text(text), findsOneWidget, reason: text);
+    }
   });
 
   testWidgets('explains the access in German', (tester) async {

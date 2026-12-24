@@ -79,7 +79,10 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Widget> _workouts(Texts texts, HealthSnapshot snapshot) =>
       snapshot.workouts.isEmpty
       ? [NothingFound(texts.noWorkouts)]
-      : [for (final workout in snapshot.workouts) WorkoutTile(workout)];
+      : [
+          for (final workout in snapshot.workouts)
+            WorkoutTile(workout, source: widget.health.source),
+        ];
 
   List<Widget> _days(Texts texts, HealthSnapshot snapshot) =>
       snapshot.days.every((day) => day.isEmpty)

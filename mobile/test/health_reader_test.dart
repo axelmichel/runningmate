@@ -11,6 +11,12 @@ void main() {
   setUp(() => health = FakeHealth());
 
   Future<HealthSnapshot> read() => readSnapshot(health, now);
+
+  /// The listed workouts with what their screen reads.
+  Future<List<Workout>> readDetailed() async => [
+    for (final workout in (await read()).workouts)
+      await readDetails(health, workout),
+  ];
   Future<DailyValues> readDay(int daysAgo) async =>
       (await read()).days[daysAgo];
 
@@ -18,7 +24,7 @@ void main() {
     final morning = DateTime(2030, 5, 20, 8);
 
     test('keep what the source says and their order', () async {
-      health.workouts = [
+      health.allWorkouts = [
         workout(
           'b',
           morning,
@@ -44,12 +50,32 @@ void main() {
       expect(first.hasRoute, isFalse);
       expect(first.hasHeartRate, isFalse);
       expect(health.askedLimit, recentWorkouts);
+      expect((health.routeReads, health.heartRateReads), (0, 0));
+    });
+
+    test('keep what the source says when their details are read', () async {
+      health.allWorkouts = [
+        workout(
+          'a',
+          morning,
+          sport: 'biking',
+          duration: const Duration(minutes: 50),
+          distanceMeters: 20000,
+          energyKcal: 400,
+        ),
+      ];
+      final found = (await readDetailed()).single;
+      expect((found.id, found.sport), ('a', 'biking'));
+      expect((found.start, found.end), (morning, DateTime(2030, 5, 20, 9)));
+      expect(found.duration, const Duration(minutes: 50));
+      expect((found.distanceMeters, found.energyKcal), (20000, 400));
+      expect((found.sourceId, found.sourceName), (watch, 'Watch'));
     });
 
     test(
       'get the route of the same source they overlap, all parts oldest first',
       () async {
-        health.workouts = [
+        health.allWorkouts = [
           workout('b', morning),
           workout('a', DateTime(2030, 5, 18, 8)),
         ];
@@ -77,7 +103,7 @@ void main() {
             latitude: 9,
           ),
         ];
-        final workouts = (await read()).workouts;
+        final workouts = (await readDetailed());
         expect(workouts.first.route.map((point) => point.latitude), [
           1,
           1,
@@ -88,16 +114,43 @@ void main() {
       },
     );
 
-    test('the oldest one gets a route that began shortly before it', () async {
-      health.workouts = [workout('a', morning)];
+    test('get a route that began shortly before it', () async {
+      health.allWorkouts = [workout('a', morning)];
       health.allRoutes = [
         route(DateTime(2030, 5, 20, 7, 58), const Duration(minutes: 30)),
       ];
-      expect((await read()).workouts.single.hasRoute, isTrue);
+      expect((await readDetailed()).single.hasRoute, isTrue);
+    });
+
+    test(
+      'leave a route to the next one, also if that starts after them',
+      () async {
+        health.allWorkouts = [
+          workout('a', morning),
+          workout('b', DateTime(2030, 5, 20, 9, 2)),
+        ];
+        health.allRoutes = [
+          route(DateTime(2030, 5, 20, 8, 58), const Duration(hours: 1)),
+        ];
+        final workouts = await readDetailed();
+        expect(workouts.map((workout) => workout.hasRoute), [false, true]);
+      },
+    );
+
+    test('leave a route to the one before that it overlaps more', () async {
+      health.allWorkouts = [
+        workout('b', DateTime(2030, 5, 20, 9)),
+        workout('a', morning),
+      ];
+      health.allRoutes = [
+        route(DateTime(2030, 5, 20, 8, 56), const Duration(minutes: 6)),
+      ];
+      final workouts = await readDetailed();
+      expect(workouts.map((workout) => workout.hasRoute), [false, true]);
     });
 
     test('a route goes to the workout it overlaps most', () async {
-      health.workouts = [
+      health.allWorkouts = [
         workout('b', DateTime(2030, 5, 20, 9)),
         workout('a', morning),
       ];
@@ -106,13 +159,13 @@ void main() {
         (DateTime(2030, 5, 20, 8, 5), [false, true]),
       ]) {
         health.allRoutes = [route(start, const Duration(hours: 1))];
-        final workouts = (await read()).workouts;
+        final workouts = (await readDetailed());
         expect(workouts.map((workout) => workout.hasRoute), hasRoute);
       }
     });
 
     test('use their own heart rate, oldest first, rather than that of another source', () async {
-      health.workouts = [workout('a', morning)];
+      health.allWorkouts = [workout('a', morning)];
       health.allSamples[HealthKind.heartRate] = [
         // Every two minutes, against every minute.
         for (var minute = 58; minute >= 0; minute -= 2)
@@ -121,7 +174,7 @@ void main() {
           sample(DateTime(2030, 5, 20, 8, minute), 99, sourceId: other),
         sample(DateTime(2030, 5, 20, 10), 70),
       ];
-      final read0 = (await read()).workouts.single;
+      final read0 = (await readDetailed()).single;
       expect(read0.heartRate.map((point) => point.bpm), [
         for (var minute = 0; minute < 60; minute += 2) 100 + minute,
       ]);
@@ -131,7 +184,7 @@ void main() {
     test(
       'without own heart rate use the source that measured most and name it',
       () async {
-        health.workouts = [workout('a', morning, sourceId: other)];
+        health.allWorkouts = [workout('a', morning, sourceId: other)];
         health.allSamples[HealthKind.heartRate] = [
           sample(
             DateTime(2030, 5, 20, 8, 1),
@@ -142,7 +195,7 @@ void main() {
           sample(DateTime(2030, 5, 20, 8, 10), 120),
           sample(DateTime(2030, 5, 20, 8, 20), 130),
         ];
-        final read0 = (await read()).workouts.single;
+        final read0 = (await readDetailed()).single;
         expect(read0.heartRate.map((point) => point.bpm), [120, 130]);
         expect(read0.heartRateSource, 'Watch');
       },
@@ -151,20 +204,20 @@ void main() {
 
   test('a single own value, such as the average, does not replace a measured heart rate', () async {
     final morning = DateTime(2030, 5, 20, 8);
-    health.workouts = [workout('a', morning, sourceId: other)];
+    health.allWorkouts = [workout('a', morning, sourceId: other)];
     final average = sample(morning, 125, sourceId: other);
     final measured = [
       sample(DateTime(2030, 5, 20, 8, 10), 120),
       sample(DateTime(2030, 5, 20, 8, 20), 130),
     ];
     health.allSamples[HealthKind.heartRate] = [average, ...measured];
-    var found = (await read()).workouts.single;
+    var found = (await readDetailed()).single;
     expect(found.heartRate.map((point) => point.bpm), [120, 130]);
     expect(found.heartRateSource, 'Watch');
 
     // It is still better than a single value of another source.
     health.allSamples[HealthKind.heartRate] = [measured.first, average];
-    found = (await read()).workouts.single;
+    found = (await readDetailed()).single;
     expect(found.heartRate.single.bpm, 125);
     expect(found.heartRateSource, isNull);
   });
@@ -178,7 +231,7 @@ void main() {
       // More than a summary, but all at the start.
       (const Duration(hours: 1), 29),
     ]) {
-      health.workouts = [
+      health.allWorkouts = [
         workout('a', morning, duration: length, sourceId: other),
       ];
       health.allSamples[HealthKind.heartRate] = [
@@ -187,7 +240,7 @@ void main() {
         for (var i = 0; i < 40; i++)
           sample(morning.add(Duration(seconds: 5 * i)), 120),
       ];
-      final found = (await read()).workouts.single;
+      final found = (await readDetailed()).single;
       expect(found.heartRate.map((point) => point.bpm), List.filled(40, 120));
       expect(found.heartRateSource, 'Watch');
     }
@@ -220,11 +273,11 @@ void main() {
         [...a, ...b],
         [...b, ...a],
       ]) {
-        health.workouts = [
+        health.allWorkouts = [
           workout('a', morning, length: length, sourceId: other),
         ];
         health.allSamples[HealthKind.heartRate] = samples;
-        final read0 = (await read()).workouts.single;
+        final read0 = (await readDetailed()).single;
         found.add(read0.heartRateSource ?? other);
       }
       return found.single;
@@ -288,12 +341,12 @@ void main() {
     );
 
     test('its own summary is preferred to an equal one', () async {
-      health.workouts = [workout('a', morning)];
+      health.allWorkouts = [workout('a', morning)];
       health.allSamples[HealthKind.heartRate] = [
         ...every(const Duration(minutes: 2), 3, sourceId: other),
         ...every(const Duration(minutes: 2), 3),
       ];
-      final read0 = (await read()).workouts.single;
+      final read0 = (await readDetailed()).single;
       expect(read0.hasHeartRate, isTrue);
       expect(read0.heartRateSource, isNull);
     });
