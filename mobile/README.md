@@ -10,6 +10,11 @@ many other apps write, and shows in English or German:
   - **Day**: a calendar strip and a timeline from 6 to 22 h, wider when an activity lies before or
     after, and the activities with the shape of their route (no map).
 
+  Activities added since the app was last opened carry a **New** label, and their days a dot in the
+  month calendar. The label stays until the next opening; coming back within 30 minutes is not one.
+  On the very first start nothing is new, and nothing is marked before the app has once read all
+  activities. To tell them apart, it keeps the ids of the activities it has seen on the iPhone.
+
   Tapping a day of the month or week filters the list. The **Connections** tab is not there yet; the
   sync button leads to **What is in Apple Health**,
 - an activity with its values, the shape of its route (no map), its heart rate curve and its source;
@@ -24,7 +29,8 @@ many other apps write, and shows in English or German:
 - **What is in Apple Health**: how many entries of each kind every app and device wrote, and how
   many of its activities have a route.
 
-It reads when it opens or comes back from the background and when you pull down. It holds one week
+It reads when it opens or comes back from the background and when you pull down; then it also goes
+through all activities in Apple Health, without route and heart rate, to find the new ones. It holds one week
 or month at a time (a day comes with its week), so turning or switching to another one reads that,
 also if it was read before. After a failed read, the next tap on a view, or on a day that can be picked, tries again, also when
 it leads back to what is still held. Routes are also read for the activities of the day view. It only asks for read access and sends nothing
@@ -35,6 +41,8 @@ the Health app: profile picture > Privacy > Apps > RunningMate. (iOS does not te
 - `lib/health/model.dart`: workouts and daily values, free of plugin types.
 - `lib/health/period.dart`: the activities of a day, a week (from Monday) or a month and their
   totals.
+- `lib/health/new_activities.dart`: which activities are new, stored with
+  [shared_preferences](https://pub.dev/packages/shared_preferences).
 - `lib/health/values.dart`: pace, speed, elevation gain, heart rate range and the gaps of a route.
 - `lib/health/health_source.dart`: the interface to Apple Health. `health_kit_source.dart`
   implements it with the [health](https://pub.dev/packages/health) plugin, `test/fake_health.dart`
