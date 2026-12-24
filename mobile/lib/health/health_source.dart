@@ -12,6 +12,9 @@ abstract interface class HealthSource {
   /// The [limit] newest workouts, newest first, without route and heart rate.
   Future<List<Workout>> newestWorkouts(int limit);
 
+  /// The workouts that start in the range, in any order, without route and heart rate.
+  Future<List<Workout>> workouts(DateTime from, DateTime to);
+
   /// The routes that start in the range.
   Future<List<HealthRoute>> routes(DateTime from, DateTime to);
 

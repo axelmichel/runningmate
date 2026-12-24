@@ -10,7 +10,7 @@ const other = 'com.example.other';
 /// Apple Health in memory, with made-up values. Reads only return what starts in the asked range,
 /// as the real one does.
 class FakeHealth implements HealthSource {
-  List<Workout> workouts = [];
+  List<Workout> allWorkouts = [];
   List<HealthRoute> allRoutes = [];
   Map<HealthKind, List<HealthSample>> allSamples = {};
   List<HealthEntry> sleep = [];
@@ -63,24 +63,48 @@ class FakeHealth implements HealthSource {
   Future<List<Workout>> newestWorkouts(int limit) async {
     askedLimit = limit;
     onRead?.call();
-    return workouts.take(limit).toList();
+    return allWorkouts.take(limit).toList();
   }
 
   @override
-  Future<List<HealthRoute>> routes(DateTime from, DateTime to) async => [
-    for (final route in allRoutes)
-      if (_in(route.start, from, to)) route,
+  Future<List<Workout>> workouts(DateTime from, DateTime to) async => [
+    for (final workout in allWorkouts)
+      if (_in(workout.start, from, to)) workout,
   ];
+
+  /// How often routes and heart rate were read.
+  int routeReads = 0;
+  int heartRateReads = 0;
+
+  /// While set, reading routes waits for it.
+  Completer<void>? detailsGate;
+
+  /// Thrown when routes are read.
+  Exception? routesError;
+
+  @override
+  Future<List<HealthRoute>> routes(DateTime from, DateTime to) async {
+    routeReads++;
+    await detailsGate?.future;
+    if (routesError case final error?) throw error;
+    return [
+      for (final route in allRoutes)
+        if (_in(route.start, from, to)) route,
+    ];
+  }
 
   @override
   Future<List<HealthSample>> samples(
     HealthKind kind,
     DateTime from,
     DateTime to,
-  ) async => [
-    for (final sample in allSamples[kind] ?? const <HealthSample>[])
-      if (_in(sample.start, from, to)) sample,
-  ];
+  ) async {
+    if (kind == HealthKind.heartRate) heartRateReads++;
+    return [
+      for (final sample in allSamples[kind] ?? const <HealthSample>[])
+        if (_in(sample.start, from, to)) sample,
+    ];
+  }
 
   @override
   Future<List<HealthEntry>> asleep(DateTime from, DateTime to) async => [

@@ -1,0 +1,80 @@
+/// The activities of a day, a week or a month, with their totals.
+library;
+
+import 'health_source.dart';
+import 'model.dart';
+
+/// The calendar day of [time], as local midnight.
+DateTime dayOf(DateTime time) => DateTime(time.year, time.month, time.day);
+
+// By calendar date, not by adding 24 hours: days with a clock change are shorter or longer.
+DateTime _daysAfter(DateTime day, int days) =>
+    DateTime(day.year, day.month, day.day + days);
+
+/// A day, a week from Monday to Sunday, or a month of the calendar.
+class Period {
+  Period.day(DateTime date) : start = dayOf(date), end = _daysAfter(date, 1);
+
+  Period.week(DateTime date)
+    : start = _daysAfter(date, DateTime.monday - date.weekday),
+      end = _daysAfter(date, DateTime.monday - date.weekday + 7);
+
+  Period.month(DateTime date)
+    : start = DateTime(date.year, date.month),
+      end = DateTime(date.year, date.month + 1);
+
+  /// Midnight of the first day.
+  final DateTime start;
+
+  /// Midnight after the last day.
+  final DateTime end;
+
+  List<DateTime> get days => [
+    for (var day = start; day.isBefore(end); day = _daysAfter(day, 1)) day,
+  ];
+
+  /// The calendar rows that show the period, each from Monday to Sunday: the first and last one
+  /// of a month can also hold days of the months next to it.
+  List<List<DateTime>> get weeks => [
+    for (
+      var monday = Period.week(start).start;
+      monday.isBefore(end);
+      monday = _daysAfter(monday, 7)
+    )
+      Period.week(monday).days,
+  ];
+
+  bool contains(DateTime time) => !time.isBefore(start) && time.isBefore(end);
+}
+
+/// The activities that start in a period; one across midnight counts for the day it starts on.
+class PeriodActivities {
+  PeriodActivities(this.period, Iterable<Workout> activities)
+    : activities = [
+        for (final activity in activities)
+          if (period.contains(activity.start)) activity,
+      ]..sort((a, b) => b.start.compareTo(a.start));
+
+  final Period period;
+
+  /// Newest first.
+  final List<Workout> activities;
+
+  int get distanceMeters => activities.fold(
+    0,
+    (sum, activity) => sum + (activity.distanceMeters ?? 0),
+  );
+
+  Duration get duration => activities.fold(
+    Duration.zero,
+    (sum, activity) => sum + activity.duration,
+  );
+
+  /// Days with at least one activity, with or without distance.
+  int get activeDays =>
+      {for (final activity in activities) dayOf(activity.start)}.length;
+}
+
+/// Reads the activities of [period], without route and heart rate.
+Future<PeriodActivities> readPeriod(HealthSource source, Period period) async =>
+    PeriodActivities(period, await source.workouts(period.start, period.end));

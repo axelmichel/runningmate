@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'health_source.dart';
 import 'model.dart';
+import 'period.dart';
 import 'routes.dart';
 
 /// How many workouts and days the app shows.
@@ -11,8 +12,9 @@ const recentDays = 14;
 /// Sleep that begins from this hour on counts for the next day.
 const _eveningHour = 18;
 
-/// Recording the route can begin a little before the workout.
-const _routeLead = Duration(minutes: 5);
+/// How long before a workout its route, or a workout that competes for one, is looked for: the
+/// recording of a route can begin well before the workout.
+const _routeLead = Duration(days: 1);
 
 /// Up to this many heart rate values can be a mere summary: minimum, average and maximum.
 const _summaryValues = 3;
@@ -20,38 +22,47 @@ const _summaryValues = 3;
 /// A heart rate value covers the stretch of this length it falls into.
 const _heartRateStretch = Duration(minutes: 2);
 
-/// Reads the recent workouts with route and heart rate, and the daily values up to [now].
+/// Reads the recent workouts, without route and heart rate, and the daily values up to [now].
 Future<HealthSnapshot> readSnapshot(HealthSource source, DateTime now) async =>
     HealthSnapshot(
-      workouts: await _readWorkouts(source, now),
+      workouts: await source.newestWorkouts(recentWorkouts),
       days: await _readDays(source, now),
     );
 
-Future<List<Workout>> _readWorkouts(HealthSource source, DateTime now) async {
-  final workouts = await source.newestWorkouts(recentWorkouts);
-  if (workouts.isEmpty) return const [];
+/// Reads route and heart rate of [workout], for where they are shown.
+Future<Workout> readDetails(HealthSource source, Workout workout) async {
+  final routes = await _readRoutes(source, workout);
+  final samples = await source.samples(
+    HealthKind.heartRate,
+    workout.start,
+    workout.end,
+  );
+  return _withDetails(workout, routes, samples);
+}
 
-  final oldest = workouts
-      .map((workout) => workout.start)
-      .reduce((a, b) => a.isBefore(b) ? a : b);
-  final routes = matchRoutes([
-    for (final workout in workouts)
+Future<List<HealthRoute>> _readRoutes(
+  HealthSource source,
+  Workout workout,
+) async {
+  final from = workout.start.subtract(_routeLead);
+  final routes = await source.routes(from, workout.end);
+  // A route belongs to the workout it overlaps most, which can be the one before or after.
+  var last = workout.end;
+  for (final route in routes) {
+    if (route.end.isAfter(last)) last = route.end;
+  }
+  final near = await source.workouts(from, last);
+  final matches = matchRoutes([
+    for (final other in near)
       HealthEntry(
-        start: workout.start,
-        end: workout.end,
-        sourceId: workout.sourceId,
-        sourceName: workout.sourceName,
+        start: other.start,
+        end: other.end,
+        sourceId: other.sourceId,
+        sourceName: other.sourceName,
       ),
-  ], await source.routes(oldest.subtract(_routeLead), now));
-  final heartRates = await Future.wait([
-    for (final workout in workouts)
-      source.samples(HealthKind.heartRate, workout.start, workout.end),
-  ]);
-
-  return [
-    for (final (index, workout) in workouts.indexed)
-      _withDetails(workout, routes[index] ?? const [], heartRates[index]),
-  ];
+  ], routes);
+  return matches[near.indexWhere((other) => other.id == workout.id)] ??
+      const [];
 }
 
 Workout _withDetails(
@@ -169,12 +180,10 @@ Future<List<DailyValues>> _readDays(HealthSource source, DateTime now) async {
   ];
 }
 
-DateTime _dayOf(DateTime time) => DateTime(time.year, time.month, time.day);
-
 Map<DateTime, List<HealthSample>> _byDay(List<HealthSample> samples) {
   final days = <DateTime, List<HealthSample>>{};
   for (final sample in samples) {
-    days.putIfAbsent(_dayOf(sample.start), () => []).add(sample);
+    days.putIfAbsent(dayOf(sample.start), () => []).add(sample);
   }
   return days;
 }
@@ -226,7 +235,7 @@ Map<DateTime, _Sleep> _sleepOfSource(List<HealthEntry> periods) {
     // Asleep since the evening counts for the next day, a nap that ends in the evening does not.
     final day = start.hour >= _eveningHour
         ? DateTime(start.year, start.month, start.day + 1)
-        : _dayOf(end);
+        : dayOf(end);
     days.putIfAbsent(day, _Sleep.new)
       ..time += end.difference(start)
       ..periods += periods;

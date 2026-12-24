@@ -57,6 +57,12 @@ class HealthKitSource implements HealthSource {
   ];
 
   @override
+  Future<List<Workout>> workouts(DateTime from, DateTime to) async => [
+    for (final point in await _read([HealthDataType.WORKOUT], from, to))
+      _workout(point),
+  ];
+
+  @override
   Future<List<HealthRoute>> routes(DateTime from, DateTime to) async => [
     for (final point in await _read([HealthDataType.WORKOUT_ROUTE], from, to))
       HealthRoute(
