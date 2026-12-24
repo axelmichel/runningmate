@@ -11,8 +11,17 @@ DateTime dayOf(DateTime time) => DateTime(time.year, time.month, time.day);
 DateTime _daysAfter(DateTime day, int days) =>
     DateTime(day.year, day.month, day.day + days);
 
+/// The lengths of a period.
+enum PeriodKind { day, week, month }
+
 /// A day, a week from Monday to Sunday, or a month of the calendar.
 class Period {
+  factory Period.of(PeriodKind kind, DateTime date) => switch (kind) {
+    PeriodKind.day => Period.day(date),
+    PeriodKind.week => Period.week(date),
+    PeriodKind.month => Period.month(date),
+  };
+
   Period.day(DateTime date) : start = dayOf(date), end = _daysAfter(date, 1);
 
   Period.week(DateTime date)
@@ -46,6 +55,9 @@ class Period {
   /// Midnight after the last day.
   final DateTime end;
 
+  /// Midnight of the last day.
+  DateTime get lastDay => _daysAfter(end, -1);
+
   List<DateTime> get days => [
     for (var day = start; day.isBefore(end); day = _daysAfter(day, 1)) day,
   ];
@@ -62,6 +74,8 @@ class Period {
   ];
 
   bool contains(DateTime time) => !time.isBefore(start) && time.isBefore(end);
+
+  bool sameAs(Period other) => start == other.start && end == other.end;
 }
 
 /// The activities that start in a period; one across midnight counts for the day it starts on.
@@ -86,6 +100,14 @@ class PeriodActivities {
     Duration.zero,
     (sum, activity) => sum + activity.duration,
   );
+
+  /// Those of them that start on [day].
+  PeriodActivities on(DateTime day) =>
+      PeriodActivities(Period.day(day), activities);
+
+  /// How many of them have one of the [ids] of the new activities.
+  int newCount(Set<String> ids) =>
+      activities.where((activity) => ids.contains(activity.id)).length;
 
   /// Days with at least one activity, with or without distance.
   int get activeDays =>

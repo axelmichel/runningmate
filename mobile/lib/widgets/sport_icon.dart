@@ -17,31 +17,38 @@ class SportIcon extends StatelessWidget {
   /// Next to the title of an activity.
   final bool large;
 
+  /// The colour of a sport, for its icon and areas that stand for it.
+  static Color colorOf(String sport, AppColors colors) =>
+      _look(sport, colors).$2;
+
+  static (LineIcons, Color, Color) _look(String sport, AppColors colors) =>
+      switch (sportFamily(sport)) {
+        SportFamily.running => (
+          LineIcons.running,
+          colors.running,
+          colors.runningTile,
+        ),
+        SportFamily.walking => (
+          LineIcons.walking,
+          colors.walking,
+          colors.walkingTile,
+        ),
+        SportFamily.cycling => (
+          LineIcons.bike,
+          colors.cycling,
+          colors.cyclingTile,
+        ),
+        SportFamily.other => (
+          LineIcons.activity,
+          colors.textMutedOnSurface,
+          colors.surface,
+        ),
+      };
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<AppColors>()!;
-    final (icon, color, tile) = switch (sportFamily(sport)) {
-      SportFamily.running => (
-        LineIcons.running,
-        colors.running,
-        colors.runningTile,
-      ),
-      SportFamily.walking => (
-        LineIcons.walking,
-        colors.walking,
-        colors.walkingTile,
-      ),
-      SportFamily.cycling => (
-        LineIcons.bike,
-        colors.cycling,
-        colors.cyclingTile,
-      ),
-      SportFamily.other => (
-        LineIcons.activity,
-        colors.textMutedOnSurface,
-        colors.surface,
-      ),
-    };
+    final (icon, color, tile) = _look(sport, colors);
     final size = large ? 48.0 : 42.0;
     return Container(
       width: size,

@@ -9,13 +9,20 @@ import '../theme/colors.dart';
 
 /// The shape of a route on a calm ground, without a map.
 class RouteMap extends StatelessWidget {
-  const RouteMap(this.route, {required this.coveredBelow, super.key});
+  const RouteMap(
+    this.route, {
+    super.key,
+    this.coveredBelow = 0,
+    this.height = 176,
+  });
 
   /// At least one point.
   final List<RoutePoint> route;
 
   /// How much of the height something else covers at the bottom. The route stays above it.
   final double coveredBelow;
+
+  final double height;
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +33,7 @@ class RouteMap extends StatelessWidget {
       image: true,
       label: Texts.of(context).routeShape(route.length, parts.length),
       child: SizedBox(
-        height: 176,
+        height: height,
         width: double.infinity,
         child: CustomPaint(
           painter: RoutePainter(

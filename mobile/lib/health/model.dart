@@ -4,7 +4,7 @@ library;
 
 import 'period.dart';
 
-/// One read of Apple Health: the activities of a month and the daily values, both newest first.
+/// One read of Apple Health: the activities of a week or a month and the daily values, both newest first.
 class HealthSnapshot {
   const HealthSnapshot({
     required this.activities,

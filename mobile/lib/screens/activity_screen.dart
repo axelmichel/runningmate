@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../health/health_reader.dart';
 import '../health/health_source.dart';
+import '../health/latest_read.dart';
 import '../health/model.dart';
 import '../health/period.dart';
 import '../texts.dart';
@@ -19,6 +20,7 @@ import 'activity_values.dart';
 import 'calendar_strip.dart';
 import 'heart_rate_chart.dart';
 import 'messages.dart';
+import 'no_activity.dart';
 import 'route_map.dart';
 import 'synced_with.dart';
 
@@ -51,10 +53,10 @@ class _ActivityScreenState extends State<ActivityScreen> {
   late DateTime _shownWeek = _weekOf(_day);
 
   /// The activities read so far, by the Monday of their week.
-  final _weeks = <DateTime, _Read<PeriodActivities>>{};
+  final _weeks = <DateTime, LatestRead<PeriodActivities>>{};
 
   /// The activity with route and heart rate, and the id it was read for.
-  var _details = _Read<Workout>();
+  var _details = LatestRead<Workout>();
   String? _detailsId;
 
   late final AppLifecycleListener _lifecycle;
@@ -96,7 +98,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
 
   Future<void> _readWeek(DateTime monday) async {
     await _weeks
-        .putIfAbsent(monday, _Read.new)
+        .putIfAbsent(monday, LatestRead.new)
         .run(() => readPeriod(widget.source, Period.week(monday)));
     if (!mounted) return;
     setState(() {});
@@ -110,7 +112,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
     final activity = _activity;
     if (activity?.id != _detailsId) {
       _detailsId = activity?.id;
-      _details = _Read();
+      _details = LatestRead();
     } else if (!again && _details.error == null) {
       return;
     }
@@ -241,7 +243,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
                 ),
               )
             else if (activities != null)
-              padded(const _NoActivity())
+              padded(const NoActivity())
             else if (error == null)
               const Center(child: CircularProgressIndicator()),
           ],
@@ -292,26 +294,6 @@ class _ActivityScreenState extends State<ActivityScreen> {
               )
             : _Missing(texts.noHeartRate),
     ];
-  }
-}
-
-/// What was last read. Reads can overlap, for example after pulling down: only the newest one says
-/// what is shown. A failed one keeps the value read before.
-class _Read<T extends Object> {
-  int _reads = 0;
-  T? value;
-  Exception? error;
-
-  Future<void> run(Future<T> Function() read) async {
-    final number = ++_reads;
-    try {
-      final result = await read();
-      if (number != _reads) return;
-      value = result;
-      error = null;
-    } on Exception catch (failure) {
-      if (number == _reads) error = failure;
-    }
   }
 }
 
@@ -449,34 +431,4 @@ class _Missing extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       AppCard(child: Text(text, style: Theme.of(context).textTheme.bodySmall));
-}
-
-/// Instead of the details on a day without activity.
-class _NoActivity extends StatelessWidget {
-  const _NoActivity();
-
-  @override
-  Widget build(BuildContext context) {
-    final texts = Texts.of(context);
-    final theme = Theme.of(context).textTheme;
-    return AppCard(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 6,
-        children: [
-          Text(
-            texts.noActivity,
-            style: theme.titleMedium,
-            textAlign: TextAlign.center,
-          ),
-          Text(
-            texts.noActivityThatDay,
-            style: theme.bodySmall!.copyWith(fontSize: 14),
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
-  }
 }
