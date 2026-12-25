@@ -307,48 +307,44 @@ void main() {
   group('daily values', () {
     DateTime day(int day) => DateTime(2030, 5, day);
 
-    test(
-      'are read for the days shown at first, then from the last one',
-      () async {
-        health.stepsFrom = {day(20): 100, day(19): 5000};
-        health.allSamples = {
-          HealthKind.weight: [sample(day(10), 70)],
-        };
-        health.sleep = [
-          entry(DateTime(2030, 5, 19, 23), length: const Duration(hours: 7)),
-        ];
-        await refresh();
-        expect(health.stepRanges.first.$1, day(7));
-        expect(health.sampleRanges, contains((HealthKind.weight, day(7), now)));
+    test('are read for the last 14 days at first, then from a week before the last one', () async {
+      health.stepsFrom = {day(20): 100, day(12): 5000};
+      health.allSamples = {
+        HealthKind.weight: [sample(day(10), 70)],
+      };
+      health.sleep = [
+        entry(DateTime(2030, 5, 19, 23), length: const Duration(hours: 7)),
+      ];
+      await refresh();
+      expect(health.stepRanges.first.$1, day(7));
+      expect(health.sampleRanges, contains((HealthKind.weight, day(7), now)));
 
-        now = DateTime(2030, 5, 22, 9);
-        health.stepsFrom = {day(20): 9000, day(21): 8000, day(22): 50};
-        await refresh();
-        expect(health.stepRanges, [
-          (day(20), day(21)),
-          (day(21), day(22)),
-          (day(22), now),
-        ]);
-        expect(
-          health.sampleRanges,
-          containsAll([
-            (HealthKind.weight, day(10), now),
-            (HealthKind.sleep, DateTime(2030, 5, 19, 12), now),
-            // Never found any, so all days shown are looked through.
-            (HealthKind.hrv, day(9), now),
-          ]),
-        );
-        final days = await testStore.days(day(1));
-        expect(
-          [
-            for (final date in [19, 20, 21, 22]) days[day(date)]!.steps,
-          ],
-          [5000, 9000, 8000, 50],
-        );
-        expect(days[day(20)]!.sleep, const Duration(hours: 7));
-        expect(days[day(10)]!.weightKg, 70);
-      },
-    );
+      now = DateTime(2030, 5, 22, 9);
+      health.stepsFrom = {day(20): 9000, day(21): 8000, day(22): 50};
+      await refresh();
+      expect(health.stepRanges, [
+        for (var date = 13; date < 22; date++) (day(date), day(date + 1)),
+        (day(22), now),
+      ]);
+      expect(
+        health.sampleRanges,
+        containsAll([
+          (HealthKind.weight, day(3), now),
+          (HealthKind.sleep, DateTime(2030, 5, 12, 12), now),
+          // Never found any, so all of these days are looked through.
+          (HealthKind.hrv, day(9), now),
+        ]),
+      );
+      final days = await testStore.days(day(1));
+      expect(
+        [
+          for (final date in [12, 20, 21, 22]) days[day(date)]!.steps,
+        ],
+        [5000, 9000, 8000, 50],
+      );
+      expect(days[day(20)]!.sleep, const Duration(hours: 7));
+      expect(days[day(10)]!.weightKg, 70);
+    });
 
     test('have no gap after a long time, however seldom a kind is', () async {
       health.stepsFrom = {day(20): 100};
@@ -358,8 +354,53 @@ void main() {
       await refresh();
       now = DateTime(2030, 7, 20, 9);
       await refresh();
-      expect(health.stepRanges.first.$1, day(20));
-      expect(health.sampleRanges, contains((HealthKind.weight, day(20), now)));
+      expect(health.stepRanges.first.$1, day(13));
+      expect(health.sampleRanges, contains((HealthKind.weight, day(3), now)));
+    });
+
+    group('without new steps for years', () {
+      setUp(() async {
+        health.stepsFrom = {day(18): 300, day(20): 100};
+        await refresh();
+        now = DateTime(2032, 5, 20, 9);
+      });
+
+      test('do not ask for each day since', () async {
+        for (var i = 0; i < 2; i++) {
+          await refresh();
+          expect(health.stepRanges.length, lessThan(40));
+        }
+        final days = await testStore.days();
+        expect((days[day(18)]!.steps, days[day(20)]!.steps), (300, 100));
+      });
+
+      test('ask once if they may no longer be read', () async {
+        health.stepsFrom = {};
+        await refresh();
+        expect(health.stepRanges, [(day(13), now)]);
+        expect((await testStore.days())[day(20)]!.steps, 100);
+      });
+
+      test('miss none when there are some again', () async {
+        final again = {
+          DateTime(2031, 2, 3): 700,
+          DateTime(2031, 12, 31, 23, 59): 60,
+          DateTime(2032, 5, 20, 8): 50,
+        };
+        health.stepsFrom.addAll(again);
+        await refresh();
+        final days = await testStore.days();
+        expect(
+          {for (final day in days.values) day.day: day.steps},
+          {
+            day(18): 300,
+            day(20): 100,
+            DateTime(2031, 2, 3): 700,
+            DateTime(2031, 12, 31): 60,
+            DateTime(2032, 5, 20): 50,
+          },
+        );
+      });
     });
 
     test('are read for today if the clock was turned back', () async {
@@ -390,29 +431,136 @@ void main() {
     test('do not count a nap of the day before or the coming night', () async {
       health.sleep = [
         entry(
-          day(19).add(const Duration(hours: 9)),
+          day(12).add(const Duration(hours: 9)),
           length: const Duration(hours: 5),
         ),
         entry(DateTime(2030, 5, 19, 23), length: const Duration(hours: 7)),
       ];
       await refresh();
-      // The nap began before the noon from which sleep is read again.
+      // On the day before those that are read again, of which only the afternoon is read.
       health.sleep.addAll([
-        entry(DateTime(2030, 5, 19, 15), length: const Duration(hours: 1)),
+        entry(DateTime(2030, 5, 12, 15), length: const Duration(hours: 1)),
         entry(DateTime(2030, 5, 20, 19), length: const Duration(hours: 1)),
       ]);
       now = DateTime(2030, 5, 20, 21);
       await refresh();
       final days = await testStore.days(day(1));
-      expect(days[day(19)]!.sleep, const Duration(hours: 5));
+      expect(days[day(12)]!.sleep, const Duration(hours: 5));
       expect(days[day(20)]!.sleep, const Duration(hours: 7));
       expect(days, isNot(contains(day(21))));
+    });
+
+    test('that arrive up to a week late are not missed', () async {
+      health.stepsFrom = {day(20): 100, day(14): 3000};
+      await refresh();
+      health.stepsFrom = {
+        day(20): 100,
+        // Each before what was already there.
+        day(14): 3000,
+        day(14).add(const Duration(hours: 20)): 900,
+      };
+      now = DateTime(2030, 5, 21, 9);
+      await refresh();
+      expect((await testStore.days(day(1)))[day(14)]!.steps, 3900);
+    });
+
+    group('of earlier days', () {
+      Future<List<(DateTime, DateTime)>> readAllDays({
+        Set<HealthKind> except = const {},
+      }) async {
+        final read = <(DateTime, DateTime)>[];
+        while (true) {
+          final next = await readEarlierDays(
+            health,
+            testStore,
+            await testStore.daysReadSoFar(),
+            except: except,
+          );
+          if (next == null) break;
+          read.add((next.from, next.to));
+        }
+        return read;
+      }
+
+      test('are read quarter by quarter, once', () async {
+        health.stepsFrom = {
+          day(20): 100,
+          DateTime(2030, 4, 2, 9): 700,
+          DateTime(2029, 12, 31, 23, 59): 60,
+        };
+        health.sleep = [
+          entry(DateTime(2029, 12, 31, 23), length: const Duration(hours: 7)),
+        ];
+        await refresh();
+        health.stepRanges.clear();
+        final read = await readAllDays();
+        // Each day only in the three quarters that have steps.
+        expect(health.stepRanges.length, lessThan(300));
+        expect(read.take(3), [
+          (DateTime(2030, 4), day(7)),
+          (DateTime(2030), DateTime(2030, 4)),
+          (DateTime(2029, 10), DateTime(2030)),
+        ]);
+        expect(read.last, (DateTime(2014, 9), DateTime(2014, 10)));
+        final days = await testStore.days();
+        expect(days[DateTime(2030, 4, 2)]!.steps, 700);
+        expect(days[DateTime(2029, 12, 31)]!.steps, 60);
+        // The night across the turn of the year.
+        expect(days[DateTime(2030)]!.sleep, const Duration(hours: 7));
+        expect(days[DateTime(2029, 12, 31)]!.sleep, isNull);
+        await refresh();
+        expect(await readAllDays(), isEmpty);
+      });
+
+      test('are read again for a kind that is allowed only later', () async {
+        health.stepsFrom = {day(20): 100};
+        await refresh();
+        await readAllDays();
+        final weight = [sample(day(20), 70), sample(DateTime(2028, 3, 4), 75)];
+        health.allSamples = {HealthKind.weight: weight};
+        await refresh();
+        await readAllDays();
+        expect(
+          {for (final (kind, _, _) in health.sampleRanges.skip(5)) kind},
+          {HealthKind.weight},
+        );
+        expect((await testStore.days())[DateTime(2028, 3, 4)]!.weightKg, 75);
+      });
+
+      test('wait for a kind that may no longer be read', () async {
+        health.allSamples = {
+          HealthKind.weight: [
+            sample(day(20), 70),
+            sample(DateTime(2028, 3, 4), 75),
+          ],
+        };
+        await refresh();
+        final weight = health.allSamples;
+        health.allSamples = {};
+        expect(await refreshDays(health, testStore, now), {HealthKind.weight});
+        await readAllDays(except: {HealthKind.weight});
+        health.allSamples = weight;
+        expect(await refreshDays(health, testStore, now), isEmpty);
+        await readAllDays();
+        expect((await testStore.days())[DateTime(2028, 3, 4)]!.weightKg, 75);
+      });
+
+      test('are read in every time zone once they are in one', () async {
+        await inTimeZone('Europe/Berlin', () async {
+          await refresh();
+          await readAllDays();
+        });
+        await inTimeZone('Asia/Tokyo', () async {
+          expect(await readAllDays(), isEmpty);
+        });
+      });
     });
 
     test('of a day with a clock change are read once each', () async {
       await inTimeZone('Europe/Berlin', () async {
         now = DateTime(2030, 4, 2, 9);
         await refresh();
+        // Only until today: earlier quarters without steps are asked for as a whole.
         expect(health.stepRanges, hasLength(14));
         expect(
           health.stepRanges,

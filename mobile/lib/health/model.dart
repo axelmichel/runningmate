@@ -177,6 +177,9 @@ class DailyValues {
       steps == null;
 }
 
+/// From one moment up to another.
+typedef TimeRange = ({DateTime from, DateTime to});
+
 /// The kinds of entries the app reads.
 enum HealthKind {
   workouts,

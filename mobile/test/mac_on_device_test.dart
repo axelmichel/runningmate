@@ -101,6 +101,10 @@ void main() {
           'is_new': 1,
           'route': '[[$milliseconds,1,2,null]]',
         });
+        await database.insert('daily_values', {
+          'day': '2030-05-20',
+          'steps': 4321,
+        });
         await database.insert('state', {
           'name': 'activities_from',
           'value': milliseconds,
@@ -129,5 +133,15 @@ void main() {
       workout('b', start.add(const Duration(days: 1))),
     ]);
     expect([for (final Workout(:id) in await store.activities()) id], ['b']);
+    // Its daily values are there, and the course of a day can be stored.
+    final day = DateTime(2030, 5, 20);
+    expect((await store.days())[day]!.steps, 4321);
+    await store.saveDays({
+      HealthKind.steps: (from: day, to: null, values: {day: 5000}),
+    }, readAt: start);
+    await store.saveHours({
+      day: [1, 2],
+    }, start);
+    expect((await store.courses(day, day))[day]!.hours, [1, 2]);
   });
 }

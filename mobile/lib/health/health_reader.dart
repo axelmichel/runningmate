@@ -1,13 +1,18 @@
 import 'dart:math';
 
+import 'daily.dart';
 import 'health_source.dart';
 import 'health_store.dart';
 import 'model.dart';
 import 'period.dart';
 import 'routes.dart';
 
-/// How many days of daily values the app shows.
+/// How many days of daily values are read first; the earlier ones follow quarter by quarter.
 const recentDays = 14;
+
+/// How many days before its last value a kind is read again: the watch and other apps can write
+/// them late.
+const lateValueDays = 7;
 
 /// Sleep that begins from this hour on counts for the next day.
 const _eveningHour = 18;
@@ -42,7 +47,7 @@ DateTime _daysBefore(DateTime day, int days) =>
 
 DateTime _earlier(DateTime a, DateTime b) => b.isBefore(a) ? b : a;
 
-/// The first of the days whose values are shown on [today].
+/// The first of the days whose values are read first on [today].
 DateTime firstRecentDay(DateTime today) => _daysBefore(today, recentDays - 1);
 
 /// Reads and stores what is new since the last read: the activities from [lateArrivalDays] before
@@ -92,28 +97,72 @@ double shareRead(DateTime activitiesFrom, DateTime now) {
   return (months(activitiesFrom) / (months(_firstMonth) + 1)).clamp(0, 1);
 }
 
-/// Reads and stores the daily values since the last stored day, each kind for itself: access to
-/// it can have been given later. Kinds measured seldom are not looked for further back than the
-/// days shown, unless nothing was read since.
-Future<void> refreshDays(
+/// Reads and stores the daily values from [lateValueDays] before the last stored one, each kind for
+/// itself: access to it can have been given later. Returns the kinds Apple Health knows nothing of
+/// though some are stored: they may not be read.
+Future<Set<HealthKind>> refreshDays(
   HealthSource source,
   HealthStore store,
   DateTime now,
 ) async {
   final today = dayOf(now);
   final last = await store.lastDays();
-  final newest = last.values.fold(DateTime(0), (a, b) => b.isAfter(a) ? b : a);
-  final shown = firstRecentDay(today);
-  final first = last.isEmpty ? shown : _earlier(newest, shown);
   final read = <HealthKind, ReadDays>{};
   for (final kind in HealthStore.dailyKinds) {
     final stored = last[kind];
-    final from = stored == null || stored.isBefore(first)
-        ? first
-        : _earlier(stored, today);
-    read[kind] = (from: from, values: await _daysOf(kind, source, from, now));
+    final from = stored == null
+        ? firstRecentDay(today)
+        : _daysBefore(_earlier(stored, today), lateValueDays);
+    read[kind] = (
+      from: from,
+      to: null,
+      values: await _daysOf(kind, source, from, now),
+    );
   }
-  await store.saveDays(read);
+  await store.saveDays(read, readAt: now);
+  return {
+    for (final MapEntry(key: kind, value: days) in read.entries)
+      if (days.values.isEmpty && last[kind] != null) kind,
+  };
+}
+
+/// The day before which daily values were not read yet; null once all are. They are read back to
+/// September 2014, when Apple Health appeared.
+DateTime? daysLeftBefore(
+  DaysReadSoFar soFar, {
+  Set<HealthKind> except = const {},
+}) {
+  final left = [
+    for (final MapEntry(key: kind, value: from) in soFar.from.entries)
+      if (!except.contains(kind) && from.isAfter(_firstMonth)) from,
+  ];
+  return left.isEmpty ? null : left.reduce((a, b) => b.isAfter(a) ? b : a);
+}
+
+/// Continues the first read of the daily values: reads and stores the quarter before what is stored,
+/// of the kinds that go back the least. [except] are those that may not be read. Returns from when
+/// to when it was read, null if there is nothing left.
+Future<({DateTime from, DateTime to})?> readEarlierDays(
+  HealthSource source,
+  HealthStore store,
+  DaysReadSoFar soFar, {
+  Set<HealthKind> except = const {},
+}) async {
+  final to = daysLeftBefore(soFar, except: except);
+  if (to == null) return null;
+  final last = _daysBefore(to, 1);
+  final quarter = DateTime(last.year, (last.month - 1) ~/ 3 * 3 + 1);
+  final from = quarter.isBefore(_firstMonth) ? _firstMonth : quarter;
+  await store.saveDays({
+    for (final MapEntry(key: kind, value: since) in soFar.from.entries)
+      if (!except.contains(kind) && since == to)
+        kind: (
+          from: from,
+          to: to,
+          values: await _daysOf(kind, source, from, to),
+        ),
+  });
+  return (from: from, to: to);
 }
 
 /// Reads the route of [workout] alone, for its preview.
@@ -245,22 +294,21 @@ Map<String, List<E>> _bySource<E extends HealthEntry>(List<E> entries) {
   return sources;
 }
 
-/// The values of [kind] for the days from [first] to [now] that have one.
+/// The values of [kind] for the days from [first] up to [end] that have one.
 Future<Map<DateTime, num>> _daysOf(
   HealthKind kind,
   HealthSource source,
   DateTime first,
-  DateTime now,
+  DateTime end,
 ) async {
-  // By calendar date, not by adding 24 hours: days with a clock change are shorter or longer.
   final days = [
-    for (var day = first; !day.isAfter(now); day = _daysBefore(day, -1)) day,
+    for (var day = first; day.isBefore(end); day = daysAfter(day, 1)) day,
   ];
   Future<Map<DateTime, num>> perDay(
     double Function(List<HealthSample>) value,
   ) async => {
     for (final MapEntry(key: day, value: samples) in _byDay(
-      await source.samples(kind, first, now),
+      await source.samples(kind, first, end),
     ).entries)
       day: value(samples),
   };
@@ -272,24 +320,43 @@ Future<Map<DateTime, num>> _daysOf(
       final sleep = _sleepByDay(
         await source.asleep(
           DateTime(first.year, first.month, first.day - 1, 12),
-          now,
+          end,
         ),
       );
       // Not naps on the day before, of which only a part was read, nor the coming night.
       return {
         for (final day in days)
-          if (sleep[day] case final time?) day: time.inMilliseconds,
+          if (sleep[day] case final asleep?) day: asleep.time.inMilliseconds,
       };
     case HealthKind.steps:
-      final steps = {
-        for (final day in days)
-          day: await source.steps(day, _earlier(_daysBefore(day, -1), now)),
-      };
-      // Apple Health answers 0 for a day without entries.
-      return steps..removeWhere((_, steps) => steps == 0);
+      return _stepsOf(source, days, end);
     default:
       return perDay(_latest);
   }
+}
+
+/// The steps of [days], which follow each other, up to [end]. A long stretch is asked for as a whole
+/// first and then in halves: that spares a question for each day of the years before the iPhone, or
+/// since there were no more steps or no access to them.
+Future<Map<DateTime, int>> _stepsOf(
+  HealthSource source,
+  List<DateTime> days,
+  DateTime end,
+) async {
+  if (days.length > recentDays) {
+    if (await source.steps(days.first, end) == 0) return const {};
+    final half = days.length ~/ 2;
+    return {
+      ...await _stepsOf(source, days.sublist(0, half), days[half]),
+      ...await _stepsOf(source, days.sublist(half), end),
+    };
+  }
+  final steps = {
+    for (final day in days)
+      day: await source.steps(day, _earlier(daysAfter(day, 1), end)),
+  };
+  // Apple Health answers 0 for a day without entries.
+  return steps..removeWhere((_, steps) => steps == 0);
 }
 
 Map<DateTime, List<HealthSample>> _byDay(List<HealthSample> samples) {
@@ -306,9 +373,39 @@ double _latest(List<HealthSample> samples) =>
 double _mean(List<HealthSample> samples) =>
     samples.fold(0.0, (sum, sample) => sum + sample.value) / samples.length;
 
-/// Time asleep per day, each day from the source that recorded it in most detail among those that
+/// Awake for no longer than this in between, it is drawn as one sleep.
+const _shortlyAwake = Duration(hours: 1);
+
+/// When one was asleep on [day] itself, oldest first: the end of the night before, naps, and the
+/// evening of the next night. Read from Apple Health up to [now].
+Future<List<TimeRange>> readAsleep(
+  HealthSource source,
+  DateTime day,
+  DateTime now,
+) async {
+  final next = daysAfter(day, 1);
+  // Both nights as a whole, so that the same source is chosen as for the time asleep.
+  final sleep = _sleepByDay(
+    await source.asleep(
+      DateTime(day.year, day.month, day.day - 1, 12),
+      _earlier(daysAfter(day, 2), now),
+    ),
+  );
+  final parts = [
+    for (final date in [day, next])
+      for (final part in sleep[date]?.parts ?? const <TimeRange>[])
+        if (part.from.isBefore(next) && part.to.isAfter(day))
+          (
+            from: part.from.isBefore(day) ? day : part.from,
+            to: _earlier(part.to, next),
+          ),
+  ];
+  return joined(parts, gap: _shortlyAwake);
+}
+
+/// The sleep of each day, each day from the source that recorded it in most detail among those that
 /// cover enough of it: a coarser one counts lying awake as sleep.
-Map<DateTime, Duration> _sleepByDay(List<HealthEntry> periods) {
+Map<DateTime, _Sleep> _sleepByDay(List<HealthEntry> periods) {
   final days = <DateTime, List<_Sleep>>{};
   for (final ofSource in _bySource(periods).values) {
     for (final MapEntry(key: day, value: sleep) in _sleepOfSource(
@@ -319,7 +416,7 @@ Map<DateTime, Duration> _sleepByDay(List<HealthEntry> periods) {
   }
   return {
     for (final MapEntry(key: day, value: sources) in days.entries)
-      day: _mostDetailed(sources).time,
+      day: _mostDetailed(sources),
   };
 }
 
@@ -337,6 +434,9 @@ class _Sleep {
 
   /// How many entries it is made of.
   int periods = 0;
+
+  /// The entries, with those that overlap joined.
+  final parts = <TimeRange>[];
 }
 
 /// Time asleep per day; periods that overlap count once.
@@ -349,7 +449,8 @@ Map<DateTime, _Sleep> _sleepOfSource(List<HealthEntry> periods) {
         : dayOf(end);
     days.putIfAbsent(day, _Sleep.new)
       ..time += end.difference(start)
-      ..periods += periods;
+      ..periods += periods
+      ..parts.add((from: start, to: end));
   }
 
   final sorted = [...periods]..sort((a, b) => a.start.compareTo(b.start));

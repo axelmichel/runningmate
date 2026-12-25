@@ -6,9 +6,22 @@ import 'model.dart';
 /// The calendar day of [time], as local midnight.
 DateTime dayOf(DateTime time) => DateTime(time.year, time.month, time.day);
 
-// By calendar date, not by adding 24 hours: days with a clock change are shorter or longer.
-DateTime _daysAfter(DateTime day, int days) =>
+/// By calendar date, not by adding 24 hours: days with a clock change are shorter or longer.
+DateTime daysAfter(DateTime day, int days) =>
     DateTime(day.year, day.month, day.day + days);
+
+/// When the hours of [day] begin: 24 of them, or 23 or 25 when the clocks change.
+List<DateTime> hourStarts(DateTime day) {
+  final end = daysAfter(day, 1);
+  return [
+    for (
+      var hour = day;
+      hour.isBefore(end);
+      hour = hour.add(const Duration(hours: 1))
+    )
+      hour,
+  ];
+}
 
 /// The lengths of a period.
 enum PeriodKind { day, week, month }
@@ -21,11 +34,11 @@ class Period {
     PeriodKind.month => Period.month(date),
   };
 
-  Period.day(DateTime date) : start = dayOf(date), end = _daysAfter(date, 1);
+  Period.day(DateTime date) : start = dayOf(date), end = daysAfter(date, 1);
 
   Period.week(DateTime date)
-    : start = _daysAfter(date, DateTime.monday - date.weekday),
-      end = _daysAfter(date, DateTime.monday - date.weekday + 7);
+    : start = daysAfter(date, DateTime.monday - date.weekday),
+      end = daysAfter(date, DateTime.monday - date.weekday + 7);
 
   Period.month(DateTime date)
     : start = DateTime(date.year, date.month),
@@ -33,7 +46,7 @@ class Period {
 
   /// The week with this [weekNumber].
   Period.weekNumbered(int number)
-    : this.week(_daysAfter(_firstMonday, 7 * number));
+    : this.week(daysAfter(_firstMonday, 7 * number));
 
   static final _firstMonday = DateTime(1970, 1, 5);
 
@@ -55,10 +68,10 @@ class Period {
   final DateTime end;
 
   /// Midnight of the last day.
-  DateTime get lastDay => _daysAfter(end, -1);
+  DateTime get lastDay => daysAfter(end, -1);
 
   List<DateTime> get days => [
-    for (var day = start; day.isBefore(end); day = _daysAfter(day, 1)) day,
+    for (var day = start; day.isBefore(end); day = daysAfter(day, 1)) day,
   ];
 
   /// The calendar rows that show the period, each from Monday to Sunday: the first and last one
@@ -67,7 +80,7 @@ class Period {
     for (
       var monday = Period.week(start).start;
       monday.isBefore(end);
-      monday = _daysAfter(monday, 7)
+      monday = daysAfter(monday, 7)
     )
       Period.week(monday).days,
   ];

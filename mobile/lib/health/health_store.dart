@@ -20,6 +20,24 @@ typedef ReadSoFar = ({
   DateTime? activitiesFrom,
 });
 
+/// How far the stored daily values reach. All null before the first read.
+typedef DaysReadSoFar = ({
+  /// The last successful read; steps are stored up to then.
+  DateTime? readAt,
+
+  /// All values of a kind from this day on are stored; none for a kind that was never read.
+  Map<HealthKind, DateTime> from,
+});
+
+/// The parts of a day that are only read when they are shown.
+typedef DayCourse = ({
+  /// The steps of each hour, one after the other; null until they are read.
+  List<int>? hours,
+
+  /// When one was asleep on that day; null until it is read.
+  List<TimeRange>? asleep,
+});
+
 /// What was read from Apple Health, in a database on the iPhone. `mac/mac_store.dart` keeps there
 /// what the paired Mac has.
 ///
@@ -39,7 +57,7 @@ class HealthStore {
         ),
       );
 
-  static const version = 2;
+  static const version = 3;
 
   final Future<Database> Function() _open;
   final DateTime Function() now;
@@ -52,6 +70,11 @@ class HealthStore {
   static const _readAt = 'read_at';
   static const _activitiesReadAt = 'activities_read_at';
   static const _activitiesFrom = 'activities_from';
+
+  /// When the daily values were last read, and from which day on each kind is stored: as yyyymmdd,
+  /// which means the same day in every time zone.
+  static const _daysReadAt = 'days_read_at';
+  static const _daysFrom = 'days_from_';
 
   /// When the app went to the background; missing while it is shown.
   static const _leftAt = 'left_at';
@@ -88,7 +111,23 @@ class HealthStore {
         await transaction.execute(
           'CREATE TABLE state (name TEXT PRIMARY KEY, value INTEGER NOT NULL)',
         );
+        await _createCourses(transaction);
       });
+
+  /// What is only read of the days that are shown, as JSON. The steps of a stretch of an activity
+  /// are kept by its times alone: if the activity is changed or deleted, nobody asks for them.
+  static Future<void> _createCourses(DatabaseExecutor database) async {
+    await database.execute(
+      'CREATE TABLE day_courses (day TEXT PRIMARY KEY, hours TEXT, asleep TEXT)',
+    );
+    await database.execute('''
+      CREATE TABLE stretch_steps (
+        from_ms INTEGER NOT NULL,
+        to_ms INTEGER NOT NULL,
+        steps INTEGER NOT NULL,
+        PRIMARY KEY (from_ms, to_ms)
+      )''');
+  }
 
   /// Times in milliseconds since 1970, or in seconds (`_s`) as the Mac has them. Route and heart
   /// rate are JSON, null until they were read, and last, so that lists do not have to read past
@@ -148,8 +187,14 @@ class HealthStore {
       )''');
   }
 
-  /// Version 2 adds what the exchange with the Mac needs. sqflite runs this in a transaction.
+  /// Version 2 adds what the exchange with the Mac needs, version 3 the course of a day. sqflite
+  /// runs this in a transaction.
   static Future<void> upgrade(Database database, int from, int to) async {
+    if (from < 2) await _addExchange(database);
+    if (from < 3) await _createCourses(database);
+  }
+
+  static Future<void> _addExchange(Database database) async {
     await database.execute('ALTER TABLE activities RENAME TO activities_1');
     await database.execute('DROP INDEX activities_by_start');
     await _createActivities(database);
@@ -595,12 +640,19 @@ class HealthStore {
 
   static String _dayKey(DateTime day) => day.toIso8601String().substring(0, 10);
 
-  /// The stored days from [first] on, by local midnight.
-  Future<Map<DateTime, DailyValues>> days(DateTime first) async => {
+  /// The stored days from [first] on and before [end], or all of them, by local midnight.
+  Future<Map<DateTime, DailyValues>> days([
+    DateTime? first,
+    DateTime? end,
+  ]) async => {
     for (final row in await (await database).query(
       'daily_values',
-      where: 'day >= ?',
-      whereArgs: [_dayKey(first)],
+      where: 'day >= ? AND day < ?',
+      // Texts: a digit comes after nothing and before a letter.
+      whereArgs: [
+        first == null ? '' : _dayKey(first),
+        end == null ? 'z' : _dayKey(end),
+      ],
     ))
       DateTime.parse(row['day']! as String): DailyValues(
         day: DateTime.parse(row['day']! as String),
@@ -616,9 +668,31 @@ class HealthStore {
       ),
   };
 
+  static int _dayNumber(DateTime day) =>
+      day.year * 10000 + day.month * 100 + day.day;
+  static DateTime _dayNumbered(int number) =>
+      DateTime(number ~/ 10000, number ~/ 100 % 100, number % 100);
+
+  Future<DaysReadSoFar> daysReadSoFar() async {
+    final state = await stateOf(await database);
+    return (
+      readAt: timeOf(state[_daysReadAt]),
+      from: {
+        for (final kind in dailyKinds)
+          if (state['$_daysFrom${kind.name}'] case final day?)
+            kind: _dayNumbered(day),
+      },
+    );
+  }
+
   /// The last day with a value of each kind; none for a kind without any.
-  Future<Map<HealthKind, DateTime>> lastDays() async {
-    final row = (await (await database).query(
+  Future<Map<HealthKind, DateTime>> lastDays() async =>
+      _lastDays(await database);
+
+  static Future<Map<HealthKind, DateTime>> _lastDays(
+    DatabaseExecutor database,
+  ) async {
+    final row = (await database.query(
       'daily_values',
       columns: [
         for (final column in _columnOf.values)
@@ -631,35 +705,186 @@ class HealthStore {
     };
   }
 
-  /// Stores all that Apple Health has of each kind from a day on. It takes the place of what was
-  /// stored from there on, unless there is nothing at all.
-  Future<void> saveDays(Map<HealthKind, ReadDays> read) async =>
-      (await database).transaction((transaction) async {
-        final batch = transaction.batch();
-        for (final MapEntry(key: kind, value: (:from, :values))
-            in read.entries) {
-          if (values.isEmpty) continue;
-          final column = _columnOf[kind]!;
-          batch.update(
-            'daily_values',
-            {column: null},
+  /// Stores all that Apple Health has of each kind in its [ReadDays]. It takes the place of what
+  /// was stored there, unless there is nothing at all. From the first of these days on, all is
+  /// stored then.
+  ///
+  /// [readAt] is when it was read, for a read up to the present. What was read of the course of
+  /// these days is then forgotten with them, so that it always fits their values.
+  Future<void> saveDays(
+    Map<HealthKind, ReadDays> read, {
+    DateTime? readAt,
+  }) async => (await database).transaction((transaction) async {
+    final state = await stateOf(transaction);
+    final last = readAt == null ? null : await _lastDays(transaction);
+    final progress = {
+      if (readAt != null) _daysReadAt: readAt.millisecondsSinceEpoch,
+    };
+    final batch = transaction.batch();
+    for (final MapEntry(key: kind, value: (:from, :to, :values))
+        in read.entries) {
+      final name = '$_daysFrom${kind.name}';
+      final stored = state[name];
+      // The very first values of a kind: access to it can have been missing until now, so earlier
+      // ones count as unread. This happens once.
+      final anew = last != null && last[kind] == null && values.isNotEmpty;
+      if (stored == null || anew || _dayNumber(from) < stored) {
+        progress[name] = _dayNumber(from);
+      }
+      if (values.isEmpty) continue;
+      final column = _columnOf[kind]!;
+      final (where, whereArgs) = to == null
+          ? ('day >= ?', [_dayKey(from)])
+          : ('day >= ? AND day < ?', [_dayKey(from), _dayKey(to)]);
+      batch.update(
+        'daily_values',
+        {column: null},
+        where: where,
+        whereArgs: whereArgs,
+      );
+      for (final MapEntry(key: day, :value) in values.entries) {
+        batch.rawInsert(
+          'INSERT INTO daily_values (day, $column) VALUES (?, ?) '
+          'ON CONFLICT (day) DO UPDATE SET $column = excluded.$column',
+          [_dayKey(day), value],
+        );
+      }
+      if (readAt == null) continue;
+      if (kind == HealthKind.steps) {
+        batch
+          ..update(
+            'day_courses',
+            const {'hours': null},
             where: 'day >= ?',
             whereArgs: [_dayKey(from)],
+          )
+          ..delete(
+            'stretch_steps',
+            where: 'to_ms > ?',
+            whereArgs: [from.millisecondsSinceEpoch],
           );
-          for (final MapEntry(key: day, :value) in values.entries) {
-            batch.rawInsert(
-              'INSERT INTO daily_values (day, $column) VALUES (?, ?) '
-              'ON CONFLICT (day) DO UPDATE SET $column = excluded.$column',
-              [_dayKey(day), value],
-            );
-          }
+      } else if (kind == HealthKind.sleep) {
+        // The evening before belongs to the first night.
+        batch.update(
+          'day_courses',
+          const {'asleep': null},
+          where: 'day >= ?',
+          whereArgs: [_dayKey(DateTime(from.year, from.month, from.day - 1))],
+        );
+      }
+    }
+    if (progress.isNotEmpty) {
+      batch.rawInsert(
+        'INSERT OR REPLACE INTO state (name, value) VALUES '
+        '${List.filled(progress.length, '(?, ?)').join(', ')}',
+        [
+          for (final MapEntry(key: name, :value) in progress.entries) ...[
+            name,
+            value,
+          ],
+        ],
+      );
+    }
+    await batch.commit(noResult: true);
+  });
+
+  /// What is known of the course of the days from [first] up to [last].
+  Future<Map<DateTime, DayCourse>> courses(
+    DateTime first,
+    DateTime last,
+  ) async => {
+    for (final row in await (await database).query(
+      'day_courses',
+      where: 'day >= ? AND day <= ?',
+      whereArgs: [_dayKey(first), _dayKey(last)],
+    ))
+      DateTime.parse(row['day']! as String): (
+        hours: switch (row['hours']) {
+          final String json => (jsonDecode(json) as List<dynamic>).cast<int>(),
+          _ => null,
+        },
+        asleep: switch (row['asleep']) {
+          final String json => [
+            for (final range in jsonDecode(json) as List<dynamic>)
+              if (range case [final int from, final int to])
+                (from: timeOf(from)!, to: timeOf(to)!),
+          ],
+          _ => null,
+        },
+      ),
+  };
+
+  /// Does [write] unless the daily values were read again since [readAt]: what was read for the
+  /// earlier ones may not fit the new ones.
+  Future<void> _ifStill(
+    DateTime readAt,
+    void Function(Batch batch) write,
+  ) async => (await database).transaction((transaction) async {
+    final state = await stateOf(transaction);
+    if (state[_daysReadAt] != readAt.millisecondsSinceEpoch) return;
+    final batch = transaction.batch();
+    write(batch);
+    await batch.commit(noResult: true);
+  });
+
+  static void _saveCourse(
+    Batch batch,
+    DateTime day,
+    String part,
+    Object json,
+  ) => batch.rawInsert(
+    'INSERT INTO day_courses (day, $part) VALUES (?, ?) '
+    'ON CONFLICT (day) DO UPDATE SET $part = excluded.$part',
+    [_dayKey(day), jsonEncode(json)],
+  );
+
+  /// The steps per hour of some days, read for the values of [readAt].
+  Future<void> saveHours(Map<DateTime, List<int>> hours, DateTime readAt) =>
+      _ifStill(readAt, (batch) {
+        for (final MapEntry(key: day, :value) in hours.entries) {
+          _saveCourse(batch, day, 'hours', value);
         }
-        await batch.commit(noResult: true);
       });
+
+  /// When one was asleep on [day], read for the values of [readAt].
+  Future<void> saveAsleep(
+    DateTime day,
+    List<TimeRange> asleep,
+    DateTime readAt,
+  ) => _ifStill(
+    readAt,
+    (batch) => _saveCourse(batch, day, 'asleep', [
+      for (final (:from, :to) in asleep)
+        [from.millisecondsSinceEpoch, to.millisecondsSinceEpoch],
+    ]),
+  );
+
+  /// The steps in exactly this [stretch]; null until they are read.
+  Future<int?> stretchSteps(TimeRange stretch) async =>
+      (await (await database).query(
+            'stretch_steps',
+            where: 'from_ms = ? AND to_ms = ?',
+            whereArgs: _range(stretch.from, stretch.to),
+          )).firstOrNull?['steps']
+          as int?;
+
+  Future<void> saveStretchSteps(
+    TimeRange stretch,
+    int steps,
+    DateTime readAt,
+  ) => _ifStill(
+    readAt,
+    (batch) => batch.insert('stretch_steps', {
+      'from_ms': stretch.from.millisecondsSinceEpoch,
+      'to_ms': stretch.to.millisecondsSinceEpoch,
+      'steps': steps,
+    }, conflictAlgorithm: ConflictAlgorithm.replace),
+  );
 }
 
 /// The heart rate of an activity, and who measured it if that was not the activity's own source.
 typedef HeartRate = ({List<HeartRatePoint> points, String? source});
 
-/// The values of one kind that Apple Health has from a day on, sleep in milliseconds.
-typedef ReadDays = ({DateTime from, Map<DateTime, num> values});
+/// The values of one kind that Apple Health has from a day on, sleep in milliseconds: up to the
+/// present if [to] is null, else those before that day.
+typedef ReadDays = ({DateTime from, DateTime? to, Map<DateTime, num> values});
