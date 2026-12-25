@@ -8,6 +8,7 @@ import 'package:runningmate_companion/screens/workout_tile.dart';
 
 import 'fake_health.dart';
 import 'fake_mac.dart';
+import 'fake_provider.dart';
 import 'fake_store.dart';
 import 'fake_tiles.dart';
 
@@ -39,6 +40,7 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpWidget(
       CompanionApp(
+        providerKeychain: FakeProviderKeychain(),
         source: health,
         store: testStore,
         mac: noMac,

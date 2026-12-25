@@ -17,6 +17,7 @@ import 'profile/profile.dart';
 import 'profile/training.dart';
 import 'profile/zones.dart';
 import 'providers.dart';
+import 'providers/provider_controller.dart';
 import 'sport_names.dart';
 
 /// Every text of the app in English and German, and how it writes values.
@@ -229,9 +230,39 @@ class Texts {
   String from(String source) => _text('From $source', 'Von $source');
 
   /// The source of an activity, by its name in [Origin]; one that is not known by that name.
-  String sourceName(String source) => switch (source) {
-    Origin.file => _text('File', 'Datei'),
-    _ => providerOf(source)?.name ?? source,
+  String sourceName(String source, List<ActivityProvider> providers) =>
+      switch (source) {
+        Origin.file => _text('File', 'Datei'),
+        _ => providerOf(source, providers)?.name ?? source,
+      };
+
+  /// What an activity has to do with a provider named [name] that is not its source.
+  String atProvider(
+    AtProvider state,
+    DateTime? at,
+    String name,
+    DateTime now,
+  ) => switch ((state, at)) {
+    (AtProvider.uploaded, final at?) => _text(
+      'Uploaded ${_when(at, now)}',
+      'Hochgeladen ${_when(at, now)}',
+    ),
+    (AtProvider.uploaded || AtProvider.there, _) => _text(
+      'Is there, too',
+      'Auch dort vorhanden',
+    ),
+    (AtProvider.refused, _) => _text(
+      'Not uploaded: $name could not use it',
+      'Nicht hochgeladen: $name konnte damit nichts anfangen',
+    ),
+    (AtProvider.waiting, _) => _text(
+      'Not uploaded yet',
+      'Noch nicht hochgeladen',
+    ),
+    (AtProvider.leftOut, _) => _text(
+      'Is not uploaded',
+      'Wird nicht hochgeladen',
+    ),
   };
 
   /// What an activity has to do with the paired Mac; [mac] is null before the exchange.
@@ -300,6 +331,20 @@ class Texts {
     HealthNotRead() => readFailed,
     SyncFailed() => syncFailed,
   };
+
+  /// What the button beside the title says: [message], and the providers it did not work with. With
+  /// one of them not everything is synced.
+  String? withProviders(
+    String? message,
+    Iterable<(String name, ProviderProblem problem)> failing,
+  ) {
+    final parts = [
+      if (message != null && (failing.isEmpty || message != allSynced)) message,
+      for (final (name, problem) in failing)
+        '$name: ${providerProblem(problem)}',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
 
   /// What did not work beside the activities.
   List<String> _left(DetailsMatch details, {required bool hasGoals}) => [
@@ -423,6 +468,65 @@ class Texts {
     'In den Einstellungen: Health > Datenzugriff & Geräte > RunningMate',
   );
 
+  /// Why nothing, or not everything, was exchanged with a provider, in a few words.
+  String providerProblem(ProviderProblem problem) => switch (problem) {
+    ProviderProblem.unreachable => _text('Not reached', 'Nicht erreicht'),
+    ProviderProblem.unavailable => _text(
+      'Unavailable at the moment',
+      'Zurzeit nicht verfügbar',
+    ),
+    ProviderProblem.signInExpired => _text(
+      'Sign-in expired',
+      'Anmeldung abgelaufen',
+    ),
+    ProviderProblem.incomplete => _text(
+      'Not everything was transferred',
+      'Nicht alles übertragen',
+    ),
+    ProviderProblem.failed => _text('Did not work', 'Hat nicht geklappt'),
+  };
+
+  /// What that means, and what to do about it.
+  String providerProblemHint(
+    ProviderProblem problem,
+    String name,
+  ) => switch (problem) {
+    ProviderProblem.unreachable => _text(
+      '$name was not reached or has trouble right now. Try again later.',
+      '$name wurde nicht erreicht oder hat gerade eine Störung. Versuche es später noch '
+          'einmal.',
+    ),
+    ProviderProblem.unavailable => _text(
+      '$name works differently at the moment from what RunningMate knows, so signing in or '
+          'transferring is not possible. Everything else keeps working.',
+      '$name funktioniert zurzeit anders, als RunningMate es kennt. Anmelden oder '
+          'Übertragen geht deshalb nicht. Alles andere läuft weiter.',
+    ),
+    ProviderProblem.signInExpired => _text(
+      'Your sign-in at $name no longer counts. Sign in again to go on syncing.',
+      'Deine Anmeldung bei $name gilt nicht mehr. Melde dich neu an, um weiter abzugleichen.',
+    ),
+    ProviderProblem.incomplete => _text(
+      'Some activities could not be transferred, the others were.',
+      'Einige Aktivitäten konnten nicht übertragen werden, die anderen schon.',
+    ),
+    ProviderProblem.failed => _text(
+      'Something did not work on this iPhone. Try again.',
+      'Auf diesem iPhone hat etwas nicht geklappt. Versuche es noch einmal.',
+    ),
+  };
+  String get nothingTransferred =>
+      _text('Nothing is transferred', 'Es wird nichts übertragen');
+  String get signIn => _text('Sign in', 'Anmelden');
+  String get signOut => _text('Sign out', 'Abmelden');
+  String signOutTitle(String name) =>
+      _text('Sign out of $name?', 'Bei $name abmelden?');
+  String signOutHint(String name) => _text(
+    'Your activities stay on this iPhone and at $name. What you chose here is reset.',
+    'Deine Aktivitäten bleiben auf diesem iPhone und bei $name. Was du hier gewählt hast, wird '
+        'zurückgesetzt.',
+  );
+
   String connectProvider(String name) =>
       _text('Connect $name', '$name verbinden');
   String get chooseTransfer =>
@@ -438,9 +542,9 @@ class Texts {
   String get sports => _text('Sports', 'Sportarten');
   String get activitiesSince => _text('Activities since', 'Aktivitäten seit');
   String signInHint(String name) => _text(
-    'RunningMate detects duplicate activities by day and distance. You only enter your password '
+    'RunningMate detects duplicate activities by start and distance. You only enter your password '
         'at $name.',
-    'Doppelte Aktivitäten erkennt RunningMate an Tag und Distanz. Dein Passwort gibst du nur bei '
+    'Doppelte Aktivitäten erkennt RunningMate an Start und Distanz. Dein Passwort gibst du nur bei '
         '$name ein.',
   );
   String signInAt(String name) =>

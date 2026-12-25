@@ -17,6 +17,9 @@ import 'map/map_controller.dart';
 import 'map/tile_source.dart';
 import 'profile/profile_controller.dart';
 import 'providers.dart';
+import 'providers/provider_controller.dart';
+import 'providers/provider_on_device.dart';
+import 'providers/provider_service.dart';
 import 'screens/home_screen.dart';
 import 'texts.dart';
 import 'theme/theme.dart';
@@ -27,11 +30,12 @@ void main() => runApp(
     store: HealthStore.onDevice(),
     mac: macOnDevice,
     tiles: HttpTileSource(),
+    providerKeychain: const IosProviderKeychain(),
   ),
 );
 
-/// The companion app: shows what Apple Health has, and exchanges activities and matches the user's
-/// details with the desktop app.
+/// The companion app: shows what Apple Health has, and exchanges activities with the providers and
+/// the desktop app, with which it also matches the user's details.
 class CompanionApp extends StatefulWidget {
   const CompanionApp({
     super.key,
@@ -39,6 +43,7 @@ class CompanionApp extends StatefulWidget {
     required this.store,
     required this.mac,
     required this.tiles,
+    required this.providerKeychain,
     this.now = DateTime.now,
     this.background = Isolate.run,
     this.providers = activityProviders,
@@ -55,6 +60,9 @@ class CompanionApp extends StatefulWidget {
   final Background background;
   final List<ActivityProvider> providers;
 
+  /// Where the credentials of the providers are.
+  final ProviderKeychain providerKeychain;
+
   /// Opens the settings of iOS.
   final Future<void> Function() openSystemSettings;
 
@@ -67,6 +75,15 @@ class _CompanionAppState extends State<CompanionApp> {
     widget.source,
     widget.store,
     now: widget.now,
+    providerApps: ProviderController.appsOf(widget.providers),
+  );
+  late final _providers = ProviderController(
+    providers: widget.providers,
+    health: _health,
+    source: widget.source,
+    healthStore: widget.store,
+    keychain: widget.providerKeychain,
+    background: widget.background,
   );
   late final _profile = ProfileController(
     health: _health,
@@ -80,6 +97,7 @@ class _CompanionAppState extends State<CompanionApp> {
     healthStore: widget.store,
     access: widget.mac,
     background: widget.background,
+    readAll: _providers.readAll,
   );
   late final _map = MapController(
     healthStore: widget.store,
@@ -99,13 +117,14 @@ class _CompanionAppState extends State<CompanionApp> {
     );
   }
 
-  /// First what is new in Apple Health, then the exchange with the Mac, if one is paired.
+  /// First what is new at the providers and in Apple Health, then the exchange with the Mac, if one is
+  /// paired.
   Future<void> _comeBack() async {
     // First, as the settings can be opened while the rest is still read.
     await _ifPossible(_profile.open);
     await _ifPossible(_map.open);
     unawaited(_mac.open());
-    await _health.comeBack();
+    await _health.comeBack(read: _providers.readAll);
     await _ifPossible(_profile.readHealth);
     await _mac.sync();
   }
@@ -141,7 +160,7 @@ class _CompanionAppState extends State<CompanionApp> {
         mac: _mac,
         profile: _profile,
         map: _map,
-        providers: widget.providers,
+        providers: _providers,
         openSystemSettings: widget.openSystemSettings,
       ),
     );

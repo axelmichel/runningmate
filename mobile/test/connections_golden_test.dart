@@ -9,6 +9,7 @@ import 'package:runningmate_companion/health/health_controller.dart';
 import 'package:runningmate_companion/mac/mac_controller.dart';
 import 'package:runningmate_companion/main.dart';
 import 'package:runningmate_companion/providers.dart';
+import 'package:runningmate_companion/providers/provider_controller.dart';
 import 'package:runningmate_companion/screens/provider_screen.dart';
 import 'package:runningmate_companion/screens/pairing_screen.dart';
 import 'package:runningmate_companion/texts.dart';
@@ -16,6 +17,7 @@ import 'package:runningmate_companion/theme/theme.dart';
 
 import 'fake_health.dart';
 import 'fake_mac.dart';
+import 'fake_provider.dart';
 import 'fake_store.dart';
 import 'fake_tiles.dart';
 import 'geist.dart';
@@ -43,8 +45,11 @@ void main() {
       await prepare(tester, brightness);
       var now = DateTime(2026, 12, 24, 9, 20);
       final mac = FakeMac(now: () => now)..pair();
+      final keychain = await connectedGarmin(testStore, now);
       await tester.pumpWidget(
         CompanionApp(
+          providers: withFakeGarmin(),
+          providerKeychain: keychain,
           // Something from Apple Health, so that it is known that it may be read.
           source: FakeHealth()
             ..allWorkouts = [workout('a', DateTime(2026, 12, 20, 8))],
@@ -71,6 +76,7 @@ void main() {
       tester,
     ) async {
       await prepare(tester, brightness);
+      final health = FakeHealth();
       await tester.pumpWidget(
         MaterialApp(
           theme: appTheme(Brightness.light),
@@ -82,6 +88,14 @@ void main() {
           supportedLocales: Texts.supportedLocales,
           home: ProviderScreen(
             providerOf('strava')!,
+            providers: ProviderController(
+              providers: activityProviders,
+              health: HealthController(health, testStore),
+              source: health,
+              healthStore: testStore,
+              keychain: FakeProviderKeychain(),
+            ),
+            sync: () async {},
             now: () => DateTime(2026, 12, 24, 9, 20),
           ),
         ),
@@ -91,6 +105,40 @@ void main() {
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/07-connect-${brightness.name}.png'),
+      );
+    });
+
+    testWidgets('screen 07 of Garmin, connected, in ${brightness.name}', (
+      tester,
+    ) async {
+      await prepare(tester, brightness);
+      final now = DateTime(2026, 12, 24, 9, 20);
+      await tester.pumpWidget(
+        CompanionApp(
+          providers: withFakeGarmin(),
+          providerKeychain: await connectedGarmin(testStore, now),
+          source: FakeHealth(),
+          store: testStore,
+          mac: noMac,
+          tiles: noTiles,
+          background: inTest,
+          now: () => now,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Verbindungen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Garmin Connect'));
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(CompanionApp),
+        matchesGoldenFile('goldens/07-connected-${brightness.name}.png'),
+      );
+      await tester.tap(find.text('Aktivitäten seit'));
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(CompanionApp),
+        matchesGoldenFile('goldens/07-since-${brightness.name}.png'),
       );
     });
 

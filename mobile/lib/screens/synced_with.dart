@@ -3,26 +3,28 @@ import 'package:flutter/material.dart';
 import '../health/model.dart';
 import '../mac/mac_controller.dart';
 import '../providers.dart';
+import '../providers/provider_controller.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../widgets/app_card.dart';
 import '../widgets/line_icon.dart';
 import '../widgets/synced_mark.dart';
-import '../widgets/without_function.dart';
 import 'pairing_screen.dart';
 
-/// Where the activity is: its source, and what the exchange with the Mac made of it. The other rows
-/// cannot connect yet, and say nothing about the activity.
+/// Where the activity is: its source, what the exchange with the Mac made of it, and the providers
+/// that are connected or have it.
 class SyncedWith extends StatelessWidget {
   const SyncedWith(
     this.activity, {
     super.key,
     required this.mac,
+    required this.providers,
     required this.now,
   });
 
   final Workout activity;
   final MacController mac;
+  final ProviderController providers;
   final DateTime Function() now;
 
   @override
@@ -30,7 +32,8 @@ class SyncedWith extends StatelessWidget {
     final texts = Texts.of(context);
     final theme = Theme.of(context);
     final source = activity.origin.source;
-    final icon = providerOf(source)?.icon ?? LineIcons.folder;
+    final icon =
+        providerOf(source, providers.providers)?.icon ?? LineIcons.folder;
     // Not known if it is only there on another iPhone.
     final detail = source == Origin.health && activity.sourceName.isNotEmpty
         ? texts.from(activity.sourceName)
@@ -48,28 +51,44 @@ class SyncedWith extends StatelessWidget {
           MergeSemantics(
             child: _Row(
               icon: icon,
-              name: texts.sourceName(source),
+              name: texts.sourceName(source, providers.providers),
               detail: detail,
               trailing: const _SourceLabel(),
             ),
           ),
           ListenableBuilder(
-            listenable: mac,
-            builder: (context, _) => _onMac(context, texts),
+            listenable: Listenable.merge([mac, providers]),
+            builder: (context, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _onMac(context, texts),
+                for (final other in providers.providers)
+                  if (other.id != source)
+                    if (providers.at(other, activity) case final known?)
+                      _atProvider(texts, other, known),
+              ],
+            ),
           ),
-          for (final other in activityProviders)
-            if (other.signsIn && other.id != source)
-              WithoutFunction(
-                child: _Row(
-                  icon: other.icon,
-                  name: other.name,
-                  trailing: const _Connect(),
-                ),
-              ),
         ],
       ),
     );
   }
+
+  Widget _atProvider(
+    Texts texts,
+    ActivityProvider provider,
+    ({AtProvider state, DateTime? at}) known,
+  ) => MergeSemantics(
+    child: _Row(
+      icon: provider.icon,
+      name: provider.name,
+      detail: texts.atProvider(known.state, known.at, provider.name, now()),
+      trailing: switch (known.state) {
+        AtProvider.uploaded || AtProvider.there => const SyncedMark(''),
+        _ => const SizedBox.shrink(),
+      },
+    ),
+  );
 
   Widget _onMac(BuildContext context, Texts texts) {
     final name = texts.runningMateOnMac;

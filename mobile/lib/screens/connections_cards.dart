@@ -6,6 +6,7 @@ import '../health/health_controller.dart';
 import '../mac/mac_controller.dart';
 import '../map/map_controller.dart';
 import '../providers.dart';
+import '../providers/provider_controller.dart';
 import '../profile/profile_controller.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
@@ -20,8 +21,7 @@ import 'pairing_screen.dart';
 import 'provider_screen.dart';
 import 'settings_screen.dart';
 
-/// The connections: the Mac, and the providers of activities. Signing in to a provider and files
-/// come later.
+/// The connections: the Mac, and the providers of activities. Files come later.
 class ConnectionsCards extends StatefulWidget {
   const ConnectionsCards({
     super.key,
@@ -37,7 +37,7 @@ class ConnectionsCards extends StatefulWidget {
   final MacController mac;
   final ProfileController profile;
   final MapController map;
-  final List<ActivityProvider> providers;
+  final ProviderController providers;
 
   /// Opens the settings of iOS.
   final Future<void> Function() openSystemSettings;
@@ -70,6 +70,13 @@ class _ConnectionsCardsState extends State<ConnectionsCards> {
     final texts = Texts.of(context);
     final theme = Theme.of(context);
     final colors = theme.extension<AppColors>()!;
+    final all = widget.providers.providers;
+    final connected = [
+      for (final provider in all)
+        // Who needs no sign-in is connected from the start.
+        if (!provider.signsIn || widget.providers.isConnected(provider))
+          provider,
+    ];
     Widget section(String title) => Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Semantics(
@@ -123,22 +130,27 @@ class _ConnectionsCardsState extends State<ConnectionsCards> {
           ],
         ),
         _MacCard(mac: widget.mac, now: widget.health.now()),
-        // Who needs no sign-in is connected; nobody can sign in yet.
-        if (widget.providers.any((provider) => !provider.signsIn)) ...[
+        if (connected.isNotEmpty) ...[
           section(texts.connected),
           _rows([
-            for (final provider in widget.providers)
-              if (!provider.signsIn) _connected(texts, provider),
+            for (final provider in connected)
+              provider.signsIn
+                  ? _signedIn(texts, provider)
+                  : _appleHealth(texts, provider),
           ]),
         ],
         section(texts.add),
         _rows([
-          for (final provider in widget.providers)
-            if (provider.signsIn)
+          for (final provider in all)
+            if (!connected.contains(provider))
               _Connection(
                 icon: provider.icon,
                 name: provider.name,
-                detail: _directions(texts, provider),
+                // Why signing in did not work.
+                detail: switch (widget.providers.stateOf(provider).problem) {
+                  final problem? => texts.providerProblem(problem),
+                  null => _directions(texts, provider),
+                },
                 trailing: _Action(texts.connect),
                 onTap: () => _open(provider),
               ),
@@ -164,12 +176,53 @@ class _ConnectionsCardsState extends State<ConnectionsCards> {
   String _directions(Texts texts, ActivityProvider provider) => texts
       .directions(canImport: provider.canImport, canExport: provider.canExport);
 
-  void _open(ActivityProvider provider) =>
-      ProviderScreen.open(context, provider, now: widget.health.now);
+  void _open(ActivityProvider provider) => ProviderScreen.open(
+    context,
+    provider,
+    providers: widget.providers,
+    now: widget.health.now,
+    sync: widget.mac.readAndSync,
+  );
+
+  /// The row of a provider the user signed in to: what is transferred and when it last was, or why it
+  /// was not.
+  Widget _signedIn(Texts texts, ActivityProvider provider) {
+    final state = widget.providers.stateOf(provider);
+    final settings = widget.providers.settingsOf(provider);
+    final hasSports = settings.sports.isNotEmpty;
+    final problem = state.problem;
+    final transfers = hasSports && (settings.imports || settings.exports);
+    return MergeSemantics(
+      child: _Connection(
+        icon: provider.icon,
+        name: provider.name,
+        detail: state.isBusy
+            ? texts.syncing
+            : problem != null
+            ? texts.providerProblem(problem)
+            : transfers
+            ? texts.importedAt(
+                texts.directions(
+                  canImport: settings.imports,
+                  canExport: settings.exports,
+                ),
+                state.syncedAt,
+                widget.health.now(),
+              )
+            : texts.nothingTransferred,
+        trailing: problem == ProviderProblem.signInExpired
+            ? _Action(texts.signIn)
+            : problem == null
+            ? SyncedMark(texts.connected)
+            : const SizedBox.shrink(),
+        onTap: () => _open(provider),
+      ),
+    );
+  }
 
   /// The row of Apple Health, the only provider without sign-in: it says how the access is, and
   /// leads to the settings of iOS while that may be missing.
-  Widget _connected(Texts texts, ActivityProvider provider) {
+  Widget _appleHealth(Texts texts, ActivityProvider provider) {
     final health = widget.health;
     final access = health.access;
     final problem = switch (access) {

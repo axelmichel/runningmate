@@ -1,6 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../health/values.dart';
 import '../providers.dart';
+import '../providers/provider_controller.dart';
+import '../providers/provider_store.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
@@ -12,28 +17,80 @@ import '../widgets/name_and_detail.dart';
 import '../theme/screen_title.dart';
 import '../widgets/sport_icon.dart';
 import '../widgets/without_function.dart';
+import 'settings_parts.dart';
+import 'since_sheet.dart';
 
-/// What is transferred with a provider, and signing in there. Nothing of it can be changed yet.
+/// What is transferred with a provider, and signing in and out there. Of a provider that cannot be
+/// connected yet it shows the design, and nothing can be changed.
 class ProviderScreen extends StatelessWidget {
-  const ProviderScreen(this.provider, {super.key, required this.now});
+  const ProviderScreen(
+    this.provider, {
+    super.key,
+    required this.providers,
+    required this.now,
+    required this.sync,
+  });
 
   final ActivityProvider provider;
+  final ProviderController providers;
   final DateTime Function() now;
+
+  /// Exchanges everything that is new.
+  final Future<void> Function() sync;
 
   static Future<void> open(
     BuildContext context,
     ActivityProvider provider, {
+    required ProviderController providers,
     required DateTime Function() now,
+    required Future<void> Function() sync,
   }) => Navigator.of(context).push(
-    MaterialPageRoute<void>(builder: (_) => ProviderScreen(provider, now: now)),
+    MaterialPageRoute<void>(
+      builder: (_) =>
+          ProviderScreen(provider, providers: providers, now: now, sync: sync),
+    ),
   );
 
-  /// The sports of the design, and whether it shows them picked.
-  static const _sports = [
-    ('running', true),
-    ('biking', true),
-    ('walking', false),
-  ];
+  bool get _canConnect => providers.canConnect(provider);
+
+  /// What the design shows of a provider that cannot be connected yet.
+  TransferSettings get _settings => _canConnect
+      ? providers.settingsOf(provider)
+      : TransferSettings.initial(now()).copyWith(exports: true);
+
+  void _change(BuildContext context, TransferSettings settings) =>
+      unawaited(saying(context, providers.change(provider, settings)));
+
+  Future<void> _signIn() async {
+    if (await providers.connect(provider)) await sync();
+  }
+
+  /// Asks first, and says if it did not work.
+  Future<void> _signOut(BuildContext context) async {
+    final texts = Texts.of(context);
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Theme.of(context).extension<AppColors>()!.card,
+        // Large text does not fit a small iPhone.
+        scrollable: true,
+        title: Text(texts.signOutTitle(provider.name)),
+        content: Text(texts.signOutHint(provider.name)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(texts.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(texts.signOut),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !context.mounted) return;
+    await saying(context, providers.disconnect(provider));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -70,7 +127,10 @@ class ProviderScreen extends StatelessWidget {
                   AppSpacing.page,
                   0,
                 ),
-                child: _content(context, texts),
+                child: ListenableBuilder(
+                  listenable: providers,
+                  builder: (context, _) => _content(context, texts),
+                ),
               ),
             ),
           ],
@@ -82,12 +142,26 @@ class ProviderScreen extends StatelessWidget {
   Widget _content(BuildContext context, Texts texts) {
     final theme = Theme.of(context);
     final colors = theme.extension<AppColors>()!;
-    final today = now();
+    final settings = _settings;
+    final state = providers.stateOf(provider);
+    final problem = state.problem;
+    // Apple Health is always read.
+    final canChange = provider.signsIn && _canConnect;
     final directions = [
       if (provider.canImport)
-        (texts.import, texts.importFrom(provider.name), true),
+        (
+          texts.import,
+          texts.importFrom(provider.name),
+          settings.imports,
+          (bool isOn) => settings.copyWith(imports: isOn),
+        ),
       if (provider.canExport)
-        (texts.export, texts.exportTo(provider.name), true),
+        (
+          texts.export,
+          texts.exportTo(provider.name),
+          settings.exports,
+          (bool isOn) => settings.copyWith(exports: isOn),
+        ),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -117,7 +191,7 @@ class ProviderScreen extends StatelessWidget {
                     Semantics(
                       header: true,
                       child: Text(
-                        provider.signsIn
+                        provider.signsIn && !state.isConnected
                             ? texts.connectProvider(provider.name)
                             : provider.name,
                         style: theme.textTheme.titleLarge,
@@ -139,7 +213,8 @@ class ProviderScreen extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
           child: Column(
             children: [
-              for (final (index, (name, detail, isOn)) in directions.indexed)
+              for (final (index, (name, detail, isOn, turned))
+                  in directions.indexed)
                 MergeSemantics(
                   child: Container(
                     constraints: const BoxConstraints(minHeight: 68),
@@ -153,7 +228,12 @@ class ProviderScreen extends StatelessWidget {
                       spacing: 12,
                       children: [
                         Expanded(child: NameAndDetail(name, detail)),
-                        AppSwitch(value: isOn, onChanged: null),
+                        AppSwitch(
+                          value: isOn,
+                          onChanged: canChange
+                              ? (isOn) => _change(context, turned(isOn))
+                              : null,
+                        ),
                       ],
                     ),
                   ),
@@ -176,14 +256,41 @@ class ProviderScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 8,
                   children: [
-                    for (final (sport, isPicked) in _sports)
-                      Expanded(child: _Sport(sport, isPicked: isPicked)),
+                    for (final sport in pickableSports)
+                      Expanded(
+                        child: _Sport(
+                          sport,
+                          isPicked: settings.sports.contains(sport),
+                          onTap: canChange
+                              ? () => _change(
+                                  context,
+                                  settings.copyWith(
+                                    sports: settings.sports.contains(sport)
+                                        ? settings.sports.difference({sport})
+                                        : {...settings.sports, sport},
+                                  ),
+                                )
+                              : null,
+                        ),
+                      ),
                   ],
                 ),
               ),
             ],
           ),
-          WithoutFunction(
+          _Tappable(
+            onTap: canChange
+                ? () async {
+                    final since = await SinceSheet.open(
+                      context,
+                      settings.since,
+                      last: now(),
+                    );
+                    if (since == null || !context.mounted) return;
+                    // What was changed meanwhile stays.
+                    _change(context, _settings.copyWith(since: since));
+                  }
+                : null,
             child: AppCard(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: ConstrainedBox(
@@ -203,9 +310,7 @@ class ProviderScreen extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          texts.numericDate(
-                            DateTime(today.year, today.month, today.day - 30),
-                          ),
+                          texts.numericDate(settings.since),
                           style: theme.textTheme.bodyMedium!.copyWith(
                             color: colors.primary,
                           ),
@@ -217,80 +322,153 @@ class ProviderScreen extends StatelessWidget {
               ),
             ),
           ),
+          if (problem != null)
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                [
+                  texts.providerProblemHint(problem, provider.name),
+                  if (state.reason case final reason?) '($reason)',
+                ].join(' '),
+                style: theme.textTheme.bodySmall!.copyWith(
+                  height: 19 / 13,
+                  color: theme.colorScheme.error,
+                ),
+              ),
+            ),
           Text(
             texts.signInHint(provider.name),
             style: theme.textTheme.bodySmall!.copyWith(height: 19 / 13),
           ),
           const Spacer(),
-          WithoutFunction(
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 54),
-              padding: const EdgeInsets.all(12),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: colors.primary,
-                borderRadius: BorderRadius.circular(AppRadius.row),
-              ),
-              child: Text(
-                texts.signInAt(provider.name),
-                textAlign: TextAlign.center,
-                style: theme.textTheme.labelLarge!.copyWith(
-                  color: colors.onPrimary,
-                ),
-              ),
+          if (!_canConnect)
+            WithoutFunction(child: _Button(texts.signInAt(provider.name)))
+          else if (!state.isConnected ||
+              problem == ProviderProblem.signInExpired)
+            _Tappable(
+              onTap: state.isBusy ? null : _signIn,
+              child: _Button(texts.signInAt(provider.name)),
+            )
+          else
+            _Tappable(
+              onTap: state.isBusy ? null : sync,
+              child: _Button(state.isBusy ? texts.syncing : texts.syncNow),
             ),
-          ),
+          if (state.isConnected)
+            OutlinedButton(
+              onPressed: () => _signOut(context),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 48),
+                foregroundColor: colors.text,
+                side: BorderSide(color: colors.border),
+              ),
+              child: Text(texts.signOut),
+            ),
         ],
       ],
     );
   }
 }
 
-class _Sport extends StatelessWidget {
-  const _Sport(this.sport, {required this.isPicked});
+/// The large button of the design.
+class _Button extends StatelessWidget {
+  const _Button(this.label);
 
-  final String sport;
-  final bool isPicked;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.extension<AppColors>()!;
-    return WithoutFunction(
-      child: Semantics(
-        selected: isPicked,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 84),
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: colors.card,
-            border: Border.all(
-              color: isPicked ? colors.primary : colors.border,
-              width: 2,
-            ),
-            borderRadius: BorderRadius.circular(AppRadius.row),
+    return Container(
+      constraints: const BoxConstraints(minHeight: 54),
+      padding: const EdgeInsets.all(12),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: colors.primary,
+        borderRadius: BorderRadius.circular(AppRadius.row),
+      ),
+      child: Text(
+        label,
+        textAlign: TextAlign.center,
+        style: theme.textTheme.labelLarge!.copyWith(color: colors.onPrimary),
+      ),
+    );
+  }
+}
+
+/// Something of the design that does [onTap]; without it, VoiceOver calls it dimmed.
+class _Tappable extends StatelessWidget {
+  const _Tappable({required this.onTap, required this.child, this.isSelected});
+
+  final VoidCallback? onTap;
+  final bool? isSelected;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: Semantics(
+      button: true,
+      enabled: onTap != null,
+      selected: isSelected,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: child,
+      ),
+    ),
+  );
+}
+
+class _Sport extends StatelessWidget {
+  const _Sport(this.family, {required this.isPicked, required this.onTap});
+
+  final SportFamily family;
+  final bool isPicked;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.extension<AppColors>()!;
+    final sport = switch (family) {
+      SportFamily.cycling => 'biking',
+      _ => family.name,
+    };
+    return _Tappable(
+      onTap: onTap,
+      isSelected: isPicked,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 84),
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: colors.card,
+          border: Border.all(
+            color: isPicked ? colors.primary : colors.border,
+            width: 2,
           ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            spacing: 8,
-            children: [
-              LineIcon(
-                SportIcon.iconOf(sport, colors),
-                size: 26,
-                color: SportIcon.colorOf(sport, colors),
-              ),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  Texts.of(context).sport(sport),
-                  style: theme.textTheme.bodyMedium!.copyWith(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                  ),
+          borderRadius: BorderRadius.circular(AppRadius.row),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          spacing: 8,
+          children: [
+            LineIcon(
+              SportIcon.iconOf(sport, colors),
+              size: 26,
+              color: SportIcon.colorOf(sport, colors),
+            ),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                Texts.of(context).sport(sport),
+                style: theme.textTheme.bodyMedium!.copyWith(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

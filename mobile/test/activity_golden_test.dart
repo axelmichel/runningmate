@@ -9,6 +9,7 @@ import 'package:runningmate_companion/main.dart';
 
 import 'fake_health.dart';
 import 'fake_mac.dart';
+import 'fake_provider.dart';
 import 'fake_store.dart';
 import 'fake_tiles.dart';
 import 'geist.dart';
@@ -86,14 +87,17 @@ void main() {
         tester.platformDispatcher.platformBrightnessTestValue = brightness;
         addTearDown(tester.view.reset);
         addTearDown(tester.platformDispatcher.clearAllTestValues);
+        final now = DateTime(2026, 12, 24, 15);
         await tester.pumpWidget(
           CompanionApp(
+            providers: withFakeGarmin(),
+            providerKeychain: await connectedGarmin(testStore, now),
             source: sampleDay(),
             store: testStore,
             mac: noMac,
             tiles: noTiles,
             background: inTest,
-            now: () => DateTime(2026, 12, 24, 15),
+            now: () => now,
           ),
         );
         await tester.pumpAndSettle();

@@ -13,6 +13,7 @@ import 'package:runningmate_companion/map/map_store.dart';
 
 import 'fake_health.dart';
 import 'fake_mac.dart';
+import 'fake_provider.dart';
 import 'fake_store.dart';
 import 'fake_tiles.dart';
 import 'geist.dart';
@@ -68,6 +69,7 @@ void main() {
       await MapStore(testStore).saveLoads(true);
       await tester.pumpWidget(
         CompanionApp(
+          providerKeychain: FakeProviderKeychain(),
           source: FakeHealth()
             ..allWorkouts = [
               workout(

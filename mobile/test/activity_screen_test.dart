@@ -19,6 +19,7 @@ import 'package:runningmate_companion/widgets/value_tile.dart';
 
 import 'fake_health.dart';
 import 'fake_mac.dart';
+import 'fake_provider.dart';
 import 'fake_store.dart';
 import 'fake_tiles.dart';
 import 'geist.dart';
@@ -47,6 +48,7 @@ void main() {
     addTearDown(tester.platformDispatcher.clearAllTestValues);
     await tester.pumpWidget(
       CompanionApp(
+        providerKeychain: FakeProviderKeychain(),
         source: health,
         store: testStore,
         mac: noMac,
@@ -778,38 +780,12 @@ void main() {
       'Apple Health',
       'From Run app',
       'Source',
-      for (final name in [
-        'RunningMate on the Mac',
-        'Garmin Connect',
-        'Strava',
-      ]) ...[name, 'Connect'],
+      'RunningMate on the Mac',
+      'Connect',
     ]);
   });
 
-  group('what comes later', () {
-    testWidgets('is there, dimmed for VoiceOver, and does nothing', (
-      tester,
-    ) async {
-      final semantics = tester.ensureSemantics();
-      health.allWorkouts = [workout('a', monday, distanceMeters: 5000)];
-      health.allRoutes = [route(monday, const Duration(hours: 1))];
-      await open(tester, '5.00 km', size: const Size(390, 1400));
-      for (final (text, label) in [
-        ('Garmin Connect', 'Garmin Connect\nConnect'),
-        ('Strava', 'Strava\nConnect'),
-      ]) {
-        expect(
-          tester.getSemantics(find.text(text)),
-          matchesSemantics(label: label, isButton: true, hasEnabledState: true),
-          reason: text,
-        );
-        await tester.tap(find.text(text), warnIfMissed: false);
-        await tester.pumpAndSettle();
-        expect(find.byType(RouteMap), findsOneWidget, reason: text);
-      }
-      semantics.dispose();
-    });
-
+  group('the route', () {
     testWidgets('has a map only of a route', (tester) async {
       health.allWorkouts = [workout('a', monday, distanceMeters: 5000)];
       for (final hasRoute in [true, false]) {

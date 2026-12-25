@@ -7,7 +7,7 @@ import '../health/period.dart';
 import '../mac/mac_controller.dart';
 import '../map/map_controller.dart';
 import '../profile/profile_controller.dart';
-import '../providers.dart';
+import '../providers/provider_controller.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
@@ -44,7 +44,7 @@ class HomeScreen extends StatefulWidget {
   final MacController mac;
   final ProfileController profile;
   final MapController map;
-  final List<ActivityProvider> providers;
+  final ProviderController providers;
   final Future<void> Function() openSystemSettings;
 
   @override
@@ -66,7 +66,8 @@ class _HomeScreenState extends State<HomeScreen> {
   /// While the button beside the title reads Apple Health again.
   bool _readingAgain = false;
 
-  /// Reads Apple Health again, exchanges activities with the paired Mac and says how it went.
+  /// Reads Apple Health again, exchanges activities with the providers and the paired Mac and says how
+  /// it went.
   Future<void> _readAgain() async {
     setState(() => _readingAgain = true);
     final messenger = ScaffoldMessenger.of(context);
@@ -84,29 +85,32 @@ class _HomeScreenState extends State<HomeScreen> {
             null => null,
           };
     // It goes on when the iPhone is unlocked.
-    if (health.isWaiting ||
-        (paired ? outcome == null : health.error == null && updated == null)) {
-      return;
-    }
+    if (health.isWaiting) return;
+    final message = texts.withProviders(
+      outcome != null
+          ? texts.syncOutcome(outcome)
+          : paired
+          ? null
+          : health.error == null
+          ? updated
+          : texts.readFailed,
+      [
+        for (final provider in widget.providers.failing)
+          (provider.name, widget.providers.stateOf(provider).problem!),
+      ],
+    );
+    if (message == null) return;
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            outcome != null
-                ? texts.syncOutcome(outcome)
-                : health.error == null
-                ? updated!
-                : texts.readFailed,
-          ),
-        ),
-      );
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   Widget _readAgainButton(Texts texts) {
     final primary = Theme.of(context).extension<AppColors>()!.primary;
     return IconButton(
-      tooltip: widget.mac.isPaired ? texts.syncNow : texts.readAgain,
+      tooltip: widget.mac.isPaired || widget.providers.hasConnected
+          ? texts.syncNow
+          : texts.readAgain,
       onPressed: _readingAgain ? null : _readAgain,
       icon: _readingAgain
           ? SizedBox.square(
@@ -148,7 +152,11 @@ class _HomeScreenState extends State<HomeScreen> {
         child: SafeArea(
           bottom: false,
           child: ListenableBuilder(
-            listenable: Listenable.merge([widget.health, widget.mac]),
+            listenable: Listenable.merge([
+              widget.health,
+              widget.mac,
+              widget.providers,
+            ]),
             builder: (context, _) {
               // Here, and not with the list: this also runs while the other tab is shown.
               _dropEmptyDay();
@@ -405,6 +413,7 @@ class _HomeScreenState extends State<HomeScreen> {
         activity,
         health: widget.health,
         mac: widget.mac,
+        providers: widget.providers,
         profile: widget.profile,
         map: widget.map,
         isNew: _newIds.contains(activity.id),

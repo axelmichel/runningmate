@@ -15,6 +15,7 @@ import 'package:runningmate_companion/widgets/synced_mark.dart';
 
 import 'fake_health.dart';
 import 'fake_mac.dart';
+import 'fake_provider.dart';
 import 'fake_store.dart';
 import 'fake_tiles.dart';
 
@@ -63,6 +64,7 @@ void main() {
     await tester.pumpWidget(
       fakeSettings
           ? CompanionApp(
+              providerKeychain: FakeProviderKeychain(),
               source: health,
               store: testStore,
               mac: mac.access,
@@ -73,6 +75,7 @@ void main() {
               openSystemSettings: openSettings,
             )
           : CompanionApp(
+              providerKeychain: FakeProviderKeychain(),
               source: health,
               store: testStore,
               mac: mac.access,
@@ -362,7 +365,7 @@ void main() {
           'Walking',
           'Activities since',
           'Apr 20, 2030',
-          'RunningMate detects duplicate activities by day and distance. You only enter your '
+          'RunningMate detects duplicate activities by start and distance. You only enter your '
               'password at Strava.',
           'Sign in at Strava',
         ],
@@ -383,7 +386,7 @@ void main() {
           'Gehen',
           'Aktivitäten seit',
           '20.04.2030',
-          'Doppelte Aktivitäten erkennt RunningMate an Tag und Distanz. Dein Passwort gibst du '
+          'Doppelte Aktivitäten erkennt RunningMate an Start und Distanz. Dein Passwort gibst du '
               'nur bei Strava ein.',
           'Bei Strava anmelden',
         ],

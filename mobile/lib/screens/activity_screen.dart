@@ -9,6 +9,7 @@ import '../health/model.dart';
 import '../health/period.dart';
 import '../health/recording.dart';
 import '../mac/mac_controller.dart';
+import '../providers/provider_controller.dart';
 import '../map/map_controller.dart';
 import '../profile/profile_controller.dart';
 import '../texts.dart';
@@ -38,6 +39,7 @@ class ActivityScreen extends StatefulWidget {
     super.key,
     required this.health,
     required this.mac,
+    required this.providers,
     required this.profile,
     required this.map,
   });
@@ -46,6 +48,7 @@ class ActivityScreen extends StatefulWidget {
   final Workout activity;
   final HealthController health;
   final MacController mac;
+  final ProviderController providers;
   final ProfileController profile;
   final MapController map;
 
@@ -295,7 +298,12 @@ class _ActivityScreenState extends State<ActivityScreen> {
             : _Missing(texts.noRoute)
       else if (reading)
         const Center(child: CircularProgressIndicator()),
-      SyncedWith(activity, mac: widget.mac, now: widget.health.now),
+      SyncedWith(
+        activity,
+        mac: widget.mac,
+        providers: widget.providers,
+        now: widget.health.now,
+      ),
       if (details != null)
         details.hasHeartRate
             ? AppCard(

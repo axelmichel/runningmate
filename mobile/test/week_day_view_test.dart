@@ -20,6 +20,7 @@ import 'package:runningmate_companion/theme/colors.dart';
 
 import 'fake_health.dart';
 import 'fake_mac.dart';
+import 'fake_provider.dart';
 import 'fake_store.dart';
 import 'fake_tiles.dart';
 import 'geist.dart';
@@ -51,6 +52,7 @@ void main() {
     }
     await tester.pumpWidget(
       CompanionApp(
+        providerKeychain: FakeProviderKeychain(),
         source: health,
         store: testStore,
         mac: noMac,

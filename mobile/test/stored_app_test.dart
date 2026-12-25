@@ -14,6 +14,7 @@ import 'package:runningmate_companion/screens/workout_tile.dart';
 
 import 'fake_health.dart';
 import 'fake_mac.dart';
+import 'fake_provider.dart';
 import 'fake_store.dart';
 import 'fake_tiles.dart';
 
@@ -50,6 +51,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(
       CompanionApp(
+        providerKeychain: FakeProviderKeychain(),
         source: health,
         store: store ?? testStore,
         mac: noMac,

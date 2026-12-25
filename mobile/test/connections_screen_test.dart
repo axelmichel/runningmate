@@ -9,6 +9,8 @@ import 'package:runningmate_companion/mac/mac_controller.dart';
 import 'package:runningmate_companion/mac/mac_link.dart';
 import 'package:runningmate_companion/mac/pairing_keys.dart';
 import 'package:runningmate_companion/main.dart';
+import 'package:runningmate_companion/providers.dart';
+import 'package:runningmate_companion/providers/provider_controller.dart';
 import 'package:runningmate_companion/screens/tab_header.dart';
 import 'package:runningmate_companion/screens/activity_screen.dart';
 import 'package:runningmate_companion/screens/connections_cards.dart';
@@ -22,6 +24,7 @@ import 'package:runningmate_companion/widgets/line_icon.dart';
 
 import 'fake_health.dart';
 import 'fake_mac.dart';
+import 'fake_provider.dart';
 import 'fake_store.dart';
 import 'fake_tiles.dart';
 
@@ -62,6 +65,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(
       CompanionApp(
+        providerKeychain: FakeProviderKeychain(),
         source: health,
         store: testStore,
         mac: mac.access,
@@ -782,25 +786,10 @@ void main() {
     }
 
     testWidgets('names the source of an activity of the Mac', (tester) async {
-      for (final (origin, name, icon, others) in [
-        (
-          const Origin('garmin', '7'),
-          'Garmin Connect',
-          LineIcons.watch,
-          ['Strava', 'Connect'],
-        ),
-        (
-          const Origin('strava', '7'),
-          'Strava',
-          LineIcons.mountain,
-          ['Garmin Connect', 'Connect'],
-        ),
-        (
-          const Origin('file', 'a.tcx'),
-          'File',
-          LineIcons.folder,
-          ['Garmin Connect', 'Connect', 'Strava', 'Connect'],
-        ),
+      for (final (origin, name, icon) in [
+        (const Origin('garmin', '7'), 'Garmin Connect', LineIcons.watch),
+        (const Origin('strava', '7'), 'Strava', LineIcons.mountain),
+        (const Origin('file', 'a.tcx'), 'File', LineIcons.folder),
       ]) {
         testStore = memoryStore(now: () => now);
         mac = FakeMac(now: () => now)
@@ -814,7 +803,6 @@ void main() {
           'Source',
           'RunningMate on the Mac',
           'Transferred today, 9:20\u202fAM',
-          ...others,
         ]);
         final icons = find.descendant(
           of: find.byType(SyncedWith),
@@ -825,7 +813,7 @@ void main() {
       }
     });
 
-    testWidgets('follows the Mac on its own', (tester) async {
+    testWidgets('follows the Mac and the providers on its own', (tester) async {
       mac.pair();
       final shown = HealthController(health, testStore, now: () => now);
       final controller = MacController(
@@ -836,6 +824,13 @@ void main() {
         access: mac.access,
         background: inTest,
       );
+      final providers = ProviderController(
+        providers: activityProviders,
+        health: shown,
+        source: health,
+        healthStore: testStore,
+        keychain: FakeProviderKeychain()..stored['garmin'] = 'secret',
+      );
       await tester.pumpWidget(
         MaterialApp(
           theme: appTheme(Brightness.light),
@@ -844,16 +839,21 @@ void main() {
             body: SyncedWith(
               workout('a', morning),
               mac: controller,
+              providers: providers,
               now: () => now,
             ),
           ),
         ),
       );
-      expect(find.text('Connect'), findsNWidgets(3));
+      expect(find.text('Connect'), findsOneWidget);
       await controller.open();
       await tester.pump();
-      expect(find.text('Connect'), findsNWidgets(2));
+      expect(find.text('Connect'), findsNothing);
       expect(find.text('Not transferred yet'), findsOneWidget);
+      expect(find.text('Garmin Connect'), findsNothing);
+      await providers.open();
+      await tester.pump();
+      expect(find.text('Garmin Connect'), findsOneWidget);
     });
 
     testWidgets('pairs from there, and then says what the Mac has', (
