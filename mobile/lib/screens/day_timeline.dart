@@ -7,6 +7,7 @@ import '../health/period.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../widgets/app_card.dart';
+import '../widgets/hour_labels.dart';
 import '../widgets/sport_icon.dart';
 
 /// The hour of [time] on the clock of [day]; 24 after that day.
@@ -132,38 +133,16 @@ class DayTimeline extends StatelessWidget {
             ),
           ),
           // The label of the timeline already says from when to when it runs.
-          ExcludeSemantics(
-            child: MediaQuery.withClampedTextScaling(
-              maxScaleFactor: 1.3,
-              child: Builder(
-                builder: (context) => SizedBox(
-                  height: MediaQuery.textScalerOf(context).scale(16),
-                  child: Stack(
-                    children: [
-                      for (final hour in hours)
-                        // Each stands where its hour is; the ends stay inside the card.
-                        Align(
-                          alignment: Alignment(
-                            (hour - scale.from) / length * 2 - 1,
-                            0,
-                          ),
-                          child: Text(
-                            texts.hourOfDay(
-                              hour,
-                              atEnd: hour == scale.from || hour == scale.to,
-                            ),
-                            style: theme.textTheme.bodySmall!.copyWith(
-                              fontSize: 12,
-                              height: 16 / 12,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
+          HourLabels([
+            for (final hour in hours)
+              (
+                (hour - scale.from) / length,
+                texts.hourOfDay(
+                  hour,
+                  atEnd: hour == scale.from || hour == scale.to,
                 ),
               ),
-            ),
-          ),
+          ]),
         ],
       ),
     );
