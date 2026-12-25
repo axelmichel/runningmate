@@ -76,9 +76,14 @@ English or German:
 - the **Trends**, from any value and with **Show trend** in the month: the average of the last 7 days
   for each day, of the last 14 for weight and VO2max, over 1 to 12 months, above the kilometres run and
   walked per week,
-- the **Connections**: the [paired Mac](#with-the-mac) with the last sync, and Apple Health with the
-  last read. **Connect** at Garmin Connect and Strava, and **Choose** for TCX and GPX files are there
-  as designed but do nothing yet,
+- the **Connections**: the [paired Mac](#with-the-mac) with the last sync, then
+  **Apple Health**, which is connected from the start, and under **Add** the
+  providers Garmin Connect and Strava. Tapping a provider shows what is transferred with it; its
+  switches, sports, date and **Sign in** are there as designed but do nothing yet, and so are
+  **Choose** for TCX and GPX files. Apple Health has a tick once something from it was read. Its row
+  says that access is or may be missing, and opens the settings of iOS instead, when Apple Health
+  reports it, when everything was read and there was nothing, or when what was read before is not
+  found any more (no activity of the last 30 days, or a whole kind of daily value),
 - the [**Settings**](#settings), at the top right of the connections: what you can say about yourself,
   and your heart rate zones.
 
@@ -115,7 +120,8 @@ shown again. After any other failed read a message says why; pull down to try ag
 It asks for birthday and sex only when you let it [fill in the settings](#settings) from Apple Health.
 It only asks for read access, and sends activities and details only to the Mac you pair. If nothing
 shows up or a kind is missing, allow the access in the Health app: profile picture > Privacy > Apps >
-RunningMate. (iOS does not tell apps what was denied.)
+RunningMate. (iOS does not tell apps what was denied.) The row under **Connections** names the way in
+the Settings app: Health > Data Access & Devices > RunningMate.
 
 ## Settings
 Birthday, sex, weight, maximum and resting heart rate are all optional: the app never asks for them, and
@@ -220,6 +226,8 @@ Local Network.
   the numbers of the desktop app for made-up activities. `trackpoints.dart`: the points the Mac gets of an
   activity, which all of this starts from; `recording.dart`: what is made of them.
   `summary_reader.dart` finds what the earlier activities add.
+- `lib/providers.dart`: the providers of activities. The connections and the screen of each are made
+  from this list, so another one needs only an entry there.
 - `lib/health/health_source.dart`: the interface to Apple Health. `health_kit_source.dart`
   implements it with the [health](https://pub.dev/packages/health) plugin, `test/fake_health.dart`
   in memory. Tests keep the database in memory too, with the SQLite of the system.
