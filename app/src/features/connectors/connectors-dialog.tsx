@@ -1,4 +1,4 @@
-import { FileUp, FolderSync, Watch } from "lucide-react";
+import { FileUp, FolderSync, Smartphone, Watch } from "lucide-react";
 import { useCallback, useState, type ReactNode } from "react";
 
 import { NavTabs, type NavItem } from "@/components/nav-tabs";
@@ -17,6 +17,7 @@ import { LAST_CONNECTOR_KEY, type Connector } from "./connector";
 import { FileImportPanel } from "./file-import-panel";
 import { FolderSyncPanel } from "./folder-sync-panel";
 import { GarminPanel } from "./garmin-panel";
+import { IphonePanel } from "./iphone-panel";
 import { PendingRoutes } from "./pending-routes";
 
 type ConnectorInfo = NavItem & {
@@ -58,6 +59,16 @@ const CONNECTORS: ConnectorInfo[] = [
     ),
     capabilities: [tk("Import")],
   },
+  {
+    value: "iphone",
+    label: tk("iPhone"),
+    title: tk("iPhone"),
+    icon: Smartphone,
+    description: tk(
+      "Two-way: activities and deletions are exchanged with RunningMate on your iPhone, directly in the local Wi-Fi.",
+    ),
+    capabilities: [tk("Import"), tk("Export")],
+  },
 ];
 
 type ConnectorsDialogProps = {
@@ -75,6 +86,7 @@ export function ConnectorsDialog({ connector, onConnectorChange }: ConnectorsDia
     garmin: <GarminPanel onRunningChange={onRunningChange} />,
     folder: <FolderSyncPanel onRunningChange={onRunningChange} />,
     files: <FileImportPanel onRunningChange={onRunningChange} />,
+    iphone: <IphonePanel />,
   };
 
   return (
