@@ -74,6 +74,28 @@ void main() {
     );
   });
 
+  test('has the sign-in page that the app asks for', () {
+    // In its folder, and compiled for the app like the others.
+    final project = read('Runner.xcodeproj/project.pbxproj');
+    Matcher occurs(String file) =>
+        hasLength('$file '.allMatches(project).length);
+    expect('SignInPage.swift '.allMatches(project), isNotEmpty);
+    expect(
+      'SignInPage.swift '.allMatches(project),
+      occurs('AppDelegate.swift'),
+    );
+    final page = read('Runner/SignInPage.swift');
+    expect(page, contains('name: "runningmate/sign_in_page"'));
+    expect(page, contains('.nonPersistent()'));
+    // What `sign_in_page.dart` sends and understands.
+    for (final name in ['url', 'returnTo', 'endsAt', 'successTitle']) {
+      expect(page, contains('arguments["$name"]'));
+    }
+    expect(page, contains('end(with: ["ticket": ticket])'));
+    expect(page, contains('end(with: ["page": '));
+    expect(read('Runner/AppDelegate.swift'), contains('SignInPage.register('));
+  });
+
   test(
     'says in English and German why it reads health data and looks for the Mac',
     () {
