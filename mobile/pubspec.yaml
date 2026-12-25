@@ -44,6 +44,7 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   crypto: ^3.0.8
   xml: ^7.0.1
+  app_settings: ^9.1.0
 
 dev_dependencies:
   flutter_test:
