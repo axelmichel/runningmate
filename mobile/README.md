@@ -41,25 +41,45 @@ many other apps write, exchanges activities with RunningMate on the Mac, and sho
   - A curve has at most 300 points, each the mean of its neighbours. The ranges of elevation and
     heart rate are those of all values recorded along the axis. A chart spans at least 20 m, 20 bpm,
     1 min/km or 5 km/h, so that small changes look small,
-- resting heart rate, HRV, sleep, weight, VO2max and steps of the last 14 days,
+- the **Daily values**: steps, sleep, resting heart rate, HRV, VO2max and weight, with a day, week or
+  month of their own:
+  - **Day**: the steps of each hour beside the usual ones, with sleep and activities on the same axis,
+    and each value as a point in its usual range. Without a value that day it is the last one before,
+    with its date. **Everyday** steps are those outside of activities, **Training** those during them;
+    together they are exactly the number of Apple Health.
+  - **Week**: a bar per day, split into everyday and training, grey until the steps in training are
+    known; and the average of each value against the week before.
+  - **Month**: each day filled by its value, the highest and lowest and the change to the month before.
+
+  What is usual comes from the 60 days before: the average of the steps, which include those in
+  training, and for the values the range without the lowest and highest tenth. With fewer than 14
+  values nothing is called usual. The steps of a day that is not over count in totals, but not in
+  averages, the lowest value or changes,
+- the **Trends**, from any value and with **Show trend** in the month: the average of the last 7 days
+  for each day, of the last 14 for weight and VO2max, over 1 to 12 months, above the kilometres run and
+  walked per week,
 - the **Connections**: the [paired Mac](#with-the-mac) with the last sync, and Apple Health with the
   last read. The settings, **Connect** at Garmin Connect and Strava, and **Choose** for TCX and GPX
   files are there as designed but do nothing yet.
 
 It stores what it has read in a database on the iPhone and shows that at once when it starts. Turning
 to another day, week or month shows what is stored; only one that began after the last read is read
-then. The app reads when it opens or comes back
-from the background, when you pull down and with the button beside the title:
+then. Until a new day is read, the last values are there with their date, but not yet its steps. The app
+reads when it opens or comes back from the background, when you pull down and with the button beside the title:
 
 - **The first time** it reads all activities, without route and heart rate, month by month from the
-  newest to the oldest, and the daily values of the last 14 days. A bar shows how far it is; each
-  month is there as soon as it is stored. If this is interrupted, it goes on from there. If it finds
-  no activity at all, the access can have been missing: as soon as one from 30 days before that read
-  or later is there, the earlier ones are read once more.
+  newest to the oldest, and the daily values: first the last 14 days, then quarter by quarter back to
+  September 2014, when Apple Health appeared. A bar shows how far it is; each month is there as soon
+  as it is stored. If this is interrupted, it goes on from there. If it finds no activity at all, the
+  access can have been missing: as soon as one from 30 days before that read or later is there, the
+  earlier ones are read once more.
 - **After that** it reads the activities from 30 days before the last read on, as the watch and other
-  apps can write them late, and each kind of daily value from its last stored day, or for the last
-  14 days if there is none. An activity that is no longer in Apple Health is removed if it lies in
+  apps can write them late, and each kind of daily value from 7 days before its last one, or for the
+  last 14 days if there is none. An activity that is no longer in Apple Health is removed if it lies in
   that time. What is added or deleted with an earlier date is not noticed.
+- **The course of a day** (steps per hour, when you slept) and the steps in training are read when the
+  day or its week is shown, together with the hours of the 60 days before it that are missing. They are
+  stored until the daily values of that day are read again.
 - **Route and heart rate** of an activity are read once, when the activity or its day is shown. Only
   if there were none they are looked for again.
 
@@ -114,8 +134,10 @@ Local Network.
 - `lib/health/period.dart`: the activities of a day, a week (from Monday) or a month and their
   totals.
 - `lib/health/health_store.dart`: the database, with [sqflite](https://pub.dev/packages/sqflite):
-  activities, daily values, how far they were read, which activities are new and which were deleted.
+  activities, daily values, the course of days, how far they were read, which activities are new and which were deleted.
 - `lib/health/health_reader.dart`: what is read from Apple Health, and when it is read again.
+- `lib/health/daily.dart`: what is calculated from the daily values: what is usual, averages, everyday
+  and training steps, trends. `day_reader.dart` reads the course of a day.
 - `lib/health/health_controller.dart`: what the screens show, and when the app reads.
 - `lib/health/values.dart`: pace, speed, elevation gain, heart rate range and the gaps of a route.
 - `lib/health/course.dart`: which curves an activity has and their points. `track.dart` and
@@ -147,7 +169,7 @@ Local Network.
 ```sh
 flutter pub get
 flutter analyze && flutter test   # also on Linux
-flutter test --update-goldens test/activity_golden_test.dart test/analysis_golden_test.dart test/connections_golden_test.dart test/golden_test.dart   # Linux only
+flutter test --update-goldens test/activity_golden_test.dart test/analysis_golden_test.dart test/connections_golden_test.dart test/daily_values_golden_test.dart test/golden_test.dart   # Linux only
 ```
 
 `test/goldens` shows screens at 390 x 844 in light and dark, with made-up values, to compare with
