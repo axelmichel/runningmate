@@ -40,8 +40,8 @@ typedef DayCourse = ({
 });
 
 /// What was read from Apple Health, in a database on the iPhone. `mac/mac_store.dart` keeps there
-/// what the paired Mac has, `profile/profile_store.dart` what the user entered, `map/map_store.dart`
-/// the map.
+/// what the paired Mac has, `providers/provider_store.dart` what the providers have,
+/// `profile/profile_store.dart` what the user entered, `map/map_store.dart` the map.
 ///
 /// Apple Health answers with nothing both when there is nothing and when it may not be read.
 /// So nothing is taken away because of an answer that is empty altogether.
@@ -59,7 +59,7 @@ class HealthStore {
         ),
       );
 
-  static const version = 7;
+  static const version = 8;
 
   final Future<Database> Function() _open;
   final DateTime Function() now;
@@ -121,7 +121,48 @@ class HealthStore {
         await _createSummaries(transaction);
         await _createGoals(transaction);
         await _createMap(transaction);
+        await _createProviders(transaction);
       });
+
+  /// What an activity is called elsewhere, and how the providers were set up, see
+  /// `providers/provider_store.dart`.
+  ///
+  /// A copy is the same recording at a `place` (a provider or Apple Health) under `place_id`, which is
+  /// empty if the provider did not say it. The activity with `source` and `id` stands for it. If that
+  /// one is not there, it was deleted: the copy stays, so that it does not come back.
+  ///
+  /// `app` is what wrote a copy to Apple Health, and `seen` whether Apple Health had that copy in a
+  /// read since the pairing, both as for an activity. `compared` is whether it is settled which
+  /// version of a provider's activity stays; it is not while the activity may not be imported.
+  static Future<void> _createProviders(DatabaseExecutor database) async {
+    await database.execute('''
+      CREATE TABLE copies (
+        place TEXT NOT NULL,
+        place_id TEXT NOT NULL,
+        recorded_ms INTEGER NOT NULL,
+        source TEXT NOT NULL,
+        id TEXT NOT NULL,
+        how TEXT NOT NULL,
+        at_ms INTEGER,
+        app TEXT NOT NULL,
+        seen INTEGER NOT NULL,
+        compared INTEGER NOT NULL,
+        PRIMARY KEY (place, place_id, recorded_ms, source, id)
+      )''');
+    await database.execute(
+      'CREATE INDEX copies_by_activity ON copies (source, id)',
+    );
+    await database.execute('''
+      CREATE TABLE providers (
+        id TEXT PRIMARY KEY,
+        imports INTEGER NOT NULL,
+        exports INTEGER NOT NULL,
+        sports TEXT NOT NULL,
+        since_ms INTEGER NOT NULL,
+        listed_ms INTEGER,
+        synced_ms INTEGER
+      )''');
+  }
 
   /// The tiles of the map as they were loaded, and the pictures of routes on it, see
   /// `map/map_store.dart`. A picture is gone as soon as the route changes or the activity is
@@ -270,7 +311,7 @@ class HealthStore {
 
   /// Version 2 adds what the exchange with the Mac needs, version 3 the course of a day,
   /// version 4 the profile, version 5 the summaries, version 6 the goals of the Mac,
-  /// version 7 the map. sqflite runs this in a transaction.
+  /// version 7 the map, version 8 the providers. sqflite runs this in a transaction.
   static Future<void> upgrade(Database database, int from, int to) async {
     if (from < 2) await _addExchange(database);
     if (from < 3) await _createCourses(database);
@@ -278,6 +319,7 @@ class HealthStore {
     if (from < 5) await _createSummaries(database);
     if (from < 6) await _createGoals(database);
     if (from < 7) await _createMap(database);
+    if (from < 8) await _createProviders(database);
   }
 
   static Future<void> _addExchange(Database database) async {
@@ -322,28 +364,142 @@ class HealthStore {
   }
 
   /// The activities that start in the range, or all of them, without route and heart rate.
-  Future<List<Workout>> activities([DateTime? from, DateTime? to]) async => [
-    for (final row in await (await database).query(
+  Future<List<Workout>> activities([DateTime? from, DateTime? to]) async {
+    final rows = await (await database).query(
       'activities',
       columns: listed,
       where: from == null || to == null ? null : _inRange,
       whereArgs: from == null || to == null ? null : _range(from, to),
-    ))
-      fromRow(row),
-  ];
+    );
+    final copies = <String, List<Copy>>{};
+    for (final row in await (await database).query('copies')) {
+      copies.putIfAbsent(_activityOf(row).key, () => []).add((
+        place: row['place']! as String,
+        how: HowThere.values.byName(row['how']! as String),
+        at: timeOf(row['at_ms']),
+        app: row['app']! as String,
+      ));
+    }
+    return [
+      for (final row in rows)
+        fromRow(row, copies: copies[_activityOf(row).key] ?? const []),
+    ];
+  }
+
+  static Origin _activityOf(Map<String, Object?> row) =>
+      Origin(row['source']! as String, row['id']! as String);
 
   /// Whether any activity is stored that Apple Health had when it was last read, in the range or
-  /// at all.
-  Future<bool> hasFromHealth([DateTime? from, DateTime? to]) async =>
-      (await (await database).query(
+  /// at all, also if the version of a provider stands for it.
+  Future<bool> hasFromHealth([DateTime? from, DateTime? to]) async {
+    final isAll = from == null || to == null;
+    final range = isAll ? null : _range(from, to);
+    final own = await (await database).query(
+      'activities',
+      columns: const ['id'],
+      where: isAll ? 'in_health = 1' : 'in_health = 1 AND $_inRange',
+      whereArgs: range,
+      limit: 1,
+    );
+    if (own.isNotEmpty) return true;
+    return (await (await database).query(
+      'copies',
+      columns: const ['place_id'],
+      where:
+          "place = '$_source' AND $stands"
+          '${isAll ? '' : ' AND recorded_ms >= ? AND recorded_ms < ?'}',
+      whereArgs: range,
+      limit: 1,
+    )).isNotEmpty;
+  }
+
+  /// The activities that were imported from a provider and not changed on the Mac since, with what
+  /// their versions have.
+  Future<List<(Workout, {bool hasRoute, bool hasHeartRate})>> imported() async {
+    String has(String column) =>
+        "($column IS NOT NULL AND $column <> '[]') AS has_$column";
+    return [
+      for (final row in await (await database).query(
         'activities',
-        columns: const ['id'],
-        where: from == null || to == null
-            ? 'in_health = 1'
-            : 'in_health = 1 AND $_inRange',
-        whereArgs: from == null || to == null ? null : _range(from, to),
-        limit: 1,
-      )).isNotEmpty;
+        columns: [...listed, has('route'), has('heart_rate')],
+        where: '$importedHere AND from_mac = 0 AND mac_state IS NOT ?',
+        whereArgs: [MacState.there.name],
+      ))
+        (
+          fromRow(row),
+          hasRoute: row['has_route'] == 1,
+          hasHeartRate: row['has_heart_rate'] == 1,
+        ),
+    ];
+  }
+
+  /// Whether the activity of a row of `copies` is still there.
+  static const stands =
+      'EXISTS (SELECT 1 FROM activities WHERE activities.source = copies.source '
+      'AND activities.id = copies.id)';
+
+  /// Whether an activity was imported from a provider by this iPhone.
+  static const importedHere =
+      'EXISTS (SELECT 1 FROM copies WHERE copies.source = activities.source '
+      'AND copies.id = activities.id AND copies.place = activities.source '
+      'AND copies.place_id = activities.id)';
+
+  /// The activity that stands for [origin]; null if there is none, or it was deleted.
+  static Future<Origin?> standsFor(
+    DatabaseExecutor database,
+    Origin origin,
+  ) async => switch ((await database.query(
+    'copies',
+    where: 'place = ? AND place_id = ? AND $stands',
+    whereArgs: [origin.source, origin.id],
+  )).firstOrNull) {
+    final row? => _activityOf(row),
+    null => null,
+  };
+
+  /// From now on the activity [to] stands for what [from] did.
+  static void moveCopies(Batch batch, String from, String to) =>
+      batch.rawUpdate(
+        'UPDATE OR REPLACE copies SET source = ?, id = ? WHERE $isId',
+        [...idArgs(to), ...idArgs(from)],
+      );
+
+  /// Notes that the activity [of] is [origin], too, in the place of what was known of that.
+  static void addCopy(
+    Batch batch,
+    Origin origin, {
+    required String of,
+    required DateTime recorded,
+    required HowThere how,
+    DateTime? at,
+    String app = '',
+    bool compared = true,
+  }) {
+    final [source, id] = idArgs(of);
+    batch
+      ..delete(
+        'copies',
+        where:
+            'place = ? AND place_id = ?${origin.id.isEmpty ? ' AND $isId' : ''}',
+        whereArgs: [
+          origin.source,
+          origin.id,
+          if (origin.id.isEmpty) ...[source, id],
+        ],
+      )
+      ..insert('copies', {
+        'place': origin.source,
+        'place_id': origin.id,
+        'recorded_ms': recorded.millisecondsSinceEpoch,
+        'source': source,
+        'id': id,
+        'how': how.name,
+        'at_ms': at?.millisecondsSinceEpoch,
+        'app': app,
+        'seen': 1,
+        'compared': compared ? 1 : 0,
+      });
+  }
 
   /// The columns of [fromRow].
   static const listed = [
@@ -362,7 +518,11 @@ class HealthStore {
     'mac_at_ms',
   ];
 
-  static Workout fromRow(Map<String, Object?> row) => Workout(
+  static Workout fromRow(
+    Map<String, Object?> row, {
+    List<Copy> copies = const [],
+  }) => Workout(
+    copies: copies,
     id: Origin(row['source']! as String, row['id']! as String).key,
     sport: row['sport']! as String,
     start: timeOf(row['start_ms'])!,
@@ -392,32 +552,88 @@ class HealthStore {
   /// it was deleted there and is removed, unless nothing was found at all. It stays if Apple Health
   /// has not had it since the pairing: a new iPhone gets its activities from iCloud little by
   /// little. The Mac hears of a deletion only if Apple Health has no other copy of the recording.
+  /// This also holds for a recording that is here in the version of a provider or the Mac, so that
+  /// it does not matter which one came first.
   /// What was deleted on the Mac stays away. From [from] on, all is stored then. [readAt] is when it was read, for a read
   /// up to the present.
+  ///
+  /// A provider's version stands for the same recording in Apple Health, except for the ids in
+  /// [richer], see `providers/provider_store.dart`. What the app of a provider wrote, by its bundle
+  /// identifier in [providerApps], is left out if this provider has the recording: also with another
+  /// distance, if it starts like the same file.
   Future<void> mergeActivities(
     DateTime from,
     DateTime to,
     List<Workout> found, {
     DateTime? readAt,
+    Set<String> richer = const {},
+    Map<String, String> providerApps = const {},
   }) async => (await database).transaction((transaction) async {
     final state = await stateOf(transaction);
     final batch = transaction.batch();
     final ids = {for (final activity in found) activity.id};
     final known = <Object?>{};
     // Those from elsewhere: one Apple Health has now, too, is not shown twice.
-    final others = <(Workout, Object?)>[];
+    final others = <(Workout, Map<String, Object?>)>[];
+    // What other activities stand for, and which ones.
+    final copies = {
+      for (final row in await transaction.query(
+        'copies',
+        where: 'place = ?',
+        whereArgs: const [_source],
+      ))
+        row['place_id']! as String: (
+          of: _activityOf(row).key,
+          recorded: timeOf(row['recorded_ms'])!,
+          seen: row['seen'] == 1,
+        ),
+    };
+    // What each provider has, with the start it has there.
+    final atProviders = <String, List<(Workout, DateTime)>>{};
+    for (final row in await transaction.rawQuery(
+      'SELECT copies.place, copies.recorded_ms AS recorded_there, '
+      '${[for (final column in listed) 'activities.$column'].join(', ')} FROM copies '
+      'JOIN activities ON activities.source = copies.source AND activities.id = copies.id '
+      "WHERE copies.how <> '${HowThere.refused.name}' AND copies.place <> '$_source'",
+    )) {
+      atProviders.putIfAbsent(row['place']! as String, () => []).add((
+        fromRow(row),
+        timeOf(row['recorded_there'])!,
+      ));
+    }
+    // What is removed below, and which activity then stands for it, if any.
+    final removed = <String, String?>{};
+    String? standing(String id) {
+      String? now = id;
+      while (now != null && removed.containsKey(now)) {
+        now = removed[now];
+      }
+      return now;
+    }
+
+    // The new ones that do.
+    final takingOver = <String>{};
+    final elsewhere = <String, Map<String, Object?>>{};
     final gone = <Map<String, Object?>>[];
     if (found.isNotEmpty) {
       for (final row in await transaction.query(
         'activities',
-        columns: const [...listed, 'recorded_ms', 'mac_key', 'is_new', 'seen'],
+        columns: const [
+          ...listed,
+          'recorded_ms',
+          'mac_key',
+          'is_new',
+          'seen',
+          'from_mac',
+        ],
         // Not by the start, which can have been edited on the Mac.
         where: 'source <> ? OR in_health = 1 AND recorded_ms >= ? AND recorded_ms < ?',
         whereArgs: [_source, ..._range(from, to)],
       )) {
         final activity = fromRow(row);
         if (row['source'] != _source) {
-          others.add((activity, row['is_new']));
+          others.add((activity, row));
+          elsewhere[activity.id] = row;
         } else if (ids.contains(activity.id)) {
           known.add(activity.id);
         } else {
@@ -463,25 +679,51 @@ class HealthStore {
           where: 'in_health = 1',
         ))
           if (!goneIds.contains(row['id'])) (fromRow(row), _onMac(row)),
+      ];
+      // One that another activity stands for only counts if that one goes, too.
+      final added = [
         for (final activity in found)
           if (!known.contains(activity.id) &&
-              !deletedOnMac.contains(activity.id))
-            (activity, null),
+              !deletedOnMac.contains(activity.id) &&
+              (copies[activity.id] == null ||
+                  goneIds.contains(copies[activity.id]!.of)))
+            activity,
       ];
+      void replace(Workout activity, String by) {
+        moveCopies(batch, activity.id, by);
+        removed[activity.id] = by;
+      }
+
       for (final row in gone) {
         final activity = fromRow(row);
         final onMac = _onMac(row);
-        final hasCopy = left.any(
-          (other) => onMac != null && other.$2 != null
-              ? onMac == other.$2
-              : sameRecording(activity, other.$1),
-        );
-        if (hasCopy) {
+        final next =
+            added
+                .where((other) => copies[other.id]?.of == activity.id)
+                .firstOrNull ??
+            added.where((other) => sameRecording(activity, other)).firstOrNull;
+        final copy =
+            left
+                .where(
+                  (other) => onMac != null && other.$2 != null
+                      ? onMac == other.$2
+                      : sameRecording(activity, other.$1),
+                )
+                .firstOrNull
+                ?.$1 ??
+            next;
+        // It was written again with other values.
+        final rewritten = added
+            .where((other) => startsLikeFile(other.start, activity.start))
+            .firstOrNull;
+        if (copy != null) {
           batch.delete(
             'activities',
             where: isId,
             whereArgs: idArgs(activity.id),
           );
+          replace(activity, copy.id);
+          if (identical(copy, next)) takingOver.add(copy.id);
         } else if (row['seen'] == 0) {
           batch.update(
             'activities',
@@ -490,20 +732,76 @@ class HealthStore {
             whereArgs: idArgs(activity.id),
           );
         } else {
+          // The values are too different for the Mac to see that it is the same.
           delete(batch, row, byMac: false);
+          if (rewritten != null) {
+            replace(activity, rewritten.id);
+            takingOver.add(rewritten.id);
+          } else {
+            removed[activity.id] = null;
+          }
         }
       }
     }
+    // The activities that stand for a new one.
+    final copied = <String>{};
     for (final activity in found) {
       if (deletedOnMac.contains(activity.id)) continue;
-      final copy = known.contains(activity.id)
+      final isKnown = known.contains(activity.id);
+      final isRicher = richer.contains(activity.id);
+      final takesOver = takingOver.contains(activity.id);
+      // Also if the one that stood for it was deleted.
+      if (copies[activity.id] case final copy?
+          when !isKnown && !isRicher && !takesOver) {
+        if (!copy.seen) {
+          batch.update(
+            'copies',
+            const {'seen': 1},
+            where: 'place = ? AND place_id = ?',
+            whereArgs: idArgs(activity.id),
+          );
+        }
+        continue;
+      }
+      final copy = isKnown
           ? null
           : others
                 .where((other) => sameRecording(other.$1, activity))
                 .firstOrNull;
+      final standsAlready = isKnown || isRicher || takesOver
+          ? null
+          : _writtenFrom(
+                  activity,
+                  atProviders[providerApps[activity.sourceId]] ?? const [],
+                  standing,
+                ) ??
+                (copy != null && copy.$2['from_mac'] == 0 ? copy.$1.id : null);
+      if (standsAlready != null) {
+        copied.add(standsAlready);
+        addCopy(
+          batch,
+          activity.origin,
+          of: standsAlready,
+          recorded: activity.start,
+          how: HowThere.there,
+          app: activity.sourceId,
+        );
+        continue;
+      }
+      // The Mac need not have one of a provider.
+      final isOnMac = copy != null && copy.$2['from_mac'] == 1;
       if (copy != null) {
         others.remove(copy);
         batch.delete('activities', where: isId, whereArgs: idArgs(copy.$1.id));
+        moveCopies(batch, copy.$1.id, activity.id);
+        removed[copy.$1.id] = activity.id;
+      }
+      if (copies.containsKey(activity.id)) {
+        batch.delete(
+          'copies',
+          where: 'place = ? AND place_id = ?',
+          whereArgs: idArgs(activity.id),
+        );
       }
       // One that is known keeps its label, route and heart rate.
       batch.rawInsert(
@@ -535,15 +833,48 @@ class HealthStore {
           activity.energyKcal,
           activity.sourceId,
           activity.sourceName,
-          copy?.$2 ?? state[marksNew] ?? 0,
+          copy?.$2['is_new'] ?? state[marksNew] ?? 0,
           activity.start.millisecondsSinceEpoch,
           // Not now: after a new installation it would seem newer than what the Mac has.
           seconds(activity.end),
-          copy == null ? null : MacState.there.name,
-          copy?.$1.id,
+          isOnMac ? MacState.there.name : null,
+          isOnMac ? copy.$1.id : null,
           seconds(now()),
         ],
       );
+    }
+    // What is gone there is no copy any more.
+    if (found.isNotEmpty) {
+      bool isGone(String id, DateTime recorded) =>
+          !ids.contains(id) &&
+          !recorded.isBefore(from) &&
+          recorded.isBefore(to);
+      for (final MapEntry(key: id, value: (:of, :recorded, :seen))
+          in copies.entries) {
+        if (!isGone(id, recorded)) continue;
+        batch.delete(
+          'copies',
+          where: 'place = ? AND place_id = ?',
+          whereArgs: [_source, id],
+        );
+        // The recording is only gone with its last copy there.
+        final row = elsewhere[of];
+        if (!seen ||
+            row == null ||
+            removed.containsKey(of) ||
+            copied.contains(of) ||
+            copies.entries.any(
+              (other) =>
+                  other.value.of == of &&
+                  !isGone(other.key, other.value.recorded),
+            ) ||
+            // Written again with other values.
+            found.any((other) => startsLikeFile(other.start, recorded))) {
+          continue;
+        }
+        delete(batch, row, byMac: false);
+        removed[of] = null;
+      }
     }
     await batch.commit(noResult: true);
     final stored = state[_activitiesFrom];
@@ -558,6 +889,25 @@ class HealthStore {
       }
     }
   });
+
+  /// The one of [there], what a provider has, that its app wrote to Apple Health as [written]; null
+  /// if there is none. [standing] says which activity stands for it now.
+  static String? _writtenFrom(
+    Workout written,
+    List<(Workout, DateTime)> there,
+    String? Function(String id) standing,
+  ) {
+    for (final isIt in <bool Function(Workout, DateTime)>[
+      (_, start) => startsLikeFile(start, written.start),
+      (activity, _) => sameRecording(activity, written),
+    ]) {
+      for (final (activity, start) in there) {
+        if (!isIt(activity, start)) continue;
+        if (standing(activity.id) case final id?) return id;
+      }
+    }
+    return null;
+  }
 
   static int seconds(DateTime time) => time.millisecondsSinceEpoch ~/ 1000;
 

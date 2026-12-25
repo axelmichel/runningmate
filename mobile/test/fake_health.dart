@@ -105,12 +105,16 @@ class FakeHealth implements HealthSource {
   /// While set, reading routes waits for it.
   Completer<void>? detailsGate;
 
+  /// Called when routes are read.
+  Future<void> Function()? onRoutes;
+
   /// Thrown when routes are read.
   Exception? routesError;
 
   @override
   Future<List<HealthRoute>> routes(DateTime from, DateTime to) async {
     routeReads++;
+    await onRoutes?.call();
     await detailsGate?.future;
     if (routesError case final error?) throw error;
     return [

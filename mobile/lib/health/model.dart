@@ -44,6 +44,24 @@ enum MacState {
 /// [at] is when it was sent or received; null if the Mac had it already, or has not got it.
 typedef MacCopy = ({MacState state, DateTime? at});
 
+/// What is known of an activity at a provider, or of its copy in Apple Health.
+enum HowThere {
+  /// It came from there.
+  imported,
+
+  /// It was there already.
+  there,
+  uploaded,
+
+  /// The provider could not use it. It is not there.
+  refused,
+}
+
+/// An activity at another [place], named as in [Origin.source]. [at] is when it was transferred;
+/// null if it was not. [app] is the bundle identifier of what wrote it to Apple Health; empty for a
+/// provider.
+typedef Copy = ({String place, HowThere how, DateTime? at, String app});
+
 class Workout {
   const Workout({
     required this.id,
@@ -60,6 +78,7 @@ class Workout {
     this.heartRateSource,
     this.inHealth = true,
     this.mac,
+    this.copies = const [],
   });
 
   /// The [Origin.key]: the identifier Apple Health gives the workout, or one with its source.
@@ -72,6 +91,9 @@ class Workout {
 
   /// Null as long as it was not exchanged with the paired Mac.
   final MacCopy? mac;
+
+  /// Where else it is known to be; only in lists of activities.
+  final List<Copy> copies;
 
   /// Lower-case name of the workout type, e.g. `running`.
   final String sport;
@@ -119,6 +141,7 @@ class Workout {
     heartRateSource: heartRateSource,
     inHealth: inHealth,
     mac: mac,
+    copies: copies,
   );
 }
 

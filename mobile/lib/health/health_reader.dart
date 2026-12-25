@@ -6,6 +6,7 @@ import 'health_store.dart';
 import 'model.dart';
 import 'period.dart';
 import 'routes.dart';
+import 'same_recording.dart';
 
 /// How many days of daily values are read first; the earlier ones follow quarter by quarter.
 const recentDays = 14;
@@ -56,8 +57,9 @@ DateTime firstRecentDay(DateTime today) => _daysBefore(today, recentDays - 1);
 Future<DateTime?> refreshActivities(
   HealthSource source,
   HealthStore store,
-  DateTime now,
-) async {
+  DateTime now, {
+  Map<String, String> providerApps = const {},
+}) async {
   final last = (await store.readSoFar()).activitiesReadAt ?? now;
   final from = _daysBefore(_earlier(last, now), lateArrivalDays);
   // An activity can be a little later than the clock says.
@@ -68,17 +70,68 @@ Future<DateTime?> refreshActivities(
   if (found.isNotEmpty && !await store.hasFromHealth()) {
     await store.startAnew();
   }
-  await store.mergeActivities(from, to, found, readAt: now);
+  await store.mergeActivities(
+    from,
+    to,
+    found,
+    readAt: now,
+    richer: await _richer(source, store, found, providerApps),
+    providerApps: providerApps,
+  );
   final missing = found.isEmpty && await store.hasFromHealth(from, to);
   return missing ? null : from;
+}
+
+/// How complete the version of a recording is: of several, the one with route and heart rate wins,
+/// and the route counts more. If both are as complete, the one that is here already stays.
+int completeness({required bool hasRoute, required bool hasHeartRate}) =>
+    (hasRoute ? 2 : 0) + (hasHeartRate ? 1 : 0);
+
+/// The ids of those in [found] that are more complete than the version of a provider that is stored
+/// of the same recording. What the provider's own app wrote is never.
+Future<Set<String>> _richer(
+  HealthSource source,
+  HealthStore store,
+  List<Workout> found,
+  Map<String, String> providerApps,
+) async {
+  if (found.isEmpty) return const {};
+  final incomplete = [
+    for (final (activity, :hasRoute, :hasHeartRate) in await store.imported())
+      if (!hasRoute || !hasHeartRate)
+        (
+          activity,
+          completeness(hasRoute: hasRoute, hasHeartRate: hasHeartRate),
+        ),
+  ];
+  final richer = <String>{};
+  for (final workout in found) {
+    final stored = incomplete
+        .where(
+          (other) =>
+              providerApps[workout.sourceId] != other.$1.origin.source &&
+              sameRecording(other.$1, workout),
+        )
+        .firstOrNull;
+    if (stored == null) continue;
+    final route = await _findRoutes(source, store, workout);
+    final heartRate = await _findHeartRate(source, workout);
+    final own = completeness(
+      hasRoute: route.any((part) => part.points.isNotEmpty),
+      hasHeartRate: heartRate.points.isNotEmpty,
+    );
+    if (own > stored.$2) richer.add(workout.id);
+  }
+  return richer;
 }
 
 /// Continues the first read, from the newest activities to the oldest: reads and stores the month
 /// before what is stored. Returns from when to when it was read, null if there is nothing left.
 Future<({DateTime from, DateTime to})?> readEarlier(
   HealthSource source,
-  HealthStore store,
-) async {
+  HealthStore store, {
+  Map<String, String> providerApps = const {},
+}) async {
   final soFar = await store.readSoFar();
   if (allRead(soFar)) return null;
   final to = soFar.activitiesFrom!;
@@ -86,7 +139,14 @@ Future<({DateTime from, DateTime to})?> readEarlier(
   final from = last.isBefore(_firstMonth)
       ? _beginning
       : DateTime(last.year, last.month);
-  await store.mergeActivities(from, to, await source.workouts(from, to));
+  final found = await source.workouts(from, to);
+  await store.mergeActivities(
+    from,
+    to,
+    found,
+    richer: await _richer(source, store, found, providerApps),
+    providerApps: providerApps,
+  );
   return (from: from, to: to);
 }
 
@@ -210,7 +270,12 @@ Future<List<HealthRoute>> _findRoutes(
   for (final route in routes) {
     if (route.end.isAfter(last)) last = route.end;
   }
-  final near = await store.activities(from, last);
+  final stored = await store.activities(from, last);
+  final near = [
+    ...stored,
+    // Before it is stored, too.
+    if (!stored.any((other) => other.id == workout.id)) workout,
+  ];
   final matches = matchRoutes([
     for (final other in near)
       HealthEntry(
@@ -230,20 +295,26 @@ Future<HeartRate> _readHeartRate(
   Workout workout,
 ) async {
   if (await store.heartRate(workout.id) case final stored?) return stored;
+  final heartRate = await _findHeartRate(source, workout);
+  if (heartRate.points.isNotEmpty) {
+    await store.saveHeartRate(workout.id, heartRate);
+  }
+  return heartRate;
+}
+
+Future<HeartRate> _findHeartRate(HealthSource source, Workout workout) async {
   final samples = _heartRateOf(
     workout,
     await source.samples(HealthKind.heartRate, workout.start, workout.end),
   );
   final measuredByOther =
       samples.isNotEmpty && samples.first.sourceId != workout.sourceId;
-  final heartRate = (
+  return (
     points: [
       for (final sample in samples) HeartRatePoint(sample.start, sample.value),
     ],
     source: measuredByOther ? samples.first.sourceName : null,
   );
-  if (samples.isNotEmpty) await store.saveHeartRate(workout.id, heartRate);
-  return heartRate;
 }
 
 /// The heart rate of one source, oldest first; never a mix of two devices. Of the sources that

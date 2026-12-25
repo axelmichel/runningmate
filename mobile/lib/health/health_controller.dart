@@ -71,11 +71,19 @@ enum HealthAccess {
 
 /// Shows what is stored, and reads from Apple Health what is new since.
 class HealthController extends ChangeNotifier {
-  HealthController(this._source, this._store, {this.now = DateTime.now});
+  HealthController(
+    this._source,
+    this._store, {
+    this.now = DateTime.now,
+    this._providerApps = const {},
+  });
 
   final HealthSource _source;
   final HealthStore _store;
   final DateTime Function() now;
+
+  /// See [HealthStore.mergeActivities].
+  final Map<String, String> _providerApps;
   late final _summaries = SummaryReader(_source, _store);
 
   Future<void>? _running;
@@ -105,12 +113,17 @@ class HealthController extends ChangeNotifier {
     if (_error is HealthAccessDenied) return HealthAccess.denied;
     if (_activitiesGone || _mayNotRead.isNotEmpty) return HealthAccess.doubtful;
     // Those only the Mac has say nothing about Apple Health, even if they were in it once.
-    if (_activities.any((a) => a.inHealth) || !_history.isEmpty) {
+    if (_activities.any(_wasInHealth) || !_history.isEmpty) {
       return HealthAccess.given;
     }
     // The daily values take fewer steps than the activities, so they are read by then, too.
     return allRead(_soFar) ? HealthAccess.doubtful : HealthAccess.unknown;
   }
+
+  /// Whether Apple Health has it, maybe in another version than the one that is stored.
+  static bool _wasInHealth(Workout activity) =>
+      activity.inHealth ||
+      activity.copies.any((copy) => copy.place == Origin.health);
 
   /// All that are stored, in any order.
   List<Workout> get allActivities => _activities;
@@ -267,8 +280,9 @@ class HealthController extends ChangeNotifier {
   /// Shows the week or month [steps] after the shown one, or before it if negative: its last day.
   void turn(int steps) => show(day: _shown.turned(steps));
 
-  /// The app is shown, after a start or from the background: shows what is stored, then reads.
-  Future<void> comeBack() async {
+  /// The app is shown, after a start or from the background: shows what is stored, then reads, with
+  /// [read] if there is more to read than Apple Health.
+  Future<void> comeBack({Future<void> Function()? read}) async {
     try {
       await _open();
       await _store.show(now(), allRead: allRead(_soFar));
@@ -277,7 +291,7 @@ class HealthController extends ChangeNotifier {
     } on Exception {
       // The read says why, as it needs the store too.
     }
-    await refresh();
+    await (read ?? refresh)();
   }
 
   /// The app goes to the background.
@@ -324,7 +338,7 @@ class HealthController extends ChangeNotifier {
     return _running = _readUntilCurrent();
   }
 
-  /// Shows what is stored now, after the exchange with the Mac.
+  /// Shows what is stored now, after an exchange with the Mac or a provider.
   Future<void> reload() async {
     await _running;
     await _open();
@@ -360,7 +374,12 @@ class HealthController extends ChangeNotifier {
       await _source.requestAccess();
       final at = now();
       _mayNotRead = await refreshDays(_source, _store, at);
-      final from = await refreshActivities(_source, _store, at);
+      final from = await refreshActivities(
+        _source,
+        _store,
+        at,
+        providerApps: _providerApps,
+      );
       _activitiesGone = from == null;
       await _updateDays();
       _activities = await _store.activities();
@@ -374,7 +393,11 @@ class HealthController extends ChangeNotifier {
       var daysLeft = true;
       while ((activitiesLeft || daysLeft) && !_again) {
         if (activitiesLeft) {
-          final read = await readEarlier(_source, _store);
+          final read = await readEarlier(
+            _source,
+            _store,
+            providerApps: _providerApps,
+          );
           activitiesLeft = read != null;
           if (read != null) {
             _activities = [
