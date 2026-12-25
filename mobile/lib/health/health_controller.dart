@@ -7,6 +7,7 @@ import 'health_source.dart';
 import 'health_store.dart';
 import 'model.dart';
 import 'period.dart';
+import 'summary_reader.dart';
 
 /// Which day, week or month is shown of the activities or the daily values.
 class ShownPeriod {
@@ -59,6 +60,7 @@ class HealthController extends ChangeNotifier {
   final HealthSource _source;
   final HealthStore _store;
   final DateTime Function() now;
+  late final _summaries = SummaryReader(_source, _store);
 
   Future<void>? _running;
   bool _again = false;
@@ -380,6 +382,31 @@ class HealthController extends ChangeNotifier {
     _soFar = await _store.readSoFar();
     _newIds = await _store.newIds();
   }
+
+  /// Whether all activities since [from] were read, or all there are if it is null.
+  bool hasActivitiesSince(DateTime? from) =>
+      allRead(_soFar) ||
+      from != null && _soFar.activitiesFrom?.isAfter(from) == false;
+
+  /// The summaries of the activities from [from], or the first one if it is null, up to one that
+  /// starts at [upTo]. Those that are missing are read as long as [goOn] says so.
+  Future<List<PastActivity>> summaries({
+    required DateTime? from,
+    required DateTime upTo,
+    required bool Function() goOn,
+    void Function(SummariesRead read)? onRead,
+  }) => _summaries.read(
+    [
+      for (final activity in _activities)
+        if (!activity.start.isAfter(upTo) &&
+            (from == null || !activity.start.isBefore(from)))
+          activity,
+    ],
+    now: now(),
+    reads: _reads,
+    goOn: goOn,
+    onRead: onRead,
+  );
 
   /// The route of [activity] alone, for its preview.
   Future<List<RoutePoint>> route(Workout activity) =>

@@ -145,6 +145,13 @@ void main() {
       day: [1, 2],
     }, start);
     expect((await store.courses(day, day))[day]!.hours, [1, 2]);
+    // And the summary of an activity, which goes with it.
+    await store.summarize('b', isFinal: true);
+    expect((await store.summaries()).keys, ['b']);
+    await store.mergeActivities(DateTime(2030), DateTime(2031), [
+      workout('c', start),
+    ]);
+    expect(await store.summaries(), isEmpty);
     // And so can the details.
     final profile = ProfileStore(store);
     expect((await profile.read(start)).isEmpty, isTrue);

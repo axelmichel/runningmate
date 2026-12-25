@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 
 import 'model.dart';
 import 'same_recording.dart';
+import 'splits.dart';
 
 /// A return after less than this in the background is not a new opening.
 const shortAbsence = Duration(minutes: 30);
@@ -57,7 +58,7 @@ class HealthStore {
         ),
       );
 
-  static const version = 4;
+  static const version = 5;
 
   final Future<Database> Function() _open;
   final DateTime Function() now;
@@ -81,6 +82,9 @@ class HealthStore {
 
   /// Set from the first opening on after which added activities can be told from older ones.
   static const marksNew = 'marks_new';
+
+  /// Followed by a column with route or heart rate: set once Apple Health had one of any activity.
+  static const _found = 'found_';
 
   static const _columnOf = {
     HealthKind.restingHeartRate: 'resting_heart_rate',
@@ -113,7 +117,38 @@ class HealthStore {
         );
         await _createCourses(transaction);
         await _createProfile(transaction);
+        await _createSummaries(transaction);
       });
+
+  /// The [Summary] of each activity, as JSON. It is gone as soon as something of the activity
+  /// changes that it was made from, or the activity is deleted.
+  static Future<void> _createSummaries(DatabaseExecutor database) async {
+    await database.execute('''
+      CREATE TABLE summaries (
+        source TEXT NOT NULL,
+        id TEXT NOT NULL,
+        summary TEXT NOT NULL,
+        PRIMARY KEY (source, id)
+      )''');
+    const forget =
+        'BEGIN DELETE FROM summaries WHERE source = OLD.source AND id = OLD.id; END';
+    await database.execute(
+      'CREATE TRIGGER summary_of_deleted AFTER DELETE ON activities $forget',
+    );
+    const madeFrom = [
+      'sport',
+      'start_ms',
+      'end_ms',
+      'in_health',
+      'route',
+      'heart_rate',
+    ];
+    await database.execute(
+      'CREATE TRIGGER summary_of_changed AFTER UPDATE ON activities '
+      'WHEN ${[for (final column in madeFrom) 'OLD.$column IS NOT NEW.$column'].join(' OR ')} '
+      '$forget',
+    );
+  }
 
   /// What the user entered in the settings, see `profile/profile_store.dart`. A detail that was
   /// removed has no value.
@@ -194,11 +229,12 @@ class HealthStore {
   }
 
   /// Version 2 adds what the exchange with the Mac needs, version 3 the course of a day,
-  /// version 4 the profile. sqflite runs this in a transaction.
+  /// version 4 the profile, version 5 the summaries. sqflite runs this in a transaction.
   static Future<void> upgrade(Database database, int from, int to) async {
     if (from < 2) await _addExchange(database);
     if (from < 3) await _createCourses(database);
     if (from < 4) await _createProfile(database);
+    if (from < 5) await _createSummaries(database);
   }
 
   static Future<void> _addExchange(Database database) async {
@@ -572,45 +608,71 @@ class HealthStore {
     final stored = rows.firstOrNull;
     final json = stored?[column] as String?;
     if (json == null) return null;
-    return (
-      [
-        for (final point in jsonDecode(json) as List<dynamic>)
-          (point as List<dynamic>).cast<num?>(),
-      ],
-      stored!['heart_rate_source'] as String?,
-    );
+    return (_pointsOf(json), stored!['heart_rate_source'] as String?);
   }
 
-  /// Does nothing if the activity was removed meanwhile. The version the Mac has lacks what was
-  /// found only now.
-  Future<void> _saveDetails(String id, Map<String, Object?> values) async {
-    final batch = (await database).batch()
-      ..update('activities', values, where: isId, whereArgs: idArgs(id))
-      ..rawUpdate(
-        'UPDATE activities SET found_s = MAX(?, mac_changed_s + 1) '
-        'WHERE $isId AND mac_changed_s IS NOT NULL',
-        [seconds(now()), ...idArgs(id)],
-      );
-    await batch.commit(noResult: true);
-  }
+  /// Stores what Apple Health has for [column] of an activity, and [more]. Does nothing to it if it
+  /// was removed meanwhile. The version the Mac has lacks what was found only now.
+  ///
+  /// With the very first one of all, access can have been missing until now: the summaries made
+  /// without any are forgotten. This happens once.
+  Future<void> _saveDetails(
+    String id,
+    String column,
+    String json, [
+    Map<String, Object?> more = const {},
+  ]) async => (await database).transaction((transaction) async {
+    await transaction.update(
+      'activities',
+      {column: json, ...more},
+      where: isId,
+      whereArgs: idArgs(id),
+    );
+    await transaction.rawUpdate(
+      'UPDATE activities SET found_s = MAX(?, mac_changed_s + 1) '
+      'WHERE $isId AND mac_changed_s IS NOT NULL',
+      [seconds(now()), ...idArgs(id)],
+    );
+    final found = '$_found$column';
+    if ((await stateOf(transaction)).containsKey(found)) return;
+    await setState(transaction, found, 1);
+    await transaction.delete(
+      'summaries',
+      where:
+          'EXISTS (SELECT 1 FROM activities WHERE activities.source = summaries.source '
+          'AND activities.id = summaries.id AND $column IS NULL)',
+    );
+  });
 
   /// Null if it was not read yet.
   Future<List<RoutePoint>?> route(String id) async =>
       switch (await _details(id, 'route')) {
-        (final points, _) => [
-          for (final [time, latitude, longitude, altitude] in points)
-            RoutePoint(
-              time: timeOf(time)!,
-              latitude: latitude!.toDouble(),
-              longitude: longitude!.toDouble(),
-              altitude: altitude?.toDouble(),
-            ),
-        ],
+        (final points, _) => _routeOf(points),
         null => null,
       };
 
+  static List<RoutePoint> _routeOf(List<List<num?>> points) => [
+    for (final [time, latitude, longitude, altitude] in points)
+      RoutePoint(
+        time: timeOf(time)!,
+        latitude: latitude!.toDouble(),
+        longitude: longitude!.toDouble(),
+        altitude: altitude?.toDouble(),
+      ),
+  ];
+
+  static List<HeartRatePoint> _beatsOf(List<List<num?>> points) => [
+    for (final [time, bpm] in points)
+      HeartRatePoint(timeOf(time)!, bpm!.toDouble()),
+  ];
+
+  static List<List<num?>> _pointsOf(String json) => [
+    for (final point in jsonDecode(json) as List<dynamic>)
+      (point as List<dynamic>).cast<num?>(),
+  ];
+
   Future<void> saveRoute(String id, List<RoutePoint> route) =>
-      _saveDetails(id, {'route': routeJson(route)});
+      _saveDetails(id, 'route', routeJson(route));
 
   static String routeJson(List<RoutePoint> route) => jsonEncode([
     for (final point in route)
@@ -623,22 +685,55 @@ class HealthStore {
   ]);
 
   /// Null if it was not read yet.
-  Future<HeartRate?> heartRate(String id) async =>
-      switch (await _details(id, 'heart_rate')) {
-        (final points, final source) => (
-          points: [
-            for (final [time, bpm] in points)
-              HeartRatePoint(timeOf(time)!, bpm!.toDouble()),
-          ],
-          source: source,
-        ),
-        null => null,
-      };
+  Future<HeartRate?> heartRate(String id) async => switch (await _details(
+    id,
+    'heart_rate',
+  )) {
+    (final points, final source) => (points: _beatsOf(points), source: source),
+    null => null,
+  };
 
-  Future<void> saveHeartRate(String id, HeartRate heartRate) =>
-      _saveDetails(id, {
-        'heart_rate': heartRateJson(heartRate.points),
-        'heart_rate_source': heartRate.source,
+  Future<void> saveHeartRate(String id, HeartRate heartRate) => _saveDetails(
+    id,
+    'heart_rate',
+    heartRateJson(heartRate.points),
+    {'heart_rate_source': heartRate.source},
+  );
+
+  /// Those that are stored, by the id of their activity.
+  Future<Map<String, Summary>> summaries() async => {
+    for (final row in await (await database).query('summaries'))
+      Origin(row['source']! as String, row['id']! as String).key:
+          Summary.fromJson(row['summary']! as String),
+  };
+
+  /// The summary of an activity from what is stored of it; null if it was removed meanwhile. It is
+  /// kept if route and heart rate are there, or if [isFinal]: nothing more is
+  /// expected.
+  Future<Summary?> summarize(String id, {required bool isFinal}) async =>
+      (await database).transaction((transaction) async {
+        final row = (await transaction.query(
+          'activities',
+          columns: const [...listed, 'route', 'heart_rate'],
+          where: isId,
+          whereArgs: idArgs(id),
+        )).firstOrNull;
+        if (row == null) return null;
+        final (route, beats) = (row['route'], row['heart_rate']);
+        final summary = summaryOf(
+          fromRow(row).withDetails(
+            route is String ? _routeOf(_pointsOf(route)) : const [],
+            beats is String ? _beatsOf(_pointsOf(beats)) : const [],
+          ),
+        );
+        if (isFinal || route != null && beats != null) {
+          await transaction.insert('summaries', {
+            'source': row['source'],
+            'id': row['id'],
+            'summary': summary.toJson(),
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+        return summary;
       });
 
   static String heartRateJson(List<HeartRatePoint> points) => jsonEncode([

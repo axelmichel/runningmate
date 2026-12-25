@@ -270,6 +270,44 @@ void main() {
     await expectNothingLeft();
   });
 
+  group('the summary for the trend', () {
+    /// The heart rates of the splits, as the analysis reads them.
+    Future<List<int>> beats() async => [
+      for (final (activity: _, :summary) in await shown.summaries(
+        from: null,
+        upTo: now,
+        goOn: () => true,
+      ))
+        for (final split in summary.splits) split.bpm,
+    ];
+
+    test('of an activity of the Mac follows a new recording there', () async {
+      final there = mac.add(const Origin('garmin', '7'), morning);
+      await sync();
+      final before = await beats();
+      expect(before.toSet(), hasLength(1));
+      expect(before.first, greaterThan(0));
+      expect(await store.summaries(), hasLength(1));
+      now = now.add(hour);
+      there
+        ..tcx = trackOf(morning, hour, withHeartRate: false)
+        ..changed = mac.seconds;
+      await sync();
+      expect((await beats()).toSet(), {0});
+    });
+
+    test('goes when the activity is deleted on the Mac', () async {
+      mac.add(const Origin('garmin', '7'), morning);
+      await sync();
+      expect(await beats(), isNotEmpty);
+      now = now.add(hour);
+      mac.remove('garmin/7');
+      await sync();
+      expect(await beats(), isEmpty);
+      expect(await store.summaries(), isEmpty);
+    });
+  });
+
   group('deleting beats changing:', () {
     test('deleted on the Mac just now', () async {
       addRun('a', morning);
