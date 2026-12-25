@@ -39,7 +39,7 @@ typedef DayCourse = ({
 });
 
 /// What was read from Apple Health, in a database on the iPhone. `mac/mac_store.dart` keeps there
-/// what the paired Mac has.
+/// what the paired Mac has, `profile/profile_store.dart` what the user entered.
 ///
 /// Apple Health answers with nothing both when there is nothing and when it may not be read.
 /// So nothing is taken away because of an answer that is empty altogether.
@@ -57,7 +57,7 @@ class HealthStore {
         ),
       );
 
-  static const version = 3;
+  static const version = 4;
 
   final Future<Database> Function() _open;
   final DateTime Function() now;
@@ -112,7 +112,13 @@ class HealthStore {
           'CREATE TABLE state (name TEXT PRIMARY KEY, value INTEGER NOT NULL)',
         );
         await _createCourses(transaction);
+        await _createProfile(transaction);
       });
+
+  /// What the user entered in the settings, see `profile/profile_store.dart`. A detail that was
+  /// removed has no value.
+  static Future<void> _createProfile(DatabaseExecutor database) =>
+      database.execute('CREATE TABLE profile (name TEXT PRIMARY KEY, value)');
 
   /// What is only read of the days that are shown, as JSON. The steps of a stretch of an activity
   /// are kept by its times alone: if the activity is changed or deleted, nobody asks for them.
@@ -187,11 +193,12 @@ class HealthStore {
       )''');
   }
 
-  /// Version 2 adds what the exchange with the Mac needs, version 3 the course of a day. sqflite
-  /// runs this in a transaction.
+  /// Version 2 adds what the exchange with the Mac needs, version 3 the course of a day,
+  /// version 4 the profile. sqflite runs this in a transaction.
   static Future<void> upgrade(Database database, int from, int to) async {
     if (from < 2) await _addExchange(database);
     if (from < 3) await _createCourses(database);
+    if (from < 4) await _createProfile(database);
   }
 
   static Future<void> _addExchange(Database database) async {

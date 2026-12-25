@@ -7,6 +7,8 @@ import 'package:runningmate_companion/health/health_store.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/mac/mac_link.dart';
 import 'package:runningmate_companion/mac/mac_on_device.dart';
+import 'package:runningmate_companion/profile/profile.dart';
+import 'package:runningmate_companion/profile/profile_store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'fake_health.dart';
@@ -143,5 +145,10 @@ void main() {
       day: [1, 2],
     }, start);
     expect((await store.courses(day, day))[day]!.hours, [1, 2]);
+    // And so can the details.
+    final profile = ProfileStore(store);
+    expect((await profile.read(start)).isEmpty, isTrue);
+    await profile.save(Profile(today: start, entered: {Detail.weight: 70.5}));
+    expect((await profile.read(start))[Detail.weight], 70.5);
   });
 }
