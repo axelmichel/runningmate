@@ -7,20 +7,28 @@ import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
 import '../widgets/app_card.dart';
-import '../widgets/line_icon.dart';
+import '../widgets/hint_card.dart';
 import '../widgets/radio_rows.dart';
 import 'settings_parts.dart';
 
 /// The heart rate zones, how they are set, and what is missing for that.
 class ZonesScreen extends StatelessWidget {
-  const ZonesScreen(this.profile, {super.key});
+  const ZonesScreen(this.profile, {super.key, this.toSettings});
 
   final ProfileController profile;
 
-  /// From the settings, where the button for what is missing leads back to.
-  static Future<void> open(BuildContext context, ProfileController profile) =>
-      Navigator.of(context)
-          .push(MaterialPageRoute<void>(builder: (_) => ZonesScreen(profile)));
+  /// Opens the settings to enter what is missing; null if this was opened from there.
+  final void Function(BuildContext context)? toSettings;
+
+  static Future<void> open(
+    BuildContext context,
+    ProfileController profile, {
+    void Function(BuildContext context)? toSettings,
+  }) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => ZonesScreen(profile, toSettings: toSettings),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +43,17 @@ class ZonesScreen extends StatelessWidget {
           title: texts.heartRateZones,
           children: [
             if (zones == null)
-              _Missing(known.missing)
+              HintCard(
+                title: texts.missingTitle(known.missing),
+                text: texts.missingHint(known.missing),
+                action: (
+                  texts.enterInSettings,
+                  switch (toSettings) {
+                    final open? => () => open(context),
+                    null => () => Navigator.of(context).pop(),
+                  },
+                ),
+              )
             else
               _Zones(
                 known,
@@ -197,74 +215,6 @@ class _Mover extends StatelessWidget {
             color: onPressed == null ? colors.off : colors.text,
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// What the method lacks, and where to enter it.
-class _Missing extends StatelessWidget {
-  const _Missing(this.missing);
-
-  final List<Detail> missing;
-
-  @override
-  Widget build(BuildContext context) {
-    final texts = Texts.of(context);
-    final theme = Theme.of(context);
-    final colors = theme.extension<AppColors>()!;
-    return AppCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 14,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 12,
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: colors.surface,
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: LineIcon(LineIcons.heart, size: 19, color: colors.text),
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 2,
-                  children: [
-                    Text(
-                      texts.missingTitle(missing),
-                      style: theme.textTheme.titleSmall!.copyWith(
-                        height: 21 / 16,
-                      ),
-                    ),
-                    Text(
-                      texts.missingHint(missing),
-                      style: theme.textTheme.bodySmall!.copyWith(
-                        fontSize: 14,
-                        height: 20 / 14,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 48),
-              textStyle: theme.textTheme.labelLarge!.copyWith(fontSize: 15),
-            ),
-            child: Text(texts.enterInSettings, textAlign: TextAlign.center),
-          ),
-        ],
       ),
     );
   }
