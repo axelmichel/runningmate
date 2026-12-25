@@ -116,9 +116,25 @@ void main() {
       await expectLater(source.steps(start, end), denied);
     });
 
-    test('passes other errors on', () async {
+    test('reports a locked iPhone, also when asking for access', () async {
       answer = (_) => throw PlatformException(code: 'DEVICE_LOCKED');
-      final passedOn = throwsA(isNot(isA<HealthAccessDenied>()));
+      final locked = throwsA(isA<HealthLocked>());
+      await expectLater(source.workouts(start, end), locked);
+      await expectLater(source.routes(start, end), locked);
+      await expectLater(source.samples(HealthKind.hrv, start, end), locked);
+      await expectLater(source.asleep(start, end), locked);
+      await expectLater(source.steps(start, end), locked);
+      answer = (call) => call.method == 'requestAuthorization'
+          ? false
+          : throw PlatformException(code: 'DEVICE_LOCKED');
+      await expectLater(HealthKitSource(_OnIos()).requestAccess(), locked);
+    });
+
+    test('passes other errors on', () async {
+      answer = (_) => throw PlatformException(code: 'UNAVAILABLE');
+      final passedOn = throwsA(
+        isNot(anyOf(isA<HealthAccessDenied>(), isA<HealthLocked>())),
+      );
       await expectLater(source.workouts(start, end), passedOn);
     });
   });

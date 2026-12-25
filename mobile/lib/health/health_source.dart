@@ -3,7 +3,8 @@ import 'model.dart';
 /// Reads Apple Health. The app only knows this interface; tests use a fake.
 ///
 /// Apple Health does not tell whether read access was denied: such reads are just empty.
-/// Every read can throw [HealthAccessDenied] when Apple Health reports missing access itself.
+/// Every read can throw [HealthAccessDenied] when Apple Health reports missing access itself, and
+/// [HealthLocked].
 abstract interface class HealthSource {
   /// Asks for read access to every [HealthKind]. iOS shows its sheet only the first time.
   /// Throws [HealthRequestFailed] when that is not possible.
@@ -32,6 +33,11 @@ abstract interface class HealthSource {
 /// Apple Health reports that the app has no access.
 class HealthAccessDenied implements Exception {
   const HealthAccessDenied();
+}
+
+/// The iPhone is locked, and Apple Health can only be read again once it is not.
+class HealthLocked implements Exception {
+  const HealthLocked();
 }
 
 /// The request for access failed, which says nothing about what the user allowed: for example,

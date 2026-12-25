@@ -52,6 +52,9 @@ class HealthKitSource implements HealthSource {
         permissions: permissions,
       );
     } on PlatformException catch (failure) {
+      if (failure.code == HealthErrorCode.deviceLocked.platformCode) {
+        throw const HealthLocked();
+      }
       reason = failure.message ?? failure.code;
     } on Object {
       // Without a reason, the request failed all the same.
@@ -127,14 +130,16 @@ class HealthKitSource implements HealthSource {
     try {
       return await read();
     } on HealthException catch (error) {
-      if (_isDenied(error)) throw const HealthAccessDenied();
-      rethrow;
+      switch (error.errorCode) {
+        case HealthErrorCode.permissionDenied:
+          throw const HealthAccessDenied();
+        case HealthErrorCode.deviceLocked:
+          throw const HealthLocked();
+        default:
+          rethrow;
+      }
     }
   }
-
-  static bool _isDenied(Object? error) =>
-      error is HealthException &&
-      error.errorCode == HealthErrorCode.permissionDenied;
 
   static HealthEntry _entry(HealthDataPoint point) => HealthEntry(
     start: point.dateFrom,
