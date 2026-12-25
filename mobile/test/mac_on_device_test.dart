@@ -13,6 +13,7 @@ import 'package:runningmate_companion/mac/mac_store.dart';
 import 'package:runningmate_companion/map/map_store.dart';
 import 'package:runningmate_companion/profile/profile.dart';
 import 'package:runningmate_companion/profile/profile_store.dart';
+import 'package:runningmate_companion/providers/provider_store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'fake_health.dart';
@@ -190,5 +191,24 @@ void main() {
       workout('d', start),
     ]);
     expect(await map.preview('c', 'light'), isNull);
+    // And the providers, with what they have of the activities.
+    final providers = ProviderStore(store);
+    expect(await providers.all(), isEmpty);
+    final row = (
+      settings: TransferSettings.initial(start),
+      listedAt: start,
+      syncedAt: null,
+    );
+    await providers.save('test', row);
+    final stored = (await providers.all())['test']!;
+    expect(stored.settings.since, row.settings.since);
+    expect(stored.settings.sports, row.settings.sports);
+    expect((stored.listedAt, stored.syncedAt), (start, null));
+    final kept = (await providers.missingAt('test')).single;
+    await providers.setUploaded('test', kept, HowThere.uploaded, at: start);
+    expect(await providers.missingAt('test'), isEmpty);
+    expect((await store.activities()).single.copies, [
+      (place: 'test', how: HowThere.uploaded, at: start, app: ''),
+    ]);
   });
 }
