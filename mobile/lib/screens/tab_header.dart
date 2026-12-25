@@ -2,29 +2,35 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
 
-/// The title of the activities, how long ago they were read, and a button beside them.
-class ActivitiesHeader extends StatefulWidget {
-  const ActivitiesHeader({
+/// The title of a tab, how long ago its content was read, and a button beside them.
+class TabHeader extends StatefulWidget {
+  const TabHeader({
     super.key,
+    required this.title,
     required this.readAt,
+    required this.readAgo,
     required this.now,
     required this.action,
   });
 
+  final String title;
+
   /// Null before the first successful read.
   final DateTime? readAt;
+
+  /// Says how long ago that was, seen now.
+  final String Function(DateTime readAt, DateTime now) readAgo;
   final DateTime Function() now;
   final Widget action;
 
   @override
-  State<ActivitiesHeader> createState() => _ActivitiesHeaderState();
+  State<TabHeader> createState() => _TabHeaderState();
 }
 
-class _ActivitiesHeaderState extends State<ActivitiesHeader> {
+class _TabHeaderState extends State<TabHeader> {
   late final Timer _clock;
 
   @override
@@ -45,7 +51,6 @@ class _ActivitiesHeaderState extends State<ActivitiesHeader> {
 
   @override
   Widget build(BuildContext context) {
-    final texts = Texts.of(context);
     final theme = Theme.of(context);
     final colors = theme.extension<AppColors>()!;
     final readAt = widget.readAt;
@@ -62,14 +67,14 @@ class _ActivitiesHeaderState extends State<ActivitiesHeader> {
                   container: true,
                   header: true,
                   child: Text(
-                    texts.workouts,
+                    widget.title,
                     style: theme.textTheme.headlineMedium,
                   ),
                 ),
               ),
               if (readAt != null)
                 Text(
-                  texts.readAgo(readAt, widget.now()),
+                  widget.readAgo(readAt, widget.now()),
                   style: theme.textTheme.bodySmall,
                 ),
             ],

@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
 
 import 'health/course.dart';
-import 'health/health_reader.dart';
+import 'health/daily.dart';
 import 'health/model.dart';
 import 'health/period.dart';
 import 'mac/mac_controller.dart';
@@ -45,10 +45,20 @@ class Texts {
 
   String get noWorkouts =>
       _text('No activities found', 'Keine Aktivitäten gefunden');
-  String get noDailyValues => _text(
-    'No daily values in the last $recentDays days',
-    'Keine Tageswerte in den letzten $recentDays Tagen',
+  String get noDailyValues =>
+      _text('No daily values found', 'Keine Tageswerte gefunden');
+  String get valuesUpdated =>
+      _text('Daily values updated', 'Tageswerte aktualisiert');
+
+  /// While all daily values are read for the first time, back to [from] so far.
+  String firstReadOfValues(DateTime from) => _text(
+    'Reading all your daily values once, back to ${month(from)} so far',
+    'Alle deine Tageswerte werden einmal gelesen, bisher zurück bis ${month(from)}',
   );
+
+  /// `From Apple Health · 4 min ago`.
+  String valuesReadAgo(DateTime readAt, DateTime now) =>
+      '${_text('From Apple Health', 'Aus Apple Health')} · ${_ago(readAt, now)}';
   String get accessHint => _text(
     'RunningMate may not have access to your health data. To allow it, open the Health app, tap your '
         'profile picture, then Privacy > Apps > RunningMate, and turn everything on. You can also do this in '
@@ -639,9 +649,6 @@ class Texts {
         decimalDigits: decimals,
       ).format(value);
 
-  String day(DateTime day) => DateFormat.yMMMEd(_locale).format(day);
-  String dateTime(DateTime time) =>
-      DateFormat.yMMMEd(_locale).add_jm().format(time);
   String dayAndTime(DateTime time) {
     // Not `MMMEd`, which puts a full stop after the German weekday.
     final day = '${weekday(time)}, ${DateFormat.MMMd(_locale).format(time)}';
@@ -657,8 +664,6 @@ class Texts {
   String kilometers(int meters) => '${inKilometers(meters)} km';
   String get bpmUnit => _text('bpm', 'S/min');
   String bpm(double value) => '${number(value)} $bpmUnit';
-  String milliseconds(double value) => '${number(value)} ms';
-  String kilograms(double value) => '${number(value, decimals: 1)} kg';
 
   /// As a stopwatch shows it: `1:02:03` or `42:07`.
   String clock(Duration duration) {
@@ -670,9 +675,151 @@ class Texts {
         : '$minutes:$seconds';
   }
 
-  /// To the minute: `7 h 05 min`.
-  String hoursAndMinutes(Duration duration) =>
-      '${duration.inHours} h ${duration.inMinutes.remainder(60).toString().padLeft(2, '0')} min';
+  String get steps => kindName(HealthKind.steps);
+  String get sleep => kindName(HealthKind.sleep);
+  String get everyday => _text('Everyday', 'Alltag');
+  String get training => _text('Training', 'Training');
+  String get usual => _text('usual', 'üblich');
+  String get measures => _text('Measurements', 'Messwerte');
+  String get yourUsualRange =>
+      _text('your usual range', 'dein üblicher Bereich');
+  String get usualRange => _text('usual range', 'üblicher Bereich');
+  String get againstLastWeek =>
+      _text('Average, against the week before', 'Schnitt, gegen Vorwoche');
+
+  /// The usual steps next to those of a day: up to [until], or of the whole day if that is null.
+  /// [isToday] calls it now.
+  String usualStepsLabel(DateTime? until, {required bool isToday}) =>
+      until == null
+      ? _text('usual for a day', 'üblich am Tag')
+      : isToday
+      ? _text('usual until now', 'üblich bis jetzt')
+      : _text('usual until ${atTime(until)}', 'üblich bis ${atTime(until)}');
+
+  /// The usual steps rounded to the next [to], as they are only an average.
+  String rounded(double steps, {required int to}) =>
+      number((steps / to).round() * to);
+
+  /// `10.5k` steps above a bar.
+  String thousands(int steps) => '${number(steps / 1000, decimals: 1)}k';
+
+  String usualAbout(String steps) => '$usual $steps';
+  String get stepsOnAverage => _text('steps on average', 'Schritte im Schnitt');
+  String get inTotal => _text('in total', 'gesamt');
+
+  static int _decimals(HealthKind kind) => switch (kind) {
+    HealthKind.weight || HealthKind.vo2max => 1,
+    _ => 0,
+  };
+
+  /// A value of [kind] as `DailyHistory` has it, without its unit: sleep as `7 h 05`.
+  String measure(HealthKind kind, double value) {
+    if (kind != HealthKind.sleep) {
+      return number(value, decimals: _decimals(kind));
+    }
+    final minutes = value.round();
+    return '${minutes ~/ 60} h ${(minutes % 60).toString().padLeft(2, '0')}';
+  }
+
+  /// Empty for a kind without one.
+  String measureUnit(HealthKind kind) => switch (kind) {
+    HealthKind.sleep => 'min',
+    HealthKind.restingHeartRate => bpmUnit,
+    HealthKind.hrv => 'ms',
+    HealthKind.weight => 'kg',
+    _ => '',
+  };
+
+  String measureWithUnit(HealthKind kind, double value) =>
+      '${measure(kind, value)} ${measureUnit(kind)}'.trim();
+
+  /// `+3`, `−9 min` or `same`.
+  String change(HealthKind kind, double change) {
+    final size = number(change.abs(), decimals: _decimals(kind));
+    if (size == number(0, decimals: _decimals(kind))) {
+      return _text('same', 'gleich');
+    }
+    return '${change > 0 ? '+' : '−'}$size'
+        '${kind == HealthKind.sleep ? ' min' : ''}';
+  }
+
+  String position(Position position) => switch (position) {
+    Position.below => _text('lower than usual', 'niedriger als üblich'),
+    Position.within => _text('as usual', 'wie üblich'),
+    Position.above => _text('higher than usual', 'höher als üblich'),
+  };
+  String lastMeasured(DateTime day, DateTime today) =>
+      _text('last ${dayTitle(day, today)}', 'zuletzt ${dayTitle(day, today)}');
+
+  String get noValuesHere =>
+      _text('No values in this time', 'Keine Werte in diesem Zeitraum');
+  String averageIn(DateTime month) {
+    final name = DateFormat.MMMM(_locale).format(month);
+    return _text('Average in $name', 'Schnitt im $name');
+  }
+
+  String get average => _text('Average', 'Schnitt');
+  String get highest => _text('Highest', 'Höchster');
+  String get lowest => _text('Lowest', 'Niedrigster');
+  String get changeLabel => _text('Change', 'Veränderung');
+  String get toMonthBefore => _text('to the month before', 'zum Vormonat');
+  String get showTrend => _text('Show trend', 'Trend anzeigen');
+  String get trends => 'Trends';
+
+  String span(TrendSpan span) => switch (span) {
+    TrendSpan.month => _text('1 month', '1 Monat'),
+    TrendSpan.quarter => _text('3 months', '3 Monate'),
+    TrendSpan.halfYear => _text('6 months', '6 Monate'),
+    TrendSpan.year => _text('1 year', '1 Jahr'),
+  };
+
+  /// `7 days to today` or `7 days to Nov 3`.
+  String daysUpTo(int days, DateTime day, DateTime today) {
+    final end = day == today ? this.today : dayAndMonth(day);
+    return _text('$days days to $end', '$days Tage bis $end');
+  }
+
+  String dayAndMonth(DateTime day) => DateFormat.MMMd(_locale).format(day);
+  String averageOver(int days) =>
+      _text('$days-day average', '$days-Tage-Schnitt');
+  String get singleDays => _text('single days', 'einzelne Tage');
+  String get onFoot => _text('Running and walking', 'Laufen und Gehen');
+  String get kilometersPerWeek => _text('km per week', 'km pro Woche');
+  String get dayOfTrend => _text('Day of the trend', 'Tag im Verlauf');
+
+  /// The steps of a day for VoiceOver: `12,669 steps, 640 everyday, 12,029 training`.
+  String stepsSpoken(DaySteps steps, {required bool isSplit}) => [
+    '${number(steps.total)} ${this.steps}',
+    if (isSplit) ...[
+      '$everyday ${number(steps.everyday)}',
+      '$training ${number(steps.training)}',
+    ],
+  ].join(', ');
+
+  /// The course of a day for VoiceOver; [asleep] is null without sleep.
+  String courseOfDay(
+    String? steps,
+    double? asleep,
+    List<(Workout, TimeRange)> activities,
+  ) => [
+    ?steps,
+    if (asleep != null) '$sleep ${measureWithUnit(HealthKind.sleep, asleep)}',
+    for (final (activity, (:from, :to)) in activities)
+      '${sport(activity.sport)} ${atTime(from)} ${_text('to', 'bis')} '
+          '${atTime(to)}',
+  ].join(', ');
+
+  /// A day with its value for VoiceOver; [value] is null without one.
+  String dayWithValue(DateTime day, String? value, {bool isToday = false}) => [
+    DateFormat.MMMMEEEEd(_locale).format(day),
+    if (isToday) today,
+    ?value,
+  ].join(', ');
+
+  /// The curve of a trend for VoiceOver.
+  String trendSummary(HealthKind kind, double lowest, double highest) =>
+      '${kindName(kind)} ${measure(kind, lowest)} ${_text('to', 'bis')} '
+      '${measureWithUnit(kind, highest)}';
 }
 
 class _TextsDelegate extends LocalizationsDelegate<Texts> {

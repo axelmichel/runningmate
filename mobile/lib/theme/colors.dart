@@ -30,6 +30,11 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.heartRate,
     required this.elevation,
     required this.paceBehind,
+    required this.sleep,
+    required this.onSleep,
+    required this.usualRange,
+    required this.usualSteps,
+    required this.singleDays,
     required this.mapGround,
     required this.mapGreen,
     required this.mapWater,
@@ -65,6 +70,11 @@ class AppColors extends ThemeExtension<AppColors> {
     heartRate: Color(0xFFE13342),
     elevation: Color(0xFFAD1759),
     paceBehind: Color(0xFFA3A3A3),
+    sleep: Color(0xFFDDD0E1),
+    onSleep: Color(0xFF35193D),
+    usualRange: Color(0xFFE3CFDD),
+    usualSteps: Color(0xFFE6E6E6),
+    singleDays: Color(0xFFB9A3B3),
     mapGround: Color(0xFFEFECF0),
     mapGreen: Color(0xFFDFEADD),
     mapWater: Color(0xFFDFE8F0),
@@ -106,6 +116,11 @@ class AppColors extends ThemeExtension<AppColors> {
     heartRate: Color(0xFFE13342),
     elevation: Color(0xFFF6B48F),
     paceBehind: Color(0xFF7D7D7D),
+    sleep: Color(0xFF3D2B45),
+    onSleep: Color(0xFFD9CDE0),
+    usualRange: Color(0xFF4A2D25),
+    usualSteps: Color(0xFF343434),
+    singleDays: Color(0xFF7A6058),
     mapGround: Color(0xFF211D23),
     mapGreen: Color(0xFF1C2922),
     mapWater: Color(0xFF16232E),
@@ -200,6 +215,21 @@ class AppColors extends ThemeExtension<AppColors> {
   /// Pace curve behind the grade-adjusted one; from the drafts.
   final Color paceBehind;
 
+  /// Daily values: time asleep.
+  final Color sleep;
+
+  /// Text on [sleep]; from the drafts.
+  final Color onSleep;
+
+  /// Daily values: the usual range.
+  final Color usualRange;
+
+  /// Daily values: the usual steps.
+  final Color usualSteps;
+
+  /// Trends: the values of single days; from the drafts.
+  final Color singleDays;
+
   /// Map: ground.
   final Color mapGround;
 
@@ -251,6 +281,11 @@ class AppColors extends ThemeExtension<AppColors> {
       heartRate: mix(heartRate, other.heartRate),
       elevation: mix(elevation, other.elevation),
       paceBehind: mix(paceBehind, other.paceBehind),
+      sleep: mix(sleep, other.sleep),
+      onSleep: mix(onSleep, other.onSleep),
+      usualRange: mix(usualRange, other.usualRange),
+      usualSteps: mix(usualSteps, other.usualSteps),
+      singleDays: mix(singleDays, other.singleDays),
       mapGround: mix(mapGround, other.mapGround),
       mapGreen: mix(mapGreen, other.mapGreen),
       mapWater: mix(mapWater, other.mapWater),

@@ -9,7 +9,7 @@ import 'package:runningmate_companion/mac/mac_controller.dart';
 import 'package:runningmate_companion/mac/mac_link.dart';
 import 'package:runningmate_companion/mac/pairing_keys.dart';
 import 'package:runningmate_companion/main.dart';
-import 'package:runningmate_companion/screens/activities_header.dart';
+import 'package:runningmate_companion/screens/tab_header.dart';
 import 'package:runningmate_companion/screens/activity_screen.dart';
 import 'package:runningmate_companion/screens/connections_cards.dart';
 import 'package:runningmate_companion/screens/pairing_screen.dart';
@@ -94,7 +94,7 @@ void main() {
   }
 
   final button = find.descendant(
-    of: find.byType(ActivitiesHeader),
+    of: find.byType(TabHeader),
     matching: find.byType(IconButton),
   );
 

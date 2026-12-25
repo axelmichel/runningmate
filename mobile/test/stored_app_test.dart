@@ -4,9 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:runningmate_companion/health/health_source.dart';
 import 'package:runningmate_companion/health/health_store.dart';
+import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/main.dart';
 import 'package:runningmate_companion/screens/calendar_strip.dart';
-import 'package:runningmate_companion/screens/day_card.dart';
+import 'package:runningmate_companion/screens/day_course.dart';
 import 'package:runningmate_companion/screens/no_activity.dart';
 import 'package:runningmate_companion/screens/route_map.dart';
 import 'package:runningmate_companion/screens/workout_tile.dart';
@@ -106,6 +107,87 @@ void main() {
     ]);
   });
 
+  group('on the next morning', () {
+    setUp(() {
+      health.allSamples = {
+        HealthKind.weight: [sample(DateTime(2030, 5, 20, 7), 70.4)],
+      };
+    });
+    final weight = find.textContaining('70.4');
+
+    Future<void> startNextDay(WidgetTester tester) async {
+      await start(tester);
+      await tester.pumpAndSettle();
+      now = DateTime(2030, 5, 21, 7);
+    }
+
+    Future<void> openValues(WidgetTester tester) async {
+      await tester.tap(find.text('Daily values'));
+      await tester.pump();
+      expect(weight, findsOneWidget);
+      expect(find.textContaining('last Mon, May 20'), findsOneWidget);
+      // The steps of today are not known, which is not the same as none.
+      expect(find.byType(DayCourseCard), findsNothing);
+    }
+
+    testWidgets('the last values are there before any read ends', (
+      tester,
+    ) async {
+      await startNextDay(tester);
+      health.gate = Completer();
+      await start(tester);
+      await openValues(tester);
+      expect(spinner, findsOneWidget);
+      expect(
+        tester.getTopLeft(spinner).dy,
+        lessThan(tester.getTopLeft(weight).dy),
+      );
+      health.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(spinner, findsNothing);
+      expect(find.byType(DayCourseCard), findsOneWidget);
+      expect(weight, findsOneWidget);
+    });
+
+    testWidgets('they are there while the iPhone is locked', (tester) async {
+      await startNextDay(tester);
+      health.accessError = const HealthLocked();
+      await start(tester);
+      await openValues(tester);
+      expect(spinner, findsOneWidget);
+      expect(failed, findsNothing);
+    });
+
+    testWidgets('they are there when the read fails', (tester) async {
+      await startNextDay(tester);
+      health.accessError = const FormatException('broken');
+      await start(tester);
+      await openValues(tester);
+      expect(spinner, findsNothing);
+      expect(failed, findsOneWidget);
+    });
+
+    testWidgets('a new week and month are still to be read', (tester) async {
+      now = DateTime(2030, 6, 30, 15);
+      await start(tester);
+      await tester.pumpAndSettle();
+      // A Monday, and the first of a month.
+      now = DateTime(2030, 7, 1, 7);
+      health.gate = Completer();
+      await start(tester);
+      await tester.tap(find.text('Daily values'));
+      for (final view in ['Week', 'Month']) {
+        await tester.tap(find.text(view));
+        await tester.pump();
+        expect(spinner, findsOneWidget, reason: view);
+        expect(find.text('No daily values found'), findsNothing, reason: view);
+      }
+      health.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(spinner, findsNothing);
+    });
+  });
+
   testWidgets('the button reads only what is new', (tester) async {
     await start(tester);
     await tester.pumpAndSettle();
@@ -118,7 +200,8 @@ void main() {
       (DateTime(2030, 4, 20), now.add(const Duration(days: 1))),
     ]);
     expect(health.stepRanges, [
-      (DateTime(2030, 5, 20), DateTime(2030, 5, 21)),
+      for (var day = 13; day < 21; day++)
+        (DateTime(2030, 5, day), DateTime(2030, 5, day + 1)),
       (DateTime(2030, 5, 21), now),
     ]);
   });
@@ -361,15 +444,15 @@ void main() {
         expect(find.text('No activities found'), findsNothing, reason: view);
         expect(find.byType(NoActivity), findsNothing, reason: view);
       }
-      // Nor are 14 days without a single one that was read.
+      // Nor is today without values before it is read.
       await tester.tap(find.text('Daily values'));
       await tester.pump();
       expect(spinner, findsOneWidget);
-      expect(find.byType(DayCard), findsNothing);
+      expect(find.byType(DayCourseCard), findsNothing);
       health.gate!.complete();
       await tester.pumpAndSettle();
       expect(spinner, findsNothing);
-      expect(find.text('No daily values in the last 14 days'), findsOneWidget);
+      expect(find.byType(DayCourseCard), findsOneWidget);
     });
 
     testWidgets('is read when it is turned to', (tester) async {

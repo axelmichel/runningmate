@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:runningmate_companion/health/health_source.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/main.dart';
-import 'package:runningmate_companion/screens/activities_header.dart';
+import 'package:runningmate_companion/screens/tab_header.dart';
 import 'package:runningmate_companion/screens/heart_rate_chart.dart';
 import 'package:runningmate_companion/screens/route_map.dart';
 import 'package:runningmate_companion/screens/workout_tile.dart';
@@ -18,7 +18,7 @@ import 'fake_store.dart';
 
 /// The button beside the title of the activities, which reads Apple Health again.
 final readAgainButton = find.descendant(
-  of: find.byType(ActivitiesHeader),
+  of: find.byType(TabHeader),
   matching: find.byType(IconButton),
 );
 
@@ -334,13 +334,11 @@ void main() {
         length: const Duration(hours: 7, minutes: 5),
       ),
     ];
-    health.stepsFrom = {DateTime(2030, 5, 20): 12345};
+    health.stepsFrom = {DateTime(2030, 5, 20, 9): 12345};
     await open(tester);
     await tester.tap(find.text('Daily values'));
     await tester.pumpAndSettle();
     expect(tester.widget<AppTabBar>(find.byType(AppTabBar)).selected, 1);
-
-    final today = find.widgetWithText(Card, 'Mon, May 20, 2030');
     for (final text in [
       '50 bpm',
       '61 ms',
@@ -349,22 +347,13 @@ void main() {
       '45.5',
       '12,345',
     ]) {
-      expect(
-        find.descendant(of: today, matching: find.text(text)),
-        findsOneWidget,
-        reason: text,
+      await tester.scrollUntilVisible(
+        find.text(text),
+        text == '12,345' ? -100 : 100,
+        scrollable: find.byType(Scrollable).first,
       );
+      expect(find.text(text), findsOneWidget, reason: text);
     }
-    final yesterday = find.widgetWithText(Card, 'Sun, May 19, 2030');
-    expect(
-      find.descendant(of: yesterday, matching: find.text('–')),
-      findsNWidgets(6),
-    );
-    await tester.scrollUntilVisible(
-      find.text('Tue, May 7, 2030'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
   });
 
   group('reading', () {
@@ -451,7 +440,8 @@ void main() {
       );
       await tester.tap(find.text('Daily values'));
       await tester.pumpAndSettle();
-      expect(find.text('No daily values in the last 14 days'), findsOneWidget);
+      expect(find.text('No daily values found'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(
         find.textContaining('Privacy > Apps > RunningMate'),
         findsOneWidget,

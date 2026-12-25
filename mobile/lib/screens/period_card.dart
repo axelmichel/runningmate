@@ -16,7 +16,7 @@ class PeriodCard extends StatelessWidget {
     required this.nextLabel,
     required this.onPrevious,
     required this.onNext,
-    required this.activities,
+    this.activities,
     required this.child,
   });
 
@@ -28,7 +28,7 @@ class PeriodCard extends StatelessWidget {
   /// Null if there is nothing to turn to.
   final VoidCallback? onNext;
 
-  /// Those of the period; null while they are not known, then there are no totals either.
+  /// Those of the period, for its totals; null without totals, as while they are not known.
   final PeriodActivities? activities;
 
   final Widget child;

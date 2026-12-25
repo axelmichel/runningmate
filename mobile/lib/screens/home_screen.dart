@@ -8,19 +8,19 @@ import '../mac/mac_controller.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
-import '../widgets/app_card.dart';
 import '../widgets/app_tab_bar.dart';
 import '../widgets/line_icon.dart';
 import '../widgets/segmented_switch.dart';
-import 'activities_header.dart';
 import 'calendar_strip.dart';
 import 'connections_cards.dart';
-import 'day_card.dart';
+import 'daily_values_view.dart';
 import 'day_timeline.dart';
+import 'first_read_card.dart';
 import 'messages.dart';
 import 'month_calendar.dart';
 import 'no_activity.dart';
 import 'route_preview.dart';
+import 'tab_header.dart';
 import 'week_chart.dart';
 import 'workout_tile.dart';
 
@@ -45,6 +45,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// The day the list is filtered by.
   DateTime? _day;
 
+  /// The kind of daily value the month shows.
+  HealthKind _kind = HealthKind.steps;
+
   /// While the button beside the title reads Apple Health again.
   bool _readingAgain = false;
 
@@ -54,14 +57,20 @@ class _HomeScreenState extends State<HomeScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final texts = Texts.of(context);
     final paired = widget.mac.isPaired;
+    final ofValues = _tab == 1;
     final outcome = await widget.mac.readAndSync();
     if (!mounted) return;
     setState(() => _readingAgain = false);
     final health = widget.health;
-    final found = health.activities;
+    final updated = ofValues
+        ? texts.valuesUpdated
+        : switch (health.activities) {
+            final found? => texts.updated(found.activities.length),
+            null => null,
+          };
     // It goes on when the iPhone is unlocked.
     if (health.isWaiting ||
-        (paired ? outcome == null : health.error == null && found == null)) {
+        (paired ? outcome == null : health.error == null && updated == null)) {
       return;
     }
     messenger
@@ -72,7 +81,7 @@ class _HomeScreenState extends State<HomeScreen> {
             outcome != null
                 ? texts.syncOutcome(outcome)
                 : health.error == null
-                ? texts.updated(found!.activities.length)
+                ? updated!
                 : texts.readFailed,
           ),
         ),
@@ -116,7 +125,6 @@ class _HomeScreenState extends State<HomeScreen> {
     final activitiesTab = _tab == 0;
     final daysTab = _tab == 1;
     return Scaffold(
-      appBar: daysTab ? AppBar(title: const Text('RunningMate')) : null,
       // Without an app bar nothing else says how the status bar has to look.
       body: AnnotatedRegion<SystemUiOverlayStyle>(
         value: Theme.of(context).brightness == Brightness.light
@@ -129,11 +137,6 @@ class _HomeScreenState extends State<HomeScreen> {
             builder: (context, _) {
               // Here, and not with the list: this also runs while the other tab is shown.
               _dropEmptyDay();
-              final days = widget.health.days;
-              final error = widget.health.error;
-              if (daysTab && days == null && error == null) {
-                return const Center(child: CircularProgressIndicator());
-              }
               return RefreshIndicator(
                 onRefresh: activitiesTab || daysTab
                     ? widget.health.refresh
@@ -155,8 +158,18 @@ class _HomeScreenState extends State<HomeScreen> {
                           const SizedBox(height: 20),
                         ]
                       : [
-                          if (error != null) ReadError(error),
-                          if (days != null) ..._days(texts, days),
+                          _header(
+                            texts,
+                            texts.dailyValues,
+                            widget.health.history.readAt,
+                            texts.valuesReadAgo,
+                          ),
+                          const SizedBox(height: AppSpacing.betweenCards),
+                          DailyValuesView(
+                            health: widget.health,
+                            kind: _kind,
+                            onKind: (kind) => setState(() => _kind = kind),
+                          ),
                         ],
                 ),
               );
@@ -186,22 +199,33 @@ class _HomeScreenState extends State<HomeScreen> {
     child: child,
   );
 
+  Widget _header(
+    Texts texts,
+    String title,
+    DateTime? readAt,
+    String Function(DateTime readAt, DateTime now) readAgo,
+  ) => _page(
+    TabHeader(
+      title: title,
+      readAt: readAt,
+      readAgo: readAgo,
+      now: widget.health.now,
+      action: _readAgainButton(texts),
+    ),
+    top: AppSpacing.betweenRows,
+  );
+
   List<Widget> _activities(Texts texts) {
     final health = widget.health;
     final error = health.error;
     return [
-      _page(
-        ActivitiesHeader(
-          readAt: health.readAt,
-          now: health.now,
-          action: _readAgainButton(texts),
-        ),
-        top: AppSpacing.betweenRows,
-      ),
+      _header(texts, texts.workouts, health.readAt, texts.readAgo),
       // Also without a first read or an error, so that what follows keeps its place in the list, and
       // its state.
       switch (health.firstRead) {
-        (:final from, :final share) => _page(_FirstRead(from, share)),
+        (:final from, :final share) => _page(
+          FirstReadCard(texts.firstRead(from), share),
+        ),
         null => const SizedBox.shrink(),
       },
       error == null ? const SizedBox.shrink() : ReadError(error),
@@ -364,42 +388,4 @@ class _HomeScreenState extends State<HomeScreen> {
         timeOnly: timeOnly,
         preview: preview,
       );
-
-  List<Widget> _days(Texts texts, List<DailyValues> days) =>
-      days.every((day) => day.isEmpty)
-      ? [NothingFound(texts.noDailyValues)]
-      : [for (final day in days) DayCard(day)];
-}
-
-/// How far the first read of all activities is.
-class _FirstRead extends StatelessWidget {
-  const _FirstRead(this.from, this.share);
-
-  /// From this day on, they are stored.
-  final DateTime from;
-  final double share;
-
-  @override
-  Widget build(BuildContext context) {
-    final texts = Texts.of(context);
-    final theme = Theme.of(context);
-    final colors = theme.extension<AppColors>()!;
-    return AppCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 10,
-        children: [
-          Text(texts.firstRead(from), style: theme.textTheme.bodySmall),
-          LinearProgressIndicator(
-            value: share,
-            minHeight: 6,
-            borderRadius: BorderRadius.circular(3),
-            color: colors.primary,
-            backgroundColor: colors.surface,
-          ),
-        ],
-      ),
-    );
-  }
 }

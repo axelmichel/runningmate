@@ -1,10 +1,56 @@
 import 'package:flutter/foundation.dart';
 
+import 'daily.dart';
+import 'day_reader.dart';
 import 'health_reader.dart';
 import 'health_source.dart';
 import 'health_store.dart';
 import 'model.dart';
 import 'period.dart';
+
+/// Which day, week or month is shown of the activities or the daily values.
+class ShownPeriod {
+  ShownPeriod(this._kind, this._today);
+
+  PeriodKind _kind;
+
+  /// Today, as of the last read or the last change of what is shown.
+  DateTime _today;
+
+  /// An earlier day that was turned to; null for today, which moves on with the clock.
+  DateTime? _chosen;
+
+  PeriodKind get kind => _kind;
+
+  /// The day that is shown, or one of the shown week or month.
+  DateTime get date => _chosen ?? _today;
+
+  Period get period => Period.of(_kind, date);
+
+  /// The last day of the week or month [steps] after the shown one, or before it if negative.
+  DateTime turned(int steps) {
+    final start = period.start;
+    final next = _kind == PeriodKind.month
+        ? DateTime(start.year, start.month + steps)
+        : DateTime(start.year, start.month, start.day + 7 * steps);
+    return Period.of(_kind, next).lastDay;
+  }
+
+  /// There is nothing after [today]: a later day stands for today.
+  void _show(DateTime today, {PeriodKind? kind, DateTime? day}) {
+    _today = today;
+    final wanted = dayOf(day ?? date);
+    _kind = kind ?? _kind;
+    _chosen = wanted.isBefore(today) ? wanted : null;
+  }
+
+  /// Follows the clock to a new day, week or month, also if an earlier day of the week or month
+  /// that ended had been turned to.
+  void _moveOn(DateTime today) {
+    if (period.contains(_today) && !period.contains(today)) _chosen = null;
+    _today = today;
+  }
+}
 
 /// Shows what is stored, and reads from Apple Health what is new since.
 class HealthController extends ChangeNotifier {
@@ -25,7 +71,17 @@ class HealthController extends ChangeNotifier {
     activitiesFrom: null,
   );
   List<Workout> _activities = const [];
-  Map<DateTime, DailyValues> _days = const {};
+
+  /// The daily values that are stored.
+  DailyHistory get history => _history;
+  DailyHistory _history = const DailyHistory({});
+  DaysReadSoFar _daysSoFar = (readAt: null, from: const {});
+
+  /// The kinds of daily values the last read found nothing of though there was something before.
+  Set<HealthKind> _mayNotRead = const {};
+
+  /// All that are stored, in any order.
+  List<Workout> get allActivities => _activities;
 
   /// The ids of the activities added since the app was last opened.
   Set<String> get newIds => _newIds;
@@ -47,21 +103,19 @@ class HealthController extends ChangeNotifier {
   bool get isWaiting => _waiting;
   bool _waiting = false;
 
-  /// Whether a day, a week or a month is shown.
-  PeriodKind get view => _view;
-  PeriodKind _view = PeriodKind.month;
+  late final _shown = ShownPeriod(PeriodKind.month, dayOf(now()));
 
-  /// An earlier day that was turned to; null for today, which moves on with the clock.
-  DateTime? _chosen;
+  /// What is shown of the daily values; they have their own day, week or month.
+  late final shownValues = ShownPeriod(PeriodKind.day, dayOf(now()));
 
-  /// Today, as of the last read or the last change of what is shown.
-  late DateTime _today = dayOf(now());
+  /// Whether a day, a week or a month of the activities is shown.
+  PeriodKind get view => _shown.kind;
 
   /// The day that is shown, or one of the shown week or month.
-  DateTime get date => _chosen ?? _today;
+  DateTime get date => _shown.date;
 
   /// The day, week or month that is shown.
-  Period get period => Period.of(_view, date);
+  Period get period => _shown.period;
 
   bool get isCurrent => period.contains(now());
 
@@ -82,16 +136,72 @@ class HealthController extends ChangeNotifier {
   /// Those of the day, week or month shown.
   PeriodActivities? get activities => activitiesIn(period);
 
-  /// The values of the recent days, newest first; null as long as none of them was read.
-  List<DailyValues>? get days {
-    final first = firstRecentDay(_today);
-    final readAt = _soFar.readAt;
-    if (readAt == null || readAt.isBefore(first)) return null;
-    return [
-      for (var i = 0; i < recentDays; i++)
-        if (DateTime(_today.year, _today.month, _today.day - i) case final day)
-          _days[day] ?? DailyValues(day: day),
-    ];
+  /// Whether the daily values of [period] were read: from its first day on, and not before it
+  /// began.
+  bool hasValuesOf(Period period) {
+    if (valuesEndBefore(period)) return false;
+    final from = _valuesFrom;
+    return from == null ||
+        !period.start.isBefore(from) ||
+        // There is nothing before the last month that is read.
+        daysLeftBefore(_daysSoFar, except: _mayNotRead) == null;
+  }
+
+  /// Whether [period] began after the daily values were last read, or they never were: those stored,
+  /// if any, are older.
+  bool valuesEndBefore(Period period) => switch (_daysSoFar.readAt) {
+    final readAt? => period.start.isAfter(readAt),
+    null => true,
+  };
+
+  /// From this day on the values of at least one kind are stored.
+  DateTime? get _valuesFrom => _daysSoFar.from.isEmpty
+      ? null
+      : _daysSoFar.from.values.reduce((a, b) => b.isBefore(a) ? b : a);
+
+  /// How far the first read of the daily values is, like [firstRead].
+  ({DateTime from, double share})? get firstReadOfValues {
+    final from = daysLeftBefore(_daysSoFar, except: _mayNotRead);
+    return from == null || _error != null
+        ? null
+        : (from: from, share: shareRead(from, now()));
+  }
+
+  /// Changes whenever something was read or exchanged that the course of a day can depend on.
+  int get changes => _changes;
+  int _changes = 0;
+
+  DayReader get _dayReader => DayReader(
+    _source,
+    _store,
+    _history,
+    _activities,
+    activitiesFrom: _soFar.activitiesFrom,
+    mayNotRead: _mayNotRead,
+  );
+
+  /// The course of [day]; what is not stored of it is read.
+  Future<CourseOfDay> course(DateTime day) => _dayReader.course(day);
+
+  /// The steps during activities on each day of [period] that has steps; none for a day they
+  /// cannot be read for.
+  Future<Map<DateTime, int>> trainingSteps(Period period) async {
+    final reader = _dayReader;
+    return {
+      for (final day in period.days)
+        if (reader.stepsOn(day) != null) day: ?await reader.trainingSteps(day),
+    };
+  }
+
+  /// The kilometres run and walked per week of [days]; null as long as not all of these activities
+  /// were read.
+  List<({int from, int to, double kilometers})>? kilometersOf(
+    List<DateTime> days,
+  ) {
+    final from = _soFar.activitiesFrom;
+    return from == null || days.first.isBefore(from)
+        ? null
+        : kilometersPerWeek(days, _activities);
   }
 
   /// How far the first read of all activities is: the first day that is stored, and its share.
@@ -106,22 +216,24 @@ class HealthController extends ChangeNotifier {
   /// Shows another [view], another [day] or both. There is nothing after today: a later day stands
   /// for today. Apple Health is not read for it, unless it only began after the last read.
   void show({PeriodKind? view, DateTime? day}) {
-    _today = dayOf(now());
-    final wanted = dayOf(day ?? date);
-    _view = view ?? _view;
-    _chosen = wanted.isBefore(_today) ? wanted : null;
+    _shown._show(dayOf(now()), kind: view, day: day);
     notifyListeners();
-    if (activities == null && _error == null && _running == null) refresh();
+    if (activities == null) _readMissing();
+  }
+
+  /// The same for the daily values.
+  void showValues({PeriodKind? view, DateTime? day}) {
+    shownValues._show(dayOf(now()), kind: view, day: day);
+    notifyListeners();
+    if (!hasValuesOf(shownValues.period)) _readMissing();
+  }
+
+  void _readMissing() {
+    if (_error == null && _running == null) refresh();
   }
 
   /// Shows the week or month [steps] after the shown one, or before it if negative: its last day.
-  void turn(int steps) {
-    final start = period.start;
-    final next = _view == PeriodKind.month
-        ? DateTime(start.year, start.month + steps)
-        : DateTime(start.year, start.month, start.day + 7 * steps);
-    show(day: Period.of(_view, next).lastDay);
-  }
+  void turn(int steps) => show(day: _shown.turned(steps));
 
   /// The app is shown, after a start or from the background: shows what is stored, then reads.
   Future<void> comeBack() async {
@@ -149,8 +261,23 @@ class HealthController extends ChangeNotifier {
     if (_opened) return;
     _soFar = await _store.readSoFar();
     _activities = await _store.activities();
-    _days = await _store.days(firstRecentDay(_today));
+    await _updateDays();
     _opened = true;
+  }
+
+  /// Adds what was read of earlier days.
+  Future<void> _addDays(DateTime from, DateTime to) async {
+    _daysSoFar = await _store.daysReadSoFar();
+    final days = await _store.days(from, to);
+    if (days.isEmpty) return;
+    _history = _history.withDays(days);
+    _changes++;
+  }
+
+  Future<void> _updateDays() async {
+    _daysSoFar = await _store.daysReadSoFar();
+    _history = DailyHistory(await _store.days(), readAt: _daysSoFar.readAt);
+    _changes++;
   }
 
   /// Asks for access and reads what is new, and the rest of the first read if that is not done.
@@ -172,16 +299,15 @@ class HealthController extends ChangeNotifier {
     _activities = await _store.activities();
     await _update();
     _reads++;
+    _changes++;
     notifyListeners();
   }
 
-  /// Follows the clock to a new day, week or month, also if an earlier day of the week or month
-  /// that ended had been turned to.
   void _moveOn() {
     final today = dayOf(now());
-    if (_today == today) return;
-    if (period.contains(_today) && !period.contains(today)) _chosen = null;
-    _today = today;
+    if (_shown._today == today && shownValues._today == today) return;
+    _shown._moveOn(today);
+    shownValues._moveOn(today);
     notifyListeners();
   }
 
@@ -201,9 +327,9 @@ class HealthController extends ChangeNotifier {
       await _open();
       await _source.requestAccess();
       final at = now();
-      await refreshDays(_source, _store, at);
+      _mayNotRead = await refreshDays(_source, _store, at);
       final from = await refreshActivities(_source, _store, at);
-      _days = await _store.days(firstRecentDay(dayOf(at)));
+      await _updateDays();
       _activities = await _store.activities();
       await _update();
       _error = null;
@@ -211,15 +337,35 @@ class HealthController extends ChangeNotifier {
       _reads++;
       notifyListeners();
       // Another read begins with what is new, and then goes on with this.
-      while (from != null && !_again) {
-        final read = await readEarlier(_source, _store);
-        if (read == null) break;
-        _activities = [
-          ..._activities,
-          ...await _store.activities(read.from, read.to),
-        ];
-        await _update();
-        notifyListeners();
+      var activitiesLeft = from != null;
+      var daysLeft = true;
+      while ((activitiesLeft || daysLeft) && !_again) {
+        if (activitiesLeft) {
+          final read = await readEarlier(_source, _store);
+          activitiesLeft = read != null;
+          if (read != null) {
+            _activities = [
+              ..._activities,
+              ...await _store.activities(read.from, read.to),
+            ];
+            await _update();
+            _changes++;
+            notifyListeners();
+          }
+        }
+        if (daysLeft) {
+          final read = await readEarlierDays(
+            _source,
+            _store,
+            _daysSoFar,
+            except: _mayNotRead,
+          );
+          daysLeft = read != null;
+          if (read != null) {
+            await _addDays(read.from, read.to);
+            notifyListeners();
+          }
+        }
       }
     } on Exception catch (failure) {
       // If another read follows, that one says whether it worked.

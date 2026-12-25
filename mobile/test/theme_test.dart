@@ -194,13 +194,25 @@ void main() {
       expect(iconColor(LineIcons.activity), colors.onActiveTab);
       expect(iconColor(LineIcons.heartPulse), colors.tabLabel);
 
-      // Daily values: a card with a section title.
+      // Daily values: the title of the tab, a section and its rows.
       await tester.tap(find.text('Daily values'));
       await tester.pumpAndSettle();
-      expect(materialColor(tester, find.byType(AppBar)), colors.background);
-      expectType(styleOf(tester, 'RunningMate'), 24, FontWeight.w600);
-      expect(styleOf(tester, 'RunningMate').color, colors.text);
-      final card = find.widgetWithText(Card, 'Mon, May 20, 2030');
+      final tabTitle = tester
+          .widgetList<RichText>(
+            find.descendant(
+              of: find.byType(ListView),
+              matching: find.text('Daily values', findRichText: true),
+            ),
+          )
+          .first
+          .text
+          .style!;
+      expectType(tabTitle, 28, FontWeight.w600);
+      expectType(styleOf(tester, 'Measurements'), 17, FontWeight.w600);
+      final card = find.ancestor(
+        of: find.text('Resting heart rate'),
+        matching: find.byType(Card),
+      );
       final material = tester.widget<Material>(
         find.descendant(of: card, matching: find.byType(Material)).first,
       );
@@ -209,11 +221,10 @@ void main() {
       expect(
         material.shape,
         RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(16),
           side: BorderSide(color: colors.border),
         ),
       );
-      expectType(styleOf(tester, 'Mon, May 20, 2030'), 17, FontWeight.w600);
     });
   }
 
@@ -246,6 +257,12 @@ void main() {
         colors().paceBehind,
         AppColors.light.paceBehind,
         AppColors.dark.paceBehind,
+      ),
+      (colors().sleep, AppColors.light.sleep, AppColors.dark.sleep),
+      (
+        colors().usualRange,
+        AppColors.light.usualRange,
+        AppColors.dark.usualRange,
       ),
       (
         colors().routeGradient.first,
