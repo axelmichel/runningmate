@@ -694,4 +694,31 @@ WHERE source IS NULL"#,
 )"#,
         ],
     ),
+    // When each activity last changed (Unix seconds), so the iPhone is told what is new and the
+    // last change wins (`iphone`). Triggers keep it, so every writer is covered, the Python app
+    // too. Activities from before count as changed when they took place, those edited by hand as
+    // changed now: when that was isn't known, and an older version must not undo it. Corrected
+    // recordings only show in their files (data fix "corrected-files").
+    (
+        68,
+        &[
+            r#"ALTER TABLE activities ADD COLUMN changed_at INTEGER"#,
+            r#"UPDATE activities SET changed_at = CASE WHEN edited <> 0
+    THEN CAST(strftime('%s', 'now') AS INTEGER) ELSE COALESCE(CAST(date AS INTEGER), 0) END"#,
+            r#"CREATE TRIGGER activities_added AFTER INSERT ON activities
+BEGIN
+    UPDATE activities SET changed_at = CAST(strftime('%s', 'now') AS INTEGER) WHERE id = NEW.id;
+END"#,
+            r#"CREATE TRIGGER activities_changed
+AFTER UPDATE OF title, comment, type_detail, activity_type, date, duration, distance,
+    elevation_gain ON activities
+WHEN OLD.title IS NOT NEW.title OR OLD.comment IS NOT NEW.comment
+    OR OLD.type_detail IS NOT NEW.type_detail OR OLD.activity_type IS NOT NEW.activity_type
+    OR OLD.date IS NOT NEW.date OR OLD.duration IS NOT NEW.duration
+    OR OLD.distance IS NOT NEW.distance OR OLD.elevation_gain IS NOT NEW.elevation_gain
+BEGIN
+    UPDATE activities SET changed_at = CAST(strftime('%s', 'now') AS INTEGER) WHERE id = NEW.id;
+END"#,
+        ],
+    ),
 ];

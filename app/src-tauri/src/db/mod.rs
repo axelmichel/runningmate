@@ -120,7 +120,7 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         let conn = db.conn().unwrap();
 
-        assert_eq!(current_version(&conn).unwrap(), 67);
+        assert_eq!(current_version(&conn).unwrap(), 68);
         assert_eq!(
             columns(&conn, "activities"),
             [
@@ -142,7 +142,8 @@ mod tests {
                 "location_longitude",
                 "source",
                 "source_id",
-                "file_start"
+                "file_start",
+                "changed_at"
             ]
         );
         assert_eq!(
@@ -224,6 +225,8 @@ mod tests {
                 (3, 'no file', 1700200000, NULL),
                 (4, 'odd name', 1700300000, 'garmin_activity_2025-05-07_9 (1)'),
                 (5, 'empty', 1700400000, '');
+             UPDATE activities SET edited = 1 WHERE id = 3;
+             UPDATE activities SET edited = NULL WHERE id = 4;
              INSERT INTO connector_links VALUES (1, 'garmin', '555', 'export', 0);",
         )
         .unwrap();
@@ -252,6 +255,11 @@ mod tests {
             ]
         );
         assert_eq!(connectors::links(&conn, 1).unwrap().len(), 1);
+        // Edited by hand at an unknown time: as if just now.
+        let changed = |id| activities::changed_at(&conn, id).unwrap();
+        assert_eq!(changed(2), 1_700_100_000);
+        assert!((changed(3) - chrono::Utc::now().timestamp()).abs() < 60);
+        assert_eq!(changed(4), 1_700_300_000);
     }
 
     #[test]

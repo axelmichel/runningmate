@@ -3,7 +3,9 @@
 //!
 //! Values are returned raw (Unix timestamps, seconds, km); formatting happens in the frontend.
 
-use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter, types::Value};
+use rusqlite::{
+    Connection, OptionalExtension, Row, Transaction, params, params_from_iter, types::Value,
+};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -503,6 +505,45 @@ pub(crate) fn add_to_equipment(conn: &Connection, activity_id: i64, km: f64) -> 
     Ok(())
 }
 
+/// Moves an activity whose sport changes to `view`: out of the table of its old view, so it isn't
+/// counted in both. Runs and walks share the shoes, so the shoe goes along; otherwise the shoe or
+/// bike can't stay and gives the distance back. A type detail the new view doesn't offer is
+/// cleared. Call it before the new sport and distance are stored.
+pub(crate) fn move_to_view(tx: &Transaction, id: i64, view: ViewMode) -> AppResult<()> {
+    let old = ViewMode::from_activity_type(&activity_type_of(tx, id)?);
+    let (Some(from), Some(to)) = (old.table(), view.table()) else {
+        return Ok(());
+    };
+    if from == to {
+        return Ok(());
+    }
+    match (equipment_table(old), equipment_table(view)) {
+        (Some((column, equipment)), Some((_, other))) if equipment == other => {
+            tx.execute(
+                &format!(
+                    "INSERT INTO {to} (activity_id, elevation_gain, avg_speed, {column})
+                     SELECT activity_id, 0, 0, {column} FROM {from} WHERE activity_id = ?1 LIMIT 1"
+                ),
+                [id],
+            )?;
+        }
+        _ => add_to_equipment(tx, id, -distance_of(tx, id)?)?,
+    }
+    tx.execute(&format!("DELETE FROM {from} WHERE activity_id = ?1"), [id])?;
+    let detail: Option<String> = tx.query_row(
+        "SELECT type_detail FROM activities WHERE id = ?1",
+        [id],
+        |row| opt_string(row, "type_detail"),
+    )?;
+    if detail.is_some_and(|d| !view.type_details().contains(&d.as_str())) {
+        tx.execute(
+            "UPDATE activities SET type_detail = NULL WHERE id = ?1",
+            [id],
+        )?;
+    }
+    Ok(())
+}
+
 /// The activity's stored distance in km, 0 without one.
 pub(crate) fn distance_of(conn: &Connection, id: i64) -> AppResult<f64> {
     Ok(conn
@@ -742,6 +783,75 @@ pub fn set_equipment(
     Ok(())
 }
 
+/// When the activity last changed (Unix seconds). Triggers record changes of the stored values
+/// (migration 68); [`set_changed_at`] is for what they can't see.
+pub fn changed_at(conn: &Connection, id: i64) -> AppResult<i64> {
+    Ok(conn.query_row(
+        "SELECT COALESCE(changed_at, 0) FROM activities WHERE id = ?1",
+        [id],
+        |row| row.get(0),
+    )?)
+}
+
+/// An activity as the iPhone is told, to see what is new.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ActivityStamp {
+    pub source: String,
+    /// The source's own ID.
+    pub id: String,
+    /// Unix seconds.
+    pub start: i64,
+    pub sport: String,
+    /// Kilometres.
+    pub distance: f64,
+    /// Seconds.
+    pub duration: i64,
+    /// Last change, Unix seconds.
+    pub changed: i64,
+}
+
+/// Every activity with an archived file that changed at or after `since` (Unix seconds).
+/// Without a file there is no ID to name it by and nothing to fetch.
+pub fn changed_since(conn: &Connection, since: i64) -> AppResult<Vec<ActivityStamp>> {
+    let mut stmt = conn.prepare(
+        "SELECT source, source_id, file_id, date, activity_type, distance, duration,
+            COALESCE(changed_at, 0) AS changed
+         FROM activities
+         WHERE COALESCE(changed_at, 0) >= ?1 AND file_id <> ''
+         ORDER BY changed, id",
+    )?;
+    let rows = stmt.query_map([since], |row| {
+        let origin = match (opt_string(row, "source")?, opt_string(row, "source_id")?) {
+            (Some(source), Some(id)) => (source, id),
+            // Rows of the Python app, see `sources::origin`.
+            _ => {
+                let origin = sources::Origin::of_file(&row.get::<_, String>("file_id")?);
+                (origin.source, origin.id.unwrap_or_default())
+            }
+        };
+        Ok(ActivityStamp {
+            source: origin.0,
+            id: origin.1,
+            start: opt_i64(row, "date")?.unwrap_or(0),
+            sport: opt_string(row, "activity_type")?.unwrap_or_default(),
+            distance: opt_f64(row, "distance")?.unwrap_or(0.0),
+            duration: opt_i64(row, "duration")?.unwrap_or(0),
+            changed: row.get("changed")?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// Records `time` as the activity's last change: its archive was replaced, or it changed on the
+/// iPhone at that time.
+pub fn set_changed_at(conn: &Connection, id: i64, time: i64) -> AppResult<()> {
+    conn.execute(
+        "UPDATE activities SET changed_at = ?1 WHERE id = ?2",
+        params![time, id],
+    )?;
+    Ok(())
+}
+
 /// Files of a deleted activity, for the caller to remove from disk.
 #[derive(Debug, Default, PartialEq)]
 pub struct DeletedFiles {
@@ -844,6 +954,40 @@ pub(crate) mod tests {
             .unwrap();
         }
         db
+    }
+
+    #[test]
+    fn remembers_when_an_activity_changed() {
+        let db = seeded();
+        let conn = db.conn().unwrap();
+        let now = chrono::Utc::now().timestamp();
+        let changed = || changed_at(&conn, 1).unwrap();
+        assert!((changed() - now).abs() < 60, "added just now");
+        for (column, value) in [
+            ("title", "'x'"),
+            ("comment", "'x'"),
+            ("type_detail", "'x'"),
+            ("activity_type", "'Trailrun'"),
+            ("date", "5"),
+            ("duration", "5"),
+            ("distance", "5"),
+            ("elevation_gain", "5"),
+        ] {
+            set_changed_at(&conn, 1, 7).unwrap();
+            let sql = format!("UPDATE activities SET {column} = {value} WHERE id = 1");
+            conn.execute(&sql, []).unwrap();
+            assert!((changed() - now).abs() < 60, "{column}");
+            // The same value again, or one looked up in the background, is no change.
+            set_changed_at(&conn, 1, 7).unwrap();
+            conn.execute(&sql, []).unwrap();
+            assert_eq!(changed(), 7, "{column}");
+        }
+        conn.execute(
+            "UPDATE activities SET location = 'x', calories = 1, new = 0",
+            [],
+        )
+        .unwrap();
+        assert_eq!(changed(), 7);
     }
 
     fn query(view_mode: ViewMode) -> ActivityQuery {
