@@ -74,6 +74,7 @@ class MacController extends ChangeNotifier {
     required HealthStore healthStore,
     required this.access,
     this.background = Isolate.run,
+    this._readAll,
   }) : _healthStore = healthStore,
        _store = MacStore(healthStore);
 
@@ -87,6 +88,9 @@ class MacController extends ChangeNotifier {
   final MacStore _store;
   final MacAccess access;
   final Background background;
+
+  /// Reads all there is to read before an exchange, if that is more than Apple Health.
+  final Future<void> Function()? _readAll;
 
   Future<void>? _opening;
   PairedMac? _mac;
@@ -138,9 +142,9 @@ class MacController extends ChangeNotifier {
     }
   }();
 
-  /// Reads Apple Health and exchanges what is new. Null without a paired Mac, and like [outcome].
+  /// Reads Apple Health and the providers, and exchanges what is new. Null without a paired Mac, and like [outcome].
   Future<SyncOutcome?> readAndSync() => _shown(() async {
-    await health.refresh();
+    await (_readAll ?? health.refresh)();
     return sync();
   });
 

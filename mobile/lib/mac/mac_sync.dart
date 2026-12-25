@@ -126,6 +126,14 @@ class MacSync {
     if (listed != null && !await _receive(listed)) return;
     final before = await _store.find(activity.origin);
     if (before == null) return;
+    // Both have it from the same provider, and only the Mac can change it: its version stays.
+    if (listed != null && activity.origin.source != Origin.health) {
+      return _store.setState(
+        activity.id,
+        MacState.there,
+        changed: before.changed,
+      );
+    }
     final changed = max(before.changed, before.found ?? 0);
     // Often the details were just looked for again.
     if (changed <= (before.macChanged ?? -1)) return;

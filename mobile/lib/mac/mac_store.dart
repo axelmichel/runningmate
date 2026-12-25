@@ -120,7 +120,8 @@ class MacStore {
     await forget();
     final batch = (await _database).batch()
       ..delete('deleted', where: 'by_mac = 0')
-      ..update('activities', const {'seen': 0});
+      ..update('activities', const {'seen': 0})
+      ..update('copies', const {'seen': 0});
     await batch.commit(noResult: true);
   }
 
@@ -132,6 +133,7 @@ class MacStore {
     macKey: row['mac_key'] as String?,
   );
 
+  /// The activity itself, the one the Mac has under this key, or the one that stands for it here.
   static Future<Map<String, Object?>?> _row(
     DatabaseExecutor database,
     String key,
@@ -147,7 +149,20 @@ class MacStore {
         columns: _columns,
         where: 'mac_key = ?',
         whereArgs: [key],
-      )).firstOrNull;
+      )).firstOrNull ??
+      switch (await HealthStore.standsFor(database, Origin.of(key))) {
+        // Under its own key it was not found above.
+        final other? when other.key != key => {
+          ...(await database.query(
+            'activities',
+            columns: _columns,
+            where: HealthStore.isId,
+            whereArgs: [other.source, other.id],
+          )).single,
+          'mac_key': key,
+        },
+        _ => null,
+      };
 
   /// The activity the Mac knows as [origin], also if the iPhone has it from another source.
   Future<StoredCopy?> find(Origin origin) async =>
@@ -156,14 +171,14 @@ class MacStore {
         null => null,
       };
 
-  /// The activities of Apple Health the Mac does not have as they are now, newest first. Those
+  /// The activities of Apple Health and the providers the Mac does not have as they are now, newest first. Those
   /// since [lookAgain] that lacked route or heart rate are among them: these can still arrive.
   Future<List<Workout>> toSend({required DateTime lookAgain}) async => [
     for (final row in await (await _database).query(
       'activities',
       columns: _columns,
       where:
-          'source = ? AND (mac_changed_s IS NULL '
+          '(source = ? OR ${HealthStore.importedHere}) AND (mac_changed_s IS NULL '
           'OR MAX(changed_s, COALESCE(found_s, 0)) > mac_changed_s '
           'OR in_health AND start_ms >= ? AND (route IS NULL OR heart_rate IS NULL))',
       whereArgs: [Origin.health, lookAgain.millisecondsSinceEpoch],
@@ -188,6 +203,11 @@ class MacStore {
         where: '${HealthStore.isId} AND in_health = 0',
         whereArgs: HealthStore.idArgs(macKey),
       );
+      if (macKey != key) {
+        final batch = transaction.batch();
+        HealthStore.moveCopies(batch, macKey, key);
+        await batch.commit(noResult: true);
+      }
     }
     await transaction.update(
       'activities',
@@ -239,8 +259,17 @@ class MacStore {
       where: '${HealthStore.isId} OR mac_key = ?',
       whereArgs: [origin.source, origin.id, origin.key],
     );
-    return rows.isNotEmpty &&
-        _isSame(origin, start, [for (final row in rows) row['recorded_ms']]);
+    if (rows.isNotEmpty) {
+      return _isSame(origin, start, [
+        for (final row in rows) row['recorded_ms'],
+      ]);
+    }
+    // The one that stood for it was deleted.
+    return (await (await _database).query(
+      'copies',
+      where: 'place = ? AND place_id = ? AND NOT ${HealthStore.stands}',
+      whereArgs: [origin.source, origin.id],
+    )).isNotEmpty;
   }
 
   /// Removes an activity that was deleted on the Mac, whatever changed here since. Remembers that
@@ -405,14 +434,14 @@ class MacStore {
     );
   }
 
-  /// Notes that the Mac has [received] as another recording of an activity of Apple Health, if
-  /// there is one.
+  /// Notes that the Mac has [received] as another recording of an activity of Apple Health or a
+  /// provider, if there is one.
   static Future<bool> _link(Transaction transaction, Workout received) async {
     const near = Duration(days: 1);
     for (final row in await transaction.query(
       'activities',
       columns: _columns,
-      where: 'source = ? AND start_ms BETWEEN ? AND ?',
+      where: '(source = ? OR from_mac = 0) AND start_ms BETWEEN ? AND ?',
       whereArgs: [
         Origin.health,
         received.start.subtract(near).millisecondsSinceEpoch,
