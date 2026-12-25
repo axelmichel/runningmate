@@ -12,6 +12,7 @@ import 'mac/mac_controller.dart';
 import 'mac/mac_link.dart';
 import 'mac/mac_on_device.dart';
 import 'mac/mac_sync.dart';
+import 'profile/profile_controller.dart';
 import 'screens/home_screen.dart';
 import 'texts.dart';
 import 'theme/theme.dart';
@@ -58,6 +59,11 @@ class _CompanionAppState extends State<CompanionApp> {
     access: widget.mac,
     background: widget.background,
   );
+  late final _profile = ProfileController(
+    health: _health,
+    source: widget.source,
+    healthStore: widget.store,
+  );
   late final AppLifecycleListener _lifecycle;
 
   @override
@@ -73,9 +79,21 @@ class _CompanionAppState extends State<CompanionApp> {
 
   /// First what is new in Apple Health, then the exchange with the Mac, if one is paired.
   Future<void> _comeBack() async {
+    // First, as the settings can be opened while the rest is still read.
+    await _ifPossible(_profile.open);
     unawaited(_mac.open());
     await _health.comeBack();
+    await _ifPossible(_profile.readHealth);
     await _mac.sync();
+  }
+
+  /// What fails here is tried again the next time, and before a detail is changed.
+  static Future<void> _ifPossible(Future<void> Function() work) async {
+    try {
+      await work();
+    } on Exception {
+      // Everything else works without the details.
+    }
   }
 
   @override
@@ -95,7 +113,7 @@ class _CompanionAppState extends State<CompanionApp> {
         ...GlobalMaterialLocalizations.delegates,
       ],
       supportedLocales: Texts.supportedLocales,
-      home: HomeScreen(health: _health, mac: _mac),
+      home: HomeScreen(health: _health, mac: _mac, profile: _profile),
     );
   }
 }

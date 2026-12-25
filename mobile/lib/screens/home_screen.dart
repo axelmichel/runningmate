@@ -5,6 +5,7 @@ import '../health/health_controller.dart';
 import '../health/model.dart';
 import '../health/period.dart';
 import '../mac/mac_controller.dart';
+import '../profile/profile_controller.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
@@ -27,10 +28,16 @@ import 'workout_tile.dart';
 /// Start screen: the activities of a day, a week or a month and, on further tabs, the daily values
 /// and the connections.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.health, required this.mac});
+  const HomeScreen({
+    super.key,
+    required this.health,
+    required this.mac,
+    required this.profile,
+  });
 
   final HealthController health;
   final MacController mac;
+  final ProfileController profile;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -152,6 +159,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             ConnectionsCards(
                               health: widget.health,
                               mac: widget.mac,
+                              profile: widget.profile,
                             ),
                             top: AppSpacing.betweenRows,
                           ),

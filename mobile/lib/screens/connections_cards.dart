@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../health/health_controller.dart';
 import '../mac/mac_controller.dart';
+import '../profile/profile_controller.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
@@ -13,14 +14,21 @@ import '../widgets/running_mate_mark.dart';
 import '../widgets/synced_mark.dart';
 import '../widgets/without_function.dart';
 import 'pairing_screen.dart';
+import 'settings_screen.dart';
 
 /// The connections: the Mac, and the sources of activities. Everything but the Mac and Apple Health
 /// comes later.
 class ConnectionsCards extends StatefulWidget {
-  const ConnectionsCards({super.key, required this.health, required this.mac});
+  const ConnectionsCards({
+    super.key,
+    required this.health,
+    required this.mac,
+    required this.profile,
+  });
 
   final HealthController health;
   final MacController mac;
+  final ProfileController profile;
 
   @override
   State<ConnectionsCards> createState() => _ConnectionsCardsState();
@@ -78,24 +86,26 @@ class _ConnectionsCardsState extends State<ConnectionsCards> {
                 ),
               ),
             ),
-            WithoutFunction(
-              child: Semantics(
-                label: texts.settings,
-                child: Container(
-                  width: AppSpacing.tapTarget,
-                  height: AppSpacing.tapTarget,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: colors.card,
-                    border: Border.all(color: colors.border),
-                    borderRadius: BorderRadius.circular(AppRadius.button),
-                  ),
-                  child: LineIcon(
-                    LineIcons.settings,
-                    size: 20,
-                    color: colors.primary,
-                  ),
+            IconButton(
+              tooltip: texts.settings,
+              onPressed: () => SettingsScreen.open(
+                context,
+                profile: widget.profile,
+                mac: widget.mac,
+              ),
+              style: IconButton.styleFrom(
+                fixedSize: const Size.square(AppSpacing.tapTarget),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                backgroundColor: colors.card,
+                side: BorderSide(color: colors.border),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.button),
                 ),
+              ),
+              icon: LineIcon(
+                LineIcons.settings,
+                size: 20,
+                color: colors.primary,
               ),
             ),
           ],

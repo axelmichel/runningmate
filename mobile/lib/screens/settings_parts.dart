@@ -1,0 +1,150 @@
+/// What the settings and the heart rate zones have in common.
+library;
+
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+
+import '../profile/zones.dart';
+import '../texts.dart';
+import '../theme/colors.dart';
+import '../theme/theme.dart';
+import '../widgets/app_back_button.dart';
+
+/// A screen of the settings: its header above [children].
+class SettingsPage extends StatelessWidget {
+  const SettingsPage({
+    super.key,
+    required this.title,
+    this.subtitle,
+    required this.children,
+  });
+
+  final String title;
+  final String? subtitle;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final subtitle = this.subtitle;
+    return Scaffold(
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        titleSpacing: AppSpacing.page,
+        title: Row(
+          spacing: 12,
+          children: [
+            const AppBackButton(),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: text.titleLarge!.copyWith(
+                        fontSize: 20,
+                        height: 1.25,
+                        letterSpacing: -0.2,
+                      ),
+                    ),
+                    if (subtitle != null)
+                      Text(
+                        subtitle,
+                        style: text.bodySmall!.copyWith(height: 18 / 13),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      body: SafeArea(
+        top: false,
+        // What is scrolled goes on below the home indicator.
+        bottom: false,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.page,
+            8,
+            AppSpacing.page,
+            max(16, MediaQuery.viewPaddingOf(context).bottom),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpacing.betweenCards,
+            children: children,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A card below its title.
+class Section extends StatelessWidget {
+  const Section(this.title, {super.key, required this.child});
+
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: AppSpacing.betweenRows,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+        ),
+        child,
+      ],
+    ),
+  );
+}
+
+/// The zones side by side, each as wide as its range.
+class ZoneBar extends StatelessWidget {
+  const ZoneBar(this.zones, {super.key});
+
+  final ZoneBounds zones;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).extension<AppColors>()!;
+    return Row(
+      spacing: 3,
+      children: [
+        for (final (index, (:from, :to)) in zones.ranges.indexed)
+          Expanded(
+            flex: max(1, to - from + 1),
+            child: Container(
+              height: 12,
+              decoration: BoxDecoration(
+                color: colors.routeGradient[index],
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Says so if [change] could not be stored.
+Future<void> saying(BuildContext context, Future<void> change) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final failed = Texts.of(context).notSaved;
+  try {
+    await change;
+  } on Exception {
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(failed)));
+  }
+}

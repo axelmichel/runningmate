@@ -8,6 +8,8 @@ import 'health/model.dart';
 import 'health/period.dart';
 import 'mac/mac_controller.dart';
 import 'mac/mac_pairing.dart';
+import 'profile/profile.dart';
+import 'profile/zones.dart';
 import 'sport_names.dart';
 
 /// Every text of the app in English and German, and how it writes values.
@@ -820,6 +822,242 @@ class Texts {
   String trendSummary(HealthKind kind, double lowest, double highest) =>
       '${kindName(kind)} ${measure(kind, lowest)} ${_text('to', 'bis')} '
       '${measureWithUnit(kind, highest)}';
+
+  String get allOptional =>
+      _text('All details are optional', 'Alle Angaben sind freiwillig');
+  String get aboutYou => _text('About you', 'Über dich');
+  String get enterDetail => _text('Enter', 'Angeben');
+  String get remove => _text('Remove', 'Entfernen');
+  String get less => _text('Less', 'Weniger');
+  String get more => _text('More', 'Mehr');
+  String get closeUnchanged =>
+      _text('Close without changing', 'Schließen, ohne zu ändern');
+  String get notSaved => _text(
+    'The change could not be saved. Try again.',
+    'Die Änderung konnte nicht gespeichert werden. Versuche es noch einmal.',
+  );
+
+  String detailName(Detail detail) => switch (detail) {
+    Detail.birthday => _text('Birthday', 'Geburtstag'),
+    Detail.sex => _text('Sex', 'Geschlecht'),
+    Detail.weight => kindName(HealthKind.weight),
+    Detail.maximumHeartRate => _text('Maximum heart rate', 'Maximalpuls'),
+    Detail.restingHeartRate => kindName(HealthKind.restingHeartRate),
+  };
+
+  /// Of a detail that is a number.
+  String detailUnit(Detail detail) => detail == Detail.weight ? 'kg' : bpmUnit;
+
+  String sexName(Sex? sex) => switch (sex) {
+    Sex.female => _text('Female', 'Weiblich'),
+    Sex.male => _text('Male', 'Männlich'),
+    Sex.other || null => _text('Not specified', 'Keine Angabe'),
+  };
+
+  /// `Jun 12, 1984`, in German `12.06.1984`; `72.1 kg`.
+  String detailValue(Detail detail, Object value) => switch (value) {
+    final DateTime day =>
+      (_german ? DateFormat('dd.MM.yyyy') : DateFormat.yMMMd(_locale)).format(
+        day,
+      ),
+    final Sex sex => sexName(sex),
+    final double weight =>
+      '${number(weight, decimals: 1)} ${detailUnit(detail)}',
+    _ => '${number(value as num)} ${detailUnit(detail)}',
+  };
+
+  /// Below the name of a detail: the age, that it is from Apple Health, or what it is good for.
+  String detailNote(Profile profile, Detail detail) {
+    final notes = [
+      if (detail == Detail.birthday)
+        if (profile.age case final age?)
+          age == 1
+              ? _text('1 year', '1 Jahr')
+              : _text('$age years', '$age Jahre'),
+      if (profile.filled(detail) case (value: _, :final day))
+        [
+          'Apple Health',
+          if (day != null)
+            day.year == profile.today.year
+                ? dayAndMonth(day)
+                : DateFormat.yMMMd(_locale).format(day),
+        ].join(', '),
+    ];
+    return notes.isEmpty ? _goodFor(detail) : notes.join(' · ');
+  }
+
+  String _goodFor(Detail detail) => switch (detail) {
+    Detail.birthday => _text('For zones and VO2max', 'Für Zonen und VO2max'),
+    Detail.sex => _text(
+      'For comparing your VO2max',
+      'Für den Vergleich der VO2max',
+    ),
+    Detail.weight => _text(
+      'For calories and power',
+      'Für Kalorien und Leistung',
+    ),
+    Detail.maximumHeartRate || Detail.restingHeartRate => _text(
+      'For zones and training effect',
+      'Für Zonen und Trainingseffekt',
+    ),
+  };
+
+  String whyDetail(Detail detail) => switch (detail) {
+    Detail.birthday => _text(
+      'For suggesting your zones and comparing your VO2max.',
+      'Für Vorschläge zu deinen Zonen und den Vergleich deiner VO2max.',
+    ),
+    Detail.sex => _text(
+      'Only for comparing your VO2max. There are values to compare with only for women and men.',
+      'Nur für den Vergleich deiner VO2max. Vergleichswerte gibt es nur für Frauen und Männer.',
+    ),
+    Detail.weight => _text(
+      'For calories and power of new activities.',
+      'Für Kalorien und Leistung neuer Aktivitäten.',
+    ),
+    Detail.maximumHeartRate => _text(
+      'For your zones and the training effect.',
+      'Für deine Zonen und den Trainingseffekt.',
+    ),
+    Detail.restingHeartRate => _text(
+      'For the training effect and Karvonen zones.',
+      'Für den Trainingseffekt und Zonen nach Karvonen.',
+    ),
+  };
+
+  /// Which numbers can be entered, and why if the other heart rate narrows them.
+  String detailLimits(Profile profile, Detail detail) {
+    final (:lowest, :highest) = profile.limits(detail);
+    final alone = Profile(today: profile.today).limits(detail);
+    return [
+      _text(
+        'Between $lowest and $highest ${detailUnit(detail)}',
+        'Zwischen $lowest und $highest ${detailUnit(detail)}',
+      ),
+      if (lowest != alone.lowest)
+        _text('above your resting heart rate', 'über deinem Ruhepuls'),
+      if (highest != alone.highest)
+        _text('below your maximum heart rate', 'unter deinem Maximalpuls'),
+    ].join(', ');
+  }
+
+  String takeFromHealth(String value) => _text(
+    'Use $value from Apple Health',
+    '$value aus Apple Health übernehmen',
+  );
+
+  String get matching => _text('Matching', 'Abgleich');
+  String get fillFromHealth =>
+      _text('Fill in from Apple Health', 'Aus Apple Health ergänzen');
+  String get fillFromHealthHint => _text(
+    'Only fills what you do not enter yourself',
+    'Füllt nur, was du nicht selbst angibst',
+  );
+  String get matchWithMac =>
+      _text('Match with your Mac', 'Mit deinem Mac abgleichen');
+  String get notMatched => _text(
+    'Off. Details stay on this iPhone.',
+    'Aus. Angaben bleiben auf diesem iPhone.',
+  );
+  String get noMac => _text('No Mac paired', 'Kein Mac gekoppelt');
+  String get detailsStayHere => _text(
+    'Your details stay on this iPhone.',
+    'Deine Angaben bleiben auf diesem iPhone.',
+  );
+
+  String get delete => _text('Delete', 'Löschen');
+  String get deleteDetails =>
+      _text('Delete all details', 'Alle Angaben löschen');
+  String get deleteDetailsTitle =>
+      _text('Delete all details?', 'Alle Angaben löschen?');
+  String deleteDetailsHint({required bool isPaired}) => [
+    _text(
+      'This deletes your details and your own zone limits on this iPhone, and turns off filling in '
+          'from Apple Health. Your activities and Apple Health stay as they are.',
+      'Das löscht deine Angaben und deine eigenen Zonengrenzen auf diesem iPhone und schaltet das '
+          'Ergänzen aus Apple Health aus. Deine Aktivitäten und Apple Health bleiben, wie sie sind.',
+    ),
+    if (isPaired)
+      _text('Nothing changes on the Mac.', 'Am Mac ändert sich nichts.'),
+  ].join(' ');
+
+  String get heartRateZones => _text('Heart rate zones', 'Herzfrequenzzonen');
+  String get zonesNotSet => _text('Not set yet', 'Noch nicht festgelegt');
+  String get method => _text('Method', 'Methode');
+  String zoneMethod(ZoneMethod method) => switch (method) {
+    ZoneMethod.percentMax => _text(
+      'Percent of maximum heart rate',
+      'Prozent vom Maximalpuls',
+    ),
+    ZoneMethod.karvonen => 'Karvonen',
+    ZoneMethod.custom => _text('Own limits', 'Eigene Grenzen'),
+  };
+  String aboutMethod(ZoneMethod method) => switch (method) {
+    ZoneMethod.percentMax => _text(
+      '60, 70, 80, 90 and 100 %',
+      '60, 70, 80, 90 und 100 %',
+    ),
+    ZoneMethod.karvonen => _text(
+      'Takes your resting heart rate into account',
+      'Rechnet deinen Ruhepuls mit ein',
+    ),
+    ZoneMethod.custom => _text(
+      'For example from a performance test',
+      'Zum Beispiel aus einem Leistungstest',
+    ),
+  };
+  String zone(int number) => 'Zone $number';
+
+  /// `92–111`; `up to 40` for a first zone that ends below its start.
+  String zoneRange(int from, int to) =>
+      from > to ? _text('up to $to', 'bis $to') : '$from–$to';
+  String moveBound(int zone, {required bool up}) =>
+      '${this.zone(zone)}: '
+      '${up ? _text('raise the upper limit', 'Obergrenze erhöhen') : _text('lower the upper limit', 'Obergrenze senken')}';
+
+  /// Where the zones come from, or how to do without what is missing.
+  String zonesNote(Profile profile) {
+    if (profile.method == ZoneMethod.custom) {
+      return _text(
+        'Your limits stay stored, also when you change the method.',
+        'Deine Grenzen bleiben gespeichert, auch wenn du die Methode wechselst.',
+      );
+    }
+    if (profile.zones == null) {
+      return _text(
+        'You can set your own limits without any details.',
+        'Eigene Grenzen kannst du ohne weitere Angaben festlegen.',
+      );
+    }
+    final from = [
+      '${_text('maximum heart rate', 'Maximalpuls')} ${profile.maximumHeartRate}',
+      if (profile.method == ZoneMethod.karvonen)
+        '${_text('resting heart rate', 'Ruhepuls')} ${profile.restingHeartRate}',
+    ].join(_text(' and ', ' und '));
+    return _text(
+      'Calculated from $from. If you change these details, the zones change with them.',
+      'Berechnet aus $from. Änderst du die Angaben, ändern sich die Zonen mit.',
+    );
+  }
+
+  String missingTitle(List<Detail> missing) => switch (missing) {
+    [final one] => _text(
+      '${detailName(one)} missing',
+      '${detailName(one)} fehlt',
+    ),
+    _ => _text(
+      'Maximum and resting heart rate missing',
+      'Maximal- und Ruhepuls fehlen',
+    ),
+  };
+  String missingHint(List<Detail> missing) => _text(
+    'Without ${missing.length == 1 ? 'it' : 'them'} this method cannot calculate zones. '
+        'Everything else works.',
+    'Ohne ${missing.length == 1 ? 'diese Angabe' : 'diese Angaben'} kann diese Methode keine Zonen '
+        'berechnen. Alles andere funktioniert.',
+  );
+  String get enterInSettings =>
+      _text('Enter in the settings', 'In den Einstellungen angeben');
 }
 
 class _TextsDelegate extends LocalizationsDelegate<Texts> {

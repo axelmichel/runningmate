@@ -33,6 +33,7 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.sleep,
     required this.onSleep,
     required this.usualRange,
+    required this.off,
     required this.usualSteps,
     required this.singleDays,
     required this.mapGround,
@@ -73,6 +74,7 @@ class AppColors extends ThemeExtension<AppColors> {
     sleep: Color(0xFFDDD0E1),
     onSleep: Color(0xFF35193D),
     usualRange: Color(0xFFE3CFDD),
+    off: Color(0xFFC9C9C9),
     usualSteps: Color(0xFFE6E6E6),
     singleDays: Color(0xFFB9A3B3),
     mapGround: Color(0xFFEFECF0),
@@ -119,6 +121,7 @@ class AppColors extends ThemeExtension<AppColors> {
     sleep: Color(0xFF3D2B45),
     onSleep: Color(0xFFD9CDE0),
     usualRange: Color(0xFF4A2D25),
+    off: Color(0xFF4A4A4A),
     usualSteps: Color(0xFF343434),
     singleDays: Color(0xFF7A6058),
     mapGround: Color(0xFF211D23),
@@ -224,6 +227,10 @@ class AppColors extends ThemeExtension<AppColors> {
   /// Daily values: the usual range.
   final Color usualRange;
 
+  /// A switch that is off, a choice that is not picked, and what cannot be tapped; from the
+  /// drafts.
+  final Color off;
+
   /// Daily values: the usual steps.
   final Color usualSteps;
 
@@ -284,6 +291,7 @@ class AppColors extends ThemeExtension<AppColors> {
       sleep: mix(sleep, other.sleep),
       onSleep: mix(onSleep, other.onSleep),
       usualRange: mix(usualRange, other.usualRange),
+      off: mix(off, other.off),
       usualSteps: mix(usualSteps, other.usualSteps),
       singleDays: mix(singleDays, other.singleDays),
       mapGround: mix(mapGround, other.mapGround),

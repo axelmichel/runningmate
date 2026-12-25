@@ -509,7 +509,6 @@ void main() {
       final semantics = tester.ensureSemantics();
       await openConnections(tester);
       for (final label in [
-        'Settings',
         'Garmin Connect\nImport and export\nConnect',
         'Strava\nImport and export\nConnect',
         'TCX and GPX files\nImport from a folder\nChoose',
