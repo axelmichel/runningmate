@@ -2,11 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../health/health_reader.dart';
-import '../health/health_source.dart';
+import '../health/health_controller.dart';
 import '../health/latest_read.dart';
 import '../health/model.dart';
-import '../health/period.dart';
 import 'messages.dart';
 import 'route_map.dart';
 
@@ -16,15 +14,15 @@ class RoutePreview extends StatefulWidget {
   const RoutePreview(
     this.activity, {
     super.key,
-    required this.source,
-    required this.read,
+    required this.health,
+    required this.reads,
   });
 
   final Workout activity;
-  final HealthSource source;
+  final HealthController health;
 
-  /// The read [activity] is from: after another one the route is read again.
-  final PeriodActivities read;
+  /// [HealthController.reads]: after another one the route is looked for again.
+  final int reads;
 
   @override
   State<RoutePreview> createState() => _RoutePreviewState();
@@ -47,11 +45,11 @@ class _RoutePreviewState extends State<RoutePreview>
   @override
   void didUpdateWidget(RoutePreview old) {
     super.didUpdateWidget(old);
-    if (!identical(old.read, widget.read)) unawaited(_readRoute());
+    if (old.reads != widget.reads) unawaited(_readRoute());
   }
 
   Future<void> _readRoute() async {
-    await _route.run(() => readRoute(widget.source, widget.activity));
+    await _route.run(() => widget.health.route(widget.activity));
     if (mounted) setState(() {});
   }
 

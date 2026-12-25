@@ -13,6 +13,7 @@ import 'package:runningmate_companion/theme/colors.dart';
 import 'package:runningmate_companion/widgets/app_card.dart';
 
 import 'fake_health.dart';
+import 'fake_store.dart';
 import 'geist.dart';
 
 void main() {
@@ -84,8 +85,13 @@ void main() {
     tester.platformDispatcher.localesTestValue = [Locale(language)];
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearAllTestValues);
+    testStore = memoryStore();
     await tester.pumpWidget(
-      CompanionApp(source: health, now: () => DateTime(2030, 5, 22, 15)),
+      CompanionApp(
+        source: health,
+        store: testStore,
+        now: () => DateTime(2030, 5, 22, 15),
+      ),
     );
     await tester.pumpAndSettle();
     final row = find.textContaining(language == 'de' ? '2,00 km' : '2.00 km');

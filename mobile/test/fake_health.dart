@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:runningmate_companion/health/health_source.dart';
 import 'package:runningmate_companion/health/model.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 const watch = 'com.example.watch';
 const phone = 'com.example.phone';
@@ -28,8 +27,17 @@ class FakeHealth implements HealthSource {
   /// While set, [requestAccess] waits for it.
   Completer<void>? gate;
 
+  /// While set, reading activities from before the first read of each refresh, the one of what is
+  /// new, waits for it or throws it.
+  Completer<void>? historyGate;
+  Exception? historyError;
+  bool _history = false;
+
   int accessRequests = 0;
   final workoutRanges = <(DateTime, DateTime)>[];
+
+  /// What samples and time asleep were read for.
+  final sampleRanges = <(HealthKind, DateTime, DateTime)>[];
   final stepRanges = <(DateTime, DateTime)>[];
 
   static bool _in(DateTime time, DateTime from, DateTime to) =>
@@ -38,6 +46,7 @@ class FakeHealth implements HealthSource {
   @override
   Future<void> requestAccess() async {
     accessRequests++;
+    _history = false;
     await gate?.future;
     if (accessError case final error?) throw error;
   }
@@ -46,6 +55,11 @@ class FakeHealth implements HealthSource {
   Future<List<Workout>> workouts(DateTime from, DateTime to) async {
     onRead?.call();
     workoutRanges.add((from, to));
+    if (_history) {
+      await historyGate?.future;
+      if (historyError case final error?) throw error;
+    }
+    _history = true;
     return [
       for (final workout in allWorkouts)
         if (_in(workout.start, from, to)) workout,
@@ -79,7 +93,9 @@ class FakeHealth implements HealthSource {
     DateTime from,
     DateTime to,
   ) async {
-    if (kind == HealthKind.heartRate) heartRateReads++;
+    kind == HealthKind.heartRate
+        ? heartRateReads++
+        : sampleRanges.add((kind, from, to));
     return [
       for (final sample in allSamples[kind] ?? const <HealthSample>[])
         if (_in(sample.start, from, to)) sample,
@@ -87,10 +103,13 @@ class FakeHealth implements HealthSource {
   }
 
   @override
-  Future<List<HealthEntry>> asleep(DateTime from, DateTime to) async => [
-    for (final period in sleep)
-      if (_in(period.start, from, to)) period,
-  ];
+  Future<List<HealthEntry>> asleep(DateTime from, DateTime to) async {
+    sampleRanges.add((HealthKind.sleep, from, to));
+    return [
+      for (final period in sleep)
+        if (_in(period.start, from, to)) period,
+    ];
+  }
 
   @override
   Future<int> steps(DateTime from, DateTime to) async {
@@ -98,18 +117,6 @@ class FakeHealth implements HealthSource {
     return stepsFrom[from] ?? 0;
   }
 }
-
-/// Stores what an earlier opening of the app would have seen: every activity of [health] but
-/// those in [added], and one that is gone meanwhile.
-void openedBefore(FakeHealth health, {required Set<String> added}) =>
-    SharedPreferences.setMockInitialValues({
-      'allActivitiesSeen': true,
-      'knownActivities': [
-        'gone',
-        for (final activity in health.allWorkouts)
-          if (!added.contains(activity.id)) activity.id,
-      ],
-    });
 
 Workout workout(
   String id,

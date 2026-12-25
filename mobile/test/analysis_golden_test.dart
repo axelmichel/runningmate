@@ -11,6 +11,7 @@ import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/main.dart';
 
 import 'fake_health.dart';
+import 'fake_store.dart';
 import 'geist.dart';
 
 /// Screens 09 and 10 to compare with the drafts, with a made-up run like the one they show.
@@ -83,7 +84,11 @@ void main() {
               ],
           };
         await tester.pumpWidget(
-          CompanionApp(source: health, now: () => DateTime(2026, 12, 24, 15)),
+          CompanionApp(
+            source: health,
+            store: testStore,
+            now: () => DateTime(2026, 12, 24, 15),
+          ),
         );
         await tester.pumpAndSettle();
         await tester.tap(find.textContaining('8,42 km'));

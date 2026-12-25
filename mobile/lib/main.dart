@@ -4,21 +4,26 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'health/health_controller.dart';
 import 'health/health_kit_source.dart';
 import 'health/health_source.dart';
+import 'health/health_store.dart';
 import 'screens/home_screen.dart';
 import 'texts.dart';
 import 'theme/theme.dart';
 
-void main() => runApp(CompanionApp(source: HealthKitSource()));
+void main() => runApp(
+  CompanionApp(source: HealthKitSource(), store: HealthStore.onDevice()),
+);
 
 /// The companion app: shows what Apple Health has; pairing with the desktop app follows.
 class CompanionApp extends StatefulWidget {
   const CompanionApp({
     super.key,
     required this.source,
+    required this.store,
     this.now = DateTime.now,
   });
 
   final HealthSource source;
+  final HealthStore store;
   final DateTime Function() now;
 
   @override
@@ -26,20 +31,21 @@ class CompanionApp extends StatefulWidget {
 }
 
 class _CompanionAppState extends State<CompanionApp> {
-  late final _health = HealthController(widget.source, now: widget.now);
+  late final _health = HealthController(
+    widget.source,
+    widget.store,
+    now: widget.now,
+  );
   late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
-    _health.refresh();
+    _health.comeBack();
     _lifecycle = AppLifecycleListener(
-      onHide: _health.newActivities.leave,
+      onHide: _health.leave,
       // Back from the background, e.g. from granting access in the settings.
-      onShow: () {
-        _health.newActivities.comeBack();
-        _health.refresh();
-      },
+      onShow: _health.comeBack,
     );
   }
 

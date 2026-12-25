@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'health_source.dart';
+import 'health_store.dart';
 import 'model.dart';
 import 'period.dart';
 import 'routes.dart';
@@ -21,39 +22,146 @@ const _summaryValues = 3;
 /// A heart rate value covers the stretch of this length it falls into.
 const _heartRateStretch = Duration(minutes: 2);
 
-/// Reads the activities of [period], without route and heart rate, and the daily values up to
-/// [now].
-Future<HealthSnapshot> readSnapshot(
+/// How many days before the last read activities are read again: the watch and other apps can
+/// write them late.
+const lateArrivalDays = 30;
+
+/// Everything before September 2014, when Apple Health appeared, is read at once on the first
+/// read, and the months since then one by one.
+final _firstMonth = DateTime(2014, 9);
+
+/// Apple Health has nothing that starts before this.
+final _beginning = DateTime.utc(1970);
+
+/// Whether every activity in Apple Health was read once.
+bool allRead(ReadSoFar soFar) =>
+    soFar.activitiesFrom?.isAfter(_beginning) == false;
+
+DateTime _daysBefore(DateTime day, int days) =>
+    DateTime(day.year, day.month, day.day - days);
+
+DateTime _earlier(DateTime a, DateTime b) => b.isBefore(a) ? b : a;
+
+/// The first of the days whose values are shown on [today].
+DateTime firstRecentDay(DateTime today) => _daysBefore(today, recentDays - 1);
+
+/// Reads and stores what is new since the last read: the activities from [lateArrivalDays] before
+/// it. Returns from when on they were read; null if there is no use in reading earlier ones,
+/// because Apple Health knows nothing of those that are stored: it may not be read.
+Future<DateTime?> refreshActivities(
   HealthSource source,
+  HealthStore store,
   DateTime now,
-  Period period,
-) async => HealthSnapshot(
-  activities: await readPeriod(source, period),
-  days: await _readDays(source, now),
-  readAt: now,
-);
-
-/// Reads the route of [workout] alone, for its preview.
-Future<List<RoutePoint>> readRoute(
-  HealthSource source,
-  Workout workout,
-) async => [
-  for (final route in await _readRoutes(source, workout)) ...route.points,
-];
-
-/// Reads route and heart rate of [workout], for where they are shown.
-Future<Workout> readDetails(HealthSource source, Workout workout) async {
-  final routes = await _readRoutes(source, workout);
-  final samples = await source.samples(
-    HealthKind.heartRate,
-    workout.start,
-    workout.end,
-  );
-  return _withDetails(workout, routes, samples);
+) async {
+  final last = (await store.readSoFar()).activitiesReadAt ?? now;
+  final from = _daysBefore(_earlier(last, now), lateArrivalDays);
+  // An activity can be a little later than the clock says.
+  final to = now.add(const Duration(days: 1));
+  final found = await source.workouts(from, to);
+  // The very first ones. Access can have been missing until now, so the earlier ones count as
+  // unread. This happens once: from then on something is stored.
+  if (found.isNotEmpty && (await store.activities()).isEmpty) {
+    await store.startAnew();
+  }
+  await store.mergeActivities(from, to, found, readAt: now);
+  final missing =
+      found.isEmpty && (await store.activities(from, to)).isNotEmpty;
+  return missing ? null : from;
 }
 
-Future<List<HealthRoute>> _readRoutes(
+/// Continues the first read, from the newest activities to the oldest: reads and stores the month
+/// before what is stored. Returns from when to when it was read, null if there is nothing left.
+Future<({DateTime from, DateTime to})?> readEarlier(
   HealthSource source,
+  HealthStore store,
+) async {
+  final soFar = await store.readSoFar();
+  if (allRead(soFar)) return null;
+  final to = soFar.activitiesFrom!;
+  final last = to.subtract(const Duration(milliseconds: 1));
+  final from = last.isBefore(_firstMonth)
+      ? _beginning
+      : DateTime(last.year, last.month);
+  await store.mergeActivities(from, to, await source.workouts(from, to));
+  return (from: from, to: to);
+}
+
+/// How much of the first read is done at [now], from 0 to 1.
+double shareRead(DateTime activitiesFrom, DateTime now) {
+  int months(DateTime since) =>
+      (now.year - since.year) * 12 + now.month - since.month;
+  return (months(activitiesFrom) / (months(_firstMonth) + 1)).clamp(0, 1);
+}
+
+/// Reads and stores the daily values since the last stored day, each kind for itself: access to
+/// it can have been given later. Kinds measured seldom are not looked for further back than the
+/// days shown, unless nothing was read since.
+Future<void> refreshDays(
+  HealthSource source,
+  HealthStore store,
+  DateTime now,
+) async {
+  final today = dayOf(now);
+  final last = await store.lastDays();
+  final newest = last.values.fold(DateTime(0), (a, b) => b.isAfter(a) ? b : a);
+  final shown = firstRecentDay(today);
+  final first = last.isEmpty ? shown : _earlier(newest, shown);
+  final read = <HealthKind, ReadDays>{};
+  for (final kind in HealthStore.dailyKinds) {
+    final stored = last[kind];
+    final from = stored == null || stored.isBefore(first)
+        ? first
+        : _earlier(stored, today);
+    read[kind] = (from: from, values: await _daysOf(kind, source, from, now));
+  }
+  await store.saveDays(read);
+}
+
+/// Reads the route of [workout] alone, for its preview.
+///
+/// Like its heart rate, it is read from Apple Health only until some was found. One can still
+/// arrive after the activity, and it is also missing without access.
+Future<List<RoutePoint>> readRoute(
+  HealthSource source,
+  HealthStore store,
+  Workout workout,
+) async {
+  if (await store.route(workout.id) case final stored?) return stored;
+  final route = [
+    for (final part in await _findRoutes(source, store, workout))
+      ...part.points,
+  ];
+  if (route.isNotEmpty) await store.saveRoute(workout.id, route);
+  return route;
+}
+
+/// Reads route and heart rate of [workout], for where they are shown.
+Future<Workout> readDetails(
+  HealthSource source,
+  HealthStore store,
+  Workout workout,
+) async {
+  final route = await readRoute(source, store, workout);
+  final heartRate = await _readHeartRate(source, store, workout);
+  return Workout(
+    id: workout.id,
+    sport: workout.sport,
+    start: workout.start,
+    end: workout.end,
+    duration: workout.duration,
+    sourceId: workout.sourceId,
+    sourceName: workout.sourceName,
+    distanceMeters: workout.distanceMeters,
+    energyKcal: workout.energyKcal,
+    route: route,
+    heartRate: heartRate.points,
+    heartRateSource: heartRate.source,
+  );
+}
+
+Future<List<HealthRoute>> _findRoutes(
+  HealthSource source,
+  HealthStore store,
   Workout workout,
 ) async {
   final from = workout.start.subtract(_routeLead);
@@ -63,7 +171,7 @@ Future<List<HealthRoute>> _readRoutes(
   for (final route in routes) {
     if (route.end.isAfter(last)) last = route.end;
   }
-  final near = await source.workouts(from, last);
+  final near = await store.activities(from, last);
   final matches = matchRoutes([
     for (final other in near)
       HealthEntry(
@@ -77,31 +185,26 @@ Future<List<HealthRoute>> _readRoutes(
       const [];
 }
 
-Workout _withDetails(
+Future<HeartRate> _readHeartRate(
+  HealthSource source,
+  HealthStore store,
   Workout workout,
-  List<HealthRoute> routes,
-  List<HealthSample> samples,
-) {
-  final heartRate = _heartRateOf(workout, samples);
-  final measuredByOther =
-      heartRate.isNotEmpty && heartRate.first.sourceId != workout.sourceId;
-  return Workout(
-    id: workout.id,
-    sport: workout.sport,
-    start: workout.start,
-    end: workout.end,
-    duration: workout.duration,
-    sourceId: workout.sourceId,
-    sourceName: workout.sourceName,
-    distanceMeters: workout.distanceMeters,
-    energyKcal: workout.energyKcal,
-    route: [for (final route in routes) ...route.points],
-    heartRate: [
-      for (final sample in heartRate)
-        HeartRatePoint(sample.start, sample.value),
-    ],
-    heartRateSource: measuredByOther ? heartRate.first.sourceName : null,
+) async {
+  if (await store.heartRate(workout.id) case final stored?) return stored;
+  final samples = _heartRateOf(
+    workout,
+    await source.samples(HealthKind.heartRate, workout.start, workout.end),
   );
+  final measuredByOther =
+      samples.isNotEmpty && samples.first.sourceId != workout.sourceId;
+  final heartRate = (
+    points: [
+      for (final sample in samples) HeartRatePoint(sample.start, sample.value),
+    ],
+    source: measuredByOther ? samples.first.sourceName : null,
+  );
+  if (samples.isNotEmpty) await store.saveHeartRate(workout.id, heartRate);
+  return heartRate;
 }
 
 /// The heart rate of one source, oldest first; never a mix of two devices. Of the sources that
@@ -152,44 +255,51 @@ Map<String, List<E>> _bySource<E extends HealthEntry>(List<E> entries) {
   return sources;
 }
 
-Future<List<DailyValues>> _readDays(HealthSource source, DateTime now) async {
+/// The values of [kind] for the days from [first] to [now] that have one.
+Future<Map<DateTime, num>> _daysOf(
+  HealthKind kind,
+  HealthSource source,
+  DateTime first,
+  DateTime now,
+) async {
   // By calendar date, not by adding 24 hours: days with a clock change are shorter or longer.
-  DateTime dayBefore(int days) => DateTime(now.year, now.month, now.day - days);
-  final first = dayBefore(recentDays - 1);
-  Future<Map<DateTime, List<HealthSample>>> perDay(HealthKind kind) async =>
-      _byDay(await source.samples(kind, first, now));
-
-  final restingHeartRate = await perDay(HealthKind.restingHeartRate);
-  final hrv = await perDay(HealthKind.hrv);
-  final weight = await perDay(HealthKind.weight);
-  final vo2max = await perDay(HealthKind.vo2max);
-  // From noon, to include the night before the first day.
-  final sleep = _sleepByDay(
-    await source.asleep(
-      DateTime(first.year, first.month, first.day - 1, 12),
-      now,
-    ),
-  );
-
-  return [
-    for (var i = 0; i < recentDays; i++)
-      DailyValues(
-        day: dayBefore(i),
-        restingHeartRate: _latest(restingHeartRate[dayBefore(i)]),
-        hrvMs: _mean(hrv[dayBefore(i)]),
-        sleep: sleep[dayBefore(i)],
-        weightKg: _latest(weight[dayBefore(i)]),
-        vo2max: _latest(vo2max[dayBefore(i)]),
-        // Apple Health answers 0 for a day without entries.
-        steps: switch (await source.steps(
-          dayBefore(i),
-          i == 0 ? now : dayBefore(i - 1),
-        )) {
-          0 => null,
-          final steps => steps,
-        },
-      ),
+  final days = [
+    for (var day = first; !day.isAfter(now); day = _daysBefore(day, -1)) day,
   ];
+  Future<Map<DateTime, num>> perDay(
+    double Function(List<HealthSample>) value,
+  ) async => {
+    for (final MapEntry(key: day, value: samples) in _byDay(
+      await source.samples(kind, first, now),
+    ).entries)
+      day: value(samples),
+  };
+  switch (kind) {
+    case HealthKind.hrv:
+      return perDay(_mean);
+    case HealthKind.sleep:
+      // From noon, to include the night before the first day.
+      final sleep = _sleepByDay(
+        await source.asleep(
+          DateTime(first.year, first.month, first.day - 1, 12),
+          now,
+        ),
+      );
+      // Not naps on the day before, of which only a part was read, nor the coming night.
+      return {
+        for (final day in days)
+          if (sleep[day] case final time?) day: time.inMilliseconds,
+      };
+    case HealthKind.steps:
+      final steps = {
+        for (final day in days)
+          day: await source.steps(day, _earlier(_daysBefore(day, -1), now)),
+      };
+      // Apple Health answers 0 for a day without entries.
+      return steps..removeWhere((_, steps) => steps == 0);
+    default:
+      return perDay(_latest);
+  }
 }
 
 Map<DateTime, List<HealthSample>> _byDay(List<HealthSample> samples) {
@@ -200,12 +310,11 @@ Map<DateTime, List<HealthSample>> _byDay(List<HealthSample> samples) {
   return days;
 }
 
-double? _latest(List<HealthSample>? samples) =>
-    samples?.reduce((a, b) => b.start.isAfter(a.start) ? b : a).value;
+double _latest(List<HealthSample> samples) =>
+    samples.reduce((a, b) => b.start.isAfter(a.start) ? b : a).value;
 
-double? _mean(List<HealthSample>? samples) => samples == null
-    ? null
-    : samples.fold(0.0, (sum, sample) => sum + sample.value) / samples.length;
+double _mean(List<HealthSample> samples) =>
+    samples.fold(0.0, (sum, sample) => sum + sample.value) / samples.length;
 
 /// Time asleep per day, each day from the source that recorded it in most detail among those that
 /// cover enough of it: a coarser one counts lying awake as sleep.

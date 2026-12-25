@@ -19,6 +19,7 @@ import 'package:runningmate_companion/texts.dart';
 import 'package:runningmate_companion/theme/colors.dart';
 
 import 'fake_health.dart';
+import 'fake_store.dart';
 import 'geist.dart';
 import 'time_zone.dart';
 
@@ -43,8 +44,12 @@ void main() {
     tester.platformDispatcher.localesTestValue = [Locale(language)];
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearLocalesTestValue);
-    if (newActivities.isNotEmpty) openedBefore(health, added: newActivities);
-    await tester.pumpWidget(CompanionApp(source: health, now: () => now));
+    if (newActivities.isNotEmpty) {
+      await openedBefore(health, added: newActivities);
+    }
+    await tester.pumpWidget(
+      CompanionApp(source: health, store: testStore, now: () => now),
+    );
     await tester.pumpAndSettle();
     if (view != null) {
       await tester.tap(find.text(view));
@@ -299,12 +304,11 @@ void main() {
       bool canTurnForward() => tester.widget<PeriodCard>(card).onNext != null;
       expect(canTurnForward(), isFalse);
       await tap(tester, chartDay(23));
+      health.workoutRanges.clear();
       await tap(tester, find.byTooltip('Previous week'));
       expect(title(tester), 'May 13–19');
-      expect(health.workoutRanges.last, (
-        DateTime(2030, 5, 13),
-        DateTime(2030, 5, 20),
-      ));
+      // It is stored.
+      expect(health.workoutRanges, isEmpty);
       expect(totals(tester), ['20.0 km', '1:00 h', '1 active day']);
       expect(find.text('Show all'), findsNothing);
       expect(canTurnForward(), isTrue);
@@ -332,18 +336,14 @@ void main() {
       tester,
     ) async {
       // July 2030 begins on a Monday.
-      now = DateTime(2030, 7, 3, 12);
       health.allWorkouts = [
         workout('a', DateTime(2030, 7, 2, 9), distanceMeters: 5000),
+        workout('b', DateTime(2030, 7, 8, 9), distanceMeters: 7000),
       ];
+      now = DateTime(2030, 7, 9, 12);
       await open(tester, view: null);
-      health.gate = Completer();
-      await tester.tap(find.text('Week'));
-      await tester.pump();
-      expect(totals(tester), isEmpty);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      health.gate!.complete();
-      await tester.pumpAndSettle();
+      await tap(tester, find.text('Week'));
+      await tap(tester, find.byTooltip('Previous week'));
       expect(totals(tester), ['5.0 km', '1:00 h', '1 active day']);
     });
 
@@ -355,9 +355,8 @@ void main() {
     });
 
     testWidgets('that cannot be read says so', (tester) async {
-      await open(tester, view: null);
       health.accessError = Exception('broken');
-      await show(tester, 'Week');
+      await open(tester);
       expect(find.textContaining('could not be read'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(totals(tester), isEmpty);
@@ -467,21 +466,25 @@ void main() {
     });
 
     testWidgets('does not call a day empty before it is read', (tester) async {
-      await open(tester, view: null);
+      addWeek();
+      await open(tester, view: 'Day');
+      // The next day, which nothing is known about yet.
+      now = DateTime(2030, 5, 24, 8);
       health.gate = Completer();
-      await tester.tap(find.text('Day'));
+      leaveAndReturn(tester);
       await tester.pump();
+      expect(picked(tester), now.subtract(const Duration(hours: 8)));
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       expect(find.byType(NoActivity), findsNothing);
       expect(find.byType(NothingFound), findsNothing);
       health.gate!.complete();
       await tester.pumpAndSettle();
+      expect(find.byType(NoActivity), findsOneWidget);
     });
 
     testWidgets('that cannot be read says so', (tester) async {
-      await open(tester, view: null);
       health.accessError = Exception('broken');
-      await show(tester, 'Day');
+      await open(tester, view: 'Day');
       expect(find.textContaining('could not be read'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.byType(NoActivity), findsNothing);
@@ -799,90 +802,28 @@ void main() {
   group('after a failed read', () {
     final failed = find.textContaining('could not be read');
 
-    testWidgets('another day or view of the same week tries again', (
-      tester,
-    ) async {
+    testWidgets('all that is stored can be shown, and only pulling down or '
+        'coming back reads again', (tester) async {
       addWeek();
       await open(tester, view: null);
-      health.accessError = Exception('broken');
-      await show(tester, 'Week');
-      health.accessError = null;
-      await show(tester, 'Day');
-      expect(failed, findsNothing);
-      expect(timeline, findsOneWidget);
-
-      // Also when what was read before is still there.
       health.accessError = Exception('broken');
       await comeBack(tester);
       expect(failed, findsOneWidget);
-      health.accessError = null;
-      await tap(tester, stripDay(22));
-      expect(failed, findsNothing);
-    });
-
-    /// Lets the next read fail, as one of [step] does.
-    Future<void> fail(WidgetTester tester, Future<void> Function() step) async {
-      health.accessError = Exception('broken');
-      await step();
-      expect(failed, findsOneWidget);
-    }
-
-    testWidgets('going back to the month held reads it again', (tester) async {
-      addWeek();
-      await open(tester, view: null);
-      Future<void> back() => tap(tester, find.byTooltip('Next month'));
-      await fail(tester, () => tap(tester, find.byTooltip('Previous month')));
-      var reads = health.accessRequests;
-      // Still broken: the error comes back instead of passing for read.
-      await fail(tester, back);
-      expect(health.accessRequests, reads + 1);
-
-      health.accessError = null;
-      await comeBack(tester);
-      await fail(tester, () => tap(tester, find.byTooltip('Previous month')));
-      health.accessError = null;
-      reads = health.accessRequests;
-      await back();
-      expect(health.accessRequests, reads + 1);
-      expect(failed, findsNothing);
-    });
-
-    testWidgets('going back to the view held reads it again', (tester) async {
-      addWeek();
-      await open(tester, view: null);
-      await fail(tester, () => show(tester, 'Week'));
       health.accessError = null;
       final reads = health.accessRequests;
-      await show(tester, 'Month');
+      await show(tester, 'Week');
+      expect(totals(tester), ['40.8 km', '3:30 h', '3 active days']);
+      await tap(tester, chartDay(22));
+      await tap(tester, find.byTooltip('Previous week'));
+      expect(totals(tester), ['20.0 km', '1:00 h', '1 active day']);
+      await show(tester, 'Day');
+      expect(timeline, findsOneWidget);
+      expect(health.accessRequests, reads);
+      expect(failed, findsOneWidget);
+      await comeBack(tester);
       expect(health.accessRequests, reads + 1);
       expect(failed, findsNothing);
     });
-
-    for (final view in ['Week', 'Month']) {
-      testWidgets('a tap on a day of the $view tries again, once', (
-        tester,
-      ) async {
-        addWeek();
-        await open(tester, view: view);
-        var reads = health.accessRequests;
-        await tap(tester, chartDay(22));
-        // Without a failure there is nothing to read.
-        expect(health.accessRequests, reads);
-
-        await fail(tester, () => comeBack(tester));
-        health.accessError = null;
-        health.gate = Completer();
-        reads = health.accessRequests;
-        await tester.tap(chartDay(20));
-        await tester.pump();
-        await tester.tap(chartDay(22));
-        await tester.pump();
-        health.gate!.complete();
-        await tester.pumpAndSettle();
-        expect(health.accessRequests, reads + 1);
-        expect(failed, findsNothing);
-      });
-    }
 
     testWidgets('the strip and the routes stay as they are', (tester) async {
       addWeek();

@@ -15,6 +15,7 @@ import 'package:runningmate_companion/widgets/app_tab_bar.dart';
 import 'package:runningmate_companion/widgets/line_icon.dart';
 
 import 'fake_health.dart';
+import 'fake_store.dart';
 
 void main() {
   late FakeHealth health;
@@ -38,8 +39,12 @@ void main() {
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearLocalesTestValue);
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-    if (newActivities.isNotEmpty) openedBefore(health, added: newActivities);
-    await tester.pumpWidget(CompanionApp(source: health, now: () => now));
+    if (newActivities.isNotEmpty) {
+      await openedBefore(health, added: newActivities);
+    }
+    await tester.pumpWidget(
+      CompanionApp(source: health, store: testStore, now: () => now),
+    );
     await tester.pumpAndSettle();
   }
 
@@ -244,7 +249,7 @@ void main() {
     ) async {
       addMay();
       await open(tester);
-      final expected = await readPeriod(health, Period.month(now));
+      final expected = PeriodActivities(Period.month(now), health.allWorkouts);
       expect(
         (expected.distanceMeters, expected.duration, expected.activeDays),
         (16000, const Duration(hours: 2, minutes: 45), 2),
@@ -526,15 +531,17 @@ void main() {
   });
 
   group('turning the months', () {
-    testWidgets('reads and shows them, up to the current one', (tester) async {
+    testWidgets('shows them without reading, up to the current one', (
+      tester,
+    ) async {
       addMay();
       await open(tester);
       expect(find.text('May 2030'), findsOneWidget);
       expect(canTurnForward(tester), isFalse);
 
+      health.workoutRanges.clear();
       await previous(tester);
       expect(find.text('April 2030'), findsOneWidget);
-      expect(health.workoutRanges.last, (DateTime(2030, 4), DateTime(2030, 5)));
       expect(await listed(tester), ['biking']);
       expect(find.text('1 activity'), findsOneWidget);
       expect(canTurnForward(tester), isTrue);
@@ -543,6 +550,8 @@ void main() {
       expect(find.text('May 2030'), findsOneWidget);
       expect(await listed(tester), hasLength(3));
       expect(canTurnForward(tester), isFalse);
+      // All of it is stored.
+      expect(health.workoutRanges, isEmpty);
     });
 
     testWidgets('goes across the turn of the year', (tester) async {
@@ -628,17 +637,22 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('turns back from the shown month while a new one is read', (
+    testWidgets('moves into a new month while it is read, and back from it', (
       tester,
     ) async {
       addMay();
       await open(tester);
       now = DateTime(2030, 6, 1, 0, 1);
       final gate = await startReading(tester);
-      expect(find.text('May 2030'), findsOneWidget);
-      await tester.tap(find.byTooltip('Previous month'));
-      await tester.pump();
-      expect(find.text('April 2030'), findsOneWidget);
+      // Nothing is known about it yet.
+      expect(find.text('June 2030'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsWidgets);
+      expect(find.text('No activities found'), findsNothing);
+      for (final month in ['May 2030', 'April 2030']) {
+        await tester.tap(find.byTooltip('Previous month'));
+        await tester.pump();
+        expect(find.text(month), findsOneWidget);
+      }
       await finishReading(tester, gate);
       expect(find.text('April 2030'), findsOneWidget);
       expect(await listed(tester), ['biking']);
@@ -698,82 +712,39 @@ void main() {
       expect(totals(tester), isEmpty);
       expect(find.byType(WorkoutTile), findsNothing);
       expect(find.text('No activities found'), findsNothing);
-      expect(find.textContaining('activit', findRichText: true), findsNothing);
+      expect(
+        find.textContaining(
+          RegExp(r'(\d|no|active) (activit|day)'),
+          findRichText: true,
+        ),
+        findsNothing,
+      );
     }
 
-    testWidgets('shows that it reads, also if a read is already running', (
+    testWidgets('shows that an older one is still read on the first start', (
       tester,
     ) async {
       addMay();
+      final gate = health.historyGate = Completer();
       await open(tester);
-      health.gate = Completer();
-      unawaited(
-        tester
-            .widget<RefreshIndicator>(find.byType(RefreshIndicator))
-            .onRefresh(),
-      );
+      // The current one is there already.
+      expect(await listed(tester), hasLength(3));
       await tester.tap(find.byTooltip('Previous month'));
       await tester.pump();
       expectUnknown(tester);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      health.gate!.complete();
-      health.gate = null;
+      gate.complete();
       await tester.pumpAndSettle();
       expect(await listed(tester), ['biking']);
-    });
-
-    testWidgets('says nothing of a read of the month before that fails', (
-      tester,
-    ) async {
-      addMay();
-      await open(tester);
-      final first = health.gate = Completer();
-      unawaited(
-        tester
-            .widget<RefreshIndicator>(find.byType(RefreshIndicator))
-            .onRefresh(),
-      );
-      await tester.tap(find.byTooltip('Previous month'));
-      final second = health.gate = Completer();
-      first.completeError(const FormatException('broken'));
-      await tester.pump();
-      expectUnknown(tester);
-      expect(find.textContaining('could not be read'), findsNothing);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      second.complete();
-      await tester.pumpAndSettle();
-      expect(await listed(tester), ['biking']);
-    });
-
-    testWidgets('keeps the month turned back to when the left one is read', (
-      tester,
-    ) async {
-      addMay();
-      await open(tester);
-      final april = health.gate = Completer();
-      await tester.tap(find.byTooltip('Previous month'));
-      await tester.pump();
-      await tester.tap(find.byTooltip('Next month'));
-      await tester.pump();
-      await tapDay(tester, 7);
-      final may = health.gate = Completer();
-      april.complete();
-      await tester.pump();
-      expect(find.byType(CircularProgressIndicator), findsNothing);
-      expect(totals(tester), isNotEmpty);
-      expect(await listed(tester), ['yoga']);
-
-      may.completeError(const FormatException('broken'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('could not be read'), findsOneWidget);
-      expect(await listed(tester), ['yoga']);
     });
 
     testWidgets('during the first read leaves its daily values to be seen', (
       tester,
     ) async {
       final first = health.gate = Completer();
-      await tester.pumpWidget(CompanionApp(source: health, now: () => now));
+      await tester.pumpWidget(
+        CompanionApp(source: health, store: testStore, now: () => now),
+      );
       await tester.pump();
       await tester.tap(find.byTooltip('Previous month'));
       final second = health.gate = Completer();
@@ -786,36 +757,40 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('after a failed read shows that it reads, not the old error', (
+    testWidgets('says nothing of a read that fails while another one follows', (
       tester,
     ) async {
       addMay();
       await open(tester);
-      health.accessError = const FormatException('broken');
-      await refresh(tester);
-      health.accessError = null;
-      health.gate = Completer();
-      await tester.tap(find.byTooltip('Previous month'));
+      final first = await startReading(tester);
+      await startReading(tester);
+      final second = health.gate!;
+      first.completeError(const FormatException('broken'));
       await tester.pump();
-      expectUnknown(tester);
+      await tester.pump();
       expect(find.textContaining('could not be read'), findsNothing);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      health.gate!.complete();
-      await tester.pumpAndSettle();
-      expect(await listed(tester), ['biking']);
+      await finishReading(tester, second);
+      expect(find.textContaining('could not be read'), findsNothing);
     });
 
-    testWidgets('that cannot be read shows why and nothing of another month', (
-      tester,
-    ) async {
-      addMay();
-      await open(tester);
-      health.accessError = const FormatException('broken');
-      await previous(tester);
-      expect(find.textContaining('could not be read'), findsOneWidget);
-      expectUnknown(tester);
-      expect(find.byType(CircularProgressIndicator), findsNothing);
-    });
+    testWidgets(
+      'that could not be read shows why and nothing of another month',
+      (tester) async {
+        addMay();
+        health.historyError = const FormatException('broken');
+        await open(tester);
+        final reads = health.accessRequests;
+        await previous(tester);
+        expect(health.accessRequests, reads);
+        expect(find.textContaining('could not be read'), findsOneWidget);
+        expectUnknown(tester);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        health.historyError = null;
+        await refresh(tester);
+        expect(find.textContaining('could not be read'), findsNothing);
+        expect(await listed(tester), ['biking']);
+      },
+    );
   });
 
   group('the header', () {
@@ -945,7 +920,9 @@ void main() {
 
   testWidgets('both tabs show that the first read is running', (tester) async {
     health.gate = Completer();
-    await tester.pumpWidget(CompanionApp(source: health, now: () => now));
+    await tester.pumpWidget(
+      CompanionApp(source: health, store: testStore, now: () => now),
+    );
     await tester.pump();
     for (final tab in ['Activities', 'Daily values']) {
       await tester.tap(find.text(tab).last);

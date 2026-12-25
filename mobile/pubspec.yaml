@@ -39,7 +39,7 @@ dependencies:
     sdk: flutter
   intl: ^0.20.3
   flutter_svg: ^2.6.0
-  shared_preferences: ^2.5.5
+  sqflite: ^2.4.8
 
 dev_dependencies:
   flutter_test:
@@ -51,6 +51,13 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  sqflite_common_ffi: ^2.4.8
+
+# The tests use the SQLite of the system; without this, one would be downloaded to build them.
+hooks:
+  user_defines:
+    sqlite3:
+      source: system
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

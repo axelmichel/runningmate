@@ -13,6 +13,7 @@ import 'package:runningmate_companion/widgets/app_tab_bar.dart';
 import 'package:runningmate_companion/widgets/sport_icon.dart';
 
 import 'fake_health.dart';
+import 'fake_store.dart';
 
 /// The button beside the title of the activities, which reads Apple Health again.
 final readAgainButton = find.descendant(
@@ -36,7 +37,9 @@ void main() {
     tester.platformDispatcher.localesTestValue = [Locale(language)];
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearLocalesTestValue);
-    await tester.pumpWidget(CompanionApp(source: health, now: () => now));
+    await tester.pumpWidget(
+      CompanionApp(source: health, store: testStore, now: () => now),
+    );
     if (settle) await tester.pumpAndSettle();
   }
 
@@ -226,15 +229,21 @@ void main() {
       expect(find.byType(RouteMap), findsOneWidget);
     });
 
-    testWidgets('keep the details read before when reading again fails', (
+    testWidgets('read their details only once, also after another start', (
       tester,
     ) async {
       addRun();
       await openRun(tester);
+      expect((health.routeReads, health.heartRateReads), (1, 1));
       health.routesError = const FormatException('broken');
       await pullDown(tester);
-      expect(find.textContaining('could not be read'), findsOneWidget);
       expect(find.byType(RouteMap), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await openRun(tester);
+      expect(find.byType(RouteMap), findsOneWidget);
+      expect(find.byType(HeartRateChart), findsOneWidget);
+      expect((health.routeReads, health.heartRateReads), (1, 1));
+      expect(find.textContaining('could not be read'), findsNothing);
     });
 
     testWidgets('show what was read last, however late an older read ends', (
@@ -270,6 +279,7 @@ void main() {
     ) async {
       addRun();
       for (final error in [null, const HealthAccessDenied()]) {
+        testStore = memoryStore();
         health.detailsGate = Completer();
         health.routesError = error;
         await open(tester);

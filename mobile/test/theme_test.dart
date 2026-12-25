@@ -11,6 +11,7 @@ import 'package:runningmate_companion/widgets/app_tab_bar.dart';
 import 'package:runningmate_companion/widgets/line_icon.dart';
 
 import 'fake_health.dart';
+import 'fake_store.dart';
 import 'geist.dart';
 
 void main() {
@@ -38,7 +39,11 @@ void main() {
         HealthKind.restingHeartRate: [sample(morning, 50)],
       };
     await tester.pumpWidget(
-      CompanionApp(source: health, now: () => DateTime(2030, 5, 20, 15)),
+      CompanionApp(
+        source: health,
+        store: testStore,
+        now: () => DateTime(2030, 5, 20, 15),
+      ),
     );
     await tester.pumpAndSettle();
   }

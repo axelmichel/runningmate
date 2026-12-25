@@ -8,6 +8,7 @@ import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/main.dart';
 
 import 'fake_health.dart';
+import 'fake_store.dart';
 import 'geist.dart';
 
 /// Screen 04 to compare with the drafts, with the made-up day they show.
@@ -86,6 +87,7 @@ void main() {
         await tester.pumpWidget(
           CompanionApp(
             source: sampleDay(),
+            store: testStore,
             now: () => DateTime(2026, 12, 24, 15),
           ),
         );

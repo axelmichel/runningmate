@@ -7,6 +7,7 @@ import '../health/period.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
+import '../widgets/app_card.dart';
 import '../widgets/app_tab_bar.dart';
 import '../widgets/line_icon.dart';
 import '../widgets/segmented_switch.dart';
@@ -35,7 +36,7 @@ class _HomeScreenState extends State<HomeScreen> {
   int _tab = 0;
 
   /// The ids of the activities to mark as new.
-  Set<String> get _newIds => widget.health.newActivities.ids;
+  Set<String> get _newIds => widget.health.newIds;
 
   /// The day the list is filtered by.
   DateTime? _day;
@@ -52,13 +53,16 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) return;
     setState(() => _readingAgain = false);
     final health = widget.health;
+    final found = health.activities;
+    // It goes on when the iPhone is unlocked.
+    if (health.isWaiting || health.error == null && found == null) return;
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           content: Text(
             health.error == null
-                ? texts.updated(health.activities?.activities.length ?? 0)
+                ? texts.updated(found!.activities.length)
                 : texts.readFailed,
           ),
         ),
@@ -110,16 +114,13 @@ class _HomeScreenState extends State<HomeScreen> {
         child: SafeArea(
           bottom: false,
           child: ListenableBuilder(
-            listenable: Listenable.merge([
-              widget.health,
-              widget.health.newActivities,
-            ]),
+            listenable: widget.health,
             builder: (context, _) {
               // Here, and not with the list: this also runs while the other tab is shown.
               _dropEmptyDay();
-              final snapshot = widget.health.snapshot;
+              final days = widget.health.days;
               final error = widget.health.error;
-              if (!activitiesTab && snapshot == null && error == null) {
+              if (!activitiesTab && days == null && error == null) {
                 return const Center(child: CircularProgressIndicator());
               }
               return RefreshIndicator(
@@ -131,7 +132,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ? _activities(texts)
                       : [
                           if (error != null) ReadError(error),
-                          if (snapshot != null) ..._days(texts, snapshot),
+                          if (days != null) ..._days(texts, days),
                         ],
                 ),
               );
@@ -169,13 +170,18 @@ class _HomeScreenState extends State<HomeScreen> {
     return [
       _page(
         ActivitiesHeader(
-          readAt: health.snapshot?.readAt,
+          readAt: health.readAt,
           now: health.now,
           action: _readAgainButton(texts),
         ),
         top: AppSpacing.betweenRows,
       ),
-      // Also without an error, so that what follows keeps its place in the list, and its state.
+      // Also without a first read or an error, so that what follows keeps its place in the list, and
+      // its state.
+      switch (health.firstRead) {
+        (:final from, :final share) => _page(_FirstRead(from, share)),
+        null => const SizedBox.shrink(),
+      },
       error == null ? const SizedBox.shrink() : ReadError(error),
       _page(
         SegmentedSwitch(
@@ -203,10 +209,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final found = health.activities;
     final day = _day;
     final newCount = found?.newCount(_newIds) ?? 0;
-    void pick(DateTime tapped) {
-      setState(() => _day = tapped == day ? null : tapped);
-      health.retry();
-    }
+    void pick(DateTime tapped) =>
+        setState(() => _day = tapped == day ? null : tapped);
 
     void previous() => health.turn(-1);
     final next = health.isCurrent ? null : () => health.turn(1);
@@ -277,9 +281,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// The calendar strip, the timeline of the picked day and its activities.
   List<Widget> _oneDay(Texts texts) {
     final health = widget.health;
-    final found = health.activities;
     final day = health.date;
-    final ofDay = found?.on(day);
+    final ofDay = health.activities;
+    final week = health.activitiesIn(Period.week(day));
     final today = dayOf(health.now());
     return [
       Padding(
@@ -288,9 +292,8 @@ class _HomeScreenState extends State<HomeScreen> {
           selected: day,
           shownWeek: day,
           today: today,
-          activitiesOn: (other) => found != null && found.period.contains(other)
-              ? found.on(other).activities.length
-              : null,
+          activitiesOn: (other) =>
+              health.activitiesIn(Period.day(other))?.activities.length,
           onSelected: (other) => health.show(day: other),
           // Paging picks the same weekday, so that what is below belongs to the week shown.
           onWeekShown: (monday) => health.show(
@@ -302,12 +305,12 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ),
-      if (found == null)
+      if (ofDay == null)
         ..._reading
       // Without anything in the whole week, access can be what is missing.
-      else if (found.activities.isEmpty)
+      else if (week != null && week.activities.isEmpty)
         NothingFound(texts.noWorkouts)
-      else if (ofDay!.activities.isEmpty)
+      else if (ofDay.activities.isEmpty)
         _page(const NoActivity())
       else ...[
         _page(DayTimeline(ofDay, today: today)),
@@ -318,8 +321,8 @@ class _HomeScreenState extends State<HomeScreen> {
               timeOnly: true,
               preview: RoutePreview(
                 activity,
-                source: health.source,
-                read: found,
+                health: health,
+                reads: health.reads,
               ),
             ),
             // The card keeps its route when another one comes before it.
@@ -333,15 +336,47 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _tile(Workout activity, {bool timeOnly = false, Widget? preview}) =>
       WorkoutTile(
         activity,
-        source: widget.health.source,
-        now: widget.health.now,
+        health: widget.health,
         isNew: _newIds.contains(activity.id),
         timeOnly: timeOnly,
         preview: preview,
       );
 
-  List<Widget> _days(Texts texts, HealthSnapshot snapshot) =>
-      snapshot.days.every((day) => day.isEmpty)
+  List<Widget> _days(Texts texts, List<DailyValues> days) =>
+      days.every((day) => day.isEmpty)
       ? [NothingFound(texts.noDailyValues)]
-      : [for (final day in snapshot.days) DayCard(day)];
+      : [for (final day in days) DayCard(day)];
+}
+
+/// How far the first read of all activities is.
+class _FirstRead extends StatelessWidget {
+  const _FirstRead(this.from, this.share);
+
+  /// From this day on, they are stored.
+  final DateTime from;
+  final double share;
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = Texts.of(context);
+    final theme = Theme.of(context);
+    final colors = theme.extension<AppColors>()!;
+    return AppCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 10,
+        children: [
+          Text(texts.firstRead(from), style: theme.textTheme.bodySmall),
+          LinearProgressIndicator(
+            value: share,
+            minHeight: 6,
+            borderRadius: BorderRadius.circular(3),
+            color: colors.primary,
+            backgroundColor: colors.surface,
+          ),
+        ],
+      ),
+    );
+  }
 }

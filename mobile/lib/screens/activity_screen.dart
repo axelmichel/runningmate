@@ -3,8 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../health/course.dart';
-import '../health/health_reader.dart';
-import '../health/health_source.dart';
+import '../health/health_controller.dart';
 import '../health/latest_read.dart';
 import '../health/model.dart';
 import '../health/period.dart';
@@ -30,17 +29,11 @@ import 'synced_with.dart';
 /// The details of an activity, and of those of any other day picked in the calendar strip. Route
 /// and heart rate are read when an activity is shown.
 class ActivityScreen extends StatefulWidget {
-  const ActivityScreen(
-    this.activity, {
-    super.key,
-    required this.source,
-    required this.now,
-  });
+  const ActivityScreen(this.activity, {super.key, required this.health});
 
   /// Shown first; without route and heart rate.
   final Workout activity;
-  final HealthSource source;
-  final DateTime Function() now;
+  final HealthController health;
 
   @override
   State<ActivityScreen> createState() => _ActivityScreenState();
@@ -55,42 +48,34 @@ class _ActivityScreenState extends State<ActivityScreen> {
   /// The Monday of the week in the calendar strip, which can be another than that of [_day].
   late DateTime _shownWeek = _weekOf(_day);
 
-  /// The activities read so far, by the Monday of their week.
-  final _weeks = <DateTime, LatestRead<PeriodActivities>>{};
-
-  /// The activity with route and heart rate, and the id it was read for.
+  /// The activity with route and heart rate, the id it was read for, and after which read of
+  /// Apple Health.
   var _details = LatestRead<Workout>();
   String? _detailsId;
+  int? _detailsAfter;
 
   /// The curves of [_details], found only once for each read.
   Course? _course;
-
-  late final AppLifecycleListener _lifecycle;
 
   static DateTime _weekOf(DateTime day) => Period.week(day).start;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_readWeek(_shownWeek));
+    widget.health.addListener(_update);
     unawaited(_readDetails());
-    // Back from the background, e.g. from the next activity.
-    _lifecycle = AppLifecycleListener(onShow: _refresh);
   }
 
   @override
   void dispose() {
-    _lifecycle.dispose();
+    widget.health.removeListener(_update);
     super.dispose();
   }
 
   /// The activities of [_day], oldest first; null while they are not known.
   List<Workout>? get _activities {
-    final week = _weeks[_weekOf(_day)]?.value;
-    if (week != null) {
-      final ofDay = PeriodActivities(Period.day(_day), week.activities);
-      return ofDay.activities.reversed.toList();
-    }
+    final ofDay = widget.health.activitiesIn(Period.day(_day));
+    if (ofDay != null) return ofDay.activities.reversed.toList();
     return dayOf(widget.activity.start) == _day ? [widget.activity] : null;
   }
 
@@ -102,45 +87,32 @@ class _ActivityScreenState extends State<ActivityScreen> {
     return activities.firstOrNull;
   }
 
-  Future<void> _readWeek(DateTime monday) async {
-    await _weeks
-        .putIfAbsent(monday, LatestRead.new)
-        .run(() => readPeriod(widget.source, Period.week(monday)));
-    if (!mounted) return;
+  void _update() {
     setState(() {});
     // Which activity is shown can have become known, or have changed, only now.
     unawaited(_readDetails());
   }
 
-  /// Reads the details of the activity shown, unless they were read or are being read already. A
-  /// failed read is tried again.
-  Future<void> _readDetails({bool again = false}) async {
+  /// Reads the details of the activity shown, and looks again for what is missing of them after
+  /// each read of Apple Health.
+  Future<void> _readDetails() async {
     final activity = _activity;
+    final reads = widget.health.reads;
     if (activity?.id != _detailsId) {
       _detailsId = activity?.id;
       _details = LatestRead();
       _course = null;
-    } else if (!again && _details.error == null) {
+    } else if (reads == _detailsAfter) {
       return;
     }
+    _detailsAfter = reads;
     if (activity == null) return;
     final details = _details;
-    await details.run(() => readDetails(widget.source, activity));
+    await details.run(() => widget.health.details(activity));
     // Another activity can have been picked meanwhile.
     if (!mounted || details != _details) return;
     final read = details.value;
     setState(() => _course = read == null ? null : Course.of(read));
-  }
-
-  Future<void> _refresh() async {
-    await Future.wait({_shownWeek, _weekOf(_day)}.map(_readWeek));
-    if (mounted) await _readDetails(again: true);
-  }
-
-  /// Reads the week also when it was read before: it can have changed or failed since.
-  void _showWeek(DateTime monday) {
-    setState(() => _shownWeek = monday);
-    unawaited(_readWeek(monday));
   }
 
   void _pick(DateTime day, String? activity) {
@@ -156,14 +128,11 @@ class _ActivityScreenState extends State<ActivityScreen> {
     final texts = Texts.of(context);
     final theme = Theme.of(context);
     final colors = theme.extension<AppColors>()!;
-    final today = dayOf(widget.now());
+    final today = dayOf(widget.health.now());
     final opened = dayOf(widget.activity.start);
     final activities = _activities;
     final activity = _activity;
-    final error =
-        _weeks[_shownWeek]?.error ??
-        _weeks[_weekOf(_day)]?.error ??
-        _details.error;
+    final error = widget.health.error ?? _details.error;
     Widget padded(Widget child) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
       child: child,
@@ -190,7 +159,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
         ),
       ),
       body: RefreshIndicator(
-        onRefresh: _refresh,
+        onRefresh: widget.health.refresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.only(top: 8, bottom: 32),
@@ -200,17 +169,14 @@ class _ActivityScreenState extends State<ActivityScreen> {
               shownWeek: _shownWeek,
               // The opened activity can be later than the clock of the iPhone says.
               today: opened.isAfter(today) ? opened : today,
-              activitiesOn: (day) => switch (_weeks[_weekOf(day)]?.value) {
-                final week? => PeriodActivities(
-                  Period.day(day),
-                  week.activities,
-                ).activities.length,
-                null => null,
-              },
+              activitiesOn: (day) => widget.health
+                  .activitiesIn(Period.day(day))
+                  ?.activities
+                  .length,
               onSelected: (day) {
                 if (day != _day) _pick(day, null);
               },
-              onWeekShown: _showWeek,
+              onWeekShown: (monday) => setState(() => _shownWeek = monday),
             ),
             const SizedBox(height: AppSpacing.betweenCards),
             // Has its own margin.
@@ -232,7 +198,11 @@ class _ActivityScreenState extends State<ActivityScreen> {
                         selected: activity.id,
                         onChanged: (id) => _pick(_day, id),
                       ),
-                    ..._content(context, activity, reading: error == null),
+                    ..._content(
+                      context,
+                      activity,
+                      reading: _details.error == null,
+                    ),
                   ],
                 ),
               )

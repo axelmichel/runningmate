@@ -5,18 +5,36 @@ import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/health/period.dart';
 
 import 'fake_health.dart';
+import 'fake_store.dart';
 
 void main() {
   final now = DateTime(2030, 5, 20, 15);
   late FakeHealth health;
   setUp(() => health = FakeHealth());
 
-  Future<HealthSnapshot> read() => readSnapshot(health, now, Period.month(now));
+  /// All activities and the recent daily values, newest first, as read by a new app.
+  Future<({List<Workout> activities, List<DailyValues> days})> read() async {
+    testStore = memoryStore();
+    await refreshDays(health, testStore, now);
+    await refreshActivities(health, testStore, now);
+    final days = await testStore.days(firstRecentDay(dayOf(now)));
+    return (
+      activities: PeriodActivities(
+        Period.month(now),
+        await testStore.activities(),
+      ).activities,
+      days: [
+        for (var i = 0; i < recentDays; i++)
+          if (DateTime(now.year, now.month, now.day - i) case final day)
+            days[day] ?? DailyValues(day: day),
+      ],
+    );
+  }
 
   /// The listed workouts with what their screen reads.
   Future<List<Workout>> readDetailed() async => [
-    for (final workout in (await read()).activities.activities)
-      await readDetails(health, workout),
+    for (final workout in (await read()).activities)
+      await readDetails(health, testStore, workout),
   ];
   Future<DailyValues> readDay(int daysAgo) async =>
       (await read()).days[daysAgo];
@@ -37,7 +55,7 @@ void main() {
         ),
         workout('a', DateTime(2030, 5, 18, 8)),
       ];
-      final workouts = (await read()).activities.activities;
+      final workouts = (await read()).activities;
       expect(workouts.map((workout) => workout.id), ['b', 'a']);
       final first = workouts.first;
       expect(first.sport, 'biking');
@@ -50,9 +68,7 @@ void main() {
       expect(first.sourceName, 'Other app');
       expect(first.hasRoute, isFalse);
       expect(first.hasHeartRate, isFalse);
-      expect(health.workoutRanges, [(DateTime(2030, 5), DateTime(2030, 6))]);
       expect((health.routeReads, health.heartRateReads), (0, 0));
-      expect((await read()).readAt, now);
     });
 
     test('keep what the source says when their details are read', () async {
@@ -415,8 +431,8 @@ void main() {
         expect(days.first.steps, 1234);
         expect(days[1].steps, isNull);
         expect(days.last.steps, 99);
-        expect(health.stepRanges[0], (DateTime(2030, 5, 20), now));
-        expect(health.stepRanges[1], (
+        expect(health.stepRanges.last, (DateTime(2030, 5, 20), now));
+        expect(health.stepRanges[12], (
           DateTime(2030, 5, 19),
           DateTime(2030, 5, 20),
         ));

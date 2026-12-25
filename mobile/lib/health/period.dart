@@ -1,7 +1,6 @@
 /// The activities of a day, a week or a month, with their totals.
 library;
 
-import 'health_source.dart';
 import 'model.dart';
 
 /// The calendar day of [time], as local midnight.
@@ -113,7 +112,3 @@ class PeriodActivities {
   int get activeDays =>
       {for (final activity in activities) dayOf(activity.start)}.length;
 }
-
-/// Reads the activities of [period], without route and heart rate.
-Future<PeriodActivities> readPeriod(HealthSource source, Period period) async =>
-    PeriodActivities(period, await source.workouts(period.start, period.end));

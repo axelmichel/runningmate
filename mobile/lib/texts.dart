@@ -34,6 +34,12 @@ class Texts {
     'Aktualisiert: ${activityCount(activities)}',
   );
 
+  /// While all activities are read for the first time, back to [from] so far.
+  String firstRead(DateTime from) => _text(
+    'Reading all your activities once, back to ${month(from)} so far',
+    'Alle deine Aktivitäten werden einmal gelesen, bisher zurück bis ${month(from)}',
+  );
+
   String get noWorkouts =>
       _text('No activities found', 'Keine Aktivitäten gefunden');
   String get noDailyValues => _text(

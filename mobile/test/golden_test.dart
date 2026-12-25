@@ -11,6 +11,7 @@ import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/main.dart';
 
 import 'fake_health.dart';
+import 'fake_store.dart';
 import 'geist.dart';
 
 /// The made-up activities of the drafts: day of December, sport, hour, minute, meters, seconds.
@@ -94,8 +95,10 @@ void main() {
         health.allRoutes = [loop(0, 0.006, 0.004), loop(1, 0.013, 0.006)];
         var now = DateTime(2026, 12, 24, 15);
         // The three the draft marks as new.
-        openedBefore(health, added: const {'0', '1', '2'});
-        await tester.pumpWidget(CompanionApp(source: health, now: () => now));
+        await openedBefore(health, added: const {'0', '1', '2'});
+        await tester.pumpWidget(
+          CompanionApp(source: health, store: testStore, now: () => now),
+        );
         await tester.pumpAndSettle();
         await tester.tap(find.text(label));
         await tester.pumpAndSettle();

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../health/health_source.dart';
+import '../health/health_controller.dart';
 import '../health/model.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
@@ -14,8 +14,7 @@ class WorkoutTile extends StatelessWidget {
   const WorkoutTile(
     this.workout, {
     super.key,
-    required this.source,
-    required this.now,
+    required this.health,
     this.isNew = false,
     this.timeOnly = false,
     this.preview,
@@ -24,8 +23,7 @@ class WorkoutTile extends StatelessWidget {
   final Workout workout;
 
   /// Where its details are read from.
-  final HealthSource source;
-  final DateTime Function() now;
+  final HealthController health;
 
   /// Whether it carries the "New" label.
   final bool isNew;
@@ -52,7 +50,7 @@ class WorkoutTile extends StatelessWidget {
       padding: EdgeInsets.zero,
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => ActivityScreen(workout, source: source, now: now),
+          builder: (_) => ActivityScreen(workout, health: health),
         ),
       ),
       child: preview == null

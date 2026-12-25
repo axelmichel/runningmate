@@ -18,40 +18,16 @@ import 'package:runningmate_companion/widgets/sport_icon.dart';
 import 'package:runningmate_companion/widgets/value_tile.dart';
 
 import 'fake_health.dart';
+import 'fake_store.dart';
 import 'geist.dart';
-
-/// Apple Health whose activities of a week or less can fail to be read, and those of a week can
-/// be slow.
-class _Health extends FakeHealth {
-  Exception? workoutsError;
-
-  /// While set, reading a week waits for it.
-  Completer<void>? weeksGate;
-  final weeksRead = <DateTime>[];
-
-  @override
-  Future<List<Workout>> workouts(DateTime from, DateTime to) async {
-    // The strip reads weeks and the details about a day; the month of the list behind them is
-    // neither counted, held up nor failed.
-    final span = to.difference(from);
-    if (span < const Duration(days: 10)) {
-      if (span > const Duration(days: 5)) {
-        weeksRead.add(from);
-        await weeksGate?.future;
-      }
-      if (workoutsError case final error?) throw error;
-    }
-    return super.workouts(from, to);
-  }
-}
 
 void main() {
   // A Wednesday.
   var now = DateTime(2030, 5, 22, 15);
   final monday = DateTime(2030, 5, 20, 8);
-  late _Health health;
+  late FakeHealth health;
   setUp(() {
-    health = _Health();
+    health = FakeHealth();
     now = DateTime(2030, 5, 22, 15);
   });
 
@@ -67,7 +43,9 @@ void main() {
     tester.platformDispatcher.localesTestValue = [Locale(language)];
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearAllTestValues);
-    await tester.pumpWidget(CompanionApp(source: health, now: () => now));
+    await tester.pumpWidget(
+      CompanionApp(source: health, store: testStore, now: () => now),
+    );
     await tester.pumpAndSettle();
     // Below the calendar of the month the row can be further down.
     final row = find.textContaining(activity);
@@ -120,6 +98,14 @@ void main() {
   }
 
   Future<void> weekBack(WidgetTester tester) => page(tester, 300);
+
+  /// To the week of April 10, a Wednesday, which only the first read of all activities reaches.
+  Future<void> toApril10(WidgetTester tester) async {
+    for (var i = 0; i < 6; i++) {
+      await weekBack(tester);
+    }
+  }
+
   Future<void> weekOn(WidgetTester tester) => page(tester, -300);
 
   SemanticsNode dayNode(WidgetTester tester, int number) =>
@@ -214,13 +200,12 @@ void main() {
       tester,
     ) async {
       await open(tester, '5.00 km');
-      expect(health.weeksRead, [DateTime(2030, 5, 20)]);
+      health.workoutRanges.clear();
       // The current week is the last one.
       await weekOn(tester);
       expect(day(20), findsOneWidget);
 
       await weekBack(tester);
-      expect(health.weeksRead.last, DateTime(2030, 5, 13));
       expect(find.text('Mon, May 20 · 8:00\u202fAM'), findsOneWidget);
       await weekBack(tester);
       await weekBack(tester);
@@ -231,6 +216,8 @@ void main() {
       await tapDay(tester, 15);
       expect(find.text('Wed, May 15 · 7:00\u202fAM'), findsOneWidget);
       expect(tiles(tester), contains('Speed (average) 20.0 km/h'));
+      // All of it is stored.
+      expect(health.workoutRanges, isEmpty);
     });
 
     testWidgets('names the month of the day picked in a week with two', (
@@ -298,25 +285,27 @@ void main() {
 
     testWidgets('does not call a week empty before it is read', (tester) async {
       final semantics = tester.ensureSemantics();
+      health.allWorkouts.add(workout('april', DateTime(2030, 4, 10, 7)));
+      final gate = health.historyGate = Completer<void>();
       await open(tester, '5.00 km');
-      final gate = health.weeksGate = Completer<void>();
-      await weekBack(tester);
-      expect(dayNode(tester, 15).label, 'Wednesday, May 15');
-      await tester.tap(day(15));
+      await toApril10(tester);
+      expect(dayNode(tester, 10).label, 'Wednesday, April 10');
+      await tester.tap(day(10));
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       expect(find.text('No activity'), findsNothing);
       gate.complete();
       await tester.pumpAndSettle();
-      expect(find.text('Wed, May 15 · 7:00\u202fAM'), findsOneWidget);
+      expect(find.text('Wed, Apr 10 · 7:00\u202fAM'), findsOneWidget);
       expect(find.text('No route'), findsOneWidget);
+      expect(dayNode(tester, 11).label, 'Thursday, April 11, no activity');
       semantics.dispose();
     });
 
-    testWidgets('does not keep the opened activity waiting for its week', (
+    testWidgets('does not keep the opened activity waiting for older ones', (
       tester,
     ) async {
-      final gate = health.weeksGate = Completer<void>();
+      final gate = health.historyGate = Completer<void>();
       await open(tester, '5.00 km');
       expect(find.text('No route'), findsOneWidget);
       // It can also be left meanwhile.
@@ -363,77 +352,47 @@ void main() {
     testWidgets('says when a week cannot be read, until it can', (
       tester,
     ) async {
+      health.allWorkouts.add(workout('april', DateTime(2030, 4, 10, 7)));
+      health.historyError = const HealthAccessDenied();
       await open(tester, '5.00 km');
-      health.workoutsError = const HealthAccessDenied();
-      await weekBack(tester);
       expect(find.textContaining('Privacy > Apps'), findsOneWidget);
       // What was read before stays.
       expect(find.text('Mon, May 20 · 8:00\u202fAM'), findsOneWidget);
-      await tapDay(tester, 15);
+      await toApril10(tester);
+      await tapDay(tester, 10);
       expect(find.text('No activity'), findsNothing);
       expect(find.byType(CircularProgressIndicator), findsNothing);
 
-      health.workoutsError = null;
+      health.historyError = null;
       await pullDown(tester);
       expect(find.textContaining('Privacy > Apps'), findsNothing);
-      expect(find.text('Wed, May 15 · 7:00\u202fAM'), findsOneWidget);
+      expect(find.text('Wed, Apr 10 · 7:00\u202fAM'), findsOneWidget);
     });
 
-    testWidgets('says that the week of the picked day failed on every week', (
+    testWidgets(
+      'keeps what is stored when pulling down fails, until it works',
+      (tester) async {
+        await open(tester, '5.00 km');
+        health.accessError = const HealthAccessDenied();
+        await pullDown(tester);
+        expect(find.textContaining('Privacy > Apps'), findsOneWidget);
+        expect(find.text('Mon, May 20 · 8:00\u202fAM'), findsOneWidget);
+        health.accessError = null;
+        await pullDown(tester);
+        expect(find.textContaining('Privacy > Apps'), findsNothing);
+      },
+    );
+
+    testWidgets('forgets what was deleted in every week when pulled down', (
       tester,
     ) async {
-      await open(tester, '5.00 km');
-      health.workoutsError = const HealthAccessDenied();
-      await weekBack(tester);
-      await tapDay(tester, 15);
-      await weekOn(tester);
-      expect(find.textContaining('Privacy > Apps'), findsOneWidget);
-    });
-
-    testWidgets('reads a failed week again when paging back to it', (
-      tester,
-    ) async {
-      await open(tester, '5.00 km');
-      health.workoutsError = const HealthAccessDenied();
-      await weekBack(tester);
-      health.workoutsError = null;
-      await weekOn(tester);
-      expect(find.textContaining('Privacy > Apps'), findsNothing);
-      await weekBack(tester);
-      expect(find.textContaining('Privacy > Apps'), findsNothing);
-      await tapDay(tester, 15);
-      expect(find.text('Wed, May 15 · 7:00\u202fAM'), findsOneWidget);
-    });
-
-    testWidgets('reads a week again that failed only when pulled down', (
-      tester,
-    ) async {
-      await open(tester, '5.00 km');
-      health.workoutsError = const HealthAccessDenied();
-      await pullDown(tester);
-      expect(find.textContaining('Privacy > Apps'), findsOneWidget);
-      expect(find.text('Mon, May 20 · 8:00\u202fAM'), findsOneWidget);
-      health.workoutsError = null;
-      await weekBack(tester);
-      await weekOn(tester);
-      expect(find.textContaining('Privacy > Apps'), findsNothing);
-    });
-
-    testWidgets('reads a week again when paging back to it', (tester) async {
       final semantics = tester.ensureSemantics();
       await open(tester, '5.00 km');
-      await weekBack(tester);
-      expect(dayNode(tester, 15).label, 'Wednesday, May 15, 1 activity');
-      await weekOn(tester);
-      // Deleted in Apple Health.
       health.allWorkouts.removeWhere((workout) => workout.id == 'before');
-      await pullDown(tester);
-      final gate = health.weeksGate = Completer<void>();
       await weekBack(tester);
-      // Known from before while it is read.
+      // Known from before until it is read again.
       expect(dayNode(tester, 15).label, 'Wednesday, May 15, 1 activity');
-      gate.complete();
-      await tester.pumpAndSettle();
+      await pullDown(tester);
       expect(dayNode(tester, 15).label, 'Wednesday, May 15, no activity');
       semantics.dispose();
     });
@@ -460,9 +419,9 @@ void main() {
       // No longer once it was left.
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
-      final reads = health.weeksRead.length;
+      final reads = health.routeReads;
       await leaveAndReturn(tester, meanwhile: () {});
-      expect(health.weeksRead, hasLength(reads));
+      expect(health.routeReads, reads);
       semantics.dispose();
     });
 
@@ -484,12 +443,13 @@ void main() {
       expect(day(29), findsOneWidget);
     });
 
-    testWidgets('keeps the opened activity when its week cannot be read', (
+    testWidgets('says once why neither activities nor details can be read', (
       tester,
     ) async {
-      health.workoutsError = const HealthAccessDenied();
+      await openedBefore(health, added: const {});
+      health.accessError = const HealthAccessDenied();
+      health.routesError = const HealthAccessDenied();
       await open(tester, '5.00 km');
-      // One message, although the details failed for the same reason.
       expect(find.textContaining('Privacy > Apps'), findsOneWidget);
       expect(find.text('Mon, May 20 · 8:00\u202fAM'), findsOneWidget);
       expect(find.text('5.00 km'), findsOneWidget);
@@ -499,11 +459,11 @@ void main() {
       tester,
     ) async {
       health.allWorkouts = [
-        workout('later', DateTime(2030, 5, 28, 8), distanceMeters: 5000),
+        workout('later', DateTime(2030, 5, 23, 8), distanceMeters: 5000),
       ];
       await open(tester, '5.00 km');
-      expect(day(28), findsOneWidget);
-      expect(find.text('Tue, May 28 · 8:00\u202fAM'), findsOneWidget);
+      expect(day(23), findsOneWidget);
+      expect(find.text('Thu, May 23 · 8:00\u202fAM'), findsOneWidget);
     });
   });
 
@@ -518,7 +478,7 @@ void main() {
     expect(find.byType(RouteMap), findsOneWidget);
 
     // Deleted in Apple Health.
-    health.allWorkouts = [];
+    health.allWorkouts = [workout('b', DateTime(2030, 5, 19, 8))];
     await pullDown(tester);
     expect(find.text('No activity'), findsOneWidget);
   });
@@ -768,6 +728,7 @@ void main() {
       ([100.0, 160.0], 'Heart rate over 1:00:00: 100 to 160 bpm'),
       ([120.0, 120.0], 'Heart rate over 1:00:00: 120 bpm'),
     ]) {
+      testStore = memoryStore();
       health.allSamples[HealthKind.heartRate] = [
         for (final (i, bpm) in beats.indexed)
           sample(monday.add(Duration(minutes: 20 * i)), bpm),
@@ -843,6 +804,7 @@ void main() {
     testWidgets('has a map only of a route', (tester) async {
       health.allWorkouts = [workout('a', monday, distanceMeters: 5000)];
       for (final hasRoute in [true, false]) {
+        testStore = memoryStore();
         health.allRoutes = [
           if (hasRoute) route(monday, const Duration(hours: 1)),
         ];

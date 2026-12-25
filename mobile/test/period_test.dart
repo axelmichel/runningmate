@@ -8,7 +8,8 @@ void main() {
   late FakeHealth health;
   setUp(() => health = FakeHealth());
 
-  Future<PeriodActivities> read(Period period) => readPeriod(health, period);
+  Future<PeriodActivities> read(Period period) async =>
+      PeriodActivities(period, await health.workouts(period.start, period.end));
   List<String> ids(PeriodActivities found) => [
     for (final activity in found.activities) activity.id,
   ];

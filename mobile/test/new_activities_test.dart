@@ -3,11 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:runningmate_companion/health/health_source.dart';
-import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/main.dart';
 import 'package:runningmate_companion/screens/workout_tile.dart';
 
 import 'fake_health.dart';
+import 'fake_store.dart';
 
 void main() {
   late FakeHealth health;
@@ -35,7 +35,9 @@ void main() {
     addTearDown(tester.platformDispatcher.clearLocalesTestValue);
     await tester.pumpWidget(const SizedBox());
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pumpWidget(CompanionApp(source: health, now: () => now));
+    await tester.pumpWidget(
+      CompanionApp(source: health, store: testStore, now: () => now),
+    );
     await tester.pumpAndSettle();
   }
 
@@ -202,7 +204,7 @@ void main() {
     tester,
   ) async {
     await openedOnce(tester);
-    add('april', month: 4, day: 3);
+    add('april', month: 4, day: 25);
     await start(tester);
     // Gone before the month is turned to: only the look at all of them can have seen it.
     await hide(tester);
@@ -218,41 +220,28 @@ void main() {
     tester,
   ) async {
     await openedOnce(tester);
-    add('april', month: 4, day: 3);
+    add('april', month: 4, day: 25);
+    // More than 30 days before the last read, which is not read again.
+    add('older', month: 4, day: 3);
     await start(tester);
     expect(marked(tester), isEmpty);
     await tester.tap(find.byTooltip('Previous month'));
     await tester.pumpAndSettle();
     expect(marked(tester), ['running']);
-    expect(find.bySemanticsLabel(RegExp('April 3.*, new')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('April 25.*, new')), findsOneWidget);
   });
 
-  testWidgets('turning reads only the month, and marks what appeared in it', (
+  testWidgets('what could not be read at the opening is new once it can', (
     tester,
   ) async {
     await openedOnce(tester);
-    await start(tester);
-    add('april', month: 4, day: 3);
-    health.workoutRanges.clear();
-    await tester.tap(find.byTooltip('Previous month'));
-    await tester.pumpAndSettle();
-    expect(health.workoutRanges, [(DateTime(2030, 4), DateTime(2030, 5))]);
-    expect(marked(tester), ['running']);
-  });
-
-  testWidgets('all of them are looked at once access works', (tester) async {
-    await openedOnce(tester);
-    add('april', month: 4, day: 3);
+    add('a');
     health.accessError = const HealthRequestFailed();
     await start(tester);
+    expect(marked(tester), isEmpty);
     health.accessError = null;
-    // A tap on the view shown reads again after the failure.
-    await tester.tap(find.text('Month'));
-    await tester.pumpAndSettle();
-    expect(health.workoutRanges.last, (
-      DateTime(1970),
-      now.add(const Duration(days: 1)),
-    ));
+    await pullDown(tester);
+    expect(marked(tester), ['running']);
   });
 
   testWidgets('the labels of the last opening go before anything is read', (
@@ -284,24 +273,6 @@ void main() {
     expect(marked(tester), isEmpty);
   });
 
-  testWidgets('a retry after a failed turn does not look at all of them', (
-    tester,
-  ) async {
-    await openedOnce(tester);
-    await start(tester);
-    health.accessError = const HealthRequestFailed();
-    await tester.tap(find.byTooltip('Previous month'));
-    await tester.pumpAndSettle();
-    // Back to May, which is still held, and reading it fails too.
-    await tester.tap(find.byTooltip('Next month'));
-    await tester.pumpAndSettle();
-    health.accessError = null;
-    health.workoutRanges.clear();
-    await tester.tap(find.text('15'));
-    await tester.pumpAndSettle();
-    expect(health.workoutRanges, [(DateTime(2030, 5), DateTime(2030, 6))]);
-  });
-
   testWidgets('a read without any activity says nothing', (tester) async {
     // As on a first start without access.
     await start(tester);
@@ -317,16 +288,14 @@ void main() {
   ) async {
     add('may', day: 15, sport: 'yoga');
     add('april', month: 4, day: 3);
-    final failing = _FailingHistory()..allWorkouts = health.allWorkouts;
-    final working = health;
-    // Only the month shown can be read on the very first start.
-    health = failing;
+    // Only the last 30 days can be read on the very first start.
+    health.historyError = const HealthAccessDenied();
     await start(tester);
     await hide(tester);
     now = now.add(const Duration(days: 1));
 
     // All of them are read now: the older ones were not added meanwhile.
-    health = working;
+    health.historyError = null;
     await start(tester);
     await tester.tap(find.byTooltip('Previous month'));
     await tester.pumpAndSettle();
@@ -346,11 +315,10 @@ void main() {
   ) async {
     add('may', day: 15, sport: 'yoga');
     add('april', month: 4, day: 3);
-    final slow = _SlowHistory()..allWorkouts = health.allWorkouts;
-    health = slow;
+    final history = health.historyGate = Completer<void>();
     await start(tester);
     await switchAway(tester, const Duration(hours: 1));
-    slow.history.complete();
+    history.complete();
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Previous month'));
     await tester.pumpAndSettle();
@@ -372,36 +340,4 @@ void main() {
     expect(find.byType(WorkoutTile), findsOneWidget);
     expect(marked(tester), isEmpty);
   });
-
-  testWidgets('a failed look at all activities changes nothing', (
-    tester,
-  ) async {
-    await openedOnce(tester);
-    add('a');
-    final failing = _FailingHistory()..allWorkouts = health.allWorkouts;
-    health = failing;
-    await start(tester);
-    expect(tester.takeException(), isNull);
-    expect(marked(tester), ['running']);
-  });
-}
-
-/// Fails to read the whole history.
-class _FailingHistory extends FakeHealth {
-  @override
-  Future<List<Workout>> workouts(DateTime from, DateTime to) =>
-      from.year == 1970
-      ? Future.error(const HealthAccessDenied())
-      : super.workouts(from, to);
-}
-
-/// Reads the whole history only once [history] is completed.
-class _SlowHistory extends FakeHealth {
-  final history = Completer<void>();
-
-  @override
-  Future<List<Workout>> workouts(DateTime from, DateTime to) async {
-    if (from.year == 1970) await history.future;
-    return super.workouts(from, to);
-  }
 }
