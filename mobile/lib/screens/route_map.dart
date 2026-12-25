@@ -1,9 +1,9 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 
 import '../health/model.dart';
 import '../health/values.dart';
+import '../map/map_controller.dart';
+import '../map/map_painting.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 
@@ -49,49 +49,6 @@ class RouteMap extends StatelessWidget {
   }
 }
 
-/// The parts of a route in a box of [size]: north up, as large as fits with [margin] around it.
-List<List<Offset>> routeLines(
-  List<List<RoutePoint>> parts,
-  Size size, {
-  double margin = 18,
-}) {
-  final origin = parts.first.first;
-  // Degrees of longitude get narrower away from the equator. For the size of a route it does not
-  // matter that they do so within it, too.
-  final narrowing = cos(origin.latitude * pi / 180);
-  Offset flat(RoutePoint point) {
-    // The short way round, also across the date line.
-    final east = (point.longitude - origin.longitude + 540) % 360 - 180;
-    return Offset(east * narrowing, origin.latitude - point.latitude);
-  }
-
-  final lines = [
-    for (final part in parts) [for (final point in part) flat(point)],
-  ];
-  final all = lines.expand((line) => line);
-  final xs = all.map((point) => point.dx);
-  final ys = all.map((point) => point.dy);
-  final box = Rect.fromLTRB(
-    xs.reduce(min),
-    ys.reduce(min),
-    xs.reduce(max),
-    ys.reduce(max),
-  );
-  final scale = min(
-    box.width > 0 ? (size.width - 2 * margin) / box.width : double.infinity,
-    box.height > 0 ? (size.height - 2 * margin) / box.height : double.infinity,
-  );
-  final middle = size.center(Offset.zero);
-  return [
-    for (final line in lines)
-      [
-        for (final point in line)
-          // A single place has no extent to scale.
-          scale.isFinite ? middle + (point - box.center) * scale : middle,
-      ],
-  ];
-}
-
 class RoutePainter extends CustomPainter {
   const RoutePainter({
     required this.parts,
@@ -112,26 +69,12 @@ class RoutePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(Offset.zero & size, Paint()..color = ground);
-    final stroke = Paint()
-      ..color = line
-      ..strokeWidth = 4
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..style = PaintingStyle.stroke;
-    final lines = routeLines(
-      parts,
-      Size(size.width, size.height - coveredBelow),
+    final camera = previewCamera(
+      parts.expand((part) => part),
+      size,
+      coveredBelow,
     );
-    for (final points in lines) {
-      if (points.length == 1) {
-        canvas.drawCircle(points.single, 2, Paint()..color = line);
-      } else {
-        canvas.drawPath(Path()..addPolygon(points, false), stroke);
-      }
-    }
-    final first = lines.first.first;
-    canvas.drawCircle(first, 6, Paint()..color = start);
-    canvas.drawCircle(first, 6, stroke);
+    paintRoute(canvas, routeLines(parts, camera), line: line, start: start);
   }
 
   @override

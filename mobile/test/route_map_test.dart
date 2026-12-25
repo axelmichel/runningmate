@@ -2,7 +2,12 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:runningmate_companion/health/model.dart';
-import 'package:runningmate_companion/screens/route_map.dart';
+import 'package:runningmate_companion/map/map_controller.dart';
+import 'package:runningmate_companion/map/map_painting.dart';
+
+/// The parts of a route in a box, as the shape of the route draws them.
+List<List<Offset>> linesIn(List<List<RoutePoint>> parts, Size size) =>
+    routeLines(parts, previewCamera(parts.expand((part) => part), size, 0));
 
 void main() {
   RoutePoint at(int seconds, {double latitude = 0, double longitude = 0}) =>
@@ -18,7 +23,7 @@ void main() {
     test('has a single place in the middle', () {
       const middle = Offset(178, 88);
       expect(
-        routeLines([
+        linesIn([
           [at(0, latitude: 40, longitude: 5)],
         ], size),
         [
@@ -26,7 +31,7 @@ void main() {
         ],
       );
       expect(
-        routeLines([
+        linesIn([
           [at(0), at(1)],
         ], size),
         [
@@ -36,7 +41,7 @@ void main() {
     });
 
     test('fits into the box with north up and east to the right', () {
-      final [line] = routeLines([
+      final [line] = linesIn([
         [at(0), at(1, latitude: 0.01), at(2, latitude: 0.01, longitude: 0.01)],
       ], size);
       // As high as the box without its margin, and as wide as high.
@@ -54,7 +59,7 @@ void main() {
         (at(1, latitude: 0.01), 140),
         (at(1, longitude: 0.01), 320),
       ]) {
-        final [line] = routeLines([
+        final [line] = linesIn([
           [at(0), end],
         ], size);
         expect((line.last - line.first).distance, closeTo(length, 0.01));
@@ -62,7 +67,7 @@ void main() {
     });
 
     test('narrows degrees of longitude away from the equator', () {
-      final [line] = routeLines([
+      final [line] = linesIn([
         [
           at(0, latitude: 60),
           at(1, latitude: 60.01),
@@ -73,7 +78,7 @@ void main() {
     });
 
     test('stays together across the date line', () {
-      final [first, second] = routeLines([
+      final [first, second] = linesIn([
         [at(0, longitude: 179.99)],
         [at(100, longitude: -179.99)],
       ], size);
