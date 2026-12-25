@@ -6,6 +6,7 @@ import '../health/health_source.dart';
 import '../health/health_store.dart';
 import '../health/model.dart';
 import '../health/period.dart';
+import 'matching.dart';
 import 'profile.dart';
 import 'profile_store.dart';
 import 'zones.dart';
@@ -65,8 +66,13 @@ class ProfileController extends ChangeNotifier {
       fillsFromHealth: _stored.fillsFromHealth,
       chosenMethod: _stored.chosenMethod,
       customBounds: _stored.customBounds,
+      changed: _stored.changed,
+      removed: _stored.removed,
+      matching: _stored.matching,
     );
   }
+
+  int get _seconds => HealthStore.seconds(_health.now());
 
   /// Reads what is stored; asked again the next time if that fails.
   Future<void> open() => _opening ??= () async {
@@ -96,7 +102,9 @@ class ProfileController extends ChangeNotifier {
 
   /// Keeps [value] as entered, which takes precedence over Apple Health.
   Future<void> enter(Detail detail, Object value) => _change(
-    (stored) => stored.copyWith(entered: {...stored.entered, detail: value}),
+    (stored) => stored
+        .copyWith(entered: {...stored.entered, detail: value})
+        .noting([Matched.of(detail)], at: _seconds),
   );
 
   /// Uses what Apple Health has now. If it fills the detail, it is no longer an entered one and
@@ -106,7 +114,9 @@ class ProfileController extends ChangeNotifier {
     if (offered == null) return;
     if (!profile.fills(detail)) return enter(detail, offered.value);
     return _change(
-      (stored) => stored.copyWith(entered: {...stored.entered}..remove(detail)),
+      (stored) => stored
+          .copyWith(entered: {...stored.entered}..remove(detail))
+          .noting([Matched.of(detail)], at: _seconds),
     );
   }
 
@@ -114,7 +124,9 @@ class ProfileController extends ChangeNotifier {
   Future<void> remove(Detail detail) async {
     if (profile[detail] == null) return;
     return _change(
-      (stored) => stored.copyWith(entered: {...stored.entered, detail: null}),
+      (stored) => stored
+          .copyWith(entered: {...stored.entered, detail: null})
+          .noting([Matched.of(detail)], at: _seconds, isRemoved: true),
     );
   }
 
@@ -161,22 +173,49 @@ class ProfileController extends ChangeNotifier {
   Future<void> choose(ZoneMethod method) {
     final first = profile.boundsToBeginWith;
     return _change(
-      (stored) => stored.copyWith(
-        chosenMethod: method,
-        customBounds: method == ZoneMethod.custom
-            ? stored.customBounds ?? first
-            : null,
-      ),
+      (stored) => stored
+          .copyWith(
+            chosenMethod: method,
+            customBounds: method == ZoneMethod.custom
+                ? stored.customBounds ?? first
+                : null,
+          )
+          .noting(const [Matched.zones], at: _seconds),
     );
   }
 
   /// Moves the upper bound of the zone at [index], as far as its neighbours allow.
   Future<void> moveBound(int index, int steps) => _change(
-    (stored) => stored.copyWith(customBounds: stored.movedBounds(index, steps)),
+    (stored) => stored
+        .copyWith(customBounds: stored.movedBounds(index, steps))
+        .noting(const [Matched.zones], at: _seconds),
   );
 
-  /// Deletes everything, also the zones, and no longer lets Apple Health fill anything.
-  Future<void> clear() => _change((stored) => Profile(today: stored.today));
+  /// Deletes everything, also the zones, and no longer lets Apple Health fill anything. What was
+  /// matched with the Mac is removed there, too, with the next match.
+  Future<void> clear() => _change(
+    (stored) => Profile(
+      today: stored.today,
+      matching: stored.matching,
+    ).noting(Matched.values, at: _seconds, isRemoved: true),
+  );
+
+  /// Lets the details be matched with the Mac, from the beginning, or stops that.
+  Future<void> setMatches(bool matches) =>
+      _change((stored) => stored.copyWith(matching: Matching(isOn: matches)));
+
+  /// Takes over what applies to both, see [Profile.agreeing], unless matching was turned off
+  /// meanwhile.
+  Future<void> agree(
+    Map<Matched, Object?> agreed, {
+    required Profile compared,
+  }) => _change((stored) {
+    if (!stored.matching.isOn) return stored;
+    // With what Apple Health fills now, which is not stored here.
+    return profile
+        .agreeing(agreed, compared: compared, at: _health.now())
+        .copyWith(health: stored.health);
+  });
 
   @override
   void dispose() {

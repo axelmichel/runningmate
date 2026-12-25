@@ -2,11 +2,13 @@ import 'dart:convert';
 
 import '../health/health_store.dart';
 import '../health/model.dart';
+import 'matching.dart';
 import 'profile.dart';
 import 'zones.dart';
 
-/// Keeps the [Profile] in the database of the [HealthStore]: what was entered and chosen, and what
-/// Apple Health says of birthday and sex. Its weight and resting heart rate are daily values.
+/// Keeps the [Profile] in the database of the [HealthStore]: what was entered and chosen, what Apple
+/// Health says of birthday and sex, and how far it is matched with the Mac. The weight and resting
+/// heart rate of Apple Health are daily values.
 class ProfileStore {
   ProfileStore(this._health);
 
@@ -16,6 +18,13 @@ class ProfileStore {
   static const _method = 'zone_method';
   static const _bounds = 'zone_bounds';
   static const _fromHealth = 'health_';
+  static const _changed = 'changed_';
+  static const _removed = 'removed_';
+  static const _matches = 'matches';
+  static const _matchedAt = 'matched_at';
+
+  /// Followed by the name of what both have, as JSON; there for all of it or none.
+  static const _agreed = 'agreed_';
 
   /// The details Apple Health has no daily values of.
   static const _characteristics = [Detail.birthday, Detail.sex];
@@ -62,6 +71,26 @@ class ProfileStore {
         final String json => (jsonDecode(json) as List<dynamic>).cast<int>(),
         _ => null,
       },
+      changed: {
+        for (final matched in Matched.values)
+          if (rows['$_changed${matched.name}'] case final int at) matched: at,
+      },
+      removed: {
+        for (final matched in Matched.values)
+          if (rows.containsKey('$_removed${matched.name}')) matched,
+      },
+      matching: Matching(
+        isOn: rows[_matches] == 1,
+        agreed: rows.containsKey(_matchedAt)
+            ? {
+                for (final matched in Matched.values)
+                  matched: matched.fromJson(
+                    jsonDecode(rows['$_agreed${matched.name}']! as String),
+                  ),
+              }
+            : null,
+        at: HealthStore.timeOf(rows[_matchedAt]),
+      ),
     );
   }
 
@@ -76,6 +105,17 @@ class ProfileStore {
       if (profile.fillsFromHealth) _fills: 1,
       _method: ?profile.chosenMethod?.name,
       if (profile.customBounds case final bounds?) _bounds: jsonEncode(bounds),
+      for (final MapEntry(key: matched, value: at) in profile.changed.entries)
+        '$_changed${matched.name}': at,
+      for (final matched in profile.removed) '$_removed${matched.name}': 1,
+      if (profile.matching.isOn) _matches: 1,
+      if (profile.matching case Matching(:final agreed?, :final at?)) ...{
+        _matchedAt: at.millisecondsSinceEpoch,
+        for (final matched in Matched.values)
+          '$_agreed${matched.name}': jsonEncode(
+            matched.toJson(agreed[matched]),
+          ),
+      },
     };
     await (await _health.database).transaction((transaction) async {
       final batch = transaction.batch()..delete('profile');

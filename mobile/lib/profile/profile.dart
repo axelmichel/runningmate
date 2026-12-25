@@ -1,5 +1,8 @@
+import 'dart:math';
+
 import '../health/model.dart';
 import '../health/period.dart';
+import 'matching.dart';
 import 'zones.dart';
 
 /// What one can say about oneself; all of it is optional.
@@ -36,6 +39,9 @@ class Profile {
     this.fillsFromHealth = false,
     this.chosenMethod,
     this.customBounds,
+    this.changed = const {},
+    this.removed = const {},
+    this.matching = const Matching(),
   });
 
   final DateTime today;
@@ -56,12 +62,24 @@ class Profile {
   /// The own upper bounds; they stay when another method is chosen.
   final List<int>? customBounds;
 
+  /// When something was last entered, chosen or removed in the app, in Unix seconds.
+  final Map<Matched, int> changed;
+
+  /// What the user removed since the last match with the Mac, which has to go there, too. Anything
+  /// else that is missing here just is not known.
+  final Set<Matched> removed;
+
+  final Matching matching;
+
   Profile copyWith({
     Map<Detail, Object?>? entered,
     Map<Detail, HealthValue>? health,
     bool? fillsFromHealth,
     ZoneMethod? chosenMethod,
     List<int>? customBounds,
+    Map<Matched, int>? changed,
+    Set<Matched>? removed,
+    Matching? matching,
   }) => Profile(
     today: today,
     entered: entered ?? this.entered,
@@ -69,6 +87,9 @@ class Profile {
     fillsFromHealth: fillsFromHealth ?? this.fillsFromHealth,
     chosenMethod: chosenMethod ?? this.chosenMethod,
     customBounds: customBounds ?? this.customBounds,
+    changed: changed ?? this.changed,
+    removed: removed ?? this.removed,
+    matching: matching ?? this.matching,
   );
 
   /// The lowest and highest value of a detail that is a number, as `validation.ts` of the desktop
@@ -171,6 +192,114 @@ class Profile {
     if (moved.isEmpty) return null;
     moved[index] += steps;
     return validBounds(moved) ? moved : null;
+  }
+
+  /// Notes that the user changed [matched] at the time [at], or removed it.
+  Profile noting(
+    Iterable<Matched> matched, {
+    required int at,
+    bool isRemoved = false,
+  }) => copyWith(
+    changed: {...changed, for (final one in matched) one: at},
+    removed: isRemoved
+        ? {...removed, ...matched}
+        : removed.difference(matched.toSet()),
+  );
+
+  /// Without any choice of zones there is none; they are not set then.
+  ZoneChoice? get zoneChoice => switch (chosenMethod) {
+    final method? => ZoneChoice(method, customBounds),
+    null => null,
+  };
+
+  /// What this iPhone says about [matched]. A value of Apple Health is from the day it was measured.
+  Said said(Matched matched) {
+    final detail = matched.detail;
+    final value = detail == null ? zoneChoice : this[detail];
+    final changed = this.changed[matched];
+    if (value == null) {
+      return removed.contains(matched)
+          ? (value: null, changed: changed ?? 0)
+          : saysNothing;
+    }
+    final measured = detail == null ? null : filled(detail)?.day;
+    if (measured == null) return (value: value, changed: changed);
+    return (
+      value: value,
+      changed: max(measured.millisecondsSinceEpoch ~/ 1000, changed ?? 0),
+    );
+  }
+
+  /// Compares this with what the [mac] says. What could not be entered here does not count there.
+  Comparison compare(Map<Matched, Said> mac, {required int now}) {
+    // Its two heart rates are looked at together, not with those of this iPhone.
+    var there = Profile(today: today);
+    final usable = <Matched, Said>{};
+    for (final matched in Matched.values) {
+      final (:value, :changed) = mac[matched] ?? saysNothing;
+      final Object? known = switch (value) {
+        // As exact as it can be entered here.
+        final double weight => (weight * 10).round() / 10,
+        ZoneChoice(:final method, :final bounds?) when !validBounds(bounds) =>
+          method == ZoneMethod.custom ? null : ZoneChoice(method),
+        ZoneChoice(method: ZoneMethod.custom, bounds: null) => null,
+        _ => value,
+      };
+      final detail = matched.detail;
+      final isUsable =
+          known != null && (detail == null || there.isValid(detail, known));
+      if (isUsable && detail != null) {
+        there = there.copyWith(entered: {...there.entered, detail: known});
+      }
+      usable[matched] = value == null
+          ? (value: null, changed: changed)
+          : isUsable
+          ? (value: known, changed: changed)
+          : saysNothing;
+    }
+    return Comparison(
+      {for (final matched in Matched.values) matched: said(matched)},
+      usable,
+      agreed: matching.agreed,
+      now: now,
+    );
+  }
+
+  /// Takes over what applies to both since they were matched [at] this time. What changed since
+  /// [compared] stays, and is matched the next time. What Apple Health fills goes on following it if
+  /// it is the same.
+  Profile agreeing(
+    Map<Matched, Object?> agreed, {
+    required Profile compared,
+    required DateTime at,
+  }) {
+    final settled = {
+      for (final matched in Matched.values)
+        if (said(matched).value == compared.said(matched).value) matched,
+    };
+    final taken = {
+      for (final matched in settled)
+        if (said(matched).value != agreed[matched]) matched,
+    };
+    final zones = taken.contains(Matched.zones)
+        ? agreed[Matched.zones] as ZoneChoice?
+        : zoneChoice;
+    return Profile(
+      today: today,
+      entered: {
+        ...entered,
+        for (final detail in Detail.values)
+          if (taken.contains(Matched.of(detail)))
+            detail: agreed[Matched.of(detail)],
+      },
+      health: health,
+      fillsFromHealth: fillsFromHealth,
+      chosenMethod: zones?.method,
+      customBounds: zones?.bounds,
+      changed: changed,
+      removed: removed.difference(settled),
+      matching: Matching(isOn: true, agreed: agreed, at: at),
+    );
   }
 
   /// Whether there is nothing that could be deleted.
