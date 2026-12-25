@@ -40,7 +40,8 @@ typedef DayCourse = ({
 });
 
 /// What was read from Apple Health, in a database on the iPhone. `mac/mac_store.dart` keeps there
-/// what the paired Mac has, `profile/profile_store.dart` what the user entered.
+/// what the paired Mac has, `profile/profile_store.dart` what the user entered, `map/map_store.dart`
+/// the map.
 ///
 /// Apple Health answers with nothing both when there is nothing and when it may not be read.
 /// So nothing is taken away because of an answer that is empty altogether.
@@ -58,7 +59,7 @@ class HealthStore {
         ),
       );
 
-  static const version = 6;
+  static const version = 7;
 
   final Future<Database> Function() _open;
   final DateTime Function() now;
@@ -119,7 +120,41 @@ class HealthStore {
         await _createProfile(transaction);
         await _createSummaries(transaction);
         await _createGoals(transaction);
+        await _createMap(transaction);
       });
+
+  /// The tiles of the map as they were loaded, and the pictures of routes on it, see
+  /// `map/map_store.dart`. A picture is gone as soon as the route changes or the activity is
+  /// deleted.
+  static Future<void> _createMap(DatabaseExecutor database) async {
+    await database.execute('''
+      CREATE TABLE map_tiles (
+        zoom INTEGER NOT NULL,
+        x INTEGER NOT NULL,
+        y INTEGER NOT NULL,
+        used_ms INTEGER NOT NULL,
+        size INTEGER NOT NULL,
+        data BLOB NOT NULL,
+        PRIMARY KEY (zoom, x, y)
+      )''');
+    await database.execute('''
+      CREATE TABLE map_previews (
+        source TEXT NOT NULL,
+        id TEXT NOT NULL,
+        look TEXT NOT NULL,
+        png BLOB NOT NULL,
+        PRIMARY KEY (source, id, look)
+      )''');
+    const forget =
+        'BEGIN DELETE FROM map_previews WHERE source = OLD.source AND id = OLD.id; END';
+    await database.execute(
+      'CREATE TRIGGER preview_of_deleted AFTER DELETE ON activities $forget',
+    );
+    await database.execute(
+      'CREATE TRIGGER preview_of_changed AFTER UPDATE ON activities '
+      'WHEN OLD.route IS NOT NEW.route $forget',
+    );
+  }
 
   /// The goals of the paired Mac in one row, as it sent them, see `mac/mac_store.dart`.
   static Future<void> _createGoals(DatabaseExecutor database) =>
@@ -234,13 +269,15 @@ class HealthStore {
   }
 
   /// Version 2 adds what the exchange with the Mac needs, version 3 the course of a day,
-  /// version 4 the profile, version 5 the summaries, version 6 the goals of the Mac. sqflite runs this in a transaction.
+  /// version 4 the profile, version 5 the summaries, version 6 the goals of the Mac,
+  /// version 7 the map. sqflite runs this in a transaction.
   static Future<void> upgrade(Database database, int from, int to) async {
     if (from < 2) await _addExchange(database);
     if (from < 3) await _createCourses(database);
     if (from < 4) await _createProfile(database);
     if (from < 5) await _createSummaries(database);
     if (from < 6) await _createGoals(database);
+    if (from < 7) await _createMap(database);
   }
 
   static Future<void> _addExchange(Database database) async {
