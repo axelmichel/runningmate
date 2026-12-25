@@ -814,6 +814,7 @@ void main() {
       final shown = HealthController(health, testStore, now: () => now);
       final controller = MacController(
         health: shown,
+        profile: profileOf(shown, health, testStore),
         source: health,
         healthStore: testStore,
         access: mac.access,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../mac/mac_controller.dart';
@@ -10,6 +12,7 @@ import '../theme/theme.dart';
 import '../widgets/app_back_button.dart';
 import '../widgets/app_card.dart';
 import '../widgets/running_mate_mark.dart';
+import 'match_screen.dart';
 
 /// Shows a code to enter on the Mac, and how the pairing goes.
 class PairingScreen extends StatefulWidget {
@@ -38,6 +41,26 @@ class _PairingScreenState extends State<PairingScreen> {
     newCode: widget.newCode,
   );
 
+  @override
+  void initState() {
+    super.initState();
+    widget.mac.addListener(_choose);
+  }
+
+  /// Goes on with what differs between the two, once the first exchange found that.
+  void _choose() {
+    if (widget.mac.comparison == null) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    unawaited(
+      MatchScreen.open(
+        context,
+        widget.mac,
+        from: Texts.of(context).connections,
+        replaces: true,
+      ),
+    );
+  }
+
   void _newCode() {
     final old = _pairing;
     setState(() => _pairing = _begin());
@@ -46,6 +69,7 @@ class _PairingScreenState extends State<PairingScreen> {
 
   @override
   void dispose() {
+    widget.mac.removeListener(_choose);
     _pairing.dispose();
     super.dispose();
   }

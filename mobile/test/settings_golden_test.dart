@@ -6,24 +6,29 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/main.dart';
+import 'package:runningmate_companion/profile/matching.dart';
 import 'package:runningmate_companion/profile/profile.dart';
 import 'package:runningmate_companion/profile/profile_store.dart';
+import 'package:runningmate_companion/profile/zones.dart';
 
 import 'fake_health.dart';
 import 'fake_mac.dart';
 import 'fake_store.dart';
 import 'geist.dart';
 
-/// The settings and the heart rate zones as the drafts show them, with their made-up values.
+/// The settings, the heart rate zones and the first match with the Mac as the drafts show them, with
+/// their made-up values.
 void main() {
-  final now = DateTime(2026, 12, 24, 9, 20);
+  final opened = DateTime(2026, 12, 24, 9, 20);
 
   Future<void> openSettings(
     WidgetTester tester,
     Brightness brightness, {
     required bool isFilled,
+    bool differs = false,
     double height = 844,
   }) async {
+    var now = opened;
     await tester.runAsync(loadGeist);
     WidgetsApp.debugAllowBannerOverride = false;
     addTearDown(() => WidgetsApp.debugAllowBannerOverride = true);
@@ -40,6 +45,22 @@ void main() {
     final mac = FakeMac(now: () => now);
     if (isFilled) {
       mac.pair();
+      if (differs) {
+        mac.hadDetails({
+          Matched.birthday: DateTime(1984, 6, 12),
+          Matched.sex: Sex.male,
+          Matched.weight: 74.0,
+          Matched.maximumHeartRate: 182,
+          Matched.restingHeartRate: 51,
+          Matched.zones: const ZoneChoice(ZoneMethod.custom, [
+            110,
+            128,
+            146,
+            164,
+            182,
+          ]),
+        });
+      }
       health.allSamples[HealthKind.weight] = [
         sample(DateTime(2026, 12, 21, 7), 72.1),
       ];
@@ -47,11 +68,15 @@ void main() {
         Profile(
           today: now,
           entered: {
-            Detail.birthday: DateTime(1984, 6, 12),
-            Detail.sex: Sex.male,
+            if (!differs) ...{
+              Detail.birthday: DateTime(1984, 6, 12),
+              Detail.sex: Sex.male,
+            },
             Detail.maximumHeartRate: 185,
             Detail.restingHeartRate: 51,
           },
+          chosenMethod: differs ? ZoneMethod.percentMax : null,
+          matching: const Matching(isOn: true),
           fillsFromHealth: true,
         ),
       );
@@ -66,6 +91,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    now = now.add(const Duration(minutes: 4));
     await tester.tap(find.text('Verbindungen'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Einstellungen'));
@@ -106,6 +132,21 @@ void main() {
       await tester.tap(find.text('Eigene Grenzen'));
       await tester.pumpAndSettle();
       await looksLike('18-zones-own', brightness);
+    });
+
+    testWidgets('screen 20 in ${brightness.name}', (tester) async {
+      await openSettings(
+        tester,
+        brightness,
+        isFilled: true,
+        differs: true,
+        height: 1100,
+      );
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.ensureVisible(find.text('Auswählen, was gilt'));
+      await tester.tap(find.text('Auswählen, was gilt'));
+      await tester.pumpAndSettle();
+      await looksLike('20-match', brightness);
     });
 
     testWidgets('screens 17 and 19 in ${brightness.name}', (tester) async {

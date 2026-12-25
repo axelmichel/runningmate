@@ -13,6 +13,7 @@ import '../widgets/line_icon.dart';
 import '../widgets/running_mate_mark.dart';
 import '../widgets/synced_mark.dart';
 import '../widgets/without_function.dart';
+import 'match_screen.dart';
 import 'pairing_screen.dart';
 import 'settings_screen.dart';
 
@@ -213,6 +214,14 @@ class _MacCard extends StatelessWidget {
     }
     if (mac.isSyncing) return (texts.syncing, texts.syncingBoth);
     return switch (mac.outcome) {
+      SyncDone() || null when mac.comparison != null => (
+        texts.whatApplies,
+        texts.howManyDiffer(mac.comparison!.differences.length),
+      ),
+      SyncDone() when mac.details == DetailsMatch.failed => (
+        texts.notAllSynced,
+        lastSync,
+      ),
       SyncDone(exchanged: (failed: 0, sent: _, received: _, deleted: _))
           when syncedAt != null =>
         (texts.allSynced, texts.syncedInWifi(syncedAt, now)),
@@ -274,6 +283,17 @@ class _MacCard extends StatelessWidget {
               ],
             ),
           ),
+          if (mac.comparison != null)
+            OutlinedButton(
+              onPressed: () =>
+                  MatchScreen.open(context, mac, from: texts.connections),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 48),
+                side: BorderSide(color: colors.border),
+                textStyle: theme.textTheme.labelLarge!.copyWith(fontSize: 15),
+              ),
+              child: Text(texts.chooseDetails, textAlign: TextAlign.center),
+            ),
           if (mac.isPaired)
             Row(
               spacing: 8,

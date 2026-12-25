@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:runningmate_companion/health/health_source.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/main.dart';
+import 'package:runningmate_companion/profile/matching.dart';
 import 'package:runningmate_companion/profile/profile.dart';
 import 'package:runningmate_companion/profile/profile_store.dart';
 import 'package:runningmate_companion/profile/zones.dart';
@@ -38,8 +39,10 @@ void main() {
     bool fills = false,
     ZoneMethod? method,
     List<int>? bounds,
+    Matching matching = const Matching(),
   }) => ProfileStore(testStore).save(
     Profile(
+      matching: matching,
       today: now,
       entered: entered,
       fillsFromHealth: fills,
@@ -705,8 +708,12 @@ void main() {
   });
 
   group('deleting all details', () {
-    Future<void> storeAll(WidgetTester tester) => tester.runAsync(
+    Future<void> storeAll(
+      WidgetTester tester, {
+      Matching matching = const Matching(),
+    }) => tester.runAsync(
       () => store(
+        matching: matching,
         {Detail.maximumHeartRate: 185, Detail.weight: null},
         fills: true,
         method: ZoneMethod.custom,
@@ -735,15 +742,60 @@ void main() {
       expect(left.method, ZoneMethod.percentMax);
     });
 
-    testWidgets('says that the paired Mac is left alone', (tester) async {
-      mac.pair();
-      await storeAll(tester);
-      await open(tester);
-      await tapText(tester, 'Delete all details');
-      expect(
-        find.textContaining('Nothing changes on the Mac.'),
-        findsOneWidget,
+    for (final (name, matching, english, german) in [
+      (
+        'left alone',
+        const Matching(),
+        'Nothing changes on the Mac.',
+        'Am Mac ändert sich nichts.',
+      ),
+      (
+        'what they come back from',
+        const Matching(isOn: true),
+        'Details on the Mac stay there and come to this iPhone with the next sync.',
+        'Angaben am Mac bleiben dort und kommen mit dem nächsten Abgleich auf dieses iPhone.',
+      ),
+      (
+        'where they are deleted, too',
+        Matching(isOn: true, agreed: const {}, at: now),
+        'With the next sync they are deleted on the Mac, too.',
+        'Mit dem nächsten Abgleich verschwinden sie auch am Mac.',
+      ),
+    ]) {
+      for (final (language, text) in [('en', english), ('de', german)]) {
+        testWidgets('says that the paired Mac is $name ($language)', (
+          tester,
+        ) async {
+          mac
+            ..pair()
+            ..isReachable = false;
+          await storeAll(tester, matching: matching);
+          await open(tester, language: language);
+          await tapText(
+            tester,
+            language == 'en' ? 'Delete all details' : 'Alle Angaben löschen',
+          );
+          expect(find.textContaining(text), findsOneWidget);
+        });
+      }
+    }
+
+    testWidgets('deletes them on the Mac with the next sync', (tester) async {
+      mac
+        ..pair()
+        ..setDetail(Matched.sex, Sex.female);
+      await tester.runAsync(
+        () =>
+            store({Detail.weight: 70.0}, matching: const Matching(isOn: true)),
       );
+      await open(tester);
+      expect(mac.details, {Matched.sex: Sex.female, Matched.weight: 70.0});
+      await tapText(tester, 'Delete all details');
+      expect(find.textContaining('deleted on the Mac, too'), findsOneWidget);
+      await tapText(tester, 'Delete');
+      await open(tester);
+      expect(mac.details, isEmpty);
+      expectRow('Weight', ['Enter']);
     });
   });
 
@@ -777,27 +829,6 @@ void main() {
       health.gate!.complete();
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 2));
-    });
-
-    testWidgets('has a switch without function when paired', (tester) async {
-      final semantics = tester.ensureSemantics();
-      mac.pair();
-      await open(tester);
-      const label = 'Match with your Mac\nOff. Details stay on this iPhone.';
-      expect(
-        tester.getSemantics(find.bySemanticsLabel(label)),
-        matchesSemantics(
-          label: label,
-          hasToggledState: true,
-          hasEnabledState: true,
-        ),
-      );
-      await tap(tester, find.byType(AppSwitch).last);
-      expect(
-        tester.widget<AppSwitch>(find.byType(AppSwitch).last).value,
-        false,
-      );
-      semantics.dispose();
     });
   });
 

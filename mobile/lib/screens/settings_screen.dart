@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../mac/mac_controller.dart';
@@ -10,6 +12,7 @@ import '../widgets/app_switch.dart';
 import '../widgets/line_icon.dart';
 import '../widgets/name_and_detail.dart';
 import 'detail_sheet.dart';
+import 'match_screen.dart';
 import 'pairing_screen.dart';
 import 'settings_parts.dart';
 import 'zones_screen.dart';
@@ -40,6 +43,21 @@ class SettingsScreen extends StatelessWidget {
       ..showSnackBar(SnackBar(content: Text(texts.healthNotRead)));
   }
 
+  /// Turned on, it goes on with what differs, or says why nothing could be matched.
+  Future<void> _match(BuildContext context, bool matches) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final texts = Texts.of(context);
+    final outcome = await mac.setMatches(matches);
+    if (mac.comparison != null && context.mounted) {
+      if (ModalRoute.of(context)?.isCurrent != true) return;
+      return MatchScreen.open(context, mac, from: texts.settings);
+    }
+    if (outcome == null || outcome is SyncDone) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(texts.syncOutcome(outcome))));
+  }
+
   Future<void> _deleteAll(BuildContext context) async {
     final texts = Texts.of(context);
     final sure = await showDialog<bool>(
@@ -47,7 +65,12 @@ class SettingsScreen extends StatelessWidget {
       builder: (context) => AlertDialog(
         backgroundColor: Theme.of(context).extension<AppColors>()!.card,
         title: Text(texts.deleteDetailsTitle),
-        content: Text(texts.deleteDetailsHint(isPaired: mac.isPaired)),
+        content: Text(
+          texts.deleteDetailsHint(
+            profile.profile.matching,
+            isPaired: mac.isPaired,
+          ),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -73,6 +96,11 @@ class SettingsScreen extends StatelessWidget {
       builder: (context, _) {
         final known = profile.profile;
         final zones = known.zones;
+        final differing = mac.comparison?.differences.length ?? 0;
+        Widget note(String text) => Text(
+          text,
+          style: theme.textTheme.bodySmall!.copyWith(height: 19 / 13),
+        );
         Widget rows(List<Detail> details) => AppCard(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Column(
@@ -145,15 +173,39 @@ class SettingsScreen extends StatelessWidget {
                 onChanged: (fills) => saying(context, _fill(context, fills)),
               ),
             ),
-            // Matching the details with the Mac comes later; until then they stay here.
-            if (mac.isPaired)
-              _SwitchCard(
-                texts.matchWithMac,
-                texts.notMatched,
-                value: false,
-                onChanged: null,
-              )
-            else
+            if (mac.isPaired) ...[
+              _Ticking(
+                builder: (context) => _SwitchCard(
+                  texts.matchWithMac,
+                  texts.matchState(
+                    known.matching,
+                    differing: differing,
+                    details: mac.details,
+                    now: mac.health.now(),
+                  ),
+                  value: known.matching.isOn,
+                  onChanged: (matches) =>
+                      saying(context, _match(context, matches)),
+                ),
+              ),
+              if (differing > 0) ...[
+                note(texts.untilChosen),
+                OutlinedButton(
+                  onPressed: () =>
+                      MatchScreen.open(context, mac, from: texts.settings),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                    backgroundColor: colors.card,
+                    side: BorderSide(color: colors.border),
+                    textStyle: theme.textTheme.labelLarge!.copyWith(
+                      fontSize: 15,
+                    ),
+                  ),
+                  child: Text(texts.chooseDetails, textAlign: TextAlign.center),
+                ),
+              ] else if (known.matching.agreed != null)
+                note(texts.appliesToBoth),
+            ] else
               AppCard(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
@@ -301,4 +353,36 @@ class _SwitchCard extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Builds again now and then, which keeps "… ago" true while the screen stays open.
+class _Ticking extends StatefulWidget {
+  const _Ticking({required this.builder});
+
+  final WidgetBuilder builder;
+
+  @override
+  State<_Ticking> createState() => _TickingState();
+}
+
+class _TickingState extends State<_Ticking> {
+  late final Timer _clock;
+
+  @override
+  void initState() {
+    super.initState();
+    _clock = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => setState(() {}),
+    );
+  }
+
+  @override
+  void dispose() {
+    _clock.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context);
 }

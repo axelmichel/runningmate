@@ -11,6 +11,7 @@ import 'health/recording.dart';
 import 'health/training_effect.dart';
 import 'mac/mac_controller.dart';
 import 'mac/mac_pairing.dart';
+import 'profile/matching.dart';
 import 'profile/profile.dart';
 import 'profile/training.dart';
 import 'profile/zones.dart';
@@ -265,9 +266,15 @@ class Texts {
 
   /// What the button beside the title did with the Mac.
   String syncOutcome(SyncOutcome outcome) => switch (outcome) {
-    SyncDone(exchanged: (sent: 0, received: 0, deleted: 0, failed: 0)) =>
-      allSynced,
-    SyncDone(:final exchanged) => [
+    SyncDone(
+      exchanged: (sent: 0, received: 0, deleted: 0, failed: 0),
+      :final details,
+    ) =>
+      switch (_detailsLeft(details)) {
+        final left? => _capitalized(left),
+        null => allSynced,
+      },
+    SyncDone(:final exchanged, :final details) => [
       _text(
         '${number(exchanged.sent)} sent to the Mac',
         '${number(exchanged.sent)} an den Mac gesendet',
@@ -286,12 +293,27 @@ class Texts {
           '${number(exchanged.failed)} failed',
           '${number(exchanged.failed)} fehlgeschlagen',
         ),
+      ?_detailsLeft(details),
     ].join(', '),
     MacNotReached() => macNotReached,
     DisconnectedByMac() => '$disconnectedByMac. $pairAgain',
     HealthNotRead() => readFailed,
     SyncFailed() => syncFailed,
   };
+
+  /// Why the details are not matched; null if they are, or are not to be.
+  String? _detailsLeft(DetailsMatch details) => switch (details) {
+    DetailsMatch.off || DetailsMatch.done => null,
+    DetailsMatch.differs => detailsDiffer,
+    DetailsMatch.failed => _text(
+      'your details were not matched',
+      'deine Angaben wurden nicht abgeglichen',
+    ),
+  };
+  String get detailsDiffer => _text(
+    'your details differ on iPhone and Mac',
+    'deine Angaben unterscheiden sich auf iPhone und Mac',
+  );
 
   String get allSynced => _text('Everything is synced', 'Alles abgeglichen');
   String get macNotReached =>
@@ -326,10 +348,13 @@ class Texts {
   String get notAllSynced =>
       _text('Not everything was synced', 'Nicht alles abgeglichen');
 
+  static String _capitalized(String text) =>
+      '${text[0].toUpperCase()}${text.substring(1)}';
+
   /// After a complete exchange: `4 min ago · in the same Wi-Fi`.
   String syncedInWifi(DateTime at, DateTime now) {
     final ago = _ago(at, now);
-    return '${ago[0].toUpperCase()}${ago.substring(1)} · '
+    return '${_capitalized(ago)} · '
         '${_text('in the same Wi-Fi', 'im selben WLAN')}';
   }
 
@@ -346,9 +371,9 @@ class Texts {
   String get disconnectTitle =>
       _text('Disconnect the Mac?', 'Verbindung zum Mac trennen?');
   String get disconnectHint => _text(
-    'The activities stay on both. To pair again, disconnect the iPhone on the Mac, too: Sync > '
+    'Activities and details stay on both. To pair again, disconnect the iPhone on the Mac, too: Sync > '
         'iPhone.',
-    'Die Aktivitäten bleiben auf beiden. Um neu zu koppeln, trenne das iPhone auch am Mac: '
+    'Aktivitäten und Angaben bleiben auf beiden. Um neu zu koppeln, trenne das iPhone auch am Mac: '
         'Synchronisieren > iPhone.',
   );
   String get disconnectFailed => _text(
@@ -459,8 +484,10 @@ class Texts {
           '(Synchronisieren > iPhone) und erzeuge dann einen neuen Code.',
     ),
     PairingStatus.paired => _text(
-      'Your activities are synced now and whenever you open the app.',
-      'Deine Aktivitäten werden jetzt und bei jedem Öffnen der App abgeglichen.',
+      'Your activities and details are synced now and whenever you open the app. Where details '
+          'differ, you choose first.',
+      'Deine Aktivitäten und Angaben werden jetzt und bei jedem Öffnen der App abgeglichen. Wo sich '
+          'Angaben unterscheiden, wählst du zuerst.',
     ),
   };
 
@@ -1109,17 +1136,20 @@ class Texts {
           age == 1
               ? _text('1 year', '1 Jahr')
               : _text('$age years', '$age Jahre'),
-      if (profile.filled(detail) case (value: _, :final day))
-        [
-          'Apple Health',
-          if (day != null)
-            day.year == profile.today.year
-                ? dayAndMonth(day)
-                : DateFormat.yMMMd(_locale).format(day),
-        ].join(', '),
+      if (profile.filled(detail) case final filled?)
+        _fromAppleHealth(filled.day, profile.today),
     ];
     return notes.isEmpty ? _goodFor(detail) : notes.join(' · ');
   }
+
+  /// `Apple Health, Dec 21`, with the [day] it was measured, if it was.
+  String _fromAppleHealth(DateTime? day, DateTime today) => [
+    'Apple Health',
+    if (day != null)
+      day.year == today.year
+          ? dayAndMonth(day)
+          : DateFormat.yMMMd(_locale).format(day),
+  ].join(', ');
 
   String _goodFor(Detail detail) => switch (detail) {
     Detail.birthday => _text('For zones and VO2max', 'Für Zonen und VO2max'),
@@ -1194,6 +1224,161 @@ class Texts {
     'Off. Details stay on this iPhone.',
     'Aus. Angaben bleiben auf diesem iPhone.',
   );
+
+  /// Below [matchWithMac]: when it was, or why it was not. [differing] is in how many details the
+  /// user has to choose.
+  String matchState(
+    Matching matching, {
+    required int differing,
+    required DetailsMatch details,
+    required DateTime now,
+  }) {
+    if (!matching.isOn) return notMatched;
+    if (differing > 0) {
+      return differing == 1
+          ? _text('1 detail differs', '1 Angabe unterscheidet sich')
+          : _text(
+              '$differing details differ',
+              '$differing Angaben unterscheiden sich',
+            );
+    }
+    if (matching.at case final at?) {
+      return _text('Last matched ${_ago(at, now)}', 'Zuletzt ${_ago(at, now)}');
+    }
+    return details == DetailsMatch.failed
+        ? _text(
+            'Not matched yet. Is RunningMate up to date on the Mac?',
+            'Noch nicht abgeglichen. Ist RunningMate am Mac aktuell?',
+          )
+        : _text('Not matched yet', 'Noch nicht abgeglichen');
+  }
+
+  String get appliesToBoth => _text(
+    'If you change something on one device, it applies to both.',
+    'Änderst du etwas auf einem Gerät, gilt es auf beiden.',
+  );
+  String get untilChosen => _text(
+    'Until you choose, each device keeps its details.',
+    'Bis du wählst, behält jedes Gerät seine Angaben.',
+  );
+  String get chooseDetails =>
+      _text('Choose what applies', 'Auswählen, was gilt');
+
+  String get whatApplies => _text('What should apply?', 'Was soll gelten?');
+
+  /// `Three details differ between iPhone and Mac.`
+  String howManyDiffer(int count) {
+    final number = _text(
+      const ['One', 'Two', 'Three', 'Four', 'Five', 'Six'][count - 1],
+      const ['Eine', 'Zwei', 'Drei', 'Vier', 'Fünf', 'Sechs'][count - 1],
+    );
+    return count == 1
+        ? _text(
+            '$number detail differs between iPhone and Mac.',
+            '$number Angabe unterscheidet sich zwischen iPhone und Mac.',
+          )
+        : _text(
+            '$number details differ between iPhone and Mac.',
+            '$number Angaben unterscheiden sich zwischen iPhone und Mac.',
+          );
+  }
+
+  String matchedName(Matched matched) => switch (matched.detail) {
+    final detail? => detailName(detail),
+    null => heartRateZones,
+  };
+
+  /// The value of one side, and below it where it is from. [profile] is the one
+  /// of the iPhone that was compared.
+  (String, String) sideOf(
+    Matched matched,
+    Difference between,
+    Side side,
+    Profile profile,
+  ) {
+    final (value, other) = side == Side.iphone
+        ? (between.iphone, between.mac)
+        : (between.mac, between.iphone);
+    return switch ((value, other)) {
+      (final ZoneChoice zones, final ZoneChoice others) => _zonesOf(
+        zones,
+        isSameMethod: zones.method == others.method,
+      ),
+      _ => (
+        detailValue(matched.detail!, value),
+        switch (profile.filled(matched.detail!)) {
+          (value: final filled, :final day) when filled == value =>
+            _fromAppleHealth(day, profile.today),
+          _ => _text('Entered', 'Eingegeben'),
+        },
+      ),
+    };
+  }
+
+  (String, String) _zonesOf(ZoneChoice zones, {required bool isSameMethod}) {
+    final bounds = zones.bounds?.join(', ') ?? '';
+    return switch (zones.method) {
+      ZoneMethod.custom => (zoneMethod(zones.method), bounds),
+      // Then only the own limits differ, which stay for later.
+      final method when isSameMethod => (
+        method == ZoneMethod.percentMax
+            ? _text('Percent', 'Prozent')
+            : zoneMethod(method),
+        '${zoneMethod(ZoneMethod.custom)}: $bounds',
+      ),
+      ZoneMethod.percentMax => (
+        _text('Percent', 'Prozent'),
+        _text('Of maximum heart rate', 'Vom Maximalpuls'),
+      ),
+      ZoneMethod.karvonen => (
+        zoneMethod(zones.method),
+        _text('With resting heart rate', 'Mit Ruhepuls'),
+      ),
+    };
+  }
+
+  /// `Birthday and sex are only on the Mac. They will be taken over.`
+  String onlyOn(Side side, List<Matched> matched) {
+    final names = [
+      for (final (index, one) in matched.indexed)
+        index == 0 || _german
+            ? matchedName(one)
+            : matchedName(one).toLowerCase(),
+    ];
+    final isOne = names.length == 1;
+    final list = isOne
+        ? names.single
+        : '${names.take(names.length - 1).join(', ')} '
+              '${_text('and', 'und')} ${names.last}';
+    final english = isOne
+        ? 'Only on the ${side == Side.mac ? 'Mac' : 'iPhone'}: ${list.toLowerCase()}. '
+              'It will be taken over.'
+        : '$list are only on the ${side == Side.mac ? 'Mac' : 'iPhone'}. They will be taken over.';
+    // On the iPhone it can also be from Apple Health.
+    final where = side == Side.mac
+        ? 'hast du nur auf dem Mac angegeben'
+        : 'gibt es nur auf dem iPhone';
+    return _text(
+      english,
+      '$list $where. ${isOne ? 'Diese Angabe wird' : 'Sie werden'} übernommen.',
+    );
+  }
+
+  String get heartRatesDoNotFit => _text(
+    'The maximum heart rate has to be above the resting one. Choose another one.',
+    'Der Maximalpuls muss über dem Ruhepuls liegen. Wähle anders.',
+  );
+  String get applyToBoth =>
+      _text('Apply on both devices', 'Auf beiden Geräten übernehmen');
+  String get changedMeanwhile => _text(
+    'Something changed meanwhile. Please check again.',
+    'Inzwischen hat sich etwas geändert. Sieh noch einmal nach.',
+  );
+  String get notMatchedNow => _text(
+    'Your details could not be matched. Try again.',
+    'Deine Angaben konnten nicht abgeglichen werden. Versuche es noch einmal.',
+  );
+
   String get noMac => _text('No Mac paired', 'Kein Mac gekoppelt');
   String get detailsStayHere => _text(
     'Your details stay on this iPhone.',
@@ -1205,7 +1390,7 @@ class Texts {
       _text('Delete all details', 'Alle Angaben löschen');
   String get deleteDetailsTitle =>
       _text('Delete all details?', 'Alle Angaben löschen?');
-  String deleteDetailsHint({required bool isPaired}) => [
+  String deleteDetailsHint(Matching matching, {required bool isPaired}) => [
     _text(
       'This deletes your details and your own zone limits on this iPhone, and turns off filling in '
           'from Apple Health. Your activities and Apple Health stay as they are.',
@@ -1213,7 +1398,20 @@ class Texts {
           'Ergänzen aus Apple Health aus. Deine Aktivitäten und Apple Health bleiben, wie sie sind.',
     ),
     if (isPaired)
-      _text('Nothing changes on the Mac.', 'Am Mac ändert sich nichts.'),
+      switch (matching) {
+        Matching(isOn: false) => _text(
+          'Nothing changes on the Mac.',
+          'Am Mac ändert sich nichts.',
+        ),
+        Matching(agreed: null) => _text(
+          'Details on the Mac stay there and come to this iPhone with the next sync.',
+          'Angaben am Mac bleiben dort und kommen mit dem nächsten Abgleich auf dieses iPhone.',
+        ),
+        _ => _text(
+          'With the next sync they are deleted on the Mac, too.',
+          'Mit dem nächsten Abgleich verschwinden sie auch am Mac.',
+        ),
+      },
   ].join(' ');
 
   String get heartRateZones => _text('Heart rate zones', 'Herzfrequenzzonen');

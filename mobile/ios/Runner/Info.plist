@@ -42,7 +42,7 @@
 		<string>_runningmate._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>RunningMate connects to your Mac in the local network to exchange your activities.</string>
+	<string>RunningMate connects to your Mac in the local network to exchange your activities and details.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -66,6 +66,11 @@ void main() {
       final health = FakeHealth();
       final mac = MacController(
         health: HealthController(health, testStore),
+        profile: profileOf(
+          HealthController(health, testStore),
+          health,
+          testStore,
+        ),
         source: health,
         healthStore: testStore,
         access: FakeMac().access,
