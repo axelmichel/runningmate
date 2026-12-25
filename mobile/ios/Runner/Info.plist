@@ -37,6 +37,12 @@
 	<string>RunningMate shows your activities with route and heart rate, and your resting heart rate, HRV, sleep, weight, VO2max and steps.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>RunningMate only reads from Apple Health and writes nothing to it.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_runningmate._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>RunningMate connects to your Mac in the local network to exchange your activities.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

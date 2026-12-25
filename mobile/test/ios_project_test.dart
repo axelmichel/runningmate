@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:runningmate_companion/mac/mac_on_device.dart';
 import 'package:runningmate_companion/theme/colors.dart';
 
 /// The iOS build only runs on macOS; this checks what HealthKit needs in the project files.
@@ -62,26 +63,41 @@ void main() {
     }
   });
 
-  test('says in English and German why it reads health data', () {
-    final project = read('Runner.xcodeproj/project.pbxproj');
-    // The app only reads, but App Store Connect can ask for the second one: the plugin can write.
-    for (final key in [
-      'NSHealthShareUsageDescription',
-      'NSHealthUpdateUsageDescription',
-    ]) {
-      String? localized(String language) =>
-          RegExp('"$key" = "(.+)";')
-              .firstMatch(read('Runner/$language.lproj/InfoPlist.strings'))
-              ?.group(1);
-      final fallback = RegExp('<key>$key</key>\\s*<string>(.+)</string>')
-          .firstMatch(read('Runner/Info.plist'))
-          ?.group(1);
-      expect(fallback, isNotNull, reason: key);
-      expect(localized('en'), fallback, reason: key);
-      expect(localized('de'), allOf(isNotNull, isNot(fallback)), reason: key);
-    }
-    for (final language in ['en', 'de']) {
-      expect(project, contains('path = $language.lproj/InfoPlist.strings;'));
-    }
+  test('may look for what the Mac announces', () {
+    final services = RegExp(
+      r'<key>NSBonjourServices</key>\s*<array>(.*?)</array>',
+      dotAll: true,
+    ).firstMatch(read('Runner/Info.plist'))?.group(1);
+    expect(
+      services,
+      matches('^\\s*<string>${BonjourFinder.serviceType}</string>\\s*\$'),
+    );
   });
+
+  test(
+    'says in English and German why it reads health data and looks for the Mac',
+    () {
+      final project = read('Runner.xcodeproj/project.pbxproj');
+      // The app only reads, but App Store Connect can ask for the second one: the plugin can write.
+      for (final key in [
+        'NSHealthShareUsageDescription',
+        'NSHealthUpdateUsageDescription',
+        'NSLocalNetworkUsageDescription',
+      ]) {
+        String? localized(String language) =>
+            RegExp('"$key" = "(.+)";')
+                .firstMatch(read('Runner/$language.lproj/InfoPlist.strings'))
+                ?.group(1);
+        final fallback = RegExp('<key>$key</key>\\s*<string>(.+)</string>')
+            .firstMatch(read('Runner/Info.plist'))
+            ?.group(1);
+        expect(fallback, isNotNull, reason: key);
+        expect(localized('en'), fallback, reason: key);
+        expect(localized('de'), allOf(isNotNull, isNot(fallback)), reason: key);
+      }
+      for (final language in ['en', 'de']) {
+        expect(project, contains('path = $language.lproj/InfoPlist.strings;'));
+      }
+    },
+  );
 }
