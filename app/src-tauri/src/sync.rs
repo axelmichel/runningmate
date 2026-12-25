@@ -27,7 +27,7 @@ pub struct FolderSyncStatus {
     /// Unix timestamp of the last sync.
     #[ts(type = "number | null")]
     pub last_sync: Option<i64>,
-    /// `.tcx` files changed since the last sync.
+    /// Activity files changed since the last sync.
     pub new_files: Vec<String>,
 }
 
@@ -61,7 +61,7 @@ fn last_sync_from(map: &Map<String, Value>) -> Option<DateTime<Local>> {
         .earliest()
 }
 
-/// `.tcx` and `.gpx` files directly in `folder` modified after `since` (all of them without a
+/// Activity files directly in `folder` modified after `since` (all of them without a
 /// date).
 pub fn changed_activity_files(folder: &Path, since: Option<SystemTime>) -> AppResult<Vec<PathBuf>> {
     let mut files: Vec<PathBuf> = fs::read_dir(folder)?
@@ -141,12 +141,12 @@ mod tests {
     #[test]
     fn lists_only_changed_activity_files() {
         let dir = tempfile::tempdir().unwrap();
-        for name in ["a.tcx", "b.TCX", "c.gpx", "notes.txt"] {
+        for name in ["a.tcx", "b.TCX", "c.gpx", "d.FIT", "notes.txt"] {
             fs::write(dir.path().join(name), "").unwrap();
         }
         fs::create_dir(dir.path().join("sub.tcx")).unwrap();
         let all = changed_activity_files(dir.path(), None).unwrap();
-        assert_eq!(all.len(), 3);
+        assert_eq!(all.len(), 4);
         let future = SystemTime::now() + std::time::Duration::from_secs(60);
         assert!(
             changed_activity_files(dir.path(), Some(future))

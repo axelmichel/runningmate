@@ -2,6 +2,7 @@
 //! from `importer/file/tcx_file.py`; charts and maps are no longer pre-rendered.
 
 pub mod archive;
+pub mod fit;
 pub mod gpx;
 pub mod grade;
 pub mod metrics;
@@ -95,6 +96,16 @@ pub fn body_weight(conn: &Connection) -> AppResult<f64> {
         .unwrap_or(track::DEFAULT_BODY_WEIGHT))
 }
 
+/// The view for the sport of a file; one the app has no view for is an error.
+fn view_of(file_id: &str, sport: &str) -> AppResult<ViewMode> {
+    match ViewMode::from_activity_type(sport) {
+        ViewMode::All => Err(AppError::Invalid(format!(
+            "{file_id}: unsupported sport \"{sport}\""
+        ))),
+        view => Ok(view),
+    }
+}
+
 /// Parses and computes everything for one TCX document; `weight` is the body weight in kg.
 pub fn process(file_id: &str, xml: &str, weight: f64) -> AppResult<Processed> {
     let activity = tcx::parse(xml)?;
@@ -103,13 +114,7 @@ pub fn process(file_id: &str, xml: &str, weight: f64) -> AppResult<Processed> {
             "{file_id}: no GPS track in this file"
         )));
     }
-    let view = ViewMode::from_activity_type(&activity.sport);
-    if view == ViewMode::All {
-        return Err(AppError::Invalid(format!(
-            "{file_id}: unsupported sport \"{}\"",
-            activity.sport
-        )));
-    }
+    let view = view_of(file_id, &activity.sport)?;
     let track = Track::new(activity.points, view, weight);
     Ok(Processed {
         file_id: file_id.to_string(),
@@ -124,7 +129,7 @@ pub fn process(file_id: &str, xml: &str, weight: f64) -> AppResult<Processed> {
 }
 
 /// File extensions the importer reads.
-pub const EXTENSIONS: [&str; 2] = ["tcx", "gpx"];
+pub const EXTENSIONS: [&str; 3] = ["tcx", "gpx", "fit"];
 
 /// Whether `path` is a file the importer reads (by extension).
 pub fn is_activity_file(path: &Path) -> bool {
@@ -133,13 +138,13 @@ pub fn is_activity_file(path: &Path) -> bool {
         .is_some_and(|e| EXTENSIONS.iter().any(|x| e.eq_ignore_ascii_case(x)))
 }
 
-fn is_gpx(path: &Path) -> bool {
+fn has_extension(path: &Path, extension: &str) -> bool {
     path.extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("gpx"))
+        .is_some_and(|e| e.eq_ignore_ascii_case(extension))
 }
 
-/// `file_id` for a TCX or GPX path: the file name without `.tcx` or `.gpx`, as in Python. A run
-/// exported as both counts as a duplicate.
+/// `file_id` for the path of an activity file: the file name without its extension, as in Python.
+/// A run exported in several formats counts as a duplicate.
 pub fn file_id_for(path: &Path) -> AppResult<String> {
     let name = path
         .file_name()
@@ -147,19 +152,26 @@ pub fn file_id_for(path: &Path) -> AppResult<String> {
         .ok_or_else(|| AppError::Invalid(format!("invalid file name: {}", path.display())))?;
     if !is_activity_file(path) {
         return Err(AppError::Invalid(format!(
-            "not a .tcx or .gpx file: {name}"
+            "not a .tcx, .gpx or .fit file: {name}"
         )));
     }
     Ok(name[..name.len() - 4].to_string())
 }
 
-/// The TCX document for an activity file: the file itself, or a GPX file converted to TCX.
-/// The second value is the original GPX, archived next to the TCX.
-fn read_as_tcx(path: &Path) -> AppResult<(String, Option<String>)> {
+/// The file a TCX was converted from: its extension and content.
+type Original = (&'static str, Vec<u8>);
+
+/// The TCX document for an activity file: the file itself, or a GPX or FIT file converted to TCX.
+/// The second value is that original, archived next to the TCX.
+fn read_as_tcx(path: &Path) -> AppResult<(String, Option<Original>)> {
+    if has_extension(path, "fit") {
+        let bytes = std::fs::read(path)?;
+        return Ok((tcx::write(&fit::parse(&bytes)?), Some(("fit", bytes))));
+    }
     let text = std::fs::read_to_string(path)?;
-    if is_gpx(path) {
+    if has_extension(path, "gpx") {
         let tcx = tcx::write(&gpx::parse(&text)?);
-        Ok((tcx, Some(text)))
+        Ok((tcx, Some(("gpx", text.into_bytes()))))
     } else {
         Ok((text, None))
     }
@@ -175,7 +187,7 @@ fn activity_by_file_id(conn: &Connection, file_id: &str) -> AppResult<Option<i64
         .optional()?)
 }
 
-/// Imports one TCX or GPX file: stores the activity and archives the file in `imports_dir`.
+/// Imports one TCX, GPX or FIT file: stores the activity and archives the file in `imports_dir`.
 /// The source file is left in place. A file with times but no GPS at all is kept in
 /// `imports/pending` instead, until its route is drawn.
 pub fn import_file(
@@ -188,8 +200,8 @@ pub fn import_file(
     if let Some(activity_id) = activity_by_file_id(conn, &file_id)? {
         return Ok((ImportOutcome::Duplicate { activity_id }, None));
     }
-    let (xml, gpx) = read_as_tcx(path)?;
-    let original = gpx.map(|gpx| (format!("{file_id}.gpx"), gpx));
+    let (xml, original) = read_as_tcx(path)?;
+    let original = original.map(|(extension, bytes)| (format!("{file_id}.{extension}"), bytes));
     import_document(
         conn,
         &file_id,
@@ -205,17 +217,19 @@ fn import_document(
     conn: &mut Connection,
     file_id: &str,
     xml: &str,
-    extra: &[(String, String)],
+    extra: &[(String, Vec<u8>)],
     imports_dir: &Path,
     language: &str,
 ) -> AppResult<(ImportOutcome, Option<WeatherPoint>)> {
     let activity = tcx::parse(xml)?;
+    // Before it waits: a drawn route would not help.
+    view_of(file_id, &activity.sport)?;
     if pending::needs_route(&activity) {
         let start = activity.samples[0].time.timestamp();
         if sources::was_deleted(conn, &Origin::of_file(file_id), start)? {
             return Ok((ImportOutcome::Deleted, None));
         }
-        pending::keep(imports_dir, file_id, xml)?;
+        pending::keep(imports_dir, file_id, xml, extra)?;
         let file_id = file_id.to_string();
         return Ok((ImportOutcome::NeedsRoute { file_id }, None));
     }
@@ -292,7 +306,7 @@ fn import_tcx(
     conn: &mut Connection,
     file_id: &str,
     xml: &str,
-    extra: &[(String, String)],
+    extra: &[(String, Vec<u8>)],
     imports_dir: &Path,
     language: &str,
 ) -> AppResult<(ImportOutcome, Option<WeatherPoint>)> {
@@ -354,11 +368,16 @@ pub fn similar_activity(
     Ok(first)
 }
 
-/// Start of a TCX or GPX file, read from its first trackpoint time without parsing the whole
-/// document (a GPX `<metadata>` time may differ, so the search starts at the first `<trkpt`).
+/// Start of an activity file. That of a TCX or GPX file is read from its first trackpoint time
+/// without parsing the whole document (a GPX `<metadata>` time may differ, so the search starts at
+/// the first `<trkpt`).
 pub fn file_start(path: &Path) -> Option<chrono::DateTime<chrono::Utc>> {
+    if has_extension(path, "fit") {
+        let activity = fit::parse(&std::fs::read(path).ok()?).ok()?;
+        return Some(activity.samples.first()?.time);
+    }
     let xml = std::fs::read_to_string(path).ok()?;
-    let (from, open, close) = if is_gpx(path) {
+    let (from, open, close) = if has_extension(path, "gpx") {
         (xml.find("<trkpt")?, "<time>", "</time>")
     } else {
         (0, "<Time>", "</Time>")

@@ -51,9 +51,15 @@ pub fn needs_route(activity: &TcxActivity) -> bool {
     activity.points.len() < 2 && activity.samples.len() >= 2
 }
 
-pub fn keep(imports_dir: &Path, file_id: &str, xml: &str) -> AppResult<()> {
+/// Keeps the file, with the `extra` files its archive is to hold.
+pub fn keep(
+    imports_dir: &Path,
+    file_id: &str,
+    xml: &str,
+    extra: &[(String, Vec<u8>)],
+) -> AppResult<()> {
     path(imports_dir, file_id)?;
-    archive::write(&dir(imports_dir), file_id, xml)?;
+    archive::write_with(&dir(imports_dir), file_id, xml, extra)?;
     Ok(())
 }
 
