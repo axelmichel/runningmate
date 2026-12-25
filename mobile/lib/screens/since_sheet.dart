@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
+import '../widgets/app_sheet.dart';
 
 /// Picks from which day on activities are transferred.
 class SinceSheet extends StatefulWidget {
@@ -20,16 +21,9 @@ class SinceSheet extends StatefulWidget {
     BuildContext context,
     DateTime since, {
     required DateTime last,
-  }) => showModalBottomSheet<DateTime>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Theme.of(context).extension<AppColors>()!.background,
-    barrierColor: Colors.black.withValues(alpha: 0.45),
+  }) => showAppSheet<DateTime>(
+    context,
     barrierLabel: Texts.of(context).closeUnchanged,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-    ),
     builder: (_) => SinceSheet(since, last: last),
   );
 

@@ -8,7 +8,7 @@ import '../profile/profile_controller.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
-import '../widgets/line_icon.dart';
+import '../widgets/app_sheet.dart';
 import '../widgets/radio_rows.dart';
 import 'settings_parts.dart';
 
@@ -25,16 +25,9 @@ class DetailSheet extends StatefulWidget {
     ProfileController profile,
     Detail detail,
   ) async {
-    final change = await showModalBottomSheet<Future<void> Function()>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Theme.of(context).extension<AppColors>()!.background,
-      barrierColor: Colors.black.withValues(alpha: 0.45),
+    final change = await showAppSheet<Future<void> Function()>(
+      context,
       barrierLabel: Texts.of(context).closeUnchanged,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-      ),
       builder: (_) => DetailSheet(profile, detail),
     );
     if (change != null && context.mounted) await saying(context, change());
@@ -260,19 +253,7 @@ class _DetailSheetState extends State<DetailSheet> {
           ],
         ),
       ),
-      IconButton(
-        tooltip: texts.closeUnchanged,
-        onPressed: _close,
-        style: IconButton.styleFrom(
-          fixedSize: const Size.square(AppSpacing.tapTarget),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          backgroundColor: colors.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.button),
-          ),
-        ),
-        icon: LineIcon(LineIcons.close, size: 20, color: colors.text),
-      ),
+      SheetCloseButton(tooltip: texts.closeUnchanged, onPressed: _close),
     ],
   );
 
