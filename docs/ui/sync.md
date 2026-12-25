@@ -8,7 +8,7 @@ On the left you pick the source:
 - **Garmin Connect**: imports new Garmin activities and uploads activities from elsewhere.
 - **Folder sync**: imports new TCX and GPX files from a folder.
 - **TCX / GPX files**: imports files you pick.
-- **iPhone**: exchanges activities with RunningMate on your iPhone, in both directions.
+- **iPhone**: exchanges activities and your details with RunningMate on your iPhone, in both directions.
 
 Strava and other services aren't supported yet.
 
@@ -41,9 +41,9 @@ activities will go up: those since that date that weren't imported from Garmin a
 already has.
 
 ## iPhone
-RunningMate on the iPhone and on the Mac exchange activities and deletions directly in the local Wi-Fi, without a
-server in between. Tick **Allow the connection with an iPhone**; until then RunningMate can't be found in the network.
-The setting stays on when you open RunningMate the next time.
+RunningMate on the iPhone and on the Mac exchange activities, deletions and your details directly in the local Wi-Fi,
+without a server in between. Tick **Allow the connection with an iPhone**; until then RunningMate can't be found in the
+network. The setting stays on when you open RunningMate the next time.
 
 To pair, tap **Connections > Pair** in RunningMate on the iPhone. It shows a six-digit code, and the Sync dialog asks for
 it. Enter the code and click **Connect**. The code is valid for five minutes and can be used once. After three wrong
@@ -52,9 +52,10 @@ and iOS may ask whether RunningMate may find devices in the local network.
 
 The iPhone starts every exchange: when its app is opened, and with **Sync now** there.
 
-The paired iPhone is listed with the date it was paired. **Disconnect** locks it out at once; activities exchanged
-before stay on both. Only one iPhone can be paired at a time. The connection is encrypted, and the keys are kept in the
-system keychain. **Disconnect** on the iPhone only ends it there: disconnect it on the Mac, too, before you pair again.
+The paired iPhone is listed with the date it was paired. **Disconnect** locks it out at once; activities and
+details exchanged before stay on both. Only one iPhone can be paired at a time. The connection is encrypted, and the
+keys are kept in the system keychain. **Disconnect** on the iPhone only ends it there: disconnect it on the Mac, too,
+before you pair again.
 
 - An activity from the iPhone is imported like a file: the same duplicate check applies, and one without GPS waits
   under [Waiting for a route](#files-without-gps).
@@ -64,6 +65,11 @@ system keychain. **Disconnect** on the iPhone only ends it there: disconnect it 
 - An activity deleted on one device is deleted on the other, even if it was changed there afterwards. If Apple Health
   has the same run twice, it stays until both are deleted. What was deleted in Apple Health before pairing isn't deleted
   on the Mac.
+- Your birthday, sex, weight, maximum and resting heart rate, and how your heart-rate zones are set are matched, too,
+  unless you turn off **Match with your Mac** in the settings on the iPhone. If you paired before that was possible, it
+  is off until you turn it on. The first time each side gets what only the other one has; where both differ, you choose
+  on the iPhone, and until then nothing changes. After that a change or removal on one side applies to both with the
+  next exchange, and of two changes the later one. Name, height, VO2max, shoes and bikes stay on the Mac.
 
 ## Limiting the period
 Folder sync, Garmin Connect and TCX / GPX files have optional **From** and **To** dates. With dates set, only activities in that period are imported;

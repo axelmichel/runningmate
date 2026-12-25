@@ -1,7 +1,8 @@
 # RunningMate companion
 
 The iPhone app beside [RunningMate](../README.md). It reads Apple Health, where the Apple Watch and
-many other apps write, exchanges activities with RunningMate on the Mac, and shows in English or German:
+many other apps write, exchanges activities and your details with RunningMate on the Mac, and shows in
+English or German:
 
 - the activities by day, week or month, each with its totals:
   - **Month**: a calendar with a circle per active day, larger the longer the distance.
@@ -112,17 +113,17 @@ until there is another one. If the iPhone is locked while the app reads, it goes
 shown again. After any other failed read a message says why; pull down to try again.
 
 It asks for birthday and sex only when you let it [fill in the settings](#settings) from Apple Health.
-It only asks for read access, and sends activities only to the Mac you pair. If nothing shows up or a
-kind is missing, allow the access in the Health app: profile picture > Privacy > Apps > RunningMate.
-(iOS does not tell apps what was denied.)
+It only asks for read access, and sends activities and details only to the Mac you pair. If nothing
+shows up or a kind is missing, allow the access in the Health app: profile picture > Privacy > Apps >
+RunningMate. (iOS does not tell apps what was denied.)
 
 ## Settings
 Birthday, sex, weight, maximum and resting heart rate are all optional: the app never asks for them, and
 works without. Each can be entered, changed and removed; without a value its row says what it would be
 good for. So far the app uses the two heart rates, the birthday to suggest your own zones and to estimate
 the maximum heart rate, and the weight for the power in the effect score.
-The limits are those of the [desktop app](../docs/ui/user-settings.md#profile). The details stay on the
-iPhone; **Match with your Mac** is there as designed but does nothing yet.
+The limits are those of the [desktop app](../docs/ui/user-settings.md#profile). Without a paired Mac the
+details stay on the iPhone; with one, **Match with your Mac** [matches them](#details-on-both).
 
 **Fill in from Apple Health** is off at first. Turned on, it asks for access to birthday and sex, and
 then fills what you did not enter yourself:
@@ -139,7 +140,8 @@ of the maximum heart rate. If something is missing for the method, the screen sa
 begin with the suggestion of the desktop app; without maximum heart rate and birthday it is that for
 180 bpm. They stay when you change the method.
 
-**Delete all details** asks first. It also deletes your own limits and turns off filling in.
+**Delete all details** asks first. It also deletes your own limits and turns off filling in. If the
+details were matched with the Mac, they disappear there, too, with the next sync; the question says so.
 
 ## With the Mac
 **Connections > Pair** shows a code to enter on the Mac;
@@ -170,9 +172,28 @@ or by pulling down under **Connections**. The button then says what happened, su
 - What fails for a moment is caught up on the next time. What the Mac could not use is only sent
   again after it changed.
 
-**Disconnect** keeps the activities on both. The iPhone cannot tell the Mac, so before pairing again
-it has to be disconnected there, too. If it is disconnected on the Mac, the app says so at the next
-sync.
+### Details on both
+Birthday, sex, weight, both heart rates, the method of the zones and your own limits are matched with
+the Mac at every sync, before the activities. Pairing turns that on, **Match with your Mac** in the
+settings turns it off and on. If the Mac was paired before the app could do this, it is off until you
+turn it on.
+
+- The first time, each side gets what only the other one has. Where they differ, the app asks what should
+  apply; until you choose, nothing changes on either side. An empty iPhone deletes nothing on the Mac.
+- After that, a change or removal on one side applies to both. If both changed the same, the later
+  change wins.
+- What Apple Health fills in counts as the value of the iPhone, from the day it was measured. It goes
+  on following Apple Health until the Mac has another value that applies; that then counts as entered.
+  What disappears only because you turned off filling in comes back from the Mac.
+- A maximum heart rate that is not above the resting one is never made of two sides: then both heart
+  rates come from the same one.
+- Turned off or disconnected, both keep what they have. After that it begins as the first time.
+- Name, height, your own VO2max, shoes and bikes stay on the Mac. If RunningMate there is too old to
+  match details, the activities are exchanged all the same.
+
+**Disconnect** keeps the activities and details on both. The iPhone cannot tell the Mac, so before
+pairing again it has to be disconnected there, too. If it is disconnected on the Mac, the app says so
+at the next sync.
 
 If the Mac is not found, check that RunningMate is open on it and allows the connection, that both are
 in the same Wi-Fi, and that the iPhone may use the local network: Settings > Apps > RunningMate >
@@ -207,6 +228,7 @@ Local Network.
   missing for the zones. `zones.dart` calculates the zones as `resolve_zones` in `db/users.rs` of the
   desktop app does; a change there belongs here, too, and so do limits changed in `validation.ts`.
   `profile_store.dart` keeps the details in the database, `profile_controller.dart` changes them.
+  `matching.dart` has the rule for what applies to iPhone and Mac.
   `training.dart` brings an activity, those before it and the details together for the analysis.
 - `lib/mac/mac_link.dart`: the interfaces to the Mac: finding it, the keychain, the requests.
   `mac_on_device.dart` implements them with [bonsoir](https://pub.dev/packages/bonsoir) and
@@ -215,8 +237,8 @@ Local Network.
 - `lib/mac/mac_pairing.dart`: pairing with a code. `pairing_keys.dart` and `spake2.dart` calculate
   the keys as `iphone/pairing.rs` of the desktop app does; a change there belongs here, too.
 - `lib/mac/mac_sync.dart`: one exchange with the Mac. `mac_store.dart`: what it keeps in the database;
-  `tcx.dart`: writes and reads TCX files. `mac_controller.dart`: the paired Mac, and how the last
-  exchange went.
+  `tcx.dart`: writes and reads TCX files. `details_match.dart`: one match of the details.
+  `mac_controller.dart`: the paired Mac, and how the last exchange and match went.
 - `lib/theme`: colours, type, radii and spacing of the design, in light and dark as the system is
   set. The font is Geist (`assets/fonts`, with its OFL licence).
 - `lib/widgets`: the building blocks of the design: card, segmented switch, value tile, sport icon,

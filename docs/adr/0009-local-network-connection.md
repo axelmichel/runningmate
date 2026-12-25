@@ -58,6 +58,8 @@ key and the pairing fails.
 | `GET /v1/activities/{source}/{id}` | the TCX file |
 | `PUT /v1/activities/{source}/{id}?changed=` with the TCX file | `{"status": …}`: `imported`, `replaced`, `unchanged`, `similar` (with the `source` and `id` kept), `needsRoute` or `deleted` |
 | `DELETE /v1/activities/{source}/{id}?start=` | `204` |
+| `GET /v1/details` | `{birthday, sex, weight, maximumHeartRate, restingHeartRate, zones}`, each `{value, changed}` |
+| `PUT /v1/details` with what is to change, each `{value, seen}` | `204`, or `422` if a value is impossible; then nothing is stored |
 
 Times are Unix seconds, distances kilometres, durations seconds. Source and ID are percent-encoded. A file name can
 belong to two activities, so the iPhone deletes one of its own only if it also starts within ten minutes of `start`.
@@ -65,10 +67,32 @@ belong to two activities, so the iPhone deletes one of its own only if it also s
 **Conflicts.** The last change wins; deleting beats changing, whichever came later. New activities go through the same
 import and duplicate check as every other source.
 
+**Personal details.** A birthday is `YYYY-MM-DD`, the weight is in kg, heart rates are in bpm. `zones` is
+`{method, bounds}`: the method and the own limits, never the zones calculated from them. `changed` is null if it isn't
+known. A null `value` with a time was removed; with neither the Mac says nothing about it.
+
+The iPhone compares and decides, so the rule is in one place (`mobile/lib/profile/matching.dart`):
+
+- The first time, what only one side has applies to both, even if the other one removed it earlier. Where both differ,
+  the user chooses on the iPhone (screen 20). Until then nothing changes on either side.
+- After that the iPhone knows what both had. What only one side changed or removed since applies, whatever the clocks
+  say. If both did, the later change wins, and that of the Mac if they are equally late.
+- A side that says nothing never deletes anything: it gets what the other one has.
+- The same method with own limits on one side only isn't a difference; the limits are added.
+- If the heart rates of both sides don't go together (maximum not above resting), both come from one side: the first
+  time from the Mac, later from the side that changed one of them last.
+- The Mac only takes a change if its own value still has the time `seen`. Otherwise it keeps its value, which arrives
+  with the next exchange.
+- Turning matching off or disconnecting leaves both as they are. After that the rule for the first time applies again.
+- A Mac that doesn't know these requests answers `404`; activities are exchanged all the same.
+
 ## Consequences
 
 - `activities.changed_at` (migration 68) records the last change. Triggers keep it, so the Python app is covered too.
 - Changes are compared by the clocks of both devices. A time in the future counts as now.
+- `users.*_changed` (migration 69) records the last change of each detail, also of removed ones, with triggers as well.
+  What was entered before has no time.
+- Name, height, own VO2max, shoes and bikes stay on the Mac.
 - Only the recording travels as TCX. A title or comment edited on the Mac changes `changed`, but isn't transferred.
 - One iPhone can be paired at a time.
 - SPAKE2 is called in `aws-lc-sys`, which the app already links for TLS, through a few lines of `unsafe` in
@@ -85,5 +109,5 @@ import and duplicate check as every other source.
 ## Open
 
 ADR-0001 to ADR-0008 are on the branch `fix/ai-coach`, which wasn't available when this was written. The number, the
-folder and the agreement with ADR-0001 have to be checked when the branches come together. Migration 68 also has to be
-checked against that branch, which uses number 67 for something else.
+folder and the agreement with ADR-0001 have to be checked when the branches come together. Migrations 68 and 69 also
+have to be checked against that branch, which uses number 67 for something else.
