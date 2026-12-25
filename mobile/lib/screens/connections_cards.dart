@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../health/health_controller.dart';
 import '../mac/mac_controller.dart';
+import '../providers.dart';
 import '../profile/profile_controller.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
@@ -15,21 +16,28 @@ import '../widgets/synced_mark.dart';
 import '../widgets/without_function.dart';
 import 'match_screen.dart';
 import 'pairing_screen.dart';
+import 'provider_screen.dart';
 import 'settings_screen.dart';
 
-/// The connections: the Mac, and the sources of activities. Everything but the Mac and Apple Health
-/// comes later.
+/// The connections: the Mac, and the providers of activities. Signing in to a provider and files
+/// come later.
 class ConnectionsCards extends StatefulWidget {
   const ConnectionsCards({
     super.key,
     required this.health,
     required this.mac,
     required this.profile,
+    required this.providers,
+    required this.openSystemSettings,
   });
 
   final HealthController health;
   final MacController mac;
   final ProfileController profile;
+  final List<ActivityProvider> providers;
+
+  /// Opens the settings of iOS.
+  final Future<void> Function() openSystemSettings;
 
   @override
   State<ConnectionsCards> createState() => _ConnectionsCardsState();
@@ -59,7 +67,6 @@ class _ConnectionsCardsState extends State<ConnectionsCards> {
     final texts = Texts.of(context);
     final theme = Theme.of(context);
     final colors = theme.extension<AppColors>()!;
-    final readAt = widget.health.readAt;
     Widget section(String title) => Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Semantics(
@@ -112,54 +119,81 @@ class _ConnectionsCardsState extends State<ConnectionsCards> {
           ],
         ),
         _MacCard(mac: widget.mac, now: widget.health.now()),
-        section(texts.connected),
-        MergeSemantics(
-          child: _Connection(
-            icon: LineIcons.heart,
-            name: 'Apple Health',
-            detail: texts.importedAt(readAt, widget.health.now()),
-            // Before anything was read it is not known whether that is allowed.
-            trailing: readAt == null
-                ? const SizedBox.shrink()
-                : SyncedMark(texts.connected),
-          ),
-        ),
+        // Who needs no sign-in is connected; nobody can sign in yet.
+        if (widget.providers.any((provider) => !provider.signsIn)) ...[
+          section(texts.connected),
+          _rows([
+            for (final provider in widget.providers)
+              if (!provider.signsIn) _connected(texts, provider),
+          ]),
+        ],
         section(texts.add),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: AppSpacing.betweenRows,
-          children: [
-            for (final (icon, name, detail, action) in [
-              (
-                LineIcons.watch,
-                'Garmin Connect',
-                texts.importAndExport,
-                texts.connect,
+        _rows([
+          for (final provider in widget.providers)
+            if (provider.signsIn)
+              _Connection(
+                icon: provider.icon,
+                name: provider.name,
+                detail: _directions(texts, provider),
+                trailing: _Action(texts.connect),
+                onTap: () => _open(provider),
               ),
-              (
-                LineIcons.mountain,
-                'Strava',
-                texts.importAndExport,
-                texts.connect,
-              ),
-              (
-                LineIcons.folder,
-                texts.files,
-                texts.importFromFolder,
-                texts.choose,
-              ),
-            ])
-              WithoutFunction(
-                child: _Connection(
-                  icon: icon,
-                  name: name,
-                  detail: detail,
-                  trailing: _Action(action),
-                ),
-              ),
-          ],
-        ),
+          WithoutFunction(
+            child: _Connection(
+              icon: LineIcons.folder,
+              name: texts.files,
+              detail: texts.importFromFolder,
+              trailing: _Action(texts.choose),
+            ),
+          ),
+        ]),
       ],
+    );
+  }
+
+  Widget _rows(List<Widget> rows) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: AppSpacing.betweenRows,
+    children: rows,
+  );
+
+  String _directions(Texts texts, ActivityProvider provider) => texts
+      .directions(canImport: provider.canImport, canExport: provider.canExport);
+
+  void _open(ActivityProvider provider) =>
+      ProviderScreen.open(context, provider, now: widget.health.now);
+
+  /// The row of Apple Health, the only provider without sign-in: it says how the access is, and
+  /// leads to the settings of iOS while that may be missing.
+  Widget _connected(Texts texts, ActivityProvider provider) {
+    final health = widget.health;
+    final access = health.access;
+    final problem = switch (access) {
+      HealthAccess.denied => texts.noHealthAccess,
+      HealthAccess.doubtful => texts.healthAccessMayBeMissing,
+      HealthAccess.given || HealthAccess.unknown => null,
+    };
+    return MergeSemantics(
+      child: _Connection(
+        icon: provider.icon,
+        name: provider.name,
+        detail:
+            problem ??
+            texts.importedAt(
+              _directions(texts, provider),
+              health.readAt,
+              health.now(),
+            ),
+        note: problem == null ? null : texts.healthAccessPath,
+        trailing: problem != null
+            ? _Action(texts.settings)
+            : access == HealthAccess.given
+            ? SyncedMark(texts.connected)
+            : const SizedBox.shrink(),
+        onTap: problem != null
+            ? widget.openSystemSettings
+            : () => _open(provider),
+      ),
     );
   }
 }
@@ -384,6 +418,8 @@ class _Connection extends StatelessWidget {
     required this.name,
     required this.detail,
     required this.trailing,
+    this.note,
+    this.onTap,
   });
 
   final LineIcons icon;
@@ -391,43 +427,60 @@ class _Connection extends StatelessWidget {
   final String detail;
   final Widget trailing;
 
+  /// Said across the whole width below.
+  final String? note;
+
+  final VoidCallback? onTap;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.extension<AppColors>()!;
-    return AppCard(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      child: Row(
-        spacing: 12,
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: colors.surface,
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: LineIcon(icon, size: 22, color: colors.text),
+    final note = this.note;
+    final row = Row(
+      spacing: 12,
+      children: [
+        Container(
+          width: 44,
+          height: 44,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(13),
           ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 2,
+          child: LineIcon(icon, size: 22, color: colors.text),
+        ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 2,
+            children: [
+              Text(name, style: theme.textTheme.titleSmall),
+              Text(detail, style: theme.textTheme.bodySmall),
+            ],
+          ),
+        ),
+        trailing,
+      ],
+    );
+    return AppCard(
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: note == null
+          ? row
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
               children: [
-                Text(name, style: theme.textTheme.titleSmall),
-                Text(detail, style: theme.textTheme.bodySmall),
+                row,
+                Text(note, style: theme.textTheme.bodySmall),
               ],
             ),
-          ),
-          trailing,
-        ],
-      ),
     );
   }
 }
 
-/// The button of the drafts for what cannot be connected yet.
+/// The button of the drafts; its row does what it says.
 class _Action extends StatelessWidget {
   const _Action(this.label);
 

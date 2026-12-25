@@ -21,6 +21,10 @@ class SportIcon extends StatelessWidget {
   static Color colorOf(String sport, AppColors colors) =>
       _look(sport, colors).$2;
 
+  /// The figure of a sport.
+  static LineIcons iconOf(String sport, AppColors colors) =>
+      _look(sport, colors).$1;
+
   static (LineIcons, Color, Color) _look(String sport, AppColors colors) =>
       switch (sportFamily(sport)) {
         SportFamily.running => (

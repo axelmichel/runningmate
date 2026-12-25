@@ -18,6 +18,7 @@ import 'package:runningmate_companion/screens/workout_tile.dart';
 import 'package:runningmate_companion/texts.dart';
 import 'package:runningmate_companion/theme/theme.dart';
 import 'package:runningmate_companion/widgets/app_back_button.dart';
+import 'package:runningmate_companion/widgets/line_icon.dart';
 
 import 'fake_health.dart';
 import 'fake_mac.dart';
@@ -483,6 +484,7 @@ void main() {
 
     testWidgets('shows when Apple Health was read', (tester) async {
       final semantics = tester.ensureSemantics();
+      addRun();
       for (final (language, text) in [
         ('en', 'Import · today, 9:20\u202fAM'),
         ('de', 'Import · heute, 09:20'),
@@ -508,11 +510,7 @@ void main() {
     testWidgets('has what comes later, dimmed for VoiceOver', (tester) async {
       final semantics = tester.ensureSemantics();
       await openConnections(tester);
-      for (final label in [
-        'Garmin Connect\nImport and export\nConnect',
-        'Strava\nImport and export\nConnect',
-        'TCX and GPX files\nImport from a folder\nChoose',
-      ]) {
+      for (final label in ['TCX and GPX files\nImport from a folder\nChoose']) {
         final found = find.bySemanticsLabel(label);
         expect(
           tester.getSemantics(found),
@@ -782,12 +780,23 @@ void main() {
     }
 
     testWidgets('names the source of an activity of the Mac', (tester) async {
-      for (final (origin, name, others) in [
-        (const Origin('garmin', '7'), 'Garmin Connect', ['Strava', 'Connect']),
-        (const Origin('strava', '7'), 'Strava', ['Garmin Connect', 'Connect']),
+      for (final (origin, name, icon, others) in [
+        (
+          const Origin('garmin', '7'),
+          'Garmin Connect',
+          LineIcons.watch,
+          ['Strava', 'Connect'],
+        ),
+        (
+          const Origin('strava', '7'),
+          'Strava',
+          LineIcons.mountain,
+          ['Garmin Connect', 'Connect'],
+        ),
         (
           const Origin('file', 'a.tcx'),
           'File',
+          LineIcons.folder,
           ['Garmin Connect', 'Connect', 'Strava', 'Connect'],
         ),
       ]) {
@@ -805,6 +814,11 @@ void main() {
           'Transferred today, 9:20\u202fAM',
           ...others,
         ]);
+        final icons = find.descendant(
+          of: find.byType(SyncedWith),
+          matching: find.byType(LineIcon),
+        );
+        expect(tester.widget<LineIcon>(icons.first).icon, icon);
         await tester.pumpWidget(const SizedBox());
       }
     });

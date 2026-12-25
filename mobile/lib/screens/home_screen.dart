@@ -6,6 +6,7 @@ import '../health/model.dart';
 import '../health/period.dart';
 import '../mac/mac_controller.dart';
 import '../profile/profile_controller.dart';
+import '../providers.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
@@ -33,11 +34,15 @@ class HomeScreen extends StatefulWidget {
     required this.health,
     required this.mac,
     required this.profile,
+    required this.providers,
+    required this.openSystemSettings,
   });
 
   final HealthController health;
   final MacController mac;
   final ProfileController profile;
+  final List<ActivityProvider> providers;
+  final Future<void> Function() openSystemSettings;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -160,6 +165,8 @@ class _HomeScreenState extends State<HomeScreen> {
                               health: widget.health,
                               mac: widget.mac,
                               profile: widget.profile,
+                              providers: widget.providers,
+                              openSystemSettings: widget.openSystemSettings,
                             ),
                             top: AppSpacing.betweenRows,
                           ),

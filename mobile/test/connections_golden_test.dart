@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:runningmate_companion/health/health_controller.dart';
 import 'package:runningmate_companion/mac/mac_controller.dart';
 import 'package:runningmate_companion/main.dart';
+import 'package:runningmate_companion/providers.dart';
+import 'package:runningmate_companion/screens/provider_screen.dart';
 import 'package:runningmate_companion/screens/pairing_screen.dart';
 import 'package:runningmate_companion/texts.dart';
 import 'package:runningmate_companion/theme/theme.dart';
@@ -42,7 +44,9 @@ void main() {
       final mac = FakeMac(now: () => now)..pair();
       await tester.pumpWidget(
         CompanionApp(
-          source: FakeHealth(),
+          // Something from Apple Health, so that it is known that it may be read.
+          source: FakeHealth()
+            ..allWorkouts = [workout('a', DateTime(2026, 12, 20, 8))],
           store: testStore,
           mac: mac.access,
           background: inTest,
@@ -58,6 +62,33 @@ void main() {
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/06-connections-${brightness.name}.png'),
+      );
+    });
+
+    testWidgets('screen 07, connecting Strava, in ${brightness.name}', (
+      tester,
+    ) async {
+      await prepare(tester, brightness);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: appTheme(Brightness.light),
+          darkTheme: appTheme(Brightness.dark),
+          localizationsDelegates: const [
+            Texts.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: Texts.supportedLocales,
+          home: ProviderScreen(
+            providerOf('strava')!,
+            now: () => DateTime(2026, 12, 24, 9, 20),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/07-connect-${brightness.name}.png'),
       );
     });
 

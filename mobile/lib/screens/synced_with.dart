@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../health/model.dart';
 import '../mac/mac_controller.dart';
+import '../providers.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../widgets/app_card.dart';
@@ -29,16 +30,11 @@ class SyncedWith extends StatelessWidget {
     final texts = Texts.of(context);
     final theme = Theme.of(context);
     final source = activity.origin.source;
-    final (icon, detail) = switch (source) {
-      Origin.health => (
-        LineIcons.heart,
-        // Not known if it is only there on another iPhone.
-        activity.sourceName.isEmpty ? null : texts.from(activity.sourceName),
-      ),
-      'garmin' => (LineIcons.watch, null),
-      'strava' => (LineIcons.mountain, null),
-      _ => (LineIcons.folder, null),
-    };
+    final icon = providerOf(source)?.icon ?? LineIcons.folder;
+    // Not known if it is only there on another iPhone.
+    final detail = source == Origin.health && activity.sourceName.isNotEmpty
+        ? texts.from(activity.sourceName)
+        : null;
     return AppCard(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
       child: Column(
@@ -61,15 +57,12 @@ class SyncedWith extends StatelessWidget {
             listenable: mac,
             builder: (context, _) => _onMac(context, texts),
           ),
-          for (final (icon, other) in [
-            (LineIcons.watch, 'garmin'),
-            (LineIcons.mountain, 'strava'),
-          ])
-            if (other != source)
+          for (final other in activityProviders)
+            if (other.signsIn && other.id != source)
               WithoutFunction(
                 child: _Row(
-                  icon: icon,
-                  name: texts.sourceName(other),
+                  icon: other.icon,
+                  name: other.name,
                   trailing: const _Connect(),
                 ),
               ),

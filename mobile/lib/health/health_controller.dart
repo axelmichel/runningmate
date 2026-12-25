@@ -53,6 +53,22 @@ class ShownPeriod {
   }
 }
 
+/// What is known of the access to Apple Health, which does not tell whether reading was denied.
+enum HealthAccess {
+  /// Nothing was found yet, and not everything was read.
+  unknown,
+
+  /// Something from it is stored, and nothing that was there before is gone.
+  given,
+
+  /// It answers with nothing: all was read and nothing found, or what was there before is not
+  /// found any more.
+  doubtful,
+
+  /// Apple Health reports itself that there is none.
+  denied,
+}
+
 /// Shows what is stored, and reads from Apple Health what is new since.
 class HealthController extends ChangeNotifier {
   HealthController(this._source, this._store, {this.now = DateTime.now});
@@ -81,6 +97,20 @@ class HealthController extends ChangeNotifier {
 
   /// The kinds of daily values the last read found nothing of though there was something before.
   Set<HealthKind> _mayNotRead = const {};
+
+  /// Whether the last read found none of the activities that are stored for its time.
+  bool _activitiesGone = false;
+
+  HealthAccess get access {
+    if (_error is HealthAccessDenied) return HealthAccess.denied;
+    if (_activitiesGone || _mayNotRead.isNotEmpty) return HealthAccess.doubtful;
+    // Those only the Mac has say nothing about Apple Health, even if they were in it once.
+    if (_activities.any((a) => a.inHealth) || !_history.isEmpty) {
+      return HealthAccess.given;
+    }
+    // The daily values take fewer steps than the activities, so they are read by then, too.
+    return allRead(_soFar) ? HealthAccess.doubtful : HealthAccess.unknown;
+  }
 
   /// All that are stored, in any order.
   List<Workout> get allActivities => _activities;
@@ -331,6 +361,7 @@ class HealthController extends ChangeNotifier {
       final at = now();
       _mayNotRead = await refreshDays(_source, _store, at);
       final from = await refreshActivities(_source, _store, at);
+      _activitiesGone = from == null;
       await _updateDays();
       _activities = await _store.activities();
       await _update();

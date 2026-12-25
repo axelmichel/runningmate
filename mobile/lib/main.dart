@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:isolate';
 
+import 'package:app_settings/app_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
@@ -13,6 +14,7 @@ import 'mac/mac_link.dart';
 import 'mac/mac_on_device.dart';
 import 'mac/mac_sync.dart';
 import 'profile/profile_controller.dart';
+import 'providers.dart';
 import 'screens/home_screen.dart';
 import 'texts.dart';
 import 'theme/theme.dart';
@@ -35,6 +37,8 @@ class CompanionApp extends StatefulWidget {
     required this.mac,
     this.now = DateTime.now,
     this.background = Isolate.run,
+    this.providers = activityProviders,
+    this.openSystemSettings = AppSettings.openAppSettings,
   });
 
   final HealthSource source;
@@ -42,6 +46,10 @@ class CompanionApp extends StatefulWidget {
   final MacAccess mac;
   final DateTime Function() now;
   final Background background;
+  final List<ActivityProvider> providers;
+
+  /// Opens the settings of iOS.
+  final Future<void> Function() openSystemSettings;
 
   @override
   State<CompanionApp> createState() => _CompanionAppState();
@@ -115,7 +123,13 @@ class _CompanionAppState extends State<CompanionApp> {
         ...GlobalMaterialLocalizations.delegates,
       ],
       supportedLocales: Texts.supportedLocales,
-      home: HomeScreen(health: _health, mac: _mac, profile: _profile),
+      home: HomeScreen(
+        health: _health,
+        mac: _mac,
+        profile: _profile,
+        providers: widget.providers,
+        openSystemSettings: widget.openSystemSettings,
+      ),
     );
   }
 }

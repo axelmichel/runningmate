@@ -15,6 +15,7 @@ import 'profile/matching.dart';
 import 'profile/profile.dart';
 import 'profile/training.dart';
 import 'profile/zones.dart';
+import 'providers.dart';
 import 'sport_names.dart';
 
 /// Every text of the app in English and German, and how it writes values.
@@ -228,11 +229,8 @@ class Texts {
 
   /// The source of an activity, by its name in [Origin]; one that is not known by that name.
   String sourceName(String source) => switch (source) {
-    Origin.health => 'Apple Health',
     Origin.file => _text('File', 'Datei'),
-    'garmin' => 'Garmin Connect',
-    'strava' => 'Strava',
-    _ => source,
+    _ => providerOf(source)?.name ?? source,
   };
 
   /// What an activity has to do with the paired Mac; [mac] is null before the exchange.
@@ -387,13 +385,54 @@ class Texts {
   String get add => _text('Add', 'Hinzufügen');
   String get choose => _text('Choose', 'Wählen');
   String get files => _text('TCX and GPX files', 'TCX- und GPX-Dateien');
-  String get importAndExport => _text('Import and export', 'Import und Export');
+  String get import => 'Import';
+  String get export => 'Export';
+
+  /// Which way activities go with a provider.
+  String directions({required bool canImport, required bool canExport}) => [
+    if (canImport) import,
+    // Lower case within the English sentence.
+    if (canExport) canImport ? _text('export', 'Export') : export,
+  ].join(_text(' and ', ' und '));
   String get importFromFolder =>
       _text('Import from a folder', 'Import aus einem Ordner');
 
   /// `Import · today, 9:20 AM`; [readAt] is null before the first read.
-  String importedAt(DateTime? readAt, DateTime now) =>
-      ['Import', if (readAt != null) _when(readAt, now)].join(' · ');
+  String importedAt(String directions, DateTime? readAt, DateTime now) =>
+      [directions, if (readAt != null) _when(readAt, now)].join(' · ');
+
+  String get noHealthAccess => _text('No access', 'Kein Zugriff');
+  String get healthAccessMayBeMissing =>
+      _text('Access may be missing', 'Vielleicht fehlt der Zugriff');
+
+  /// Where iOS has the access to Apple Health; its settings open at the page of the app.
+  String get healthAccessPath => _text(
+    'In Settings: Health > Data Access & Devices > RunningMate',
+    'In den Einstellungen: Health > Datenzugriff & Geräte > RunningMate',
+  );
+
+  String connectProvider(String name) =>
+      _text('Connect $name', '$name verbinden');
+  String get chooseTransfer =>
+      _text('Choose what is transferred.', 'Wähle, was übertragen wird.');
+  String get whatIsTransferred =>
+      _text('What is transferred.', 'Was übertragen wird.');
+  String importFrom(String name) => _text(
+    'Get new activities from $name',
+    'Neue Aktivitäten aus $name holen',
+  );
+  String exportTo(String name) =>
+      _text('Upload activities to $name', 'Aktivitäten zu $name hochladen');
+  String get sports => _text('Sports', 'Sportarten');
+  String get activitiesSince => _text('Activities since', 'Aktivitäten seit');
+  String signInHint(String name) => _text(
+    'RunningMate detects duplicate activities by day and distance. You only enter your password '
+        'at $name.',
+    'Doppelte Aktivitäten erkennt RunningMate an Tag und Distanz. Dein Passwort gibst du nur bei '
+        '$name ein.',
+  );
+  String signInAt(String name) =>
+      _text('Sign in at $name', 'Bei $name anmelden');
 
   String get pairTitle => _text('Pair with the Mac', 'Mit dem Mac koppeln');
   String get enterCode => _text(
@@ -1116,12 +1155,15 @@ class Texts {
     Sex.other || null => _text('Not specified', 'Keine Angabe'),
   };
 
-  /// `Jun 12, 1984`, in German `12.06.1984`; `72.1 kg`.
-  String detailValue(Detail detail, Object value) => switch (value) {
-    final DateTime day =>
+  /// `Jun 12, 1984`, in German `12.06.1984`.
+  String numericDate(DateTime day) =>
       (_german ? DateFormat('dd.MM.yyyy') : DateFormat.yMMMd(_locale)).format(
         day,
-      ),
+      );
+
+  /// A birthday as [numericDate]; `72.1 kg`.
+  String detailValue(Detail detail, Object value) => switch (value) {
+    final DateTime day => numericDate(day),
     final Sex sex => sexName(sex),
     final double weight =>
       '${number(weight, decimals: 1)} ${detailUnit(detail)}',
