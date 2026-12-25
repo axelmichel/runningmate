@@ -10,21 +10,22 @@ English or German:
   - **Week**: a bar per day, by distance relative to the longest day of the week; days without
     distance keep a low one.
   - **Day**: a calendar strip and a timeline from 6 to 22 h, wider when an activity lies before or
-    after, and the activities with the shape of their route (no map).
+    after, and the activities with their route on the [map](#map).
 
   Activities added since the app was last opened carry a **New** label, and their days a dot in the
   month calendar. The label stays until the next opening; coming back within 30 minutes is not one.
   Nothing is new before the first opening after the app has once read all activities.
 
   Tapping a day of the month or week filters the list,
-- an activity with its values, the shape of its route (no map), its heart rate curve and its source;
+- an activity with its values, its route on the [map](#map), its heart rate curve and its source;
   route and heart rate are read when it is shown for the first time, and stored. A calendar strip
   leads to every other day. The elevation gain is the sum of all climbs, as in the
   [desktop app](../docs/metrics/activity-data.md#elevation-gain). Pace and speed are the distance
   over the duration in Apple Health, which leaves pauses out; the desktop app
   [calculates them differently](../docs/metrics/pace.md#values-of-an-activity). **Synced with**
-  says where it comes from and when it was exchanged with the Mac, or why not. **Open map** and
-  **Connect** at Garmin Connect and Strava are there as designed but do nothing yet,
+  says where it comes from and when it was exchanged with the Mac, or why not. **Connect**
+  at Garmin Connect and Strava is there as designed but does nothing yet,
+- the [**Map**](#map) of an activity, with **Open map**,
 - the **Analysis** of an activity: elevation, heart rate and pace above each other on one axis, the
   time in the heart rate zones, the training effect and the fitness trend. A finger moves one line
   through all curves and shows the values there. The row that leads there is missing if there is no
@@ -87,7 +88,7 @@ English or German:
   reports it, when everything was read and there was nothing, or when what was read before is not
   found any more (no activity of the last 30 days, or a whole kind of daily value),
 - the [**Settings**](#settings), at the top right of the connections: what you can say about yourself,
-  and your heart rate zones.
+  your heart rate zones, and whether the map may be loaded.
 
 It stores what it has read in a database on the iPhone and shows that at once when it starts. Turning
 to another day, week or month shows what is stored; only one that began after the last read is read
@@ -120,10 +121,38 @@ until there is another one. If the iPhone is locked while the app reads, it goes
 shown again. After any other failed read a message says why; pull down to try again.
 
 It asks for birthday and sex only when you let it [fill in the settings](#settings) from Apple Health.
-It only asks for read access, and sends activities and details only to the Mac you pair. If nothing
+It only asks for read access, and sends activities and details only to the Mac you pair. If you allow the
+[map](#map), its provider sees which area you look at. If nothing
 shows up or a kind is missing, allow the access in the Health app: profile picture > Privacy > Apps >
 RunningMate. (iOS does not tell apps what was denied.) The row under **Connections** names the way in
 the Settings app: Health > Data Access & Devices > RunningMate.
+
+## Map
+**Open map** shows the route on a map with four layers only: ground, green areas, water and roads, also
+small streams, tracks and paths. It has no names, houses or symbols. One finger moves it, two zoom.
+
+- The route is coloured by **Pace** (speed for rides and other sports), **Heart rate** or **Elevation**; only
+  what was recorded along it can be picked. The values are those of the analysis. The scale goes from the 5th to
+  the 95th percentile, so that single wrong positions do not take it up; what lies beyond has the colour of its
+  end. Where there is no plausible value, the route is grey. A route shorter than 100 m has one colour.
+- The marks are full kilometres along the recorded route: every one, second, fifth, tenth and so on, at most five.
+- Below it are the curve, distance, duration and the average, or the climb.
+
+The map is data from [OpenStreetMap](https://www.openstreetmap.org/copyright) as vector tiles of
+[OpenMapTiles](https://openmaptiles.org) from [OpenFreeMap](https://openfreemap.org); its source is named on it.
+OpenFreeMap needs no account and promises no availability. Whoever loads a map tells the provider the area, often
+the one around the own home, so:
+
+- Nothing is loaded before you agree. The first **Open map** asks; without an answer it asks again the next time.
+  **Load the map from the internet** in the [settings](#settings) turns it on and off at any time.
+- Only the numbers of the tiles around the route are sent, never the route.
+- What was loaded is stored on the iPhone, up to 100 MB; what was not used for longest goes first. Offline or
+  turned off, the app shows what is stored, if need be a coarser map of the area, and else only the route. It
+  never shows an error in place of the map, and looks again while the map is open.
+
+The previews of a day and an activity are pictures: drawn once for light and for dark, stored, and shown from then
+on. One that lacks a part of the map is not stored but drawn again the next time. A picture goes when the route
+changes or the activity is deleted.
 
 ## Settings
 Birthday, sex, weight, maximum and resting heart rate are all optional: the app never asks for them, and
@@ -227,7 +256,7 @@ Local Network.
 - `lib/goals/goals.dart`: the goals of the Mac and their progress, calculated as `db/goals.rs` of the desktop
   app does; a change there belongs here, too.
 - `lib/health/health_store.dart`: the database, with [sqflite](https://pub.dev/packages/sqflite):
-  activities and what of them counts for the trend, daily values, the course of days, the details of the settings, the goals, how far Apple Health was read,
+  activities and what of them counts for the trend, daily values, the course of days, the details of the settings, the goals, the map, how far Apple Health was read,
   which activities are new and which were deleted.
 - `lib/health/health_reader.dart`: what is read from Apple Health, and when it is read again.
 - `lib/health/daily.dart`: what is calculated from the daily values: what is usual, averages, everyday
@@ -255,6 +284,14 @@ Local Network.
   `profile_store.dart` keeps the details in the database, `profile_controller.dart` changes them.
   `matching.dart` has the rule for what applies to iPhone and Mac.
   `training.dart` brings an activity, those before it and the details together for the analysis.
+- `lib/map/tile_source.dart`: where the map comes from: the address of the provider is one constant,
+  `mapTilesAddress`. Another one has to offer a TileJSON with the layers of OpenMapTiles. `test/fake_tiles.dart`
+  makes up a map.
+- `lib/map/map_tile.dart`: reads a vector tile and decides what belongs to which layer. `map_camera.dart`: which part
+  of the world is seen, and its tiles; `map_painting.dart`: draws them, for the map and the previews;
+  `route_colors.dart`: the colours and marks of a route. No map package is used: four layers without names need none.
+- `lib/map/map_controller.dart`: whether tiles may be loaded, and where one comes from. `map_store.dart`: tiles, previews and
+  the choice in the database.
 - `lib/mac/mac_link.dart`: the interfaces to the Mac: finding it, the keychain, the requests.
   `mac_on_device.dart` implements them with [bonsoir](https://pub.dev/packages/bonsoir) and
   [flutter_secure_storage](https://pub.dev/packages/flutter_secure_storage), `https_mac_link.dart`
@@ -277,10 +314,10 @@ Local Network.
 ```sh
 flutter pub get
 flutter analyze && flutter test   # also on Linux
-flutter test --update-goldens test/activity_golden_test.dart test/analysis_golden_test.dart test/connections_golden_test.dart test/daily_values_golden_test.dart test/golden_test.dart test/settings_golden_test.dart   # Linux only
+flutter test --update-goldens test/activity_golden_test.dart test/analysis_golden_test.dart test/connections_golden_test.dart test/daily_values_golden_test.dart test/golden_test.dart test/map_golden_test.dart test/settings_golden_test.dart   # Linux only
 ```
 
-`test/goldens` shows screens at 390 x 844, the settings as tall as in the drafts, in light and dark, with made-up values, to compare with
+`test/goldens` shows screens at 390 x 844, the settings as tall as they are, in light and dark, with made-up values, to compare with
 the drafts of the design. They are only compared on Linux, because macOS draws text differently.
 
 Building needs macOS; the **iPhone app - TestFlight** workflow does it on every change on `main`.
