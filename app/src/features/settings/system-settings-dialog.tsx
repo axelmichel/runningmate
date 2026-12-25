@@ -366,7 +366,7 @@ function StoragePage() {
       }),
     ],
     [
-      t("Activity files (TCX, GPX)"),
+      t("Activity files (TCX, GPX, FIT)"),
       t("{{count}} files · {{size}}", {
         count: info.activityFiles,
         files: formatNumber(info.activityFiles),
