@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../health/course.dart';
+import '../profile/zones.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../widgets/app_card.dart';
@@ -10,9 +11,12 @@ import '../widgets/app_card.dart';
 /// The curves of an activity above each other on one axis. A finger moves one line through all of
 /// them, with the values there.
 class CourseCard extends StatefulWidget {
-  const CourseCard(this.course, {super.key});
+  const CourseCard(this.course, {super.key, this.zones});
 
   final Course course;
+
+  /// Colours the heart rate, which has one colour without them.
+  final ZoneBounds? zones;
 
   @override
   State<CourseCard> createState() => _CourseCardState();
@@ -92,6 +96,7 @@ class _CourseCardState extends State<CourseCard> {
                       _Block(
                         course: course,
                         curves: curves,
+                        zones: widget.zones,
                         position: _position,
                         ticks: ticks,
                       ),
@@ -191,6 +196,7 @@ class _Block extends StatelessWidget {
   const _Block({
     required this.course,
     required this.curves,
+    required this.zones,
     required this.position,
     required this.ticks,
   });
@@ -199,6 +205,7 @@ class _Block extends StatelessWidget {
 
   /// Drawn over each other, the last one in front.
   final List<CourseCurve> curves;
+  final ZoneBounds? zones;
   final double position;
   final List<double> ticks;
 
@@ -331,6 +338,18 @@ class _Block extends StatelessWidget {
                     for (final curve in curves)
                       (points: course.curves[curve]!, color: colorOf(curve)),
                   ],
+                  bands: [
+                    if (zones case final zones?
+                        when first == CourseCurve.heartRate)
+                      for (final (index, bound) in zones.upper.indexed)
+                        (
+                          // Up to there, as a heart rate is counted.
+                          upTo: index == zones.upper.length - 1
+                              ? double.infinity
+                              : bound.toDouble(),
+                          color: colors.routeGradient[index],
+                        ),
+                  ],
                   lowest: lowest - added,
                   highest: highest + added,
                   // A pace is faster the less it is.
@@ -354,6 +373,7 @@ class _Block extends StatelessWidget {
 class CoursePainter extends CustomPainter {
   const CoursePainter({
     required this.lines,
+    this.bands = const [],
     required this.lowest,
     required this.highest,
     required this.lowestAtTop,
@@ -366,6 +386,9 @@ class CoursePainter extends CustomPainter {
 
   /// The last one is in front, and a little wider.
   final List<({List<CoursePoint> points, Color color})> lines;
+
+  /// The colours of the lines by their value, from low to high, instead of their own.
+  final List<({double upTo, Color color})> bands;
 
   /// The values at the edges of the chart, never the same.
   final double lowest;
@@ -384,6 +407,34 @@ class CoursePainter extends CustomPainter {
   /// Between the curves and the edges of the chart.
   static const _margin = 4.0;
 
+  /// How high [value] is in a box of [size].
+  double _heightOf(double value, Size size) {
+    final height = (value - lowest) / (highest - lowest);
+    return _margin +
+        (lowestAtTop ? height : 1 - height) * (size.height - 2 * _margin);
+  }
+
+  /// The [bands] from top to bottom, with a sharp edge between two of them.
+  Shader _banded(Size size) {
+    final stops = <double>[];
+    final colors = <Color>[];
+    var bottom = 1.0;
+    for (final (:upTo, :color) in bands) {
+      final top = upTo.isFinite
+          ? (_heightOf(upTo, size) / size.height).clamp(0.0, bottom)
+          : 0.0;
+      stops.addAll([bottom, top]);
+      colors.addAll([color, color]);
+      bottom = top;
+    }
+    return LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: colors.reversed.toList(),
+      stops: stops.reversed.toList(),
+    ).createShader(Offset.zero & size);
+  }
+
   /// The unbroken parts of a curve in a box of [size].
   List<List<Offset>> _parts(List<CoursePoint> points, Size size) {
     final parts = <List<Offset>>[[]];
@@ -392,14 +443,7 @@ class CoursePainter extends CustomPainter {
         parts.add([]);
         continue;
       }
-      final height = (value - lowest) / (highest - lowest);
-      parts.last.add(
-        Offset(
-          at * size.width,
-          _margin +
-              (lowestAtTop ? height : 1 - height) * (size.height - 2 * _margin),
-        ),
-      );
+      parts.last.add(Offset(at * size.width, _heightOf(value, size)));
     }
     return [
       for (final part in parts)
@@ -425,10 +469,14 @@ class CoursePainter extends CustomPainter {
         ..strokeWidth = filled || i < lines.length - 1 ? 2 : 2.5
         ..strokeJoin = StrokeJoin.round
         ..style = PaintingStyle.stroke;
+      final dot = Paint()..color = color;
+      if (bands.isNotEmpty) {
+        stroke.shader = dot.shader = _banded(size);
+      }
       for (final part in _parts(points, size)) {
         // A single value has no line.
         if (part.length == 1) {
-          canvas.drawCircle(part.single, 2, Paint()..color = color);
+          canvas.drawCircle(part.single, 2, dot);
           continue;
         }
         if (filled) {

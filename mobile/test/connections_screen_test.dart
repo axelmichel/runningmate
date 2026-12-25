@@ -869,18 +869,19 @@ void main() {
     });
   });
 
-  testWidgets('the analysis does not look for heart rate of the Mac in Apple '
-      'Health', (tester) async {
+  testWidgets('an activity of the Mac without heart rate has no zones', (
+    tester,
+  ) async {
     for (final (language, analysis, text) in [
       (
         'en',
         'Analysis',
-        'The recording from the Mac has none along this route.',
+        'Zones and training effect are only there for activities with heart rate.',
       ),
       (
         'de',
         'Auswertung',
-        'Die Aufzeichnung vom Mac hat auf dieser Strecke keine.',
+        'Zonen und Trainingseffekt gibt es nur für Aktivitäten mit Herzfrequenz.',
       ),
     ]) {
       testStore = memoryStore(now: () => now);

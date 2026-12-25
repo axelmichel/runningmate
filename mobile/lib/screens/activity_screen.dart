@@ -7,7 +7,9 @@ import '../health/health_controller.dart';
 import '../health/latest_read.dart';
 import '../health/model.dart';
 import '../health/period.dart';
+import '../health/recording.dart';
 import '../mac/mac_controller.dart';
+import '../profile/profile_controller.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/screen_title.dart';
@@ -35,12 +37,14 @@ class ActivityScreen extends StatefulWidget {
     super.key,
     required this.health,
     required this.mac,
+    required this.profile,
   });
 
   /// Shown first; without route and heart rate.
   final Workout activity;
   final HealthController health;
   final MacController mac;
+  final ProfileController profile;
 
   @override
   State<ActivityScreen> createState() => _ActivityScreenState();
@@ -61,8 +65,9 @@ class _ActivityScreenState extends State<ActivityScreen> {
   String? _detailsId;
   int? _detailsAfter;
 
-  /// The curves of [_details], found only once for each read.
-  Course? _course;
+  /// The curves of [_details] and what else its analysis needs, found only once for each read;
+  /// null without any curve.
+  ({Course course, Recording recording})? _analysis;
 
   static DateTime _weekOf(DateTime day) => Period.week(day).start;
 
@@ -108,7 +113,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
     if (activity?.id != _detailsId) {
       _detailsId = activity?.id;
       _details = LatestRead();
-      _course = null;
+      _analysis = null;
     } else if (reads == _detailsAfter) {
       return;
     }
@@ -119,7 +124,15 @@ class _ActivityScreenState extends State<ActivityScreen> {
     // Another activity can have been picked meanwhile.
     if (!mounted || details != _details) return;
     final read = details.value;
-    setState(() => _course = read == null ? null : Course.of(read));
+    setState(
+      () => _analysis = switch (read) {
+        null => null,
+        final read => switch (Course.of(read)) {
+          null => null,
+          final course => (course: course, recording: Recording.of(read)),
+        },
+      },
+    );
   }
 
   void _pick(DateTime day, String? activity) {
@@ -230,11 +243,28 @@ class _ActivityScreenState extends State<ActivityScreen> {
   }) {
     final texts = Texts.of(context);
     final details = _details.value;
-    final course = _course;
     return [
       _Title(activity),
       ActivityValues(details ?? activity),
-      if (course != null) _AnalysisRow(activity, course),
+      if ((details, _analysis) case (
+        final details?,
+        (:final course, :final recording),
+      ))
+        _AnalysisRow(
+          recording,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => AnalysisScreen(
+                details,
+                course,
+                recording,
+                health: widget.health,
+                mac: widget.mac,
+                profile: widget.profile,
+              ),
+            ),
+          ),
+        ),
       if (details != null)
         details.hasRoute
             ? AppCard(
@@ -305,12 +335,12 @@ class _Title extends StatelessWidget {
   }
 }
 
-/// Leads to the analysis and says which curves it has.
+/// Leads to the analysis and says what it has.
 class _AnalysisRow extends StatelessWidget {
-  const _AnalysisRow(this.activity, this.course);
+  const _AnalysisRow(this.recording, {required this.onTap});
 
-  final Workout activity;
-  final Course course;
+  final Recording recording;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -319,11 +349,7 @@ class _AnalysisRow extends StatelessWidget {
     final colors = theme.extension<AppColors>()!;
     return MergeSemantics(
       child: AppCard(
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => AnalysisScreen(activity, course),
-          ),
-        ),
+        onTap: onTap,
         padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
         child: Row(
           spacing: 12,
@@ -345,7 +371,7 @@ class _AnalysisRow extends StatelessWidget {
                 children: [
                   Text(texts.analysis, style: theme.textTheme.titleSmall),
                   Text(
-                    texts.analysisParts(course),
+                    texts.analysisParts(recording),
                     style: theme.textTheme.bodySmall,
                   ),
                 ],

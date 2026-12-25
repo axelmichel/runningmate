@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../health/health_controller.dart';
 import '../health/model.dart';
 import '../mac/mac_controller.dart';
+import '../profile/profile_controller.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
@@ -17,6 +18,7 @@ class WorkoutTile extends StatelessWidget {
     super.key,
     required this.health,
     required this.mac,
+    required this.profile,
     this.isNew = false,
     this.timeOnly = false,
     this.preview,
@@ -27,6 +29,7 @@ class WorkoutTile extends StatelessWidget {
   /// Where its details are read from.
   final HealthController health;
   final MacController mac;
+  final ProfileController profile;
 
   /// Whether it carries the "New" label.
   final bool isNew;
@@ -53,7 +56,12 @@ class WorkoutTile extends StatelessWidget {
       padding: EdgeInsets.zero,
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => ActivityScreen(workout, health: health, mac: mac),
+          builder: (_) => ActivityScreen(
+            workout,
+            health: health,
+            mac: mac,
+            profile: profile,
+          ),
         ),
       ),
       child: preview == null

@@ -392,6 +392,7 @@ class _HomeScreenState extends State<HomeScreen> {
         activity,
         health: widget.health,
         mac: widget.mac,
+        profile: widget.profile,
         isNew: _newIds.contains(activity.id),
         timeOnly: timeOnly,
         preview: preview,

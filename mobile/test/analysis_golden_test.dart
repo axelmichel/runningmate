@@ -9,13 +9,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:runningmate_companion/health/health_source.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/main.dart';
+import 'package:runningmate_companion/profile/profile.dart';
+import 'package:runningmate_companion/profile/profile_store.dart';
 
 import 'fake_health.dart';
 import 'fake_mac.dart';
 import 'fake_store.dart';
 import 'geist.dart';
 
-/// Screens 09 and 10 to compare with the drafts, with a made-up run like the one they show.
+/// Screens 09 and 10 to compare with the drafts, with a made-up run like the one they show and runs
+/// before it.
 /// `flutter test --update-goldens test/analysis_golden_test.dart` draws the pictures again.
 void main() {
   final start = DateTime(2026, 12, 24, 7, 12);
@@ -27,7 +30,7 @@ void main() {
       34 + 16 * sin(2 * pi * (1.4 * at - 0.38)) + 7 * sin(2 * pi * 4 * at);
 
   /// A circle around a made-up place, slower and faster in turn.
-  HealthRoute circle() {
+  HealthRoute circle(DateTime start) {
     double done(double time) => time + 0.012 * sin(2 * pi * 4 * time);
     const radius = meters / 2 / pi / 111195;
     return HealthRoute(
@@ -47,16 +50,35 @@ void main() {
     );
   }
 
-  for (final (name, hasHeartRate) in [
-    ('09-analysis', true),
-    ('10-analysis-no-heart-rate', false),
+  List<HealthSample> beats(DateTime start, double most) => [
+    for (var i = 0; i <= 200; i++)
+      sample(
+        start.add(length * (i / 200)),
+        most - 40 * exp(-i / 18) + 5 * sin(i / 14),
+      ),
+  ];
+
+  // Easier and harder weeks up to the day before the last one.
+  final earlier = [
+    for (var day = 88; day > 1; day -= day % 5 == 0 ? 3 : 2)
+      (
+        start: DateTime(2026, 12, 24 - day, 7, 12),
+        most: 150 + 9 * sin(day / 9) + 5 * cos(day * 1.7),
+      ),
+  ];
+
+  for (final (name, hasHeartRate, isScrolled, height) in [
+    ('09-analysis', true, false, 844.0),
+    ('09-analysis', true, true, 1010.0),
+    ('10-analysis-no-heart-rate', false, false, 844.0),
   ]) {
+    final picture = isScrolled ? '$name-scrolled' : name;
     for (final brightness in Brightness.values) {
-      testWidgets('$name in ${brightness.name}', (tester) async {
+      testWidgets('$picture in ${brightness.name}', (tester) async {
         await tester.runAsync(loadGeist);
         WidgetsApp.debugAllowBannerOverride = false;
         addTearDown(() => WidgetsApp.debugAllowBannerOverride = true);
-        tester.view.physicalSize = const Size(390, 844);
+        tester.view.physicalSize = Size(390, height);
         tester.view.devicePixelRatio = 1;
         // The status bar of the drafts.
         tester.view.padding = const FakeViewPadding(top: 47);
@@ -72,18 +94,33 @@ void main() {
               length: length,
               distanceMeters: meters.round(),
             ),
+            for (final (:start, most: _) in earlier)
+              workout(
+                'run ${start.toIso8601String()}',
+                start,
+                length: length,
+                distanceMeters: 8400,
+              ),
           ]
-          ..allRoutes = [circle()]
+          ..allRoutes = [
+            circle(start),
+            for (final (:start, most: _) in earlier) circle(start),
+          ]
           ..allSamples = {
-            if (hasHeartRate)
-              HealthKind.heartRate: [
-                for (var i = 0; i <= 200; i++)
-                  sample(
-                    start.add(length * (i / 200)),
-                    158 - 40 * exp(-i / 18) + 5 * sin(i / 14),
-                  ),
-              ],
+            HealthKind.heartRate: [
+              for (final (:start, :most) in earlier) ...beats(start, most),
+              if (hasHeartRate) ...beats(start, 158),
+            ],
           };
+        await ProfileStore(testStore).save(
+          Profile(
+            today: start,
+            entered: const {
+              Detail.maximumHeartRate: 186,
+              Detail.restingHeartRate: 52,
+            },
+          ),
+        );
         await tester.pumpWidget(
           CompanionApp(
             source: health,
@@ -98,9 +135,13 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Auswertung'));
         await tester.pumpAndSettle();
+        if (isScrolled) {
+          await tester.drag(find.byType(ListView), const Offset(0, -2000));
+          await tester.pumpAndSettle();
+        }
         await expectLater(
           find.byType(CompanionApp),
-          matchesGoldenFile('goldens/$name-${brightness.name}.png'),
+          matchesGoldenFile('goldens/$picture-${brightness.name}.png'),
         );
       });
     }

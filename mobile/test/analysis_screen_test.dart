@@ -6,9 +6,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:runningmate_companion/health/health_source.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/main.dart';
+import 'package:runningmate_companion/profile/profile.dart';
+import 'package:runningmate_companion/profile/profile_store.dart';
 import 'package:runningmate_companion/screens/activity_screen.dart';
 import 'package:runningmate_companion/screens/analysis_screen.dart';
 import 'package:runningmate_companion/screens/course_card.dart';
+import 'package:runningmate_companion/screens/effect_card.dart';
+import 'package:runningmate_companion/screens/first_read_card.dart';
+import 'package:runningmate_companion/screens/fitness_card.dart';
+import 'package:runningmate_companion/screens/messages.dart';
+import 'package:runningmate_companion/screens/settings_screen.dart';
+import 'package:runningmate_companion/screens/zones_card.dart';
+import 'package:runningmate_companion/screens/zones_screen.dart';
 import 'package:runningmate_companion/theme/colors.dart';
 import 'package:runningmate_companion/widgets/app_card.dart';
 
@@ -20,7 +29,13 @@ import 'geist.dart';
 void main() {
   final monday = DateTime(2030, 5, 20, 8);
   late FakeHealth health;
-  setUp(() => health = FakeHealth());
+
+  /// What the user entered in the settings.
+  late Map<Detail, Object> entered;
+  setUp(() {
+    health = FakeHealth();
+    entered = {};
+  });
 
   /// 2 km to the north in 12 minutes, up 5 % when [climbing].
   HealthRoute twoKilometers({
@@ -87,6 +102,8 @@ void main() {
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearAllTestValues);
     testStore = memoryStore();
+    await ProfileStore(testStore)
+        .save(Profile(today: monday, entered: entered));
     await tester.pumpWidget(
       CompanionApp(
         source: health,
@@ -148,14 +165,14 @@ void main() {
   ];
 
   group('the row "Analysis"', () {
-    testWidgets('names the curves and leads to them and back', (tester) async {
+    testWidgets('names what there is and leads to it and back', (tester) async {
       final semantics = tester.ensureSemantics();
       add();
       await openActivity(tester);
       expect(
         tester.getSemantics(find.text('Analysis')),
         matchesSemantics(
-          label: 'Analysis\nElevation, heart rate, pace and GAP',
+          label: 'Analysis\nCurves, zones, effect and fitness',
           isButton: true,
           hasTapAction: true,
           hasFocusAction: true,
@@ -178,8 +195,8 @@ void main() {
     testWidgets('is missing without route and heart rate', (tester) async {
       for (final (hasRoute, hasHeartRate, parts) in [
         (false, false, null),
-        (true, false, 'Elevation, pace and GAP'),
-        (false, true, 'Heart rate'),
+        (true, false, 'Curves'),
+        (false, true, 'Curves, zones and effect'),
       ]) {
         add(route: hasRoute, heartRate: hasHeartRate);
         await openActivity(tester);
@@ -274,13 +291,6 @@ void main() {
       }
       expect(charts.map((chart) => chart.lowestAtTop), [false, false, true]);
       expect(find.text('No heart rate'), findsNothing);
-      // They come later, and nothing pretends they were there.
-      for (final later in ['zone', 'effect', 'trend']) {
-        expect(
-          find.textContaining(RegExp(later, caseSensitive: false)),
-          findsNothing,
-        );
-      }
     });
 
     testWidgets('on the flat the GAP is the pace', (tester) async {
@@ -317,7 +327,9 @@ void main() {
       expect(painters(tester), hasLength(2));
       expect(find.text('No heart rate'), findsOneWidget);
       expect(
-        find.text('RunningMate found none in Apple Health along this route.'),
+        find.text(
+          'Zones and training effect are only there for activities with heart rate.',
+        ),
         findsOneWidget,
       );
     });
@@ -361,6 +373,449 @@ void main() {
       ),
     ];
   }
+
+  /// Adds runs like that of [add], this many days before it.
+  void addEarlier(List<int> days, {double bpm = 150}) {
+    for (final day in days) {
+      final start = monday.subtract(Duration(days: day));
+      health.allWorkouts.add(
+        workout(
+          'before $day',
+          start,
+          length: const Duration(minutes: 12),
+          distanceMeters: 1990,
+        ),
+      );
+      health.allRoutes.add(twoKilometers(from: start));
+      health.allSamples[HealthKind.heartRate]!.addAll([
+        for (var i = 0; i < 60; i++)
+          sample(start.add(Duration(seconds: 12 * i)), bpm),
+      ]);
+    }
+  }
+
+  /// Every text of the only [card], as one.
+  String textsOf(WidgetTester tester, Type card) => [
+    for (final text in tester.widgetList<RichText>(
+      find.descendant(of: find.byType(card), matching: find.byType(RichText)),
+    ))
+      text.text.toPlainText(includePlaceholders: false),
+  ].join('|');
+
+  const tall = Size(390, 3000);
+  const known = {Detail.maximumHeartRate: 190, Detail.restingHeartRate: 60};
+
+  group('the lower part:', () {
+    testWidgets('zones, effect and trend of a run', (tester) async {
+      entered = known;
+      add();
+      addEarlier([3, 10]);
+      await open(tester, size: tall);
+      // 720 seconds from 120 to 180 bpm.
+      final zones = textsOf(tester, ZonesCard);
+      expect(zones, startsWith('Heart rate zones|Average 150 bpm|Zone 5|'));
+      expect(zones, contains('Zone 5|172–190|'));
+      expect(zones, contains('Zone 1|95–114|0:00|0 %'));
+      final effect = textsOf(tester, EffectCard);
+      expect(effect, startsWith('Training effect|Aerobic|'));
+      expect(effect, contains('|Recovery time|'));
+      expect(effect, contains(' ml/kg|'));
+      expect(effect, contains('|Effect score|'));
+      // Only the VO2max is not known.
+      expect(
+        effect,
+        endsWith('Rated for an average fitness, as there is no VO2max.'),
+      );
+      expect(effect, isNot(contains('assumed')));
+      final trend = textsOf(tester, FitnessCard);
+      expect(trend, startsWith('Fitness trend|90 days to May 20|Fitness|'));
+      expect(trend, contains('|Mar|Apr|May|'));
+      expect(trend, isNot(contains('does not count')));
+      expect(find.byType(FirstReadCard), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+
+    testWidgets('the heart rate has the colours of the zones once they are '
+        'known', (tester) async {
+      add();
+      await open(tester, size: tall);
+      expect(painters(tester).map((chart) => chart.bands), everyElement([]));
+      await tester.pumpWidget(const SizedBox());
+      entered = known;
+      await open(tester, size: tall);
+      final [elevation, heartRate, pace] = painters(tester);
+      expect([...elevation.bands, ...pace.bands], isEmpty);
+      final colors = AppColors.light.routeGradient;
+      expect(heartRate.bands, [
+        (upTo: 114, color: colors[0]),
+        (upTo: 133, color: colors[1]),
+        (upTo: 152, color: colors[2]),
+        (upTo: 171, color: colors[3]),
+        (upTo: double.infinity, color: colors[4]),
+      ]);
+    });
+
+    testWidgets(
+      'missing zones lead to where they are set, and appear at once',
+      (tester) async {
+        add();
+        await open(tester, size: tall);
+        expect(find.byType(ZonesCard), findsNothing);
+        expect(find.text('Maximum heart rate missing'), findsOneWidget);
+        // The effect is there all the same.
+        expect(find.byType(EffectCard), findsOneWidget);
+        await tester.tap(find.text('Set zones'));
+        await tester.pumpAndSettle();
+        expect(find.byType(ZonesScreen), findsOneWidget);
+        await tester.tap(find.text('Enter in the settings'));
+        await tester.pumpAndSettle();
+        expect(find.byType(SettingsScreen), findsOneWidget);
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Own limits'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AnalysisScreen), findsOneWidget);
+        expect(find.byType(ZonesCard), findsOneWidget);
+        expect(find.text('Set zones'), findsNothing);
+        expect(
+          textsOf(tester, EffectCard),
+          contains('Maximum heart rate taken from the end of your zone 5: '),
+        );
+      },
+    );
+
+    testWidgets('says what was assumed', (tester) async {
+      add();
+      await open(tester, size: tall);
+      final assumed = textsOf(tester, EffectCard);
+      expect(assumed, contains('|Maximum heart rate assumed: 185 bpm.|'));
+      expect(assumed, contains('|Resting heart rate assumed: 60 bpm.|'));
+      await tester.pumpWidget(const SizedBox());
+      entered = {Detail.birthday: DateTime(1980, 1, 1)};
+      health.allSamples[HealthKind.vo2max] = [
+        sample(monday.subtract(const Duration(days: 5)), 48.25),
+        // After the activity.
+        sample(monday.add(const Duration(days: 1)), 60),
+      ];
+      await open(tester, size: tall);
+      final other = textsOf(tester, EffectCard);
+      expect(
+        other,
+        contains('|Maximum heart rate estimated as 220 minus age: 170 bpm.|'),
+      );
+      expect(other, contains('|VO2max 48.3 from Apple Health, as there are '));
+    });
+
+    testWidgets('no trend counts a run without heart rate', (tester) async {
+      entered = known;
+      add(heartRate: false);
+      addEarlier([3, 10]);
+      await open(tester, size: tall);
+      expect(find.text('No heart rate'), findsOneWidget);
+      expect(find.byType(ZonesCard), findsNothing);
+      expect(find.byType(EffectCard), findsNothing);
+      expect(
+        textsOf(tester, FitnessCard),
+        endsWith('This activity does not count here, as it has no heart rate.'),
+      );
+    });
+
+    testWidgets('nothing of a trend without any training', (tester) async {
+      add(heartRate: false);
+      await open(tester, size: tall);
+      expect(find.byType(FitnessCard), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    });
+
+    testWidgets('heart rate that does not fit the route', (tester) async {
+      entered = known;
+      add();
+      // The route begins when the heart rate has ended.
+      health.allSamples[HealthKind.heartRate] = [
+        sample(monday.add(const Duration(seconds: 5)), 140),
+      ];
+      health.allRoutes = [
+        HealthRoute(
+          start: monday.add(const Duration(minutes: 1)),
+          end: monday.add(const Duration(minutes: 12)),
+          sourceId: watch,
+          sourceName: 'Watch',
+          points: health.allRoutes.single.points.sublist(10),
+        ),
+      ];
+      await open(tester, size: tall);
+      expect(find.text('No heart rate along the route'), findsOneWidget);
+      expect(find.byType(EffectCard), findsNothing);
+    });
+
+    testWidgets('without a route there is no score, and it does not count', (
+      tester,
+    ) async {
+      entered = known;
+      add(sport: 'running_treadmill', route: false);
+      addEarlier([3]);
+      await open(tester, size: tall);
+      expect(textsOf(tester, ZonesCard), contains('Average 150 bpm'));
+      expect(
+        textsOf(tester, EffectCard),
+        contains('|The effect score needs a route with altitude.|'),
+      );
+      expect(
+        textsOf(tester, FitnessCard),
+        endsWith('as it has no route with altitude.'),
+      );
+    });
+
+    testWidgets('points far apart', (tester) async {
+      entered = known;
+      add();
+      change((i, point) => i % 6 == 0 ? point : null);
+      await open(tester, size: tall);
+      expect(
+        textsOf(tester, ZonesCard),
+        endsWith('too far apart to count the time in each zone.'),
+      );
+      expect(
+        textsOf(tester, EffectCard),
+        contains('|Calculated from averages per kilometre section'),
+      );
+    });
+
+    testWidgets('reads the activities before it with progress', (tester) async {
+      entered = known;
+      add();
+      addEarlier([3, 120]);
+      await openActivity(tester, size: tall);
+      final gate = health.detailsGate = Completer<void>();
+      await tester.tap(find.text('Analysis'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(ZonesCard), findsOneWidget);
+      expect(find.byType(EffectCard), findsNothing);
+      expect(find.byType(FirstReadCard), findsOneWidget);
+      health.detailsGate = null;
+      final last = health.detailsGate = Completer<void>();
+      gate.complete();
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      // The last 90 days are enough for the effect, not for the trend.
+      expect(find.byType(EffectCard), findsOneWidget);
+      expect(find.byType(FitnessCard), findsNothing);
+      expect(
+        textsOf(tester, FirstReadCard),
+        'Reading your earlier activities with their heart rate once, back to '
+        'May 2030 so far',
+      );
+      last.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(FitnessCard), findsOneWidget);
+      expect(find.byType(FirstReadCard), findsNothing);
+    });
+
+    testWidgets('waits until all activities were read', (tester) async {
+      entered = known;
+      add();
+      addEarlier([3, 120]);
+      final gate = health.historyGate = Completer<void>();
+      await openActivity(tester, size: tall);
+      await tester.tap(find.text('Analysis'));
+      await tester.pumpAndSettle();
+      expect(find.byType(EffectCard), findsNothing);
+      expect(
+        textsOf(tester, FirstReadCard),
+        startsWith('Reading all your activities once'),
+      );
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(EffectCard), findsOneWidget);
+      expect(find.byType(FitnessCard), findsOneWidget);
+    });
+
+    testWidgets('the effect does not wait for the oldest activities', (
+      tester,
+    ) async {
+      entered = known;
+      add();
+      addEarlier([3, 200]);
+      // The reads go back month by month; this one is before the last 90 days.
+      final gate = Completer<void>();
+      health.onRead = () {
+        final last = health.workoutRanges.lastOrNull?.$1;
+        if (last != null && last.isBefore(DateTime(2030, 2, 2))) {
+          health.historyGate = gate;
+        }
+      };
+      await openActivity(tester, size: tall);
+      await tester.tap(find.text('Analysis'));
+      await tester.pumpAndSettle();
+      expect(find.byType(EffectCard), findsOneWidget);
+      expect(find.byType(FitnessCard), findsNothing);
+      expect(
+        textsOf(tester, FirstReadCard),
+        startsWith('Reading all your activities once'),
+      );
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(FitnessCard), findsOneWidget);
+    });
+
+    testWidgets('does not read what came after it', (tester) async {
+      add();
+      addEarlier([-1]);
+      await open(tester, size: tall);
+      expect(find.byType(FitnessCard), findsOneWidget);
+      expect(health.heartRateReads, 1);
+    });
+
+    testWidgets('says why the activities before it could not be read, and goes '
+        'on after pulling down', (tester) async {
+      entered = known;
+      add();
+      addEarlier([3]);
+      await openActivity(tester, size: tall);
+      health.routesError = const FormatException('broken');
+      await tester.tap(find.text('Analysis'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ReadError), findsOneWidget);
+      expect(find.byType(ZonesCard), findsOneWidget);
+      expect(find.byType(EffectCard), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      health.routesError = null;
+      await tester.fling(find.byType(ListView), const Offset(0, 1000), 1000);
+      await tester.pumpAndSettle();
+      expect(find.byType(ReadError), findsNothing);
+      expect(find.byType(EffectCard), findsOneWidget);
+      expect(find.byType(FitnessCard), findsOneWidget);
+    });
+
+    testWidgets('says that Apple Health could not be read, without a bar that '
+        'would never end', (tester) async {
+      entered = known;
+      add();
+      addEarlier([3, 120]);
+      final gate = health.historyGate = Completer<void>();
+      await openActivity(tester, size: tall);
+      await tester.tap(find.text('Analysis'));
+      await tester.pumpAndSettle();
+      expect(find.byType(FirstReadCard), findsOneWidget);
+      health.historyError = const FormatException('broken');
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(ReadError), findsOneWidget);
+      expect(find.byType(FirstReadCard), findsNothing);
+      expect(find.byType(ZonesCard), findsOneWidget);
+    });
+
+    testWidgets('stops reading when it is left', (tester) async {
+      add();
+      addEarlier([3, 5, 7, 9]);
+      await openActivity(tester, size: tall);
+      final gate = health.detailsGate = Completer<void>();
+      await tester.tap(find.text('Analysis'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      final reads = health.routeReads;
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AnalysisScreen), findsNothing);
+      health.detailsGate = null;
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(health.routeReads, reads);
+    });
+
+    testWidgets('a locked iPhone is no error', (tester) async {
+      add();
+      addEarlier([3]);
+      await openActivity(tester, size: tall);
+      health.routesError = const HealthLocked();
+      await tester.tap(find.text('Analysis'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(ReadError), findsNothing);
+      expect(find.byType(FirstReadCard), findsOneWidget);
+      health.routesError = null;
+      for (final state in const [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+      expect(find.byType(FitnessCard), findsOneWidget);
+    });
+
+    testWidgets('an activity found later joins the trend', (tester) async {
+      entered = known;
+      add();
+      await open(tester, size: tall);
+      expect(
+        tester.widget<FitnessCard>(find.byType(FitnessCard)).training.trend,
+        hasLength(1),
+      );
+      addEarlier([3]);
+      await tester.fling(find.byType(ListView), const Offset(0, 1000), 1000);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<FitnessCard>(find.byType(FitnessCard)).training.trend,
+        hasLength(2),
+      );
+    });
+
+    testWidgets('VoiceOver reads effect, score and charts', (tester) async {
+      final semantics = tester.ensureSemantics();
+      entered = known;
+      add();
+      await open(tester, size: tall);
+      for (final label in [
+        RegExp(r'^Zone 4\n153–171\n\d+:\d\d\n\d+ %$'),
+        RegExp(r'^Aerobic: \d\.\d of 5, [A-Z]'),
+        RegExp(r'^Effect score \d+ of 12$'),
+        'Fitness and fatigue over 90 days',
+        'Form over 90 days',
+      ]) {
+        expect(find.bySemanticsLabel(label), findsOneWidget, reason: '$label');
+      }
+      semantics.dispose();
+    });
+
+    testWidgets('speaks German', (tester) async {
+      add();
+      addEarlier([3]);
+      await open(tester, language: 'de', size: tall);
+      expect(find.text('Maximalpuls fehlt'), findsOneWidget);
+      expect(find.text('Zonen festlegen'), findsOneWidget);
+      final effect = textsOf(tester, EffectCard);
+      expect(effect, startsWith('Trainingseffekt|Aerob|'));
+      expect(effect, contains('|Ruhepuls angenommen: 60 S/min.|'));
+      expect(
+        textsOf(tester, FitnessCard),
+        startsWith('Fitness-Trend|90 Tage bis 20. Mai|Fitness|'),
+      );
+    });
+
+    testWidgets('fits with large text on the narrowest iPhone', (tester) async {
+      for (final scale in [1.94, 3.1]) {
+        for (final details in [known, <Detail, Object>{}]) {
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          entered = details;
+          add();
+          addEarlier([3]);
+          await open(tester, language: 'de', size: const Size(320, 7000));
+          expect(find.byType(FitnessCard), findsOneWidget);
+          expect(tester.takeException(), isNull, reason: '$scale');
+          await tester.pumpWidget(const SizedBox());
+        }
+      }
+    });
+  });
 
   testWidgets('a line breaks where the position jumped', (tester) async {
     add(altitude: false, heartRate: false);

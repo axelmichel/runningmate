@@ -30,6 +30,7 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.heartRate,
     required this.elevation,
     required this.paceBehind,
+    required this.form,
     required this.sleep,
     required this.onSleep,
     required this.usualRange,
@@ -71,6 +72,7 @@ class AppColors extends ThemeExtension<AppColors> {
     heartRate: Color(0xFFE13342),
     elevation: Color(0xFFAD1759),
     paceBehind: Color(0xFFA3A3A3),
+    form: Color(0xFF8F8F8F),
     sleep: Color(0xFFDDD0E1),
     onSleep: Color(0xFF35193D),
     usualRange: Color(0xFFE3CFDD),
@@ -118,6 +120,7 @@ class AppColors extends ThemeExtension<AppColors> {
     heartRate: Color(0xFFE13342),
     elevation: Color(0xFFF6B48F),
     paceBehind: Color(0xFF7D7D7D),
+    form: Color(0xFF8F8F8F),
     sleep: Color(0xFF3D2B45),
     onSleep: Color(0xFFD9CDE0),
     usualRange: Color(0xFF4A2D25),
@@ -218,6 +221,9 @@ class AppColors extends ThemeExtension<AppColors> {
   /// Pace curve behind the grade-adjusted one; from the drafts.
   final Color paceBehind;
 
+  /// Fitness trend: form; from the drafts.
+  final Color form;
+
   /// Daily values: time asleep.
   final Color sleep;
 
@@ -288,6 +294,7 @@ class AppColors extends ThemeExtension<AppColors> {
       heartRate: mix(heartRate, other.heartRate),
       elevation: mix(elevation, other.elevation),
       paceBehind: mix(paceBehind, other.paceBehind),
+      form: mix(form, other.form),
       sleep: mix(sleep, other.sleep),
       onSleep: mix(onSleep, other.onSleep),
       usualRange: mix(usualRange, other.usualRange),

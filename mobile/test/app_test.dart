@@ -539,8 +539,9 @@ void main() {
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
-    // As a value, as the only curve of the analysis and above the curve.
-    expect(find.text('Herzfrequenz'), findsNWidgets(3));
+    // As a value and above the curve.
+    expect(find.text('Herzfrequenz'), findsNWidgets(2));
+    expect(find.text('Verlauf, Zonen und Effekt'), findsOneWidget);
   });
 
   testWidgets('explains the access in German', (tester) async {

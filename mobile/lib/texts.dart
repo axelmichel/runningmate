@@ -4,11 +4,15 @@ import 'package:intl/intl.dart';
 
 import 'health/course.dart';
 import 'health/daily.dart';
+import 'health/fitness.dart';
 import 'health/model.dart';
 import 'health/period.dart';
+import 'health/recording.dart';
+import 'health/training_effect.dart';
 import 'mac/mac_controller.dart';
 import 'mac/mac_pairing.dart';
 import 'profile/profile.dart';
+import 'profile/training.dart';
 import 'profile/zones.dart';
 import 'sport_names.dart';
 
@@ -469,21 +473,16 @@ class Texts {
   String get placeOnCourse =>
       _text('Position on the curves', 'Stelle im Verlauf');
 
-  /// What the analysis of an activity shows: `Elevation, heart rate, pace and GAP`.
-  String analysisParts(Course course) {
-    final names = [for (final curve in course.curves.keys) curveName(curve)];
-    final last = names.removeLast();
-    final all = [
-      if (names.isNotEmpty) names.join(', '),
-      last,
-    ].join(_text(' and ', ' und '));
-    if (_german) return all;
-    // Only the first name keeps its capital, and GAP.
-    return all.replaceAllMapped(
-      RegExp('(?<=[, ])[A-Z](?=[a-z])'),
-      (letter) => letter[0]!.toLowerCase(),
-    );
-  }
+  /// What the analysis of an activity shows: `Curves, zones, effect and fitness`. Without heart rate
+  /// it need not have any training to show.
+  String analysisParts(Recording recording) => !recording.hasHeartRate
+      ? course
+      : recording.hasTrack
+      ? _text(
+          'Curves, zones, effect and fitness',
+          'Verlauf, Zonen, Effekt und Fitness',
+        )
+      : _text('Curves, zones and effect', 'Verlauf, Zonen und Effekt');
 
   String curveName(CourseCurve curve) => switch (curve) {
     CourseCurve.elevation => elevation,
@@ -559,15 +558,251 @@ class Texts {
         '${curveName(curve)} ${curveValue(curve, value)} ${curveUnit(curve)}',
   ].join(', ');
 
-  /// Also true if there is one, but only before or after the route.
-  String get noHeartRateFound => _text(
-    'RunningMate found none in Apple Health along this route.',
-    'RunningMate hat auf dieser Strecke keine in Apple Health gefunden.',
+  String get heartRateNeeded => _text(
+    'Zones and training effect are only there for activities with heart rate.',
+    'Zonen und Trainingseffekt gibt es nur für Aktivitäten mit Herzfrequenz.',
   );
-  String get noHeartRateRecorded => _text(
-    'The recording from the Mac has none along this route.',
-    'Die Aufzeichnung vom Mac hat auf dieser Strecke keine.',
+
+  /// If there is one, but only before or after the route.
+  String get noHeartRateAlong =>
+      _text('No heart rate along the route', 'Keine Herzfrequenz zur Strecke');
+  String get heartRateNeededAlong => _text(
+    'No measurement fits the points of the route. Without one there are no zones and no training '
+        'effect.',
+    'Zu den Punkten der Strecke passt keine Messung. Ohne sie gibt es keine Zonen und keinen '
+        'Trainingseffekt.',
   );
+
+  /// While route and heart rate of earlier activities are read once, back to [from] so far.
+  String readingTraining(DateTime from) => _text(
+    'Reading your earlier activities with their heart rate once, back to ${month(from)} so far',
+    'Deine früheren Aktivitäten werden einmal mit ihrer Herzfrequenz gelesen, bisher zurück bis '
+        '${month(from)}',
+  );
+
+  String averageBpm(double value) => '$average ${bpm(value)}';
+  String get zonesNeeded => _text(
+    'Set your zones to see how long you were in each of them.',
+    'Lege deine Zonen fest, um zu sehen, wie lange du in welcher warst.',
+  );
+  String get setZones => _text('Set zones', 'Zonen festlegen');
+  String get noZoneTimes => _text(
+    'The heart rates are too far apart to count the time in each zone.',
+    'Die Herzfrequenzen liegen zu weit auseinander, um die Zeit in den Zonen zu zählen.',
+  );
+
+  String get trainingEffect => _text('Training effect', 'Trainingseffekt');
+  String get aerobic => _text('Aerobic', 'Aerob');
+  String get anaerobic => _text('Anaerobic', 'Anaerob');
+
+  /// The usual wording of a training effect, by its [effectLevel].
+  String effectLevelName(int level) => switch (level) {
+    0 => _text('No effect', 'Kein Effekt'),
+    1 => _text('Minor', 'Gering'),
+    2 => _text('Maintaining', 'Erhaltend'),
+    3 => _text('Improving', 'Verbessernd'),
+    4 => _text('Highly improving', 'Stark verbessernd'),
+    _ => _text('Overreaching', 'Überlastend'),
+  };
+  String effectSpoken(String name, String value, String level) =>
+      '$name: ${_text('$value of 5', '$value von 5')}, $level';
+  String get recoveryTime => _text('Recovery time', 'Erholungszeit');
+
+  /// Whole hours, and whole days above one, as in the desktop app.
+  String recovery(double hours) {
+    if (hours > 24) {
+      final days = hours ~/ 24;
+      return this.days(days);
+    }
+    return hours < 1
+        ? _text('less than 1 h', 'unter 1 Std.')
+        : '${hours.floor()} $hoursUnit';
+  }
+
+  String days(int count) => count == 1
+      ? _text('1 day', '1 Tag')
+      : _text('${number(count)} days', '${number(count)} Tage');
+  String get peakEpoc => _text('Peak EPOC', 'EPOC-Spitze');
+
+  String get effectScore => _text('Effect score', 'Effekt-Score');
+  String scoreSpoken(int score, int highest) => _text(
+    '$effectScore $score of $highest',
+    '$effectScore $score von $highest',
+  );
+  String get noEffectScore => _text(
+    'The effect score needs a route with altitude.',
+    'Den Effekt-Score gibt es nur mit einer Strecke mit Höhe.',
+  );
+
+  /// What a score from 1 to 12 means, as in the desktop app.
+  String aboutScore(int score) => switch (score) {
+    <= 1 => _text(
+      'Recovery – minimal training stimulus, good for recovery.',
+      'Erholung – minimale Trainingsreize, gut zur Regeneration.',
+    ),
+    2 => _text(
+      'Recovery – very light effort, maintains fitness but doesn’t improve it.',
+      'Erholung – sehr leichte Belastung, erhält die Fitness, verbessert sie aber nicht.',
+    ),
+    3 => _text(
+      'Base – light training, improves basic endurance.',
+      'Grundlage – leichtes Training, verbessert die Grundausdauer.',
+    ),
+    4 => _text(
+      'Base – moderate training, beneficial for building endurance.',
+      'Grundlage – mäßiges Training, förderlich für den Ausdaueraufbau.',
+    ),
+    5 => _text(
+      'Base – strong endurance training, prepares for harder sessions.',
+      'Grundlage – kräftiges Ausdauertraining, bereitet auf härtere Einheiten vor.',
+    ),
+    6 => _text(
+      'Tempo – improves aerobic capacity and sustainable speed.',
+      'Tempo – verbessert die aerobe Kapazität und die dauerhaft haltbare Geschwindigkeit.',
+    ),
+    7 => _text(
+      'Tempo – effective for increasing endurance performance.',
+      'Tempo – effektiv zur Steigerung der Ausdauerleistung.',
+    ),
+    8 => _text(
+      'Threshold – high-intensity effort, enhances lactate threshold.',
+      'Schwelle – hochintensive Anstrengung, verbessert die Laktatschwelle.',
+    ),
+    9 => _text(
+      'Threshold – very strong training effect, challenging but sustainable.',
+      'Schwelle – sehr starker Trainingseffekt, fordernd, aber durchhaltbar.',
+    ),
+    10 => _text(
+      'VO2max – near-maximal effort, improves oxygen utilization.',
+      'VO2max – nahezu maximale Anstrengung, verbessert die Sauerstoffverwertung.',
+    ),
+    11 => _text(
+      'VO2max – very high intensity, excellent for performance gains.',
+      'VO2max – sehr hohe Intensität, ausgezeichnet für Leistungssteigerungen.',
+    ),
+    _ => _text(
+      'Anaerobic – extreme effort, boosts speed and explosive power.',
+      'Anaerob – extreme Anstrengung, steigert Geschwindigkeit und Explosivkraft.',
+    ),
+  };
+
+  /// What the training effect was calculated with instead of a missing detail.
+  List<String> effectNotes(
+    HeartRateBasis basis,
+    Vo2max? vo2max, {
+    required bool fromSplits,
+  }) => [
+    ?switch (basis.maximumSource) {
+      MaximumSource.entered => null,
+      MaximumSource.zone5 => _text(
+        'Maximum heart rate taken from the end of your zone 5: ${bpm(basis.maximum.toDouble())}.',
+        'Maximalpuls aus dem Ende deiner Zone 5: ${bpm(basis.maximum.toDouble())}.',
+      ),
+      MaximumSource.age => _text(
+        'Maximum heart rate estimated as 220 minus age: ${bpm(basis.maximum.toDouble())}.',
+        'Maximalpuls geschätzt als 220 minus Alter: ${bpm(basis.maximum.toDouble())}.',
+      ),
+      MaximumSource.assumed => _text(
+        'Maximum heart rate assumed: ${bpm(basis.maximum.toDouble())}.',
+        'Maximalpuls angenommen: ${bpm(basis.maximum.toDouble())}.',
+      ),
+    },
+    if (!basis.restingIsKnown)
+      _text(
+        'Resting heart rate assumed: ${bpm(basis.resting.toDouble())}.',
+        'Ruhepuls angenommen: ${bpm(basis.resting.toDouble())}.',
+      ),
+    ?switch (vo2max) {
+      (value: _, isEstimated: true) => null,
+      (:final value, isEstimated: false) => _text(
+        'VO2max ${number(value, decimals: 1)} from Apple Health, as there are too few runs to '
+            'estimate it.',
+        'VO2max ${number(value, decimals: 1)} aus Apple Health, weil es zu wenige Läufe gibt, um '
+            'sie zu schätzen.',
+      ),
+      null => _text(
+        'Rated for an average fitness, as there is no VO2max.',
+        'Bewertet für eine durchschnittliche Fitness, weil es keine VO2max gibt.',
+      ),
+    },
+    if (fromSplits)
+      _text(
+        'Calculated from averages per kilometre section, as the points of the route are too far '
+            'apart.',
+        'Berechnet aus Durchschnitten je Kilometerabschnitt, weil die Punkte der Strecke zu weit '
+            'auseinander liegen.',
+      ),
+  ];
+
+  String get fitnessTrend => _text('Fitness trend', 'Fitness-Trend');
+
+  /// `90 days`, and with their end if that is not [today]: `90 days to Nov 3`.
+  String trendDays(int days, DateTime end, DateTime today) => end == today
+      ? this.days(days)
+      : _text(
+          '$days days to ${_dayAndYear(end, today)}',
+          '$days Tage bis ${_dayAndYear(end, today)}',
+        );
+  String _dayAndYear(DateTime day, DateTime today) => day.year == today.year
+      ? dayAndMonth(day)
+      : DateFormat.yMMMd(_locale).format(day);
+  String get fitness => _text('Fitness', 'Fitness');
+  String get fatigue => _text('Fatigue', 'Ermüdung');
+  String get form => _text('Form', 'Form');
+
+  /// `+12`, `−12` or `0`.
+  String signed(double value) {
+    final size = number(value.abs());
+    return size == '0' ? size : '${value > 0 ? '+' : '−'}$size';
+  }
+
+  /// The charts of the trend for VoiceOver.
+  String fitnessChart(int days) => _text(
+    'Fitness and fatigue over $days days',
+    'Fitness und Ermüdung über $days Tage',
+  );
+  String formChart(int days) =>
+      _text('Form over $days days', 'Form über $days Tage');
+  String shortMonth(DateTime day) => DateFormat.MMM(_locale).format(day);
+
+  String formZone(FormZone zone) => switch (zone) {
+    FormZone.highRisk => _text('High risk', 'Hohes Risiko'),
+    FormZone.optimal => _text('Optimal', 'Optimal'),
+    FormZone.grey => _text('Grey zone', 'Graue Zone'),
+    FormZone.fresh => _text('Fresh', 'Frisch'),
+    FormZone.transition => _text('Transition', 'Übergang'),
+  };
+  String aboutFormZone(FormZone zone) => switch (zone) {
+    FormZone.highRisk => _text(
+      'Your fatigue is far above your fitness.',
+      'Deine Ermüdung liegt weit über deiner Fitness.',
+    ),
+    FormZone.optimal => _text('Your fitness grows.', 'Deine Fitness wächst.'),
+    FormZone.grey => _text(
+      'You are keeping your fitness.',
+      'Du hältst deine Fitness.',
+    ),
+    FormZone.fresh => _text(
+      'You are recovered and fit.',
+      'Du bist erholt und fit.',
+    ),
+    FormZone.transition => _text(
+      'You are well recovered. Without training your fitness drops.',
+      'Du bist sehr erholt. Ohne Training sinkt deine Fitness.',
+    ),
+  };
+
+  /// Why an activity is not in the trend.
+  String notInTrend(Recording recording) =>
+      recording.hasHeartRate && !recording.hasTrack
+      ? _text(
+          'This activity does not count here, as it has no route with altitude.',
+          'Diese Aktivität zählt hier nicht mit, weil sie keine Strecke mit Höhe hat.',
+        )
+      : _text(
+          'This activity does not count here, as it has no heart rate.',
+          'Diese Aktivität zählt hier nicht mit, weil sie keine Herzfrequenz hat.',
+        );
   String get openMap => _text('Open map', 'Karte öffnen');
   String get noActivity => _text('No activity', 'Keine Aktivität');
   String get noActivityThatDay => _text(
