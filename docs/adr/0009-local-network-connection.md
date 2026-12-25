@@ -1,0 +1,89 @@
+# ADR-0009: Connection with the iPhone in the local network
+
+- Status: proposed
+- Date: 2026-12-25
+- Decision basis: O4 (direct connection in the local Wi-Fi with a short code, as in screen 08)
+
+## Context
+
+The iPhone app works without the desktop app. Whoever uses both wants the same activities on both, without an account
+and without a server. Health and location data cross the Wi-Fi, which other people may use too. A six-digit code is
+easy to type, but far too short to be a key: anyone who recorded the exchange could try all million codes at home.
+
+## Decision
+
+The desktop app runs a small service in its Rust backend (`app/src-tauri/src/iphone`). There is no server outside the
+Mac and no second process. It listens only while pairing is switched on under **Sync → iPhone**.
+
+**Finding.** Bonjour, type `_runningmate._tcp`, on a free port, IPv4 only. The announcement holds the first 16 hex
+digits of the certificate's fingerprint (`id`) and the protocol version (`v`), no name of the person or the Mac.
+
+**Encryption.** TLS 1.3 with a self-signed certificate the Mac makes once and keeps in the system keychain. The iPhone
+can't check it against an authority. The pairing vouches for it, and from then on the iPhone accepts only this one.
+
+**Pairing.** SPAKE2, a password-authenticated key exchange: each exchange allows one guess, and a recording allows none.
+The iPhone shows the code and it is entered on the Mac, as in screen 08.
+
+1. The iPhone makes a random six-digit code and three SPAKE2 messages for it, one per try, each with fresh randomness.
+   It sends them with its name: `POST /v1/pairing` `{device, messages}` → `201 {id, expiresIn}`.
+2. The Mac shows the name and asks for the code. The iPhone asks `GET /v1/pairing/{id}` → `{"state": "waiting"}` until
+   a code was entered, then `{"state": "answered", message, confirmation}`.
+3. The iPhone checks the Mac's confirmation, then sends its own **even if that check failed**, so the Mac learns that
+   the code was wrong: `POST /v1/pairing/{id}/confirmation` `{confirmation}` → `204` paired, or `403 {triesLeft}`. The
+   next try uses the next message. If the Mac's confirmation was wrong, the iPhone must never treat itself as paired,
+   whatever the answer says.
+
+The code is valid for five minutes and three tries and is gone once used (`410`). The iPhone must keep the same limits
+for its code, since a stranger could also pose as the Mac. While an iPhone is paired, others get `409`.
+
+**Details for the iPhone side.** All binary values are Base64 (standard alphabet, with padding).
+
+| Value | Definition |
+|---|---|
+| SPAKE2 | as in BoringSSL and AWS-LC (`spake25519.c`); the iPhone is Alice, the Mac is Bob, the password is the code as ASCII |
+| Name of the iPhone | `runningmate iphone` |
+| Name of the Mac | `runningmate mac ` (with the space) followed by the 32 bytes SHA-256 of the certificate (DER) |
+| Keys | HKDF-SHA256 of the 64-byte SPAKE2 key, salt `runningmate pairing v1`, 32 bytes each, info `iphone confirms`, `mac confirms`, `token` |
+| Confirmation | HMAC-SHA256 with `iphone confirms` or `mac confirms` over the iPhone's message followed by the Mac's |
+
+The certificate is part of the Mac's name, so someone in between with a certificate of their own ends up with another
+key and the pairing fails.
+
+**Later requests** carry `Authorization: Bearer <token>`. The Mac keeps only the token's SHA-256, in the keychain.
+**Disconnect** deletes it; from then on the iPhone gets `401`.
+
+| Request | Answer |
+|---|---|
+| `GET /v1/activities?since=` | `{until, activities: [{source, id, start, sport, distance, duration, changed}], deleted: [{source, id, start, deleted}]}`; `until` is the next `since` |
+| `GET /v1/activities/{source}/{id}` | the TCX file |
+| `PUT /v1/activities/{source}/{id}?changed=` with the TCX file | `{"status": …}`: `imported`, `replaced`, `unchanged`, `similar` (with the `source` and `id` kept), `needsRoute` or `deleted` |
+| `DELETE /v1/activities/{source}/{id}?start=` | `204` |
+
+Times are Unix seconds, distances kilometres, durations seconds. Source and ID are percent-encoded. A file name can
+belong to two activities, so the iPhone deletes one of its own only if it also starts within ten minutes of `start`.
+
+**Conflicts.** The last change wins; deleting beats changing, whichever came later. New activities go through the same
+import and duplicate check as every other source.
+
+## Consequences
+
+- `activities.changed_at` (migration 68) records the last change. Triggers keep it, so the Python app is covered too.
+- Changes are compared by the clocks of both devices. A time in the future counts as now.
+- Only the recording travels as TCX. A title or comment edited on the Mac changes `changed`, but isn't transferred.
+- One iPhone can be paired at a time.
+- SPAKE2 is called in `aws-lc-sys`, which the app already links for TLS, through a few lines of `unsafe` in
+  `spake2.rs`. The iPhone needs the same variant; the messages of the RustCrypto crate `spake2` don't fit it.
+
+## Alternatives
+
+- **Key derived from the code**: could be guessed offline.
+- **TLS with a pre-shared key from the code**: the same problem.
+- **Crate `spake2` (RustCrypto)**: also possible, but one more implementation of cryptography in the app. It wasn't
+  available where this was built.
+- **iCloud or a server of our own**: an account or a third party between the devices.
+
+## Open
+
+ADR-0001 to ADR-0008 are on the branch `fix/ai-coach`, which wasn't available when this was written. The number, the
+folder and the agreement with ADR-0001 have to be checked when the branches come together. Migration 68 also has to be
+checked against that branch, which uses number 67 for something else.
