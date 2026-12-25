@@ -1,6 +1,6 @@
-//! The service the iPhone app pairs with and exchanges activities through, in the local network
-//! only. It listens and is announced only while pairing is switched on. Protocol and reasons are
-//! in `docs/adr/0009-local-network-connection.md`.
+//! The service the iPhone app pairs with and exchanges activities and the user's details through,
+//! in the local network only. It listens and is announced only while pairing is switched on.
+//! Protocol and reasons are in `docs/adr/0009-local-network-connection.md`.
 
 mod bonjour;
 mod pairing;

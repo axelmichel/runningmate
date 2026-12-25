@@ -23,6 +23,7 @@ use crate::{
     commands::activities::remove_activity_files,
     db::{
         activities::{self, ActivityStamp},
+        details::{self, Changes as DetailChanges, Details},
         sources::{self, Deletion, Origin},
     },
     error::{AppError, AppResult},
@@ -31,26 +32,32 @@ use crate::{
 
 /// A pairing request is a name and a few keys.
 const PAIRING_BODY: usize = 16 * 1024;
+/// The details are a few numbers.
+const DETAILS_BODY: usize = 16 * 1024;
 /// A day-long ride recorded every second stays well below.
 const TCX_BODY: usize = 64 * 1024 * 1024;
 
 type App = Arc<Shared>;
 
 pub(super) fn router(shared: App) -> Router {
-    let activities = Router::new()
+    let details = Router::new()
+        .route("/v1/details", get(list_details).put(change_details))
+        .layer(DefaultBodyLimit::max(DETAILS_BODY));
+    let paired = Router::new()
         .route("/v1/activities", get(list))
         .route(
             "/v1/activities/{source}/{id}",
             get(fetch).put(accept).delete(delete),
         )
         .layer(DefaultBodyLimit::max(TCX_BODY))
+        .merge(details)
         .route_layer(middleware::from_fn_with_state(shared.clone(), authorize));
     let pairing = Router::new()
         .route("/v1/pairing", post(begin))
         .route("/v1/pairing/{id}", get(answer))
         .route("/v1/pairing/{id}/confirmation", post(confirm))
         .layer(DefaultBodyLimit::max(PAIRING_BODY));
-    pairing.merge(activities).with_state(shared)
+    pairing.merge(paired).with_state(shared)
 }
 
 /// An error as `{"error": "…"}`.
@@ -393,6 +400,26 @@ async fn delete(
             // It may be waiting for its route.
             pending::discard_origin(&data_dir.join("imports"), &origin, start)?;
         }
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
+/// The user's details with the time of their last change.
+async fn list_details(State(shared): State<App>) -> ApiResult<Json<Details>> {
+    blocking(shared, move |shared| {
+        Ok(Json(details::read(&*shared.host.db().conn()?)?))
+    })
+    .await
+}
+
+/// Stores the details in which the iPhone's side counts.
+async fn change_details(
+    State(shared): State<App>,
+    Json(changes): Json<DetailChanges>,
+) -> ApiResult<StatusCode> {
+    blocking(shared, move |shared| {
+        details::apply(&mut *shared.host.db().conn()?, &changes)?;
         Ok(StatusCode::NO_CONTENT)
     })
     .await

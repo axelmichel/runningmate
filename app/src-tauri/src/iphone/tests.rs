@@ -17,6 +17,7 @@ use crate::{
         activities::{self, tests::insert_activity},
         connectors::{self, Direction},
         sources::{self, Origin},
+        users,
     },
     importer::{self, archive},
 };
@@ -410,6 +411,8 @@ async fn devices_without_the_code_are_rejected() {
                 Method::DELETE,
                 format!("/v1/activities/healthkit/A1?start={start}"),
             ),
+            (Method::GET, "/v1/details".into()),
+            (Method::PUT, "/v1/details".into()),
         ] {
             let response = stranger.send(method, &path).body(RUN).send().await.unwrap();
             assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{path}");
@@ -973,4 +976,48 @@ async fn takes_long_activities_only_from_the_paired_iphone() {
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+#[tokio::test]
+async fn details_are_matched() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+    let details = async || -> Value {
+        let response = iphone.get("/v1/details").await;
+        assert_eq!(response.status(), StatusCode::OK);
+        response.json().await.unwrap()
+    };
+    let put = async |body: Value| {
+        let request = iphone.send(Method::PUT, "/v1/details").json(&body);
+        request.send().await.unwrap().status()
+    };
+    let nothing = json!({ "value": null, "changed": null });
+    assert_eq!(details().await["weight"], nothing);
+
+    let change = |value: Value, seen: &Value| json!({ "weight": { "value": value, "seen": seen } });
+    assert_eq!(
+        put(change(json!(72.1), &Value::Null)).await,
+        StatusCode::NO_CONTENT
+    );
+    let weight = details().await["weight"].clone();
+    assert_eq!(weight["value"], 72.1);
+    assert!((weight["changed"].as_i64().unwrap() - now()).abs() < 60);
+    assert_eq!(details().await["birthday"], nothing);
+
+    // A removal on the Mac arrives as one, with its time.
+    let empty = users::UserInput::default();
+    users::save(&mac.host.db().conn().unwrap(), &empty).unwrap();
+    let removed = details().await["weight"].clone();
+    assert_eq!(removed["value"], Value::Null);
+    assert!(removed["changed"].is_i64());
+
+    assert_eq!(
+        put(change(json!(-1), &removed["changed"])).await,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        put(json!({ "weight": {} })).await,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(details().await["weight"], removed);
 }
