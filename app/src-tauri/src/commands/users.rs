@@ -34,8 +34,7 @@ pub fn suggested_heart_rate_zones(db: State<'_, Db>) -> AppResult<[i64; 5]> {
         .birthday
         .as_deref()
         .and_then(|birthday| users::age_on(birthday, today))
-        .or(user.age)
-        .unwrap_or(0);
+        .or(user.age);
     Ok(users::suggested_zones(user.hr_max, age))
 }
 

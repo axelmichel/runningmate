@@ -64,7 +64,6 @@ export function ZonesFormView({ user }: { user: User }) {
     mutationFn: () =>
       api.saveHeartRateZones({
         vo2max: vo2,
-        hrMin: user.hrMin ?? 0,
         method,
         zones: custom
           ? (values.map(Number) as [number, number, number, number, number])
@@ -108,9 +107,13 @@ export function ZonesFormView({ user }: { user: User }) {
         <>
           {user.customZones == null && (
             <p className="text-sm text-muted-foreground">
-              {t(
-                "Suggested from your maximum heart rate and age (60–100 %). Adjust and save them.",
-              )}
+              {user.hrMax || user.birthday || user.age
+                ? t(
+                    "Suggested from your maximum heart rate or age (60–100 %). Adjust and save them.",
+                  )
+                : t(
+                    "Suggested for a maximum heart rate of 180 bpm (60–100 %). Adjust and save them.",
+                  )}
             </p>
           )}
           {values.map((value, i) => {

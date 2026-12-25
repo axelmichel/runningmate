@@ -17,7 +17,7 @@ import {
 import { t, tk } from "@/i18n";
 import { api } from "@/lib/api";
 
-import { validateProfile, type ProfileForm } from "./validation";
+import { profileInput, validateProfile, type ProfileForm } from "./validation";
 import { invalidateZones } from "./zones";
 
 const FIELDS: { key: keyof ProfileForm; label: string; placeholder?: string; type?: string }[] = [
@@ -29,7 +29,11 @@ const FIELDS: { key: keyof ProfileForm; label: string; placeholder?: string; typ
   { key: "hrMax", label: tk("Maximum heart rate (bpm)"), type: "number" },
 ];
 
-const GENDERS: [Gender, string][] = [
+/** For the select, which has no empty value. */
+const NO_GENDER = "none";
+
+const GENDERS: [Gender | typeof NO_GENDER, string][] = [
+  [NO_GENDER, tk("Not specified")],
   ["female", tk("Female")],
   ["male", tk("Male")],
 ];
@@ -37,33 +41,30 @@ const GENDERS: [Gender, string][] = [
 /** General user data (the "General" page of `window_user_settings.py`). */
 export function ProfileFormView({ user }: { user: User | null }) {
   const queryClient = useQueryClient();
-  const [form, setForm] = useState<ProfileForm>({
+  // Only what was edited: the iPhone can change the other fields while the form is open.
+  const [edits, setEdits] = useState<Partial<ProfileForm>>({});
+  const form: ProfileForm = {
     name: user?.name ?? "",
     weight: user?.weight?.toString() ?? "",
     height: user?.height?.toString() ?? "",
     birthday: user?.birthday ?? "",
     hrMin: user?.hrMin?.toString() ?? "",
     hrMax: user?.hrMax?.toString() ?? "",
-  });
-  // Optional; only used to compare VO2max with people of the same age and sex.
-  const [gender, setGender] = useState<Gender | null>(user?.gender ?? null);
+    ...edits,
+  };
+  // Only used to compare VO2max with people of the same age and sex.
+  const [editedGender, setEditedGender] = useState<Gender | null>();
+  const gender = editedGender === undefined ? (user?.gender ?? null) : editedGender;
   const [touched, setTouched] = useState(false);
   const errors = validateProfile(form);
   const valid = Object.keys(errors).length === 0;
 
   const save = useMutation({
-    mutationFn: () =>
-      api.saveUser({
-        name: form.name.trim(),
-        weight: Number(form.weight),
-        height: Number(form.height),
-        birthday: form.birthday.trim(),
-        hrMin: Number(form.hrMin),
-        hrMax: Number(form.hrMax),
-        gender: gender ?? undefined,
-      }),
+    mutationFn: () => api.saveUser(profileInput(form, gender)),
     onSuccess: (saved) => {
       queryClient.setQueryData(["user"], saved);
+      setEdits({});
+      setEditedGender(undefined);
       // Zones from % of max or Karvonen follow the heart rates of the profile.
       invalidateZones(queryClient);
       toast.success(t("Profile saved"));
@@ -90,16 +91,21 @@ export function ProfileFormView({ user }: { user: User | null }) {
               placeholder={placeholder && t(placeholder)}
               value={form[key]}
               aria-invalid={touched && Boolean(errors[key])}
-              onChange={(event) => setForm({ ...form, [key]: event.target.value })}
+              onChange={(event) => setEdits({ ...edits, [key]: event.target.value })}
             />
             {touched && errors[key] && <p className="text-xs text-destructive">{t(errors[key])}</p>}
           </div>
         ))}
         <div className="grid gap-1.5">
           <Label htmlFor="profile-gender">{t("Sex")}</Label>
-          <Select value={gender ?? ""} onValueChange={(value) => setGender(value as Gender)}>
+          <Select
+            value={gender ?? NO_GENDER}
+            onValueChange={(value) =>
+              setEditedGender(value === NO_GENDER ? null : (value as Gender))
+            }
+          >
             <SelectTrigger id="profile-gender" className="w-full">
-              <SelectValue placeholder={t("Not specified")} />
+              <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {GENDERS.map(([value, label]) => (
@@ -110,13 +116,13 @@ export function ProfileFormView({ user }: { user: User | null }) {
             </SelectContent>
           </Select>
           <p className="text-xs text-muted-foreground">
-            {t("Optional. Compares your cardio fitness with people of your age and sex.")}
+            {t("Compares your cardio fitness with people of your age and sex.")}
           </p>
         </div>
       </div>
       <p className="text-xs text-muted-foreground">
         {t(
-          "Your age is calculated from the birthday. Heart-rate zones, shoes and bikes need a saved profile.",
+          "All details are optional. Your age is calculated from the birthday. Save the profile once to set heart-rate zones, shoes and bikes.",
         )}
       </p>
       <div>

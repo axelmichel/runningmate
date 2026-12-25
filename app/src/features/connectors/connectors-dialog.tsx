@@ -65,7 +65,7 @@ const CONNECTORS: ConnectorInfo[] = [
     title: tk("iPhone"),
     icon: Smartphone,
     description: tk(
-      "Two-way: activities and deletions are exchanged with RunningMate on your iPhone, directly in the local Wi-Fi.",
+      "Two-way: activities, deletions and your details are exchanged with RunningMate on your iPhone, directly in the local Wi-Fi.",
     ),
     capabilities: [tk("Import"), tk("Export")],
   },
