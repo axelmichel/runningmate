@@ -2,12 +2,15 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:runningmate_companion/goals/goals.dart';
 import 'package:runningmate_companion/health/model.dart';
+import 'package:runningmate_companion/health/period.dart';
 import 'package:runningmate_companion/mac/https_mac_link.dart';
 import 'package:runningmate_companion/mac/mac_link.dart';
 import 'package:runningmate_companion/profile/matching.dart';
 import 'package:runningmate_companion/profile/zones.dart';
 
+import 'fake_mac.dart';
 import 'self_signed.dart';
 
 /// The requests over real TLS, on this machine only.
@@ -243,6 +246,62 @@ void main() {
     ]) {
       answer = (200, body);
       await expectLater(link.details(), throwsA(isA<MacRefusal>()));
+    }
+  });
+
+  test('asks for the goals', () async {
+    final link = paired();
+    final start = DateTime(2030, 5, 20, 8);
+    // As the test of the desktop app expects it (`goals_come_with_the_activities_they_count`).
+    final goal = goalOnMac(
+      name: 'Fast ten',
+      metric: 'distance',
+      target: 10.0,
+      perActivity: true,
+      maxDuration: 3000,
+      period: 'days',
+      days: 10,
+      start: '2030-05-20',
+      end: '2030-06-20',
+    );
+    final body = {
+      'goals': [goal],
+      'activities': [countedOnMac(start, kilometers: 5.25)],
+    };
+    answer = (200, body);
+    final goals = await link.goals();
+    expect(asked.single.$1, 'GET /v1/goals');
+    expect(asked.single.$2, 'Bearer AQID');
+    expect(goals.json, body);
+    final read = goals.goals.single;
+    expect((read.name, read.sport), ('Fast ten', GoalSport.running));
+    expect((read.metric, read.target), (GoalMetric.distance, 10));
+    expect((read.perActivity, read.maxDuration), (true, 3000));
+    expect((read.period, read.days, read.repeats), (GoalPeriod.days, 10, true));
+    expect((read.start, read.end), (dayOf(start), DateTime(2030, 6, 20)));
+    // Within an hour is too slow.
+    expect(goals.progress(start).single.current.value, 0);
+
+    // Not as agreed: that is not a Mac without goals.
+    for (final body in [
+      <String, Object?>{},
+      {
+        'goals': [
+          {...goal, 'view': 'Swimming'},
+        ],
+        'activities': <Object>[],
+      },
+      {
+        'goals': [goalOnMac(metric: 'steps')],
+        'activities': <Object>[],
+      },
+      {
+        'goals': [goalOnMac(start: 'soon')],
+        'activities': <Object>[],
+      },
+    ]) {
+      answer = (200, body);
+      await expectLater(link.goals(), throwsA(isA<MacRefusal>()));
     }
   });
 

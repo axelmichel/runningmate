@@ -3,6 +3,7 @@ import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 
+import '../goals/goals.dart';
 import '../health/health_controller.dart';
 import '../health/health_source.dart';
 import '../health/health_store.dart';
@@ -20,10 +21,17 @@ sealed class SyncOutcome {
 }
 
 class SyncDone extends SyncOutcome {
-  const SyncDone(this.exchanged, [this.details = DetailsMatch.off]);
+  const SyncDone(
+    this.exchanged, {
+    this.details = DetailsMatch.off,
+    this.hasGoals = true,
+  });
 
   final Exchanged exchanged;
   final DetailsMatch details;
+
+  /// Whether the goals are those of the Mac now. Otherwise the last ones stay.
+  final bool hasGoals;
 }
 
 /// How the last match of the details went.
@@ -57,7 +65,7 @@ class SyncFailed extends SyncOutcome {
   const SyncFailed();
 }
 
-/// Knows the paired Mac, exchanges activities with it and matches the details.
+/// Knows the paired Mac, exchanges activities with it, matches the details and gets its goals.
 class MacController extends ChangeNotifier {
   MacController({
     required this.health,
@@ -87,6 +95,10 @@ class MacController extends ChangeNotifier {
   /// The last complete exchange with the paired Mac.
   DateTime? get syncedAt => _syncedAt;
   DateTime? _syncedAt;
+
+  /// The goals of the paired Mac as of the last exchange; none without one.
+  MacGoals get goals => isPaired ? _goals : MacGoals.none;
+  MacGoals _goals = MacGoals.none;
 
   /// How the last exchange since the app started ended. Null before it, and if the iPhone was
   /// locked meanwhile: then it is still to come.
@@ -118,6 +130,7 @@ class MacController extends ChangeNotifier {
     try {
       _mac = await access.keychain.read();
       _syncedAt = await _store.syncedAt();
+      _goals = await _store.goals();
       notifyListeners();
     } on Exception {
       // The keychain can be locked; asked again the next time.
@@ -175,16 +188,19 @@ class MacController extends ChangeNotifier {
     try {
       // First, as the activities can take long.
       final details = await _match(link);
+      final exchanged = await MacSync(
+        source: _source,
+        health: _healthStore,
+        store: _store,
+        link: link,
+        now: health.now,
+        background: background,
+      ).run();
+      // Last, as what was just exchanged counts.
       return SyncDone(
-        await MacSync(
-          source: _source,
-          health: _healthStore,
-          store: _store,
-          link: link,
-          now: health.now,
-          background: background,
-        ).run(),
-        details,
+        exchanged,
+        details: details,
+        hasGoals: await _getGoals(link),
       );
     } finally {
       link.close();
@@ -193,6 +209,23 @@ class MacController extends ChangeNotifier {
       await health.reload();
     }
   });
+
+  /// Stores the goals of the Mac. Returns whether that worked; the activities are exchanged anyway.
+  Future<bool> _getGoals(MacLink link) async {
+    MacGoals goals;
+    try {
+      goals = await link.goals();
+    } on MacUnreachable {
+      return false;
+    } on MacRefusal catch (refusal) {
+      if (refusal.notPaired) rethrow;
+      if (!refusal.isUnknown) return false;
+      goals = MacGoals.none;
+    }
+    await _store.setGoals(goals);
+    _goals = goals;
+    return true;
+  }
 
   /// Lets the details be matched, beginning at once, or stops that: both keep what they have.
   Future<SyncOutcome?> setMatches(bool matches) async {
@@ -220,7 +253,7 @@ class MacController extends ChangeNotifier {
           received: 0,
           deleted: 0,
           failed: 0,
-        ), await _match(link, choices));
+        ), details: await _match(link, choices));
       } finally {
         link.close();
         _matchLink = null;
@@ -314,6 +347,7 @@ class MacController extends ChangeNotifier {
     _forgetMatch();
     _mac = mac;
     _syncedAt = null;
+    _goals = MacGoals.none;
     _outcome = null;
     notifyListeners();
     unawaited(readAndSync());

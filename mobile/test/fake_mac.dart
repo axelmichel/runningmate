@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:runningmate_companion/goals/goals.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/health/same_recording.dart';
 import 'package:runningmate_companion/mac/mac_link.dart';
@@ -33,7 +34,7 @@ class OnMac {
 }
 
 /// The desktop app as ADR-0009 describes it, in memory: it can be found, paired, and exchanges
-/// activities and details. Nothing goes through a network.
+/// activities and details, and hands over its goals. Nothing goes through a network.
 class FakeMac implements MacFinder, MacKeychain {
   FakeMac({this.now = DateTime.now, int seed = 7})
     : certificate = List.filled(32, seed);
@@ -111,7 +112,7 @@ class FakeMac implements MacFinder, MacKeychain {
   /// Called with every request, before it is answered.
   FutureOr<void> Function(String request)? onRequest;
 
-  /// The requests about activities, such as `PUT healthkit/a`.
+  /// The requests of the paired iPhone, such as `PUT healthkit/a`.
   final requests = <String>[];
 
   int openLinks = 0;
@@ -189,6 +190,41 @@ class FakeMac implements MacFinder, MacKeychain {
   void hadDetails(Map<Matched, Object> details) => _details.addAll({
     for (final MapEntry(key: matched, :value) in details.entries)
       matched: (value: value, changed: null),
+  });
+
+  // Goals.
+
+  /// Those that are not archived, each made by [goalOnMac].
+  List<Map<String, Object?>> goals = [];
+
+  /// What counts for them instead of its [activities], each made by [countedOnMac].
+  List<Map<String, Object?>>? counted;
+
+  /// Answers with this status when it is asked for them; 404 as its app is older.
+  int? refusesGoals;
+
+  MacGoals get _goals => MacGoals.fromJson({
+    'goals': goals,
+    'activities': goals.isEmpty
+        ? <Object>[]
+        : counted ??
+              [
+                for (final activity in [
+                  ...activities,
+                ]..sort((a, b) => a.start.compareTo(b.start)))
+                  // Others wait for their route to be drawn.
+                  if (readTcx(activity.tcx).route.isNotEmpty)
+                    countedOnMac(
+                      activity.start,
+                      sport: switch (activity.sport) {
+                        'Running' || 'Walking' => activity.sport,
+                        'Biking' => 'Cycling',
+                        _ => 'All',
+                      },
+                      kilometers: (activity.distanceMeters ?? 0) / 1000,
+                      seconds: activity.duration.inSeconds,
+                    ),
+              ],
   });
 
   // Activities.
@@ -438,11 +474,65 @@ class _Link implements MacLink {
   }
 
   @override
+  Future<MacGoals> goals() async {
+    await _asPaired('GET goals');
+    if (_mac.refusesGoals case final status?) throw MacRefusal(status);
+    return _mac._goals;
+  }
+
+  @override
   void close() {
     if (_isOpen) _mac.openLinks--;
     _isOpen = false;
   }
 }
+
+/// A goal as the desktop app hands it over: 3 runs a week from 2030 on, if nothing else is said.
+Map<String, Object?> goalOnMac({
+  String name = 'Goal',
+  String sport = 'Running',
+  String metric = 'count',
+  num target = 3,
+  bool perActivity = false,
+  int? maxDuration,
+  String period = 'week',
+  int? days,
+  bool repeats = true,
+  String start = '2030-01-01',
+  String? end,
+}) => {
+  'id': 1,
+  'name': name,
+  'view': sport,
+  'spec': {
+    'metric': metric,
+    'target': target,
+    'perActivity': perActivity,
+    'maxDuration': ?maxDuration,
+    'period': period,
+    'days': ?days,
+    'repeat': repeats,
+  },
+  'start': start,
+  'end': end,
+  'archived': false,
+  'created': 0,
+};
+
+/// An activity as it comes with the goals.
+Map<String, Object?> countedOnMac(
+  DateTime start, {
+  String sport = 'Running',
+  num kilometers = 5,
+  int seconds = 3600,
+  num climbed = 50,
+}) => {
+  'view': sport,
+  'date': start.millisecondsSinceEpoch ~/ 1000,
+  'distance': kilometers,
+  'duration': seconds,
+  'elevation': climbed,
+};
 
 /// A recording as the desktop app hands it over: some points with a position, altitude and heart
 /// rate.

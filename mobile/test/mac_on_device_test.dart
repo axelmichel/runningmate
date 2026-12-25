@@ -3,15 +3,18 @@ import 'dart:io';
 import 'package:bonsoir/bonsoir.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:runningmate_companion/goals/goals.dart';
 import 'package:runningmate_companion/health/health_store.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/mac/mac_link.dart';
 import 'package:runningmate_companion/mac/mac_on_device.dart';
+import 'package:runningmate_companion/mac/mac_store.dart';
 import 'package:runningmate_companion/profile/profile.dart';
 import 'package:runningmate_companion/profile/profile_store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'fake_health.dart';
+import 'fake_mac.dart';
 
 /// What the app uses on the iPhone, as far as it can be tested without one.
 void main() {
@@ -157,5 +160,17 @@ void main() {
     expect((await profile.read(start)).isEmpty, isTrue);
     await profile.save(Profile(today: start, entered: {Detail.weight: 70.5}));
     expect((await profile.read(start))[Detail.weight], 70.5);
+    // And the goals of the Mac.
+    final mac = MacStore(store);
+    expect((await mac.goals()).goals, isEmpty);
+    await mac.setGoals(
+      MacGoals.fromJson({
+        'goals': [goalOnMac(name: 'Three runs')],
+        'activities': [countedOnMac(start)],
+      }),
+    );
+    final goals = await mac.goals();
+    expect(goals.goals.single.name, 'Three runs');
+    expect(goals.progress(start).single.current.value, 1);
   });
 }

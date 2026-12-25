@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../goals/goals.dart';
 import '../health/model.dart';
 import '../profile/matching.dart';
 
@@ -111,6 +112,9 @@ abstract interface class MacLink {
   Future<Map<Matched, Said>> details();
   Future<void> changeDetails(Map<Matched, DetailChange> changes);
 
+  /// The goals the user set on the Mac, with the activities that count.
+  Future<MacGoals> goals();
+
   void close();
 }
 
@@ -133,6 +137,9 @@ class MacRefusal implements Exception {
 
   /// This iPhone is not, or no longer, paired.
   bool get notPaired => status == 401;
+
+  /// The Mac does not have it. Its app can be too old to know the request.
+  bool get isUnknown => status == 404;
 
   /// Another iPhone is paired.
   bool get taken => status == 409;

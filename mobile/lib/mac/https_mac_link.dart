@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
+import '../goals/goals.dart';
 import '../health/model.dart';
 import '../profile/matching.dart';
 import 'mac_link.dart';
@@ -268,6 +269,10 @@ class HttpsMacLink implements MacLink {
       },
     ),
   );
+
+  @override
+  Future<MacGoals> goals() async =>
+      _parsed(await _successful(_request('GET', ['goals'])), MacGoals.fromJson);
 
   @override
   void close() {

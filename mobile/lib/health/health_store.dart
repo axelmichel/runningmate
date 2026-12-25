@@ -58,7 +58,7 @@ class HealthStore {
         ),
       );
 
-  static const version = 5;
+  static const version = 6;
 
   final Future<Database> Function() _open;
   final DateTime Function() now;
@@ -118,7 +118,12 @@ class HealthStore {
         await _createCourses(transaction);
         await _createProfile(transaction);
         await _createSummaries(transaction);
+        await _createGoals(transaction);
       });
+
+  /// The goals of the paired Mac in one row, as it sent them, see `mac/mac_store.dart`.
+  static Future<void> _createGoals(DatabaseExecutor database) =>
+      database.execute('CREATE TABLE mac_goals (json TEXT NOT NULL)');
 
   /// The [Summary] of each activity, as JSON. It is gone as soon as something of the activity
   /// changes that it was made from, or the activity is deleted.
@@ -229,12 +234,13 @@ class HealthStore {
   }
 
   /// Version 2 adds what the exchange with the Mac needs, version 3 the course of a day,
-  /// version 4 the profile, version 5 the summaries. sqflite runs this in a transaction.
+  /// version 4 the profile, version 5 the summaries, version 6 the goals of the Mac. sqflite runs this in a transaction.
   static Future<void> upgrade(Database database, int from, int to) async {
     if (from < 2) await _addExchange(database);
     if (from < 3) await _createCourses(database);
     if (from < 4) await _createProfile(database);
     if (from < 5) await _createSummaries(database);
+    if (from < 6) await _createGoals(database);
   }
 
   static Future<void> _addExchange(Database database) async {

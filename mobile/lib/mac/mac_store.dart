@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:sqflite/sqflite.dart';
 
+import '../goals/goals.dart';
 import '../health/health_store.dart';
 import '../health/model.dart';
 import '../health/same_recording.dart';
@@ -75,10 +77,27 @@ class MacStore {
         }
       });
 
+  /// The goals the paired Mac had at the last exchange.
+  Future<MacGoals> goals() async =>
+      switch ((await (await _database).query('mac_goals')).firstOrNull) {
+        {'json': final String json} => MacGoals.fromJson(
+          jsonDecode(json) as Map<String, dynamic>,
+        ),
+        _ => MacGoals.none,
+      };
+
+  Future<void> setGoals(MacGoals goals) async {
+    final batch = (await _database).batch()
+      ..delete('mac_goals')
+      ..insert('mac_goals', {'json': jsonEncode(goals.json)});
+    await batch.commit(noResult: true);
+  }
+
   /// Forgets what the Mac has: the next one to be paired can be another. The activities stay, and
   /// so does what was deleted.
   Future<void> forget() async {
     final batch = (await _database).batch()
+      ..delete('mac_goals')
       ..delete(
         'state',
         where: 'name IN (?, ?)',
