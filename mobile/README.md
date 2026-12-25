@@ -1,9 +1,8 @@
 # RunningMate companion
 
 The iPhone app beside [RunningMate](../README.md). It reads Apple Health, where the Apple Watch and
-many other apps write, exchanges activities and your details with RunningMate on the Mac, gets your goals
-from there, and shows in
-English or German:
+many other apps write, and [Garmin Connect](#providers), exchanges activities and your details with
+RunningMate on the Mac, gets your goals from there, and shows in English or German:
 
 - the activities by day, week or month, each with its totals:
   - **Month**: a calendar with a circle per active day, larger the longer the distance.
@@ -23,8 +22,8 @@ English or German:
   [desktop app](../docs/metrics/activity-data.md#elevation-gain). Pace and speed are the distance
   over the duration in Apple Health, which leaves pauses out; the desktop app
   [calculates them differently](../docs/metrics/pace.md#values-of-an-activity). **Synced with**
-  says where it comes from and when it was exchanged with the Mac, or why not. **Connect**
-  at Garmin Connect and Strava is there as designed but does nothing yet,
+  says where it comes from, when it was exchanged with the Mac, or why not, and the same for each
+  [provider](#providers) that is connected or has the activity,
 - the [**Map**](#map) of an activity, with **Open map**,
 - the **Analysis** of an activity: elevation, heart rate and pace above each other on one axis, the
   time in the heart rate zones, the training effect and the fitness trend. A finger moves one line
@@ -80,10 +79,9 @@ English or German:
   for each day, of the last 14 for weight and VO2max, over 1 to 12 months, above the kilometres run and
   walked per week,
 - the **Connections**: the [paired Mac](#with-the-mac) with the last sync, then
-  **Apple Health**, which is connected from the start, and under **Add** the
-  providers Garmin Connect and Strava. Tapping a provider shows what is transferred with it; its
-  switches, sports, date and **Sign in** are there as designed but do nothing yet, and so are
-  **Choose** for TCX and GPX files. Apple Health has a tick once something from it was read. Its row
+  **Apple Health**, which is connected from the start, and the [providers](#providers) you signed in to, and
+  under **Add** the others. Tapping a provider shows what is transferred with it. Strava is there as designed but
+  does nothing yet, and so is **Choose** for TCX and GPX files. Apple Health has a tick once something from it was read. Its row
   says that access is or may be missing, and opens the settings of iOS instead, when Apple Health
   reports it, when everything was read and there was nothing, or when what was read before is not
   found any more (no activity of the last 30 days, or a whole kind of daily value),
@@ -121,7 +119,8 @@ until there is another one. If the iPhone is locked while the app reads, it goes
 shown again. After any other failed read a message says why; pull down to try again.
 
 It asks for birthday and sex only when you let it [fill in the settings](#settings) from Apple Health.
-It only asks for read access, and sends activities and details only to the Mac you pair. If you allow the
+It only asks for read access. It sends activities and details to the Mac you pair, and activities to a
+[provider](#providers) only if you turn on **Export** there. If you allow the
 [map](#map), its provider sees which area you look at. If nothing
 shows up or a kind is missing, allow the access in the Health app: profile picture > Privacy > Apps >
 RunningMate. (iOS does not tell apps what was denied.) The row under **Connections** names the way in
@@ -180,6 +179,31 @@ begin with the suggestion of the desktop app; without maximum heart rate and bir
 **Delete all details** asks first. It also deletes your own limits and turns off filling in. If the
 details were matched with the Mac, they disappear there, too, with the next sync; the question says so.
 
+## Providers
+Under **Connections**, tap **Garmin Connect** and then **Sign in at Garmin Connect**. That opens Garmin's own
+page: the app does not see your password, and keeps what it gets for the login only in the keychain of this iPhone
+([ADR-0012](../docs/adr/0012-garmin-login-on-garmins-page.md)). From then on activities are exchanged when the app
+opens or comes back from the background, and with **Sync now** or the button beside the title.
+
+- **Import** is on, **Export** is off until you turn it on. Both only apply to the sports you pick (running, cycling, walking
+  with hiking) and to activities since the date you pick, 30 days before you signed in unless you change it.
+  Other sports are not transferred.
+- The same recording from several places is there once, by the same rule as [with the Mac](#with-the-mac); **Synced with** names
+  them all. The version with route and heart rate stays, then one with a route, then one with heart rate, else the
+  one that was there first. A version the Mac has is not replaced. What Garmin's own app writes to Apple Health is
+  left out if Garmin has the activity here, also with another distance if it starts within a minute.
+- If you turn on the import or a sport later, everything since the date follows, also better versions of what is
+  here from Apple Health.
+- An activity is never uploaded to where it came from or already is, nor if Garmin's own app wrote it to Apple
+  Health. Of two versions in Apple Health one is uploaded. One without a route waits a day, as the watch can write
+  it later.
+- What you delete in Apple Health or on the Mac does not come back from a provider. If you delete an activity in
+  Apple Health, it goes here, too, even if the version shown is the one from Garmin. It stays at Garmin.
+- Garmin does not offer this officially. If something works differently there, the row says **Unavailable at the
+  moment** and its screen the step that failed. Everything else goes on. What failed is tried again with the next sync,
+  except an upload Garmin could not use.
+- **Sign out** keeps the activities on both sides, and resets what you picked.
+
 ## With the Mac
 **Connections > Pair** shows a code to enter on the Mac;
 [Sync](../docs/ui/sync.md#iphone) describes both sides. From then on both exchange activities
@@ -188,7 +212,7 @@ app opens or comes back from the background, with the button beside the title, a
 or by pulling down under **Connections**. The button then says what happened, such as
 "3 sent to the Mac, 2 received". Without the Mac everything else works as before.
 
-- Activities from Apple Health go to the Mac as TCX files with route and heart rate, all of them the
+- Activities from Apple Health and the [providers](#providers) go to the Mac as TCX files with route and heart rate, all of them the
   first time. Without a route, a run, ride, walk or hike waits on the Mac for one to be drawn; other
   sports are not sent.
 - Activities the iPhone does not have come from the Mac and are shown like the others. They are not
@@ -272,12 +296,21 @@ Local Network.
   the numbers of the desktop app for made-up activities. `trackpoints.dart`: the points the Mac gets of an
   activity, which all of this starts from; `recording.dart`: what is made of them.
   `summary_reader.dart` finds what the earlier activities add.
-- `lib/providers.dart`: the providers of activities. The connections and the screen of each are made
-  from this list, so another one needs only an entry there.
+- `lib/providers.dart`: the providers of activities. The connections, the screen of each and the exchange are
+  made from this list, so another one needs only an entry there and a class for its requests
+  ([ADR-0010](../docs/adr/0010-provider-interface.md)).
+- `lib/providers/provider_service.dart`: what such a class has to do, and how it can fail. `garmin/` is the one
+  for Garmin Connect; it makes the requests of `garmin/client.rs` and `oauth1.rs` of the desktop app, so a change there belongs
+  here, too. `test/fake_provider.dart` is the test provider, in memory.
+- `lib/providers/provider_sync.dart`: one exchange with a provider. `provider_store.dart`: what it keeps in the
+  database, and what is a duplicate or deleted; `provider_controller.dart`: which ones are connected, the order,
+  and how the last exchange went. `sign_in_page.dart` shows the page of a provider with
+  `ios/Runner/SignInPage.swift`; `web_requests.dart` has the requests, `provider_on_device.dart` the keychain.
 - `lib/health/health_source.dart`: the interface to Apple Health. `health_kit_source.dart`
   implements it with the [health](https://pub.dev/packages/health) plugin, `test/fake_health.dart`
   in memory. Tests keep the database in memory too, with the SQLite of the system.
-- `lib/health/same_recording.dart`: when two activities are the same recording.
+- `lib/health/same_recording.dart`: when two activities are the same recording. `health_reader.dart` says which
+  version is the more complete one.
 - `lib/profile/profile.dart`: the details and all their rules: limits, what Apple Health fills, what is
   missing for the zones. `zones.dart` calculates the zones as `resolve_zones` in `db/users.rs` of the
   desktop app does; a change there belongs here, too, and so do limits changed in `validation.ts`.
