@@ -215,15 +215,17 @@ class ZoneBar extends StatelessWidget {
   }
 }
 
-/// Says so if [change] could not be stored.
-Future<void> saying(BuildContext context, Future<void> change) async {
+/// Says so if [change] could not be stored. Returns whether it was.
+Future<bool> saying(BuildContext context, Future<void> change) async {
   final messenger = ScaffoldMessenger.of(context);
   final failed = Texts.of(context).notSaved;
   try {
     await change;
+    return true;
   } on Exception {
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(failed)));
+    return false;
   }
 }

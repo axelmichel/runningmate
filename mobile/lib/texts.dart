@@ -479,6 +479,14 @@ class Texts {
       'Sign-in expired',
       'Anmeldung abgelaufen',
     ),
+    ProviderProblem.keyRefused => _text(
+      'Client ID or secret refused',
+      'Client-ID oder Secret abgelehnt',
+    ),
+    ProviderProblem.permissionMissing => _text(
+      'Permission missing',
+      'Berechtigung fehlt',
+    ),
     ProviderProblem.incomplete => _text(
       'Not everything was transferred',
       'Nicht alles übertragen',
@@ -505,6 +513,17 @@ class Texts {
     ProviderProblem.signInExpired => _text(
       'Your sign-in at $name no longer counts. Sign in again to go on syncing.',
       'Deine Anmeldung bei $name gilt nicht mehr. Melde dich neu an, um weiter abzugleichen.',
+    ),
+    ProviderProblem.keyRefused => _text(
+      '$name does not accept the client ID or secret. Sign in again and enter both anew.',
+      '$name nimmt die Client-ID oder das Secret nicht an. Melde dich neu an und gib beides noch '
+          'einmal ein.',
+    ),
+    ProviderProblem.permissionMissing => _text(
+      'RunningMate may not do everything at $name that syncing needs. Sign in again and leave all '
+          'boxes ticked there.',
+      'RunningMate darf bei $name nicht alles, was der Abgleich braucht. Melde dich neu an und '
+          'lass dort alle Häkchen gesetzt.',
     ),
     ProviderProblem.incomplete => _text(
       'Some activities could not be transferred, the others were.',
@@ -549,6 +568,32 @@ class Texts {
   );
   String signInAt(String name) =>
       _text('Sign in at $name', 'Bei $name anmelden');
+
+  String ownAppAt(String name) =>
+      _text('Your app at $name', 'Deine App bei $name');
+  String ownAppHint(String name, String domain) => _text(
+    '$name asks for an app of your own. Create one on its page, with “$domain” as the '
+        'Authorization Callback Domain. Then enter its client ID and client secret here.',
+    '$name verlangt eine eigene App. Lege sie auf der Seite von $name an, mit „$domain“ als '
+        'Authorization Callback Domain. Gib danach hier ihre Client-ID und ihr Client-Secret ein.',
+  );
+  String openPageOf(String name) =>
+      _text('Open the page of $name', 'Seite von $name öffnen');
+  String get clientId => _text('Client ID', 'Client-ID');
+  String get clientSecret => _text('Client secret', 'Client-Secret');
+  String get enterBoth => _text(
+    'Enter both the client ID and the client secret.',
+    'Gib die Client-ID und das Client-Secret ein.',
+  );
+  String get keyStaysHere => _text(
+    'Both are kept in the keychain of this iPhone, and are only sent to sign in and stay signed in.',
+    'Beides liegt im Schlüsselbund dieses iPhones und wird nur gesendet, um dich anzumelden und '
+        'angemeldet zu halten.',
+  );
+  String get keyStaysAfterSignOut => _text(
+    'The client ID and secret stay in the keychain until you remove them.',
+    'Client-ID und Secret bleiben im Schlüsselbund, bis du sie entfernst.',
+  );
 
   String get pairTitle => _text('Pair with the Mac', 'Mit dem Mac koppeln');
   String get enterCode => _text(

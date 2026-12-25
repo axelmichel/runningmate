@@ -17,6 +17,7 @@ import '../widgets/name_and_detail.dart';
 import '../theme/screen_title.dart';
 import '../widgets/sport_icon.dart';
 import '../widgets/without_function.dart';
+import 'key_sheet.dart';
 import 'settings_parts.dart';
 import 'since_sheet.dart';
 
@@ -61,8 +62,36 @@ class ProviderScreen extends StatelessWidget {
   void _change(BuildContext context, TransferSettings settings) =>
       unawaited(saying(context, providers.change(provider, settings)));
 
-  Future<void> _signIn() async {
+  /// Whether the button of the screen signs in; else it syncs.
+  bool get _signsIn {
+    final state = providers.stateOf(provider);
+    return !state.isConnected || (state.problem?.asksForSignIn ?? false);
+  }
+
+  /// Asks for the key of the user's own app first, if that is needed.
+  Future<void> _signIn(BuildContext context) async {
+    if (await providers.asksForKey(provider)) {
+      if (!context.mounted || !await _enterKey(context)) return;
+    }
     if (await providers.connect(provider)) await sync();
+  }
+
+  /// Returns whether a key was entered and stored.
+  Future<bool> _enterKey(BuildContext context) async {
+    final change = await KeySheet.open(
+      context,
+      provider,
+      providers.stateOf(provider),
+    );
+    if (change == null || !context.mounted) return false;
+    final key = change.key;
+    final isStored = await saying(
+      context,
+      key == null
+          ? providers.removeKey(provider)
+          : providers.enterKey(provider, key),
+    );
+    return key != null && isStored;
   }
 
   /// Asks first, and says if it did not work.
@@ -75,7 +104,12 @@ class ProviderScreen extends StatelessWidget {
         // Large text does not fit a small iPhone.
         scrollable: true,
         title: Text(texts.signOutTitle(provider.name)),
-        content: Text(texts.signOutHint(provider.name)),
+        content: Text(
+          [
+            texts.signOutHint(provider.name),
+            if (provider.ownApp != null) texts.keyStaysAfterSignOut,
+          ].join(' '),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -148,12 +182,14 @@ class ProviderScreen extends StatelessWidget {
     // Apple Health is always read.
     final canChange = provider.signsIn && _canConnect;
     final directions = [
-      if (provider.canImport)
+      if (provider.canImport || provider.importIsToCome)
         (
           texts.import,
           texts.importFrom(provider.name),
           settings.imports,
-          (bool isOn) => settings.copyWith(imports: isOn),
+          provider.canImport
+              ? (bool isOn) => settings.copyWith(imports: isOn)
+              : null,
         ),
       if (provider.canExport)
         (
@@ -230,7 +266,7 @@ class ProviderScreen extends StatelessWidget {
                         Expanded(child: NameAndDetail(name, detail)),
                         AppSwitch(
                           value: isOn,
-                          onChanged: canChange
+                          onChanged: canChange && turned != null
                               ? (isOn) => _change(context, turned(isOn))
                               : null,
                         ),
@@ -322,6 +358,18 @@ class ProviderScreen extends StatelessWidget {
               ),
             ),
           ),
+          if (state.keyId case final id? when _signsIn)
+            AppCard(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: SettingsRow(
+                texts.clientId,
+                value: id,
+                isFirst: true,
+                onTap: state.isBusy
+                    ? null
+                    : () => unawaited(_enterKey(context)),
+              ),
+            ),
           if (problem != null)
             Semantics(
               liveRegion: true,
@@ -343,10 +391,9 @@ class ProviderScreen extends StatelessWidget {
           const Spacer(),
           if (!_canConnect)
             WithoutFunction(child: _Button(texts.signInAt(provider.name)))
-          else if (!state.isConnected ||
-              problem == ProviderProblem.signInExpired)
+          else if (_signsIn)
             _Tappable(
-              onTap: state.isBusy ? null : _signIn,
+              onTap: state.isBusy ? null : () => _signIn(context),
               child: _Button(texts.signInAt(provider.name)),
             )
           else

@@ -210,7 +210,7 @@ class _ConnectionsCardsState extends State<ConnectionsCards> {
                 widget.health.now(),
               )
             : texts.nothingTransferred,
-        trailing: problem == ProviderProblem.signInExpired
+        trailing: problem?.asksForSignIn ?? false
             ? _Action(texts.signIn)
             : problem == null
             ? SyncedMark(texts.connected)

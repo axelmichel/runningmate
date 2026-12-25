@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../health/health_reader.dart';
 import '../health/health_source.dart';
 import '../health/health_store.dart';
@@ -6,6 +8,7 @@ import '../health/same_recording.dart';
 import '../mac/mac_sync.dart' show Background;
 import '../mac/tcx.dart';
 import '../providers.dart';
+import 'fit.dart';
 import 'provider_service.dart';
 import 'provider_store.dart';
 
@@ -209,13 +212,8 @@ class ProviderSync {
   }
 
   /// The recording; null if it has none, as an activity that was entered by hand.
-  Future<Track?> _load(RemoteActivity remote) async {
-    final tcx = await _service.load(_credentials, remote.id);
-    if (!tcx.contains('<TrainingCenterDatabase')) {
-      throw const ProviderRefusal('no TCX file', isFinal: false);
-    }
-    return _read(background, tcx);
-  }
+  Future<Track?> _load(RemoteActivity remote) async =>
+      _read(background, await _service.load(_credentials, remote.id));
 
   /// Uploads what the provider does not have, if that is wanted. Needs an [import] before, which
   /// notes what it has, and Apple Health to be read since.
@@ -276,10 +274,5 @@ class ProviderSync {
 Future<String> _write(Background background, Workout activity) =>
     background(() => writeTcx(activity));
 
-Future<Track?> _read(Background background, String tcx) => background(() {
-  try {
-    return readTcx(tcx);
-  } on FormatException {
-    return null;
-  }
-});
+Future<Track?> _read(Background background, Uint8List file) =>
+    background(() => readRecording(file));

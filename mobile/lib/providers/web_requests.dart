@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'provider_service.dart';
 
@@ -14,6 +15,69 @@ typedef WebRequest = Future<WebAnswer> Function(
   Map<String, String> headers,
   List<int>? body,
 });
+
+/// What an answer with an unexpected status means for the whole exchange. [step] says where.
+ProviderFailure unexpectedAnswer(String step, WebAnswer answer) =>
+    // Too slow, too many requests, or trouble at the provider that passes.
+    const [408, 429].contains(answer.status) || answer.status >= 500
+    ? ProviderUnreachable('$step: HTTP ${answer.status}')
+    : ProviderUnavailable('$step: HTTP ${answer.status}');
+
+/// The fields of an answer; one that is not as expected means that the provider changed something.
+T readAnswer<T>(
+  String step,
+  WebAnswer answer,
+  T Function(dynamic) read, {
+  Object? Function(String body) decode = jsonDecode,
+}) {
+  try {
+    return read(decode(answer.body));
+  } on FormatException {
+    throw ProviderUnavailable('$step: unknown answer');
+    // ignore: avoid_catching_errors, a missing or different field, or a page instead of fields
+  } on Error {
+    throw ProviderUnavailable('$step: unknown answer');
+  }
+}
+
+/// The JSON in [text]; null if it is none.
+Object? jsonOf(String text) {
+  try {
+    return jsonDecode(text);
+  } on FormatException {
+    return null;
+  }
+}
+
+/// 32 random digits nobody can guess.
+String randomHex() {
+  final random = Random.secure();
+  return [
+    for (var i = 0; i < 16; i++)
+      random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ].join();
+}
+
+/// A form with [fields] and a [file], and its content type.
+({String type, List<int> body}) formWithFile(
+  ({String name, String content}) file, {
+  Map<String, String> fields = const {},
+}) {
+  final boundary = 'runningmate-${randomHex()}';
+  final parts = [
+    for (final MapEntry(:key, :value) in fields.entries)
+      'Content-Disposition: form-data; name="$key"\r\n\r\n$value',
+    'Content-Disposition: form-data; name="file"; filename="${file.name}"\r\n'
+        'Content-Type: application/octet-stream\r\n\r\n${file.content}',
+  ];
+  return (
+    type: 'multipart/form-data; boundary=$boundary',
+    body: utf8.encode(
+      '${[for (final part in parts) '--$boundary\r\n$part\r\n'].join()}'
+      '--$boundary--\r\n',
+    ),
+  );
+}
 
 /// The real one: HTTP requests from the iPhone to the provider, without anyone between.
 class HttpRequests {

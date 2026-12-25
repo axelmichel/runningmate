@@ -7,6 +7,8 @@ import 'package:runningmate_companion/health/health_source.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/main.dart';
 import 'package:runningmate_companion/providers.dart';
+import 'package:runningmate_companion/providers/garmin/garmin_connect.dart';
+import 'package:runningmate_companion/providers/strava/strava.dart';
 import 'package:runningmate_companion/screens/provider_screen.dart';
 import 'package:runningmate_companion/widgets/app_back_button.dart';
 import 'package:runningmate_companion/widgets/app_switch.dart';
@@ -297,6 +299,25 @@ void main() {
       canExport: true,
     );
 
+    // One that cannot be connected yet.
+    const later = ActivityProvider(
+      id: 'later',
+      name: 'Later',
+      icon: LineIcons.folder,
+      canImport: true,
+      canExport: true,
+    );
+
+    test('has a module for each one signs in to', () {
+      expect(
+        {
+          for (final provider in activityProviders)
+            if (provider.signsIn) provider.id: provider.service?.call(),
+        },
+        {'garmin': isA<GarminConnect>(), 'strava': isA<Strava>()},
+      );
+    });
+
     testWidgets('has connected ones on top and the others below', (
       tester,
     ) async {
@@ -323,7 +344,8 @@ void main() {
       await open(tester, providers: [...activityProviders, other, outOnly]);
       expect(find.text('Example'), findsOneWidget);
       expect(find.text('Import'), findsOneWidget);
-      expect(find.text('Export'), findsOneWidget);
+      // Strava and it.
+      expect(find.text('Export'), findsNWidgets(2));
       await tester.tap(find.text('Example'));
       await tester.pumpAndSettle();
       expect(find.text('Connect Example'), findsOneWidget);
@@ -353,12 +375,12 @@ void main() {
         'en',
         [
           'Connections',
-          'Connect Strava',
+          'Connect Later',
           'Choose what is transferred.',
           'Import',
-          'Get new activities from Strava',
+          'Get new activities from Later',
           'Export',
-          'Upload activities to Strava',
+          'Upload activities to Later',
           'Sports',
           'Running',
           'Cycling',
@@ -366,20 +388,20 @@ void main() {
           'Activities since',
           'Apr 20, 2030',
           'RunningMate detects duplicate activities by start and distance. You only enter your '
-              'password at Strava.',
-          'Sign in at Strava',
+              'password at Later.',
+          'Sign in at Later',
         ],
       ),
       (
         'de',
         [
           'Verbindungen',
-          'Strava verbinden',
+          'Later verbinden',
           'Wähle, was übertragen wird.',
           'Import',
-          'Neue Aktivitäten aus Strava holen',
+          'Neue Aktivitäten aus Later holen',
           'Export',
-          'Aktivitäten zu Strava hochladen',
+          'Aktivitäten zu Later hochladen',
           'Sportarten',
           'Laufen',
           'Radfahren',
@@ -387,8 +409,8 @@ void main() {
           'Aktivitäten seit',
           '20.04.2030',
           'Doppelte Aktivitäten erkennt RunningMate an Start und Distanz. Dein Passwort gibst du '
-              'nur bei Strava ein.',
-          'Bei Strava anmelden',
+              'nur bei Later ein.',
+          'Bei Later anmelden',
         ],
       ),
     ]) {
@@ -396,8 +418,12 @@ void main() {
         tester,
       ) async {
         final semantics = tester.ensureSemantics();
-        await open(tester, language: language);
-        await tester.tap(find.text('Strava'));
+        await open(
+          tester,
+          language: language,
+          providers: [...activityProviders, later],
+        );
+        await tester.tap(find.text('Later'));
         await tester.pumpAndSettle();
         final screen = find.byType(ProviderScreen);
         for (final text in texts) {

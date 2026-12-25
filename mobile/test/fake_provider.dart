@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:runningmate_companion/health/health_store.dart';
 import 'package:runningmate_companion/health/model.dart';
@@ -12,10 +14,17 @@ import 'fake_health.dart';
 
 /// The provider for tests: it keeps its activities in memory and needs no network.
 class FakeProvider implements ProviderService {
-  FakeProvider({this.id = 'test', this.name = 'Test provider'});
+  FakeProvider({
+    this.id = 'test',
+    this.name = 'Test provider',
+    this.canImport = true,
+    this.ownApp,
+  });
 
   final String id;
   final String name;
+  final bool canImport;
+  final OwnApp? ownApp;
 
   /// The bundle identifier of its app.
   String get app => 'com.example.$id';
@@ -24,14 +33,18 @@ class FakeProvider implements ProviderService {
     id: id,
     name: name,
     icon: LineIcons.folder,
-    canImport: true,
+    canImport: canImport,
     canExport: true,
     healthApps: {app},
+    ownApp: ownApp,
     service: () => this,
   );
 
   final activities = <RemoteActivity>[];
   final files = <String, String>{};
+
+  /// Recordings that are no text; they come before [files].
+  final fits = <String, Uint8List>{};
 
   /// What was uploaded, by its name.
   final uploads = <String, String>{};
@@ -41,6 +54,9 @@ class FakeProvider implements ProviderService {
 
   /// What the user does on its page: these credentials, null to leave it, or an error.
   Object? login = 'secret';
+
+  /// The keys it was asked to log in with.
+  final keys = <ProviderKey?>[];
 
   /// Thrown by every request but the login.
   Exception? error;
@@ -103,7 +119,8 @@ class FakeProvider implements ProviderService {
   }
 
   @override
-  Future<String?> logIn() async {
+  Future<String?> logIn([ProviderKey? key]) async {
+    keys.add(key);
     requests.add('log in');
     await onRequest?.call('log in');
     return switch (login) {
@@ -128,10 +145,10 @@ class FakeProvider implements ProviderService {
   }
 
   @override
-  Future<String> load(String credentials, String id) async {
+  Future<Uint8List> load(String credentials, String id) async {
     await _asked(credentials, 'load $id');
     if (refuses[id] case final error?) throw error;
-    return files[id]!;
+    return fits[id] ?? utf8.encode(files[id]!);
   }
 
   @override
@@ -180,13 +197,19 @@ class FakeProviderKeychain implements ProviderKeychain {
   final stored = <String, String>{};
   Exception? error;
 
+  /// Waited for before something is written.
+  Future<void> Function()? onWrite;
+
   @override
   Future<String?> read(String provider) async =>
       error == null ? stored[provider] : throw error!;
 
   @override
-  Future<void> write(String provider, String credentials) async =>
-      error == null ? stored[provider] = credentials : throw error!;
+  Future<void> write(String provider, String credentials) async {
+    await onWrite?.call();
+    if (error case final error?) throw error;
+    stored[provider] = credentials;
+  }
 
   @override
   Future<void> delete(String provider) async =>

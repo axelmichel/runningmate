@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
@@ -12,6 +13,7 @@ import '../providers.dart';
 import 'provider_service.dart';
 import 'provider_store.dart';
 import 'provider_sync.dart';
+import 'web_requests.dart' show jsonOf;
 
 /// Why the last exchange with a provider, or the login there, did not work.
 enum ProviderProblem {
@@ -23,11 +25,23 @@ enum ProviderProblem {
   /// One has to log in again.
   signInExpired,
 
+  /// The client ID or secret of the user's own app there is not accepted.
+  keyRefused,
+
+  /// The user did not allow everything at the login.
+  permissionMissing,
+
   /// Some activities could not be transferred; the others were.
   incomplete,
 
   /// Something on the iPhone, such as its keychain.
-  failed,
+  failed;
+
+  /// Whether only another login helps.
+  bool get asksForSignIn => switch (this) {
+    signInExpired || keyRefused || permissionMissing => true,
+    unreachable || unavailable || incomplete || failed => false,
+  };
 }
 
 /// What an activity has to do with a provider that is not its source.
@@ -46,6 +60,7 @@ enum AtProvider {
 /// What is known of a provider.
 class ProviderState {
   String? _credentials;
+  ProviderKey? _key;
   ProviderRow? _row;
   ProviderProblem? _problem;
   String? _reason;
@@ -53,6 +68,9 @@ class ProviderState {
 
   /// Whether the user logged in there, also if that expired.
   bool get isConnected => _credentials != null;
+
+  /// The client ID of the user's own app there; null as long as none was entered.
+  String? get keyId => _key?.id;
 
   /// What went wrong the last time since the app started, null if nothing did.
   ProviderProblem? get problem => _problem;
@@ -102,8 +120,21 @@ class ProviderController extends ChangeNotifier {
     for (final provider in providers) provider.id: ProviderState(),
   };
   late final _services = {
-    for (final provider in providers) provider.id: ?provider.service?.call(),
+    for (final provider in providers) provider.id: ?_serviceOf(provider),
   };
+
+  ProviderService? _serviceOf(ActivityProvider provider) {
+    final service = provider.service?.call();
+    if (service is RenewsCredentials) {
+      service.onRenewed = (credentials, renewed) async {
+        // Not if it was disconnected meanwhile.
+        if (identical(stateOf(provider)._credentials, credentials)) {
+          await _keychain.write(provider.id, renewed);
+        }
+      };
+    }
+    return service;
+  }
 
   /// The bundle identifiers of the providers' apps, with the ID of the provider.
   static Map<String, String> appsOf(List<ActivityProvider> providers) => {
@@ -130,7 +161,8 @@ class ProviderController extends ChangeNotifier {
   /// What is transferred; before a choice what the design begins with.
   TransferSettings settingsOf(ActivityProvider provider) =>
       stateOf(provider)._row?.settings ??
-      TransferSettings.initial(health.now());
+      TransferSettings.initial(health.now())
+          .copyWith(imports: provider.canImport);
 
   /// What [activity] has to do with [provider]; null if that is neither connected nor has it, so
   /// that there is nothing to say.
@@ -170,10 +202,15 @@ class ProviderController extends ChangeNotifier {
     try {
       if (_services.isEmpty) return;
       final rows = await _store.all();
-      for (final id in _services.keys) {
-        _states[id]!
+      for (final provider in providers) {
+        final id = provider.id;
+        if (!canConnect(provider)) continue;
+        final state = stateOf(provider)
           .._row ??= rows[id]
           .._credentials ??= await _keychain.read(id);
+        if (provider.ownApp == null) continue;
+        final key = await _keychain.read(ProviderKeychain.keyOf(id));
+        state._key ??= key == null ? null : _readKey(key);
       }
       notifyListeners();
     } on Exception {
@@ -181,6 +218,46 @@ class ProviderController extends ChangeNotifier {
       _opening = null;
     }
   }();
+
+  static ProviderKey? _readKey(String stored) => switch (jsonOf(stored)) {
+    {'id': final String id, 'secret': final String secret} => (
+      id: id,
+      secret: secret,
+    ),
+    _ => null,
+  };
+
+  /// Whether the user has to enter the key of their own app at [provider] before logging in: there is
+  /// none, or it was refused.
+  Future<bool> asksForKey(ActivityProvider provider) async {
+    if (provider.ownApp == null) return false;
+    await open();
+    final state = stateOf(provider);
+    return state._key == null || state.problem == ProviderProblem.keyRefused;
+  }
+
+  /// Stores the key of the user's own app. It counts from the next login on.
+  Future<void> enterKey(ActivityProvider provider, ProviderKey key) async {
+    await _keychain.write(
+      ProviderKeychain.keyOf(provider.id),
+      jsonEncode({'id': key.id, 'secret': key.secret}),
+    );
+    final state = stateOf(provider).._key = key;
+    if (state.problem == ProviderProblem.keyRefused) {
+      state._fail(state.isConnected ? ProviderProblem.signInExpired : null);
+    }
+    notifyListeners();
+  }
+
+  /// Forgets the key. The credentials of a login contain it, too, until [disconnect].
+  Future<void> removeKey(ActivityProvider provider) async {
+    final state = stateOf(provider);
+    await _keychain.delete(ProviderKeychain.keyOf(provider.id));
+    state
+      .._key = null
+      .._fail(null);
+    notifyListeners();
+  }
 
   /// Lets the user log in on the page of [provider]. Returns whether that worked; if not and the
   /// user did not just leave the page, its state says why.
@@ -191,7 +268,7 @@ class ProviderController extends ChangeNotifier {
     return _busyWith(state, () async {
       try {
         await open();
-        final credentials = await service.logIn();
+        final credentials = await service.logIn(state._key);
         if (credentials == null) return false;
         // Fixed from now on, so that the first day does not move along.
         await _save(provider, state._row ?? _newRow(provider));
@@ -207,7 +284,8 @@ class ProviderController extends ChangeNotifier {
     });
   }
 
-  /// Forgets the credentials and the settings. The activities stay.
+  /// Forgets the credentials and the settings. The activities stay, and so does the key of the user's
+  /// own app, for the next login.
   Future<void> disconnect(ActivityProvider provider) async {
     final state = stateOf(provider);
     final credentials = state._credentials;
@@ -389,6 +467,8 @@ class ProviderController extends ChangeNotifier {
       reason,
     ),
     SignInExpired() => state._fail(ProviderProblem.signInExpired),
+    KeyRefused() => state._fail(ProviderProblem.keyRefused),
+    PermissionMissing() => state._fail(ProviderProblem.permissionMissing),
     _ => state._fail(ProviderProblem.failed),
   };
 }

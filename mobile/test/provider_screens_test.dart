@@ -186,8 +186,8 @@ void main() {
       expect(switches(tester), [true, false]);
       expect(keychain.stored, isEmpty);
       await back(tester);
-      // Strava and it.
-      expect(find.text(t.unconnected), findsNWidgets(3));
+      // The test provider and it; Strava is only for export.
+      expect(find.text(t.unconnected), findsNWidgets(2));
       await tap(tester, language == 'en' ? 'Activities' : 'Aktivitäten');
       expect(find.byType(WorkoutTile), findsOneWidget);
     });

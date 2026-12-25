@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:math';
+import 'dart:typed_data';
 
 import '../provider_service.dart';
 import '../sign_in_page.dart';
@@ -55,7 +55,7 @@ class GarminConnect implements ProviderService {
   });
 
   @override
-  Future<String?> logIn() async {
+  Future<String?> logIn([ProviderKey? key]) async {
     final ticket = await _page(
       url: signInUrl,
       returnTo: _embed,
@@ -72,8 +72,8 @@ class GarminConnect implements ProviderService {
     );
     final answer = await _signed('GET', url);
     const step = 'trading the ticket';
-    if (answer.status != 200) throw _unexpected(step, answer);
-    final fields = _read(
+    if (answer.status != 200) throw unexpectedAnswer(step, answer);
+    final fields = readAnswer(
       step,
       answer,
       (fields) => fields as Map<String, String>,
@@ -92,35 +92,12 @@ class GarminConnect implements ProviderService {
     throw const ProviderUnavailable('$step: no token');
   }
 
-  static ProviderFailure _unexpected(String step, WebAnswer answer) =>
-      // Too slow, too many requests, or trouble at Garmin that passes.
-      const [408, 429].contains(answer.status) || answer.status >= 500
-      ? ProviderUnreachable('$step: HTTP ${answer.status}')
-      : ProviderUnavailable('$step: HTTP ${answer.status}');
-
-  /// The fields of an answer; one that is not as expected means that Garmin changed something.
-  static T _read<T>(
-    String step,
-    WebAnswer answer,
-    T Function(dynamic) read, {
-    Object? Function(String body) decode = jsonDecode,
-  }) {
-    try {
-      return read(decode(answer.body));
-    } on FormatException {
-      throw ProviderUnavailable('$step: unknown answer');
-      // ignore: avoid_catching_errors, a missing or different field, or a page instead of fields
-    } on Error {
-      throw ProviderUnavailable('$step: unknown answer');
-    }
-  }
-
   Future<Secret> _findConsumer() async {
     if (_consumer case final known?) return known;
     const step = 'key of the app';
     final answer = await _request('GET', _consumerUrl);
-    if (answer.status != 200) throw _unexpected(step, answer);
-    final Secret consumer = _read(
+    if (answer.status != 200) throw unexpectedAnswer(step, answer);
+    final Secret consumer = readAnswer(
       step,
       answer,
       (json) => (
@@ -146,7 +123,7 @@ class GarminConnect implements ProviderService {
         body: form ?? const {},
         consumer: await _findConsumer(),
         token: token,
-        nonce: _nonce(),
+        nonce: randomHex(),
         seconds: _now().millisecondsSinceEpoch ~/ 1000,
       ),
       'User-Agent': _oauthAgent,
@@ -162,19 +139,11 @@ class GarminConnect implements ProviderService {
           ),
   );
 
-  static String _nonce() {
-    final random = Random.secure();
-    return [
-      for (var i = 0; i < 16; i++)
-        random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-    ].join();
-  }
-
   Future<String> _bearer(String credentials) async {
     if (_session case (final known, final bearer) when known == credentials) {
       return bearer;
     }
-    final (Secret token, String? mfa) = switch (_stored(credentials)) {
+    final (Secret token, String? mfa) = switch (jsonOf(credentials)) {
       {'token': final String key, 'secret': final String secret} && final all =>
         ((key: key, secret: secret), all['mfa'] as String?),
       _ => throw const SignInExpired(),
@@ -187,22 +156,14 @@ class GarminConnect implements ProviderService {
     );
     const step = 'renewing the session';
     if (answer.status == 401) throw const SignInExpired();
-    if (answer.status != 200) throw _unexpected(step, answer);
-    final bearer = _read(
+    if (answer.status != 200) throw unexpectedAnswer(step, answer);
+    final bearer = readAnswer(
       step,
       answer,
       (json) => json['access_token'] as String,
     );
     _session = (credentials, bearer);
     return bearer;
-  }
-
-  static Object? _stored(String credentials) {
-    try {
-      return jsonDecode(credentials);
-    } on FormatException {
-      return null;
-    }
   }
 
   /// A request with the token, which is renewed once if it ran out.
@@ -257,8 +218,8 @@ class GarminConnect implements ProviderService {
               },
             ),
       );
-      if (answer.status != 200) throw _unexpected(step, answer);
-      final page = _read(
+      if (answer.status != 200) throw unexpectedAnswer(step, answer);
+      final page = readAnswer(
         step,
         answer,
         (json) => [for (final item in json as List) _activity(item)],
@@ -292,33 +253,28 @@ class GarminConnect implements ProviderService {
   };
 
   @override
-  Future<String> load(String credentials, String id) async {
+  Future<Uint8List> load(String credentials, String id) async {
     final answer = await _authorized(
       credentials,
       'GET',
       Uri.parse('$_api/download-service/export/tcx/activity/$id'),
     );
-    if (answer.status == 429) throw _unexpected('download', answer);
+    if (answer.status == 429) throw unexpectedAnswer('download', answer);
     if (answer.status != 200) {
       throw ProviderRefusal('HTTP ${answer.status}', isFinal: false);
     }
-    return answer.body;
+    return utf8.encode(answer.body);
   }
 
   @override
   Future<Uploaded> upload(String credentials, String name, String tcx) async {
-    final boundary = 'runningmate-${_nonce()}';
+    final form = formWithFile((name: '$name.tcx', content: tcx));
     final answer = await _authorized(
       credentials,
       'POST',
       Uri.parse('$_api/upload-service/upload'),
-      headers: {'Content-Type': 'multipart/form-data; boundary=$boundary'},
-      body: utf8.encode(
-        '--$boundary\r\n'
-        'Content-Disposition: form-data; name="file"; filename="$name.tcx"\r\n'
-        'Content-Type: application/octet-stream\r\n\r\n'
-        '$tcx\r\n--$boundary--\r\n',
-      ),
+      headers: {'Content-Type': form.type},
+      body: form.body,
     );
     return uploadResult(answer);
   }
@@ -332,7 +288,7 @@ class GarminConnect implements ProviderService {
 /// an answer that is about the file counts for good. Another page in its place, whatever its status,
 /// says nothing about the file.
 Uploaded uploadResult(WebAnswer answer) {
-  final known = switch (_jsonOf(answer.body)) {
+  final known = switch (jsonOf(answer.body)) {
     {'detailedImportResult': final Map<String, dynamic> details} => details,
     _ => null,
   };
@@ -376,15 +332,7 @@ Uploaded uploadResult(WebAnswer answer) {
   }
   throw status >= 200 && status < 300
       ? const ProviderUnavailable('upload: unknown answer')
-      : GarminConnect._unexpected('upload', answer);
-}
-
-Object? _jsonOf(String body) {
-  try {
-    return jsonDecode(body);
-  } on FormatException {
-    return null;
-  }
+      : unexpectedAnswer('upload', answer);
 }
 
 /// The sport of the app for a type of Garmin.

@@ -10,6 +10,7 @@ import 'package:runningmate_companion/providers/provider_service.dart';
 import 'package:runningmate_companion/providers/provider_store.dart';
 
 import 'fake_provider.dart';
+import 'fit_files.dart' show indoorFit;
 import 'provider_setup.dart';
 
 /// Import, export, errors and signing in as the app does them, with the test provider.
@@ -154,6 +155,36 @@ void main() {
       expect(details.end, morning.add(hour));
       // Nothing of the watch is taken for it.
       expect(app.health.routeReads, 0);
+      expect(app.state().problem, isNull);
+    });
+
+    test('takes a FIT file as any other', () async {
+      one
+        ..add('7', morning)
+        ..fits['7'] = indoorFit([(0, 120), (60, 150)]);
+      await app.connect(one);
+      await app.sync();
+      final details = await app.shown.details(
+        (await app.store.activities()).single,
+      );
+      expect(details.heartRate.map((beat) => beat.bpm), [120, 150]);
+      expect(details.hasRoute, isFalse);
+      expect(app.state().problem, isNull);
+    });
+
+    test('tries a damaged FIT file again the next time', () async {
+      final fit = indoorFit([(0, 120), (60, 150)]);
+      one
+        ..add('7', morning)
+        ..add('6', DateTime(2030, 5, 19))
+        ..fits['7'] = fit.sublist(0, 40);
+      await app.connect(one);
+      await app.sync();
+      expect(await app.ids(), {'test/6'});
+      expect(app.state().problem, ProviderProblem.incomplete);
+      one.fits['7'] = fit;
+      await app.sync();
+      expect(await app.ids(), {'test/6', 'test/7'});
       expect(app.state().problem, isNull);
     });
 

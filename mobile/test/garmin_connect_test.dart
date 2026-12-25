@@ -382,7 +382,7 @@ void main() {
       (status: 500, body: ''),
       (status: 429, body: ''),
     ];
-    expect(await garmin.load(credentials, '7'), '<tcx/>');
+    expect(utf8.decode(await garmin.load(credentials, '7')), '<tcx/>');
     expect(
       fake.to('download').single.url.path,
       '/download-service/export/tcx/activity/7',

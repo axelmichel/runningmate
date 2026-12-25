@@ -19,6 +19,7 @@ import 'fake_health.dart';
 import 'fake_mac.dart';
 import 'fake_provider.dart';
 import 'fake_store.dart';
+import 'fake_strava.dart';
 import 'fake_tiles.dart';
 import 'geist.dart';
 
@@ -90,7 +91,11 @@ void main() {
             providerOf('strava')!,
             providers: ProviderController(
               providers: activityProviders,
-              health: HealthController(health, testStore),
+              health: HealthController(
+                health,
+                testStore,
+                now: () => DateTime(2026, 12, 24, 9, 20),
+              ),
               source: health,
               healthStore: testStore,
               keychain: FakeProviderKeychain(),
@@ -105,6 +110,39 @@ void main() {
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/07-connect-${brightness.name}.png'),
+      );
+    });
+
+    testWidgets('the key for Strava, in ${brightness.name}', (tester) async {
+      await prepare(tester, brightness);
+      final now = DateTime(2026, 12, 24, 9, 20);
+      await tester.pumpWidget(
+        CompanionApp(
+          providers: FakeStrava(() => now).providers(),
+          providerKeychain: FakeProviderKeychain()
+            ..stored['strava_key'] = '{"id":"123456","secret":"geheim"}',
+          source: FakeHealth(),
+          store: testStore,
+          mac: noMac,
+          tiles: noTiles,
+          background: inTest,
+          now: () => now,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Verbindungen'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Strava'));
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(CompanionApp),
+        matchesGoldenFile('goldens/07-key-${brightness.name}.png'),
+      );
+      await tester.tap(find.text('Client-ID'));
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(CompanionApp),
+        matchesGoldenFile('goldens/07-key-sheet-${brightness.name}.png'),
       );
     });
 

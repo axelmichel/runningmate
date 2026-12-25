@@ -2,7 +2,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'provider_service.dart';
 
-/// Keeps the credentials in the keychain of this iPhone; they do not move to another one.
+/// Keeps the secrets in the keychain of this iPhone; they do not move to another one.
 class IosProviderKeychain implements ProviderKeychain {
   const IosProviderKeychain([this._storage = const FlutterSecureStorage()]);
 
@@ -12,20 +12,17 @@ class IosProviderKeychain implements ProviderKeychain {
     accessibility: KeychainAccessibility.first_unlock_this_device,
   );
 
-  static String _key(String provider) => 'provider_$provider';
+  static String _key(String name) => 'provider_$name';
 
   @override
-  Future<String?> read(String provider) =>
-      _storage.read(key: _key(provider), iOptions: _options);
+  Future<String?> read(String name) =>
+      _storage.read(key: _key(name), iOptions: _options);
 
   @override
-  Future<void> write(String provider, String credentials) => _storage.write(
-    key: _key(provider),
-    value: credentials,
-    iOptions: _options,
-  );
+  Future<void> write(String name, String secret) =>
+      _storage.write(key: _key(name), value: secret, iOptions: _options);
 
   @override
-  Future<void> delete(String provider) =>
-      _storage.delete(key: _key(provider), iOptions: _options);
+  Future<void> delete(String name) =>
+      _storage.delete(key: _key(name), iOptions: _options);
 }

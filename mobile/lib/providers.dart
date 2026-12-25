@@ -1,7 +1,12 @@
 import 'health/model.dart';
 import 'providers/garmin/garmin_connect.dart';
 import 'providers/provider_service.dart';
+import 'providers/strava/strava.dart';
 import 'widgets/line_icon.dart';
+
+/// Where the user makes an app of their own at a provider that asks for one: the [page], and the
+/// domain that has to be entered there for the way back after the login.
+typedef OwnApp = ({String page, String callbackDomain});
 
 /// Where activities can come from and go to. The connections, the screen of each provider and the
 /// exchange with it are made from this description alone.
@@ -12,10 +17,13 @@ class ActivityProvider {
     required this.icon,
     this.canImport = false,
     this.canExport = false,
+    this.importIsToCome = false,
     this.signsIn = true,
     this.healthApps = const {},
+    this.ownApp,
     this.service,
-  }) : assert(canImport || canExport);
+  }) : assert(canImport || canExport),
+       assert(!canImport || !importIsToCome);
 
   /// The source of its activities in [Origin]; it never changes.
   final String id;
@@ -27,12 +35,18 @@ class ActivityProvider {
   final bool canImport;
   final bool canExport;
 
+  /// Whether its screen shows the import of the design, switched off and without function.
+  final bool importIsToCome;
+
   /// Whether one signs in there to connect it. Only Apple Health does not: it asks for access, and
   /// is connected from the start.
   final bool signsIn;
 
   /// The bundle identifiers under which its own apps write to Apple Health.
   final Set<String> healthApps;
+
+  /// Null if one can sign in there without an own app.
+  final OwnApp? ownApp;
 
   /// Makes what reaches it; null as long as it cannot be connected.
   final ProviderService Function()? service;
@@ -60,8 +74,15 @@ const activityProviders = [
     id: 'strava',
     name: 'Strava',
     icon: LineIcons.mountain,
-    canImport: true,
+    // No import until it is settled what may be done with activities from there (ADR-0014).
     canExport: true,
+    importIsToCome: true,
+    healthApps: {'com.strava.stravaride'},
+    ownApp: (
+      page: 'https://www.strava.com/settings/api',
+      callbackDomain: Strava.callbackDomain,
+    ),
+    service: Strava.new,
   ),
 ];
 
