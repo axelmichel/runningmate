@@ -1,3 +1,4 @@
+import AuthenticationServices
 import Flutter
 import UIKit
 import WebKit
@@ -21,6 +22,9 @@ final class SignInPage: UIViewController, WKNavigationDelegate, WKUIDelegate,
     let channel = FlutterMethodChannel(
       name: "runningmate/sign_in_page", binaryMessenger: messenger)
     channel.setMethodCallHandler { call, result in
+      if call.method == "browse" {
+        return SignInBrowser.show(call.arguments, in: topController()?.view.window, result)
+      }
       guard call.method == "show" else { return result(FlutterMethodNotImplemented) }
       guard let arguments = call.arguments as? [String: Any],
         let url = (arguments["url"] as? String).flatMap(URL.init(string:)),
@@ -188,5 +192,54 @@ final class SignInPage: UIViewController, WKNavigationDelegate, WKUIDelegate,
   ) -> WKWebView? {
     webView.load(navigationAction.request)
     return nil
+  }
+}
+
+/// Shows the sign-in page of a provider in the browser sheet of iOS and hands over the address it ends
+/// with, for `showSignInBrowser` in `lib/providers/sign_in_page.dart`. The app cannot look into it, and
+/// nothing of it is kept.
+final class SignInBrowser: NSObject, ASWebAuthenticationPresentationContextProviding {
+  /// The one that is open; nothing else keeps it.
+  private static var current: SignInBrowser?
+
+  private let window: UIWindow
+  private var session: ASWebAuthenticationSession?
+
+  private init(in window: UIWindow) {
+    self.window = window
+  }
+
+  static func show(_ arguments: Any?, in window: UIWindow?, _ result: @escaping FlutterResult) {
+    guard let arguments = arguments as? [String: Any],
+      let url = (arguments["url"] as? String).flatMap(URL.init(string:)),
+      let scheme = arguments["scheme"] as? String
+    else {
+      return result(FlutterError(code: "unexpected", message: "arguments", details: nil))
+    }
+    guard let window = window else {
+      return result(FlutterError(code: "unexpected", message: "no window", details: nil))
+    }
+    let browser = SignInBrowser(in: window)
+    let session = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) { end, error in
+      DispatchQueue.main.async {
+        SignInBrowser.current = nil
+        if let end = end { return result(end.absoluteString) }
+        if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin {
+          return result(nil)
+        }
+        let code = (error as NSError?)?.code ?? 0
+        result(FlutterError(code: "unexpected", message: "error \(code)", details: nil))
+      }
+    }
+    session.presentationContextProvider = browser
+    session.prefersEphemeralWebBrowserSession = true
+    browser.session = session
+    current = browser
+    // Calls back with an error if it cannot start.
+    session.start()
+  }
+
+  func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+    window
   }
 }

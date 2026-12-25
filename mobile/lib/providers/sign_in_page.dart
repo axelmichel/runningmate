@@ -24,22 +24,51 @@ Future<String?> showSignInPage({
   required Set<String> endsAt,
   required String successTitle,
 }) async {
-  try {
-    final end = await _channel.invokeMapMethod<String, String>('show', {
+  final end = await _asking(
+    () => _channel.invokeMapMethod<String, String>('show', {
       'url': '$url',
       'returnTo': '$returnTo',
       'endsAt': [...endsAt],
       'successTitle': successTitle,
-    });
-    return switch (end) {
-      null => null,
-      {'ticket': final ticket} => ticket,
-      _ =>
-        ticketIn(end['page'] ?? '', returnTo) ??
-            (throw const ProviderUnavailable(
-              'sign-in page: signed in without a ticket',
-            )),
-    };
+    }),
+  );
+  return switch (end) {
+    null => null,
+    {'ticket': final ticket} => ticket,
+    _ =>
+      ticketIn(end['page'] ?? '', returnTo) ??
+          (throw const ProviderUnavailable(
+            'sign-in page: signed in without a ticket',
+          )),
+  };
+}
+
+/// Shows [url], a page of the provider, in a browser and waits until it leads to an address with
+/// [scheme]. Returns that address, null if the user closed the page. Throws [ProviderUnreachable] and
+/// [ProviderUnavailable].
+typedef SignInBrowser = Future<Uri?> Function({
+  required Uri url,
+  required String scheme,
+});
+
+/// The browser iOS has for this, `SignInBrowser` in `SignInPage.swift`. The app cannot look into it,
+/// and it forgets everything when it closes.
+Future<Uri?> showSignInBrowser({
+  required Uri url,
+  required String scheme,
+}) async {
+  final end = await _asking(
+    () => _channel.invokeMethod<String>('browse', {
+      'url': '$url',
+      'scheme': scheme,
+    }),
+  );
+  return end == null ? null : Uri.parse(end);
+}
+
+Future<T?> _asking<T>(Future<T?> Function() show) async {
+  try {
+    return await show();
   } on PlatformException catch (error) {
     throw error.code == 'unreachable'
         ? ProviderUnreachable(error.message)

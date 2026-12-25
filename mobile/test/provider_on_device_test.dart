@@ -128,6 +128,52 @@ void main() {
     });
   });
 
+  group('the sign-in browser', () {
+    const channel = MethodChannel('runningmate/sign_in_page');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    Future<Uri?> show() => showSignInBrowser(
+      url: Uri.parse('https://example.com/login?a=b'),
+      scheme: 'example',
+    );
+
+    test('hands over the address it ends with, or nothing', () async {
+      for (final end in ['example://localhost?code=a%2Bb', null]) {
+        late MethodCall called;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          called = call;
+          return end;
+        });
+        expect(
+          (await show())?.queryParameters,
+          end == null ? null : {'code': 'a+b'},
+        );
+        expect(called.method, 'browse');
+        expect(called.arguments, {
+          'url': 'https://example.com/login?a=b',
+          'scheme': 'example',
+        });
+      }
+    });
+
+    test('says what does not work', () async {
+      messenger.setMockMethodCallHandler(
+        channel,
+        (_) => throw PlatformException(code: 'unexpected', message: 'error 2'),
+      );
+      Matcher unavailable(String reason) => throwsA(
+        isA<ProviderUnavailable>().having((e) => e.reason, 'step', reason),
+      );
+      await expectLater(show(), unavailable('sign-in page: error 2'));
+      messenger.setMockMethodCallHandler(channel, null);
+      await expectLater(
+        show(),
+        unavailable('sign-in page: missing in this app'),
+      );
+    });
+  });
+
   group('a request', () {
     late HttpServer server;
     late Uri address;

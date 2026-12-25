@@ -94,6 +94,15 @@ void main() {
     expect(page, contains('end(with: ["ticket": ticket])'));
     expect(page, contains('end(with: ["page": '));
     expect(read('Runner/AppDelegate.swift'), contains('SignInPage.register('));
+    // The browser for providers that lead back to the app.
+    expect(page, contains('call.method == "browse"'));
+    for (final name in ['url', 'scheme']) {
+      expect(
+        page.substring(page.indexOf('class SignInBrowser')),
+        contains('arguments["$name"]'),
+      );
+    }
+    expect(page, contains('prefersEphemeralWebBrowserSession = true'));
   });
 
   test('opens the pages that the app asks for', () {
