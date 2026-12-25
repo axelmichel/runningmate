@@ -23,7 +23,12 @@ pub fn activity_fix_source(db: State<'_, Db>, id: i64) -> AppResult<FixSource> {
 
 /// Like `reimport_activity` afterwards: the old summary, weather and place name were for the old
 /// track.
-fn recomputed(app: &AppHandle, db: &Db, id: i64, point: Option<WeatherPoint>) -> AppResult<()> {
+pub(crate) fn recomputed(
+    app: &AppHandle,
+    db: &Db,
+    id: i64,
+    point: Option<WeatherPoint>,
+) -> AppResult<()> {
     ai_summaries::delete(&*db.conn()?, id)?;
     if let Some(point) = point {
         fetch_weather_later(app, point);

@@ -117,7 +117,10 @@ pub fn delete_activity(db: State<'_, Db>, id: i64) -> AppResult<()> {
 /// Removes a deleted activity's files from the data folder: its archive and the original kept
 /// by a fix, copied photos and videos, and the images the Python app wrote. Linked originals
 /// stay where they are; only the link is gone. Files already missing are fine.
-fn remove_activity_files(files: &activities::DeletedFiles, data_dir: &Path) -> AppResult<()> {
+pub(crate) fn remove_activity_files(
+    files: &activities::DeletedFiles,
+    data_dir: &Path,
+) -> AppResult<()> {
     let remove = |path: &Path| match fs::remove_file(path) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
