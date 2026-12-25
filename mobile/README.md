@@ -23,9 +23,10 @@ many other apps write, exchanges activities with RunningMate on the Mac, and sho
   [calculates them differently](../docs/metrics/pace.md#values-of-an-activity). **Synced with**
   says where it comes from and when it was exchanged with the Mac, or why not. **Open map** and
   **Connect** at Garmin Connect and Strava are there as designed but do nothing yet,
-- the **Analysis** of an activity: elevation, heart rate and pace above each other on one axis. A
-  finger moves one line through all of them and shows the values there. The row that leads there is
-  missing if there is nothing to draw.
+- the **Analysis** of an activity: elevation, heart rate and pace above each other on one axis, the
+  time in the heart rate zones, the training effect and the fitness trend. A finger moves one line
+  through all curves and shows the values there. The row that leads there is missing if there is no
+  curve to draw.
   - The axis is the distance along the recorded route, which can differ a little from the distance
     in Apple Health. Heart rate measured before or after the route is left out; the screen of the
     activity shows all of it. Without a route, with one shorter than 100 m, or with nothing to draw
@@ -40,7 +41,23 @@ many other apps write, exchanges activities with RunningMate on the Mac, and sho
     desktop app; sports other than these and cycling keep whatever is plausible for one of them.
   - A curve has at most 300 points, each the mean of its neighbours. The ranges of elevation and
     heart rate are those of all values recorded along the axis. A chart spans at least 20 m, 20 bpm,
-    1 min/km or 5 km/h, so that small changes look small,
+    1 min/km or 5 km/h, so that small changes look small. Once your zones are known, the heart rate
+    has their colours.
+  - [Zones](../docs/metrics/heart-rate-zones.md), [training effect, effect score and recovery
+    time](../docs/metrics/trainings-effect.md) and the [fitness trend](../docs/metrics/fitness.md) are
+    calculated as in the desktop app and are the same there for the same activities and details. The
+    recovery time is the one from EPOC. Without zones the analysis says what is missing and leads to
+    where they are set; without heart rate there are only the curves and the trend.
+  - What was assumed for the training effect is named below it. If there are too few runs to estimate
+    the VO2max, it is the last one of Apple Health up to that day.
+  - The trend shows the 90 days up to the activity. The curve begins with the first activity with
+    heart rate the iPhone knows; if it knows fewer than the Mac, the values differ until both are
+    synced. Like the desktop app it only counts activities whose route has altitudes, so none on a
+    treadmill; these also have no effect score.
+  - The effect score compares with the splits of the last 90 days. Power for rides is always estimated
+    from speed and your weight (70 kg without one); the desktop app uses the measured power if
+    there is one, and the weight you had there when the activity came in. For rides the score can
+    therefore differ,
 - the **Daily values**: steps, sleep, resting heart rate, HRV, VO2max and weight, with a day, week or
   month of their own:
   - **Day**: the steps of each hour beside the usual ones, with sleep and activities on the same axis,
@@ -82,8 +99,12 @@ reads when it opens or comes back from the background, when you pull down and wi
 - **The course of a day** (steps per hour, when you slept) and the steps in training are read when the
   day or its week is shown, together with the hours of the 60 days before it that are missing. They are
   stored until the daily values of that day are read again.
-- **Route and heart rate** of an activity are read once, when the activity or its day is shown. Only
-  if there were none they are looked for again.
+- **Route and heart rate** of an activity are read once, when the activity or its day is shown, or
+  when the analysis of a later one needs them: the first analysis reads those of all activities before
+  it, with a bar. Only if there were none they are looked for again; for the trend only in the first 30
+  days after the activity. When the app finds the very first route or the very first heart rate of all,
+  the access can have been missing: the earlier activities without one are then read once more for the
+  trend.
 
 Apple Health answers with nothing both when there is nothing and when it may not be read. An empty
 answer therefore removes nothing: if the only activities of the last 30 days are deleted, they stay
@@ -98,7 +119,8 @@ kind is missing, allow the access in the Health app: profile picture > Privacy >
 ## Settings
 Birthday, sex, weight, maximum and resting heart rate are all optional: the app never asks for them, and
 works without. Each can be entered, changed and removed; without a value its row says what it would be
-good for. So far the app uses the two heart rates, and the birthday to suggest your own zones.
+good for. So far the app uses the two heart rates, the birthday to suggest your own zones and to estimate
+the maximum heart rate, and the weight for the power in the effect score.
 The limits are those of the [desktop app](../docs/ui/user-settings.md#profile). The details stay on the
 iPhone; **Match with your Mac** is there as designed but does nothing yet.
 
@@ -161,7 +183,7 @@ Local Network.
 - `lib/health/period.dart`: the activities of a day, a week (from Monday) or a month and their
   totals.
 - `lib/health/health_store.dart`: the database, with [sqflite](https://pub.dev/packages/sqflite):
-  activities, daily values, the course of days, the details of the settings, how far Apple Health was read,
+  activities and what of them counts for the trend, daily values, the course of days, the details of the settings, how far Apple Health was read,
   which activities are new and which were deleted.
 - `lib/health/health_reader.dart`: what is read from Apple Health, and when it is read again.
 - `lib/health/daily.dart`: what is calculated from the daily values: what is usual, averages, everyday
@@ -171,6 +193,12 @@ Local Network.
 - `lib/health/course.dart`: which curves an activity has and their points. `track.dart` and
   `grade.dart` calculate pace and GAP as `importer/track.rs` and `importer/grade.rs` of the desktop
   app do; a change there belongs here, too.
+- `lib/health/training_effect.dart`, `effect_score.dart` and `fitness.dart` calculate as the files of
+  the same name (and `cardio.rs`) in `app/src-tauri/src/analysis` of the desktop app do, `splits.dart`
+  as `importer/segments.rs`; a change there belongs here, too. `test/desktop_parity_test.dart` has
+  the numbers of the desktop app for made-up activities. `trackpoints.dart`: the points the Mac gets of an
+  activity, which all of this starts from; `recording.dart`: what is made of them.
+  `summary_reader.dart` finds what the earlier activities add.
 - `lib/health/health_source.dart`: the interface to Apple Health. `health_kit_source.dart`
   implements it with the [health](https://pub.dev/packages/health) plugin, `test/fake_health.dart`
   in memory. Tests keep the database in memory too, with the SQLite of the system.
@@ -179,6 +207,7 @@ Local Network.
   missing for the zones. `zones.dart` calculates the zones as `resolve_zones` in `db/users.rs` of the
   desktop app does; a change there belongs here, too, and so do limits changed in `validation.ts`.
   `profile_store.dart` keeps the details in the database, `profile_controller.dart` changes them.
+  `training.dart` brings an activity, those before it and the details together for the analysis.
 - `lib/mac/mac_link.dart`: the interfaces to the Mac: finding it, the keychain, the requests.
   `mac_on_device.dart` implements them with [bonsoir](https://pub.dev/packages/bonsoir) and
   [flutter_secure_storage](https://pub.dev/packages/flutter_secure_storage), `https_mac_link.dart`
