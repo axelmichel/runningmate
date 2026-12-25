@@ -59,8 +59,10 @@ many other apps write, exchanges activities with RunningMate on the Mac, and sho
   for each day, of the last 14 for weight and VO2max, over 1 to 12 months, above the kilometres run and
   walked per week,
 - the **Connections**: the [paired Mac](#with-the-mac) with the last sync, and Apple Health with the
-  last read. The settings, **Connect** at Garmin Connect and Strava, and **Choose** for TCX and GPX
-  files are there as designed but do nothing yet.
+  last read. **Connect** at Garmin Connect and Strava, and **Choose** for TCX and GPX files are there
+  as designed but do nothing yet,
+- the [**Settings**](#settings), at the top right of the connections: what you can say about yourself,
+  and your heart rate zones.
 
 It stores what it has read in a database on the iPhone and shows that at once when it starts. Turning
 to another day, week or month shows what is stored; only one that began after the last read is read
@@ -88,9 +90,34 @@ answer therefore removes nothing: if the only activities of the last 30 days are
 until there is another one. If the iPhone is locked while the app reads, it goes on when the app is
 shown again. After any other failed read a message says why; pull down to try again.
 
+It asks for birthday and sex only when you let it [fill in the settings](#settings) from Apple Health.
 It only asks for read access, and sends activities only to the Mac you pair. If nothing shows up or a
 kind is missing, allow the access in the Health app: profile picture > Privacy > Apps > RunningMate.
 (iOS does not tell apps what was denied.)
+
+## Settings
+Birthday, sex, weight, maximum and resting heart rate are all optional: the app never asks for them, and
+works without. Each can be entered, changed and removed; without a value its row says what it would be
+good for. So far the app uses the two heart rates, and the birthday to suggest your own zones.
+The limits are those of the [desktop app](../docs/ui/user-settings.md#profile). The details stay on the
+iPhone; **Match with your Mac** is there as designed but does nothing yet.
+
+**Fill in from Apple Health** is off at first. Turned on, it asks for access to birthday and sex, and
+then fills what you did not enter yourself:
+
+- The weight follows the last measurement. Birthday and sex are read again whenever the app opens. If
+  Apple Health no longer gives one, the last one stays, as that can also mean missing access.
+- The maximum heart rate is not in Apple Health. The average resting heart rate of the last 7 days is
+  only offered when you enter yours: if it were filled in, the Karvonen zones would move every day.
+- What you remove stays empty until you take the value of Apple Health again, or turn this off and on.
+
+The **heart rate zones** have the three [methods](../docs/metrics/heart-rate-zones.md#methods) of the
+desktop app and are the same there for the same details. Until you pick another one it is the percentage
+of the maximum heart rate. If something is missing for the method, the screen says what. Your own limits
+begin with the suggestion of the desktop app; without maximum heart rate and birthday it is that for
+180 bpm. They stay when you change the method.
+
+**Delete all details** asks first. It also deletes your own limits and turns off filling in.
 
 ## With the Mac
 **Connections > Pair** shows a code to enter on the Mac;
@@ -134,7 +161,8 @@ Local Network.
 - `lib/health/period.dart`: the activities of a day, a week (from Monday) or a month and their
   totals.
 - `lib/health/health_store.dart`: the database, with [sqflite](https://pub.dev/packages/sqflite):
-  activities, daily values, the course of days, how far they were read, which activities are new and which were deleted.
+  activities, daily values, the course of days, the details of the settings, how far Apple Health was read,
+  which activities are new and which were deleted.
 - `lib/health/health_reader.dart`: what is read from Apple Health, and when it is read again.
 - `lib/health/daily.dart`: what is calculated from the daily values: what is usual, averages, everyday
   and training steps, trends. `day_reader.dart` reads the course of a day.
@@ -147,6 +175,10 @@ Local Network.
   implements it with the [health](https://pub.dev/packages/health) plugin, `test/fake_health.dart`
   in memory. Tests keep the database in memory too, with the SQLite of the system.
 - `lib/health/same_recording.dart`: when two activities are the same recording.
+- `lib/profile/profile.dart`: the details and all their rules: limits, what Apple Health fills, what is
+  missing for the zones. `zones.dart` calculates the zones as `resolve_zones` in `db/users.rs` of the
+  desktop app does; a change there belongs here, too, and so do limits changed in `validation.ts`.
+  `profile_store.dart` keeps the details in the database, `profile_controller.dart` changes them.
 - `lib/mac/mac_link.dart`: the interfaces to the Mac: finding it, the keychain, the requests.
   `mac_on_device.dart` implements them with [bonsoir](https://pub.dev/packages/bonsoir) and
   [flutter_secure_storage](https://pub.dev/packages/flutter_secure_storage), `https_mac_link.dart`
@@ -169,10 +201,10 @@ Local Network.
 ```sh
 flutter pub get
 flutter analyze && flutter test   # also on Linux
-flutter test --update-goldens test/activity_golden_test.dart test/analysis_golden_test.dart test/connections_golden_test.dart test/daily_values_golden_test.dart test/golden_test.dart   # Linux only
+flutter test --update-goldens test/activity_golden_test.dart test/analysis_golden_test.dart test/connections_golden_test.dart test/daily_values_golden_test.dart test/golden_test.dart test/settings_golden_test.dart   # Linux only
 ```
 
-`test/goldens` shows screens at 390 x 844 in light and dark, with made-up values, to compare with
+`test/goldens` shows screens at 390 x 844, the settings as tall as in the drafts, in light and dark, with made-up values, to compare with
 the drafts of the design. They are only compared on Linux, because macOS draws text differently.
 
 Building needs macOS; the **iPhone app - TestFlight** workflow does it on every change on `main`.
