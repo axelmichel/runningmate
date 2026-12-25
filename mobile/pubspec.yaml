@@ -45,6 +45,7 @@ dependencies:
   crypto: ^3.0.8
   xml: ^7.0.1
   app_settings: ^9.1.0
+  package_info_plus: ^10.2.2
 
 dev_dependencies:
   flutter_test:
@@ -78,6 +79,8 @@ flutter:
   assets:
     # The licence travels with the font.
     - assets/fonts/OFL.txt
+    # What the app shows about it, a copy of `mobile-screens/html/geist-LICENSE.txt`.
+    - assets/fonts/geist-LICENSE.txt
 
   fonts:
     - family: Geist

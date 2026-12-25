@@ -12,13 +12,15 @@ import '../widgets/app_card.dart';
 import '../widgets/app_switch.dart';
 import '../widgets/line_icon.dart';
 import '../widgets/name_and_detail.dart';
+import 'about_section.dart';
 import 'detail_sheet.dart';
 import 'match_screen.dart';
 import 'pairing_screen.dart';
 import 'settings_parts.dart';
 import 'zones_screen.dart';
 
-/// What the user can say about themselves, all of it optional, and whether the map may be loaded.
+/// What the user can say about themselves, all of it optional, whether the map may be loaded, and
+/// about the app.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
     super.key,
@@ -260,6 +262,7 @@ class SettingsScreen extends StatelessWidget {
                   child: Text(texts.deleteDetails),
                 ),
               ),
+            const AboutSection(),
           ],
         );
       },
@@ -287,56 +290,21 @@ class _DetailRow extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.extension<AppColors>()!;
     final value = profile[detail];
-    return MergeSemantics(
-      child: Semantics(
-        button: true,
-        child: InkWell(
-          onTap: onTap,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 64),
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            decoration: BoxDecoration(
-              border: isFirst
-                  ? null
-                  : Border(top: BorderSide(color: colors.border)),
-            ),
-            child: Row(
-              spacing: 10,
-              children: [
-                Expanded(
-                  child: NameAndDetail(
-                    texts.detailName(detail),
-                    texts.detailNote(profile, detail),
-                  ),
-                ),
-                ConstrainedBox(
-                  // Large text leaves some room for the name.
-                  constraints: const BoxConstraints(maxWidth: 150),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      value == null
-                          ? texts.enterDetail
-                          : texts.detailValue(detail, value),
-                      style: theme.textTheme.bodyMedium!.copyWith(
-                        fontWeight: value == null
-                            ? FontWeight.w600
-                            : FontWeight.w500,
-                        color: value == null ? colors.primary : colors.text,
-                      ),
-                    ),
-                  ),
-                ),
-                LineIcon(
-                  LineIcons.chevronRight,
-                  size: 18,
-                  color: colors.textMuted,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    return SettingsRow(
+      texts.detailName(detail),
+      detail: texts.detailNote(profile, detail),
+      value: value == null
+          ? texts.enterDetail
+          : texts.detailValue(detail, value),
+      // Without one it asks for it.
+      valueStyle: value == null
+          ? theme.textTheme.bodyMedium!.copyWith(
+              fontWeight: FontWeight.w600,
+              color: colors.primary,
+            )
+          : null,
+      isFirst: isFirst,
+      onTap: onTap,
     );
   }
 }

@@ -4,6 +4,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/main.dart';
 import 'package:runningmate_companion/profile/matching.dart';
@@ -31,6 +32,13 @@ void main() {
     double height = 844,
   }) async {
     var now = opened;
+    PackageInfo.setMockInitialValues(
+      appName: 'RunningMate',
+      packageName: 'test',
+      version: '1.0.0',
+      buildNumber: '42',
+      buildSignature: '',
+    );
     await tester.runAsync(loadGeist);
     WidgetsApp.debugAllowBannerOverride = false;
     addTearDown(() => WidgetsApp.debugAllowBannerOverride = true);
@@ -109,8 +117,11 @@ void main() {
 
   for (final brightness in Brightness.values) {
     testWidgets('screens 16 and 18 in ${brightness.name}', (tester) async {
-      await openSettings(tester, brightness, isFilled: true, height: 1150);
+      await openSettings(tester, brightness, isFilled: true, height: 1460);
       await looksLike('16-settings', brightness);
+      // The sheets need no more than the settings above "About".
+      tester.view.physicalSize = const Size(390, 1150);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Gewicht'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Mehr'));
