@@ -86,7 +86,7 @@ RunningMate on the Mac, gets your goals from there, and shows in English or Germ
   reports it, when everything was read and there was nothing, or when what was read before is not
   found any more (no activity of the last 30 days, or a whole kind of daily value),
 - the [**Settings**](#settings), at the top right of the connections: what you can say about yourself,
-  your heart rate zones, and whether the map may be loaded.
+  your heart rate zones, whether the map may be loaded, and [about the app](#about-the-app).
 
 It stores what it has read in a database on the iPhone and shows that at once when it starts. Turning
 to another day, week or month shows what is stored; only one that began after the last read is read
@@ -138,7 +138,9 @@ small streams, tracks and paths. It has no names, houses or symbols. One finger 
 - Below it are the curve, distance, duration and the average, or the climb.
 
 The map is data from [OpenStreetMap](https://www.openstreetmap.org/copyright) as vector tiles of
-[OpenMapTiles](https://openmaptiles.org) from [OpenFreeMap](https://openfreemap.org); its source is named on it.
+[OpenMapTiles](https://openmaptiles.org) from [OpenFreeMap](https://openfreemap.org). The **i** button at the
+bottom right of the map names them, each with a link to its page; so does **Map data** under
+[About](#about-the-app).
 OpenFreeMap needs no account and promises no availability. Whoever loads a map tells the provider the area, often
 the one around the own home, so:
 
@@ -151,7 +153,8 @@ the one around the own home, so:
 
 The previews of a day and an activity are pictures: drawn once for light and for dark, stored, and shown from then
 on. One that lacks a part of the map is not stored but drawn again the next time. A picture goes when the route
-changes or the activity is deleted.
+changes or the activity is deleted. No text is on them; the one of an activity has the **i** button once it shows
+the map.
 
 ## Settings
 Birthday, sex, weight, maximum and resting heart rate are all optional: the app never asks for them, and
@@ -178,6 +181,10 @@ begin with the suggestion of the desktop app; without maximum heart rate and bir
 
 **Delete all details** asks first. It also deletes your own limits and turns off filling in. If the
 details were matched with the Mac, they disappear there, too, with the next sync; the question says so.
+
+### About the app
+The last part of the settings: version and build number, **Map data** with the same credits as on the map,
+**Font** with the licence of Geist, and **Open-source licences** of the packages the app is built with.
 
 ## Providers
 Under **Connections**, tap **Garmin Connect** and then **Sign in at Garmin Connect**. That opens Garmin's own
@@ -323,6 +330,7 @@ Local Network.
 - `lib/map/map_tile.dart`: reads a vector tile and decides what belongs to which layer. `map_camera.dart`: which part
   of the world is seen, and its tiles; `map_painting.dart`: draws them, for the map and the previews;
   `route_colors.dart`: the colours and marks of a route. No map package is used: four layers without names need none.
+- `lib/open_link.dart`: opens the pages of the map credits in the browser, with `ios/Runner/AppDelegate.swift`.
 - `lib/map/map_controller.dart`: whether tiles may be loaded, and where one comes from. `map_store.dart`: tiles, previews and
   the choice in the database.
 - `lib/mac/mac_link.dart`: the interfaces to the Mac: finding it, the keychain, the requests.
@@ -335,7 +343,8 @@ Local Network.
   `tcx.dart`: writes and reads TCX files. `details_match.dart`: one match of the details.
   `mac_controller.dart`: the paired Mac, and how the last exchange and match went.
 - `lib/theme`: colours, type, radii and spacing of the design, in light and dark as the system is
-  set. The font is Geist (`assets/fonts`, with its OFL licence).
+  set. The font is Geist (`assets/fonts`, with its OFL licence). `geist-LICENSE.txt` there, which the app shows,
+  is a copy of the one in `mobile-screens/html`.
 - `lib/widgets`: the building blocks of the design: card, segmented switch, value tile, sport icon,
   tab bar and the lines between iPhone and Mac. The icons are line icons drawn with `flutter_svg`.
 - `lib/screens`: the screens; `lib/texts.dart` and `lib/sport_names.dart`: all texts. The reasons iOS
