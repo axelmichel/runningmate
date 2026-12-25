@@ -1,0 +1,133 @@
+import 'dart:io';
+
+import 'package:bonsoir/bonsoir.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:runningmate_companion/health/health_store.dart';
+import 'package:runningmate_companion/health/model.dart';
+import 'package:runningmate_companion/mac/mac_link.dart';
+import 'package:runningmate_companion/mac/mac_on_device.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import 'fake_health.dart';
+
+/// What the app uses on the iPhone, as far as it can be tested without one.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('an announced Mac', () {
+    MacAddress? address({
+      Map<String, String> attributes = const {'id': 'abc', 'v': '1'},
+      List<String> hosts = const ['fe80::1', '192.0.2.1', '192.0.2.2'],
+    }) => BonjourFinder.addressOf(
+      BonsoirService.ignoreNorms(
+        name: 'Mac',
+        type: BonjourFinder.serviceType,
+        port: 50123,
+        hostAddresses: hosts,
+        attributes: attributes,
+      ),
+    );
+
+    test('is found by its IPv4 addresses', () {
+      final (:id, :hosts, :port) = address()!;
+      expect((id, port), ('abc', 50123));
+      expect(hosts, ['192.0.2.1', '192.0.2.2']);
+    });
+
+    test('is none without an address, an ID or the right version', () {
+      expect(address(hosts: const ['fe80::1']), isNull);
+      expect(address(attributes: const {'v': '1'}), isNull);
+      expect(address(attributes: const {'id': 'abc', 'v': '2'}), isNull);
+    });
+  });
+
+  test('the keychain keeps the paired Mac', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    const keychain = IosKeychain();
+    expect(await keychain.read(), isNull);
+    await keychain.write(
+      const PairedMac(id: 'abc', fingerprint: [1, 2], token: [3, 255]),
+    );
+    final mac = (await keychain.read())!;
+    expect(mac.id, 'abc');
+    expect(mac.fingerprint, [1, 2]);
+    expect(mac.token, [3, 255]);
+    await keychain.delete();
+    expect(await keychain.read(), isNull);
+  });
+
+  test('what an earlier version of the app stored stays', () async {
+    final folder = Directory.systemTemp.createTempSync('runningmate');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    databaseFactory = databaseFactoryFfiNoIsolate;
+    await databaseFactory.setDatabasesPath(folder.path);
+    final start = DateTime(2030, 5, 20, 8);
+    final milliseconds = start.millisecondsSinceEpoch;
+    final old = await openDatabase(
+      'runningmate.db',
+      version: 1,
+      onCreate: (database, _) async {
+        await database.execute('''
+          CREATE TABLE activities (
+            source TEXT NOT NULL, id TEXT NOT NULL, sport TEXT NOT NULL,
+            start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL, duration_ms INTEGER NOT NULL,
+            distance_m INTEGER, energy_kcal INTEGER, source_id TEXT NOT NULL,
+            source_name TEXT NOT NULL, is_new INTEGER NOT NULL, heart_rate_source TEXT,
+            heart_rate TEXT, route TEXT, PRIMARY KEY (source, id)
+          )''');
+        await database.execute(
+          'CREATE INDEX activities_by_start ON activities (start_ms)',
+        );
+        await database.execute('''
+          CREATE TABLE daily_values (
+            day TEXT PRIMARY KEY, resting_heart_rate REAL, hrv_ms REAL, sleep_ms INTEGER,
+            weight_kg REAL, vo2max REAL, steps INTEGER
+          )''');
+        await database.execute(
+          'CREATE TABLE state (name TEXT PRIMARY KEY, value INTEGER NOT NULL)',
+        );
+        await database.insert('activities', {
+          'source': 'healthkit',
+          'id': 'a',
+          'sport': 'running',
+          'start_ms': milliseconds,
+          'end_ms': milliseconds + 60000,
+          'duration_ms': 50000,
+          'distance_m': 300,
+          'energy_kcal': 20,
+          'source_id': watch,
+          'source_name': 'Watch',
+          'is_new': 1,
+          'route': '[[$milliseconds,1,2,null]]',
+        });
+        await database.insert('state', {
+          'name': 'activities_from',
+          'value': milliseconds,
+        });
+      },
+    );
+    await old.close();
+
+    final store = HealthStore.onDevice();
+    addTearDown(() async => (await store.database).close());
+    final activity = (await store.activities()).single;
+    expect(
+      (activity.id, activity.start, activity.distanceMeters),
+      ('a', start, 300),
+    );
+    expect(activity.energyKcal, 20);
+    expect(activity.sourceName, 'Watch');
+    expect((activity.inHealth, activity.mac), (true, null));
+    expect((await store.route('a'))!.single.latitude, 1);
+    expect(await store.heartRate('a'), isNull);
+    expect(await store.newIds(), {'a'});
+    expect((await store.readSoFar()).activitiesFrom, start);
+    // The new parts work: it can be deleted, and stays so on the Mac's word.
+    expect(await store.hasFromHealth(), isTrue);
+    await store.mergeActivities(DateTime(2030), DateTime(2031), [
+      workout('b', start.add(const Duration(days: 1))),
+    ]);
+    expect([for (final Workout(:id) in await store.activities()) id], ['b']);
+  });
+}
