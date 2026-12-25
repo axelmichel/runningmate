@@ -105,8 +105,7 @@ String _element(String name, num? value) =>
 
 /// Reads a TCX file; throws a [FormatException] if it is none or has no times.
 Track readTcx(String xml) {
-  final times = <DateTime>[];
-  final points = <(double?, double?, double?, double?)>[];
+  final points = <TrackPoint>[];
   final path = <String>[];
   DateTime? time;
   double? latitude, longitude, altitude, bpm;
@@ -121,8 +120,13 @@ Track readTcx(String xml) {
       case XmlEndElementEvent(:final localName):
         path.removeLast();
         if (localName == 'Trackpoint' && time != null) {
-          times.add(time);
-          points.add((latitude, longitude, altitude, bpm));
+          points.add((
+            time: time,
+            latitude: latitude,
+            longitude: longitude,
+            altitude: altitude,
+            bpm: bpm,
+          ));
         }
       case XmlTextEvent(value: final text) when path.contains('Trackpoint'):
         switch (path.last) {
@@ -140,13 +144,29 @@ Track readTcx(String xml) {
       default:
     }
   }
-  if (times.isEmpty) throw const FormatException('no times in this file');
+  return trackFrom(points);
+}
+
+/// What a file has for a moment.
+typedef TrackPoint = ({
+  DateTime time,
+  double? latitude,
+  double? longitude,
+  double? altitude,
+  double? bpm,
+});
+
+/// The recording made of [points]; throws a [FormatException] if there are none.
+Track trackFrom(List<TrackPoint> points) {
+  if (points.isEmpty) throw const FormatException('no times in this file');
+  final times = [for (final point in points) point.time];
   _closeClockJumps(times);
   return (
     start: times.first,
     end: times.last,
     route: [
-      for (final (index, (latitude, longitude, altitude, _)) in points.indexed)
+      for (final (index, (time: _, :latitude, :longitude, :altitude, bpm: _))
+          in points.indexed)
         if (latitude != null && longitude != null)
           RoutePoint(
             time: times[index],
@@ -156,8 +176,8 @@ Track readTcx(String xml) {
           ),
     ],
     heartRate: [
-      for (final (index, (_, _, _, bpm)) in points.indexed)
-        if (bpm != null) HeartRatePoint(times[index], bpm),
+      for (final (index, point) in points.indexed)
+        if (point.bpm case final bpm?) HeartRatePoint(times[index], bpm),
     ],
   );
 }
