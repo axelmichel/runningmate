@@ -8,7 +8,8 @@ On the left you pick the source:
 - **Garmin Connect**: imports new Garmin activities and uploads activities from elsewhere.
 - **Folder sync**: imports new TCX and GPX files from a folder.
 - **TCX / GPX files**: imports files you pick.
-- **iPhone**: exchanges activities and your details with RunningMate on your iPhone, in both directions.
+- **iPhone**: exchanges activities and your details with RunningMate on your iPhone, in both directions, and shows your
+  goals there.
 
 Strava and other services aren't supported yet.
 
@@ -70,6 +71,7 @@ before you pair again.
   is off until you turn it on. The first time each side gets what only the other one has; where both differ, you choose
   on the iPhone, and until then nothing changes. After that a change or removal on one side applies to both with the
   next exchange, and of two changes the later one. Name, height, VO2max, shoes and bikes stay on the Mac.
+- Your [goals](goals.md#on-the-iphone) go to the iPhone, which only shows them.
 
 ## Limiting the period
 Folder sync, Garmin Connect and TCX / GPX files have optional **From** and **To** dates. With dates set, only activities in that period are imported;

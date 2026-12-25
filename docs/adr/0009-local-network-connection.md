@@ -60,6 +60,7 @@ key and the pairing fails.
 | `DELETE /v1/activities/{source}/{id}?start=` | `204` |
 | `GET /v1/details` | `{birthday, sex, weight, maximumHeartRate, restingHeartRate, zones}`, each `{value, changed}` |
 | `PUT /v1/details` with what is to change, each `{value, seen}` | `204`, or `422` if a value is impossible; then nothing is stored |
+| `GET /v1/goals` | `{goals: [{id, name, view, spec, start, end, archived, created}], activities: [{view, date, distance, duration, elevation}]}` |
 
 Times are Unix seconds, distances kilometres, durations seconds. Source and ID are percent-encoded. A file name can
 belong to two activities, so the iPhone deletes one of its own only if it also starts within ten minutes of `start`.
@@ -85,6 +86,13 @@ The iPhone compares and decides, so the rule is in one place (`mobile/lib/profil
   with the next exchange.
 - Turning matching off or disconnecting leaves both as they are. After that the rule for the first time applies again.
 - A Mac that doesn't know these requests answers `404`; activities are exchanged all the same.
+
+**Goals.** They only go from the Mac to the iPhone, without archived ones, after the activities were exchanged. `spec`
+is what the desktop app stores (`GoalSpec` in `db/goals.rs`), `view` is `All`, `Running`, `Cycling` or `Walking`, the
+elevation is in metres. The iPhone calculates progress and streak itself, so that they are right when a new period
+begins without the Mac. It does so from the activities in this answer and not from its own: distance, elapsed time and
+climb of the same activity can differ on both, and then the goals would, too. Without a goal the list of activities is
+empty. A Mac that doesn't know this request answers `404`, which counts as having no goals.
 
 ## Consequences
 

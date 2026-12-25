@@ -68,6 +68,11 @@ Filter by sport at the top. You can edit, archive or delete a goal from its card
 dashboard and the list unless you tick **Show archived**, and keep their stars. **Restore** brings an archived goal
 back. Deleting a goal removes its stars; the activities stay as they are.
 
+## On the iPhone
+A paired [iPhone](sync.md#iphone) shows the goals that aren't archived, with the same progress and streak as of the last
+exchange: weekly goals below the week and monthly ones below the month of its daily values, all of them behind
+**Show all**. Goals are set and changed on the Mac only.
+
 ## Stars
 An activity that hit a goal shows a star, on the dashboard feed and in the activity panel, with the number of goals
 when it hit several. Hover it to see which goals it hit.
