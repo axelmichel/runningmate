@@ -1005,3 +1005,32 @@ fn a_deleted_file_is_known_by_its_own_start_not_the_date() {
         conn.execute("DELETE FROM deleted_sources", []).unwrap();
     }
 }
+
+#[test]
+fn correcting_only_the_heart_rate_counts_as_a_change() {
+    use crate::db::{Db, activities};
+    use repair::{SampleChannel, SampleEdit, SampleOp};
+
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open_in_memory().unwrap();
+    let mut conn = db.conn().unwrap();
+    let source = fixtures.join("synthetic_run.tcx");
+    let (outcome, _) = import_file(&mut conn, &source, dir.path(), "en").unwrap();
+    let ImportOutcome::Imported { activity_id } = outcome else {
+        panic!("expected an import, got {outcome:?}");
+    };
+    let samples = fix_source(&conn, activity_id, dir.path()).unwrap().samples;
+    let edit = SampleEdit {
+        channel: SampleChannel::HeartRate,
+        from: samples[0].time,
+        to: samples[9].time,
+        op: SampleOp::Set { value: 120.0 },
+    };
+    activities::set_changed_at(&conn, activity_id, 7).unwrap();
+    fix_samples(&mut conn, activity_id, &[edit], dir.path(), "en").unwrap();
+    assert!(activities::changed_at(&conn, activity_id).unwrap() > 7);
+    activities::set_changed_at(&conn, activity_id, 7).unwrap();
+    revert_fix(&mut conn, activity_id, dir.path(), "en").unwrap();
+    assert!(activities::changed_at(&conn, activity_id).unwrap() > 7);
+}

@@ -13,7 +13,10 @@ use super::{
     repair::{self, FixEdit, FixSource},
     tcx::{self, TcxActivity},
 };
-use crate::error::{AppError, AppResult};
+use crate::{
+    db::sources::{self, Origin},
+    error::{AppError, AppResult},
+};
 
 /// A file waiting for its route.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -152,6 +155,19 @@ pub fn import(
         _ => {}
     }
     Ok(result)
+}
+
+/// Drops the waiting file of an activity deleted on the iPhone: this origin, recorded at `start`
+/// (Unix seconds).
+pub fn discard_origin(imports_dir: &Path, origin: &Origin, start: i64) -> AppResult<()> {
+    for waiting in list(imports_dir)? {
+        if Origin::of_file(&waiting.file_id) == *origin
+            && sources::starts_match(waiting.start, start)
+        {
+            discard(imports_dir, &waiting.file_id)?;
+        }
+    }
+    Ok(())
 }
 
 pub fn discard(imports_dir: &Path, file_id: &str) -> AppResult<()> {
