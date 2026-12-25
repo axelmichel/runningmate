@@ -721,4 +721,52 @@ BEGIN
 END"#,
         ],
     ),
+    // When each of the user's details last changed (Unix seconds), also when it was removed, so
+    // the iPhone can match them (`db::details`). NULL: not since this migration. Triggers keep it,
+    // so every writer is covered, the Python app too. The zones are one: method and own bounds.
+    (
+        69,
+        &[
+            "ALTER TABLE users ADD COLUMN birthday_changed INTEGER",
+            "ALTER TABLE users ADD COLUMN gender_changed INTEGER",
+            "ALTER TABLE users ADD COLUMN weight_changed INTEGER",
+            "ALTER TABLE users ADD COLUMN hr_max_changed INTEGER",
+            "ALTER TABLE users ADD COLUMN hr_min_changed INTEGER",
+            "ALTER TABLE users ADD COLUMN zones_changed INTEGER",
+            r#"CREATE TRIGGER users_added AFTER INSERT ON users
+BEGIN
+    UPDATE users SET
+        birthday_changed = CASE WHEN NEW.birthday IS NOT NULL THEN CAST(strftime('%s', 'now') AS INTEGER) END,
+        gender_changed = CASE WHEN NEW.gender IS NOT NULL THEN CAST(strftime('%s', 'now') AS INTEGER) END,
+        weight_changed = CASE WHEN NEW.weight IS NOT NULL THEN CAST(strftime('%s', 'now') AS INTEGER) END,
+        hr_max_changed = CASE WHEN NEW.hr_max IS NOT NULL THEN CAST(strftime('%s', 'now') AS INTEGER) END,
+        hr_min_changed = CASE WHEN NEW.hr_min IS NOT NULL THEN CAST(strftime('%s', 'now') AS INTEGER) END,
+        zones_changed = CASE WHEN NEW.zone_method <> 'custom' OR NEW.zone1 IS NOT NULL
+            THEN CAST(strftime('%s', 'now') AS INTEGER) END
+    WHERE id = NEW.id;
+END"#,
+            r#"CREATE TRIGGER users_changed
+AFTER UPDATE OF birthday, gender, weight, hr_max, hr_min, zone_method, zone1, zone2, zone3, zone4,
+    zone5 ON users
+BEGIN
+    UPDATE users SET
+        birthday_changed = CASE WHEN OLD.birthday IS NOT NEW.birthday
+            THEN CAST(strftime('%s', 'now') AS INTEGER) ELSE birthday_changed END,
+        gender_changed = CASE WHEN OLD.gender IS NOT NEW.gender
+            THEN CAST(strftime('%s', 'now') AS INTEGER) ELSE gender_changed END,
+        weight_changed = CASE WHEN OLD.weight IS NOT NEW.weight
+            THEN CAST(strftime('%s', 'now') AS INTEGER) ELSE weight_changed END,
+        hr_max_changed = CASE WHEN OLD.hr_max IS NOT NEW.hr_max
+            THEN CAST(strftime('%s', 'now') AS INTEGER) ELSE hr_max_changed END,
+        hr_min_changed = CASE WHEN OLD.hr_min IS NOT NEW.hr_min
+            THEN CAST(strftime('%s', 'now') AS INTEGER) ELSE hr_min_changed END,
+        zones_changed = CASE WHEN OLD.zone_method IS NOT NEW.zone_method
+            OR OLD.zone1 IS NOT NEW.zone1 OR OLD.zone2 IS NOT NEW.zone2
+            OR OLD.zone3 IS NOT NEW.zone3 OR OLD.zone4 IS NOT NEW.zone4
+            OR OLD.zone5 IS NOT NEW.zone5
+            THEN CAST(strftime('%s', 'now') AS INTEGER) ELSE zones_changed END
+    WHERE id = NEW.id;
+END"#,
+        ],
+    ),
 ];

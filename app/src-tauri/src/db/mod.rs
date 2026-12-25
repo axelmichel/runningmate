@@ -5,6 +5,7 @@ pub mod activities;
 pub mod ai_summaries;
 pub mod changes;
 pub mod connectors;
+pub mod details;
 pub mod goals;
 pub mod locations;
 pub mod media;
@@ -120,7 +121,7 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         let conn = db.conn().unwrap();
 
-        assert_eq!(current_version(&conn).unwrap(), 68);
+        assert_eq!(current_version(&conn).unwrap(), 69);
         assert_eq!(
             columns(&conn, "activities"),
             [
@@ -227,7 +228,8 @@ mod tests {
                 (5, 'empty', 1700400000, '');
              UPDATE activities SET edited = 1 WHERE id = 3;
              UPDATE activities SET edited = NULL WHERE id = 4;
-             INSERT INTO connector_links VALUES (1, 'garmin', '555', 'export', 0);",
+             INSERT INTO connector_links VALUES (1, 'garmin', '555', 'export', 0);
+             INSERT INTO users (name, weight) VALUES ('Me', 70);",
         )
         .unwrap();
 
@@ -260,6 +262,9 @@ mod tests {
         assert_eq!(changed(2), 1_700_100_000);
         assert!((changed(3) - chrono::Utc::now().timestamp()).abs() < 60);
         assert_eq!(changed(4), 1_700_300_000);
+        // When the details were entered isn't known.
+        let weight = details::read(&conn).unwrap().weight;
+        assert_eq!((weight.value, weight.changed), (Some(70.0), None));
     }
 
     #[test]
