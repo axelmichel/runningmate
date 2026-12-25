@@ -1,0 +1,322 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:runningmate_companion/health/health_controller.dart';
+import 'package:runningmate_companion/health/health_source.dart';
+import 'package:runningmate_companion/health/model.dart';
+import 'package:runningmate_companion/mac/mac_controller.dart';
+import 'package:runningmate_companion/mac/mac_link.dart';
+
+import 'fake_health.dart';
+import 'fake_mac.dart';
+import 'fake_store.dart';
+
+void main() {
+  final morning = DateTime(2030, 5, 20, 8);
+  final now = DateTime(2030, 5, 20, 15);
+  late FakeHealth health;
+  late FakeMac mac;
+  late HealthController shown;
+  late MacController controller;
+
+  void start() {
+    health = FakeHealth()
+      ..allWorkouts = [workout('a', morning, distanceMeters: 5000)]
+      ..allRoutes = [route(morning, const Duration(hours: 1))];
+    mac = FakeMac(now: () => now);
+    shown = HealthController(health, testStore, now: () => now);
+    controller = MacController(
+      health: shown,
+      source: health,
+      healthStore: testStore,
+      access: mac.access,
+      background: inTest,
+    );
+  }
+
+  setUp(start);
+
+  test('without a paired Mac only Apple Health is read', () async {
+    expect(await controller.readAndSync(), isNull);
+    expect(shown.activities!.activities, hasLength(1));
+    expect((controller.isPaired, controller.outcome), (false, null));
+    expect(mac.searches, 0);
+  });
+
+  test('sends what Apple Health got just now', () async {
+    mac.pair();
+    final outcome = await controller.readAndSync();
+    expect((outcome! as SyncDone).exchanged.sent, 1);
+    expect(mac.openLinks, 0);
+    expect(mac.searching, 0);
+    expect(controller.syncedAt, now);
+    expect(controller.isSyncing, isFalse);
+  });
+
+  testWidgets('gives up on a Mac that is not there, also if others are', (
+    tester,
+  ) async {
+    // In the zone of this test, whose clock is a fake one.
+    start();
+    mac
+      ..pair()
+      ..found = [
+        (id: 'other', hosts: const ['192.0.2.9'], port: 1),
+      ];
+    SyncOutcome? outcome;
+    unawaited(controller.readAndSync().then((value) => outcome = value));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
+    expect((controller.isSyncing, outcome), (true, null));
+    await tester.pump(const Duration(seconds: 2));
+    expect(outcome, isA<MacNotReached>());
+    expect(controller.isSyncing, isFalse);
+    expect(controller.isPaired, isTrue);
+    expect(mac.requests, isEmpty);
+    expect(mac.searching, 0);
+    // What is on the iPhone is there anyway.
+    expect(shown.activities!.activities, hasLength(1));
+  });
+
+  test('talks to no Mac with another certificate', () async {
+    mac.pair();
+    final known = mac.id;
+    mac
+      ..certificate = [...mac.certificate.take(31), 0]
+      ..activities.clear();
+    expect(mac.id, known);
+    expect(await controller.readAndSync(), isA<MacNotReached>());
+    expect(mac.activities, isEmpty);
+  });
+
+  test('a search that fails means that the Mac was not reached', () async {
+    mac
+      ..pair()
+      ..found = []
+      ..searchError = const MacUnreachable('not allowed');
+    expect(await controller.readAndSync(), isA<MacNotReached>());
+  });
+
+  test('forgets a Mac on which it was disconnected', () async {
+    mac.pair();
+    await controller.readAndSync();
+    mac.token = null;
+    expect(await controller.readAndSync(), isA<DisconnectedByMac>());
+    expect(controller.isPaired, isFalse);
+    expect(controller.outcome, isA<DisconnectedByMac>());
+    expect(controller.syncedAt, isNull);
+    expect(mac.stored, isNull);
+    final activity = shown.activities!.activities.single;
+    expect((activity.id, activity.mac), ('a', null));
+  });
+
+  test(
+    'goes on if the keychain keeps a Mac on which it was disconnected',
+    () async {
+      mac.pair();
+      await controller.readAndSync();
+      mac
+        ..token = null
+        ..onRequest = (_) => mac.keychainError = Exception('locked');
+      expect(await controller.readAndSync(), isA<DisconnectedByMac>());
+      expect(controller.isPaired, isFalse);
+      // Pairing again exchanges as ever.
+      mac
+        ..keychainError = null
+        ..onRequest = null
+        ..pair();
+      await controller.pair(mac.stored!);
+      expect(await controller.sync(), isA<SyncDone>());
+    },
+  );
+
+  test('says nothing of the old Mac once another is paired', () async {
+    mac.pair();
+    await controller.readAndSync();
+    mac.token = null;
+    expect(await controller.readAndSync(), isA<DisconnectedByMac>());
+    mac.pair();
+    await controller.pair(mac.stored!);
+    expect(controller.outcome, isNull);
+    expect(await controller.sync(), isA<SyncDone>());
+  });
+
+  test('says that the Mac had an error', () async {
+    mac
+      ..pair()
+      ..refuses.addAll({'a': 200})
+      ..onRequest = (request) {
+        if (request.startsWith('GET')) throw const MacRefusal(500);
+      };
+    expect(await controller.readAndSync(), isA<SyncFailed>());
+    expect(controller.isPaired, isTrue);
+  });
+
+  test('exchanges nothing without knowing what Apple Health has', () async {
+    mac.pair();
+    health.accessError = Exception('no');
+    expect(await controller.readAndSync(), isA<HealthNotRead>());
+    expect(mac.requests, isEmpty);
+  });
+
+  test('waits with everything while the iPhone is locked', () async {
+    mac.pair();
+    health.accessError = const HealthLocked();
+    expect(await controller.readAndSync(), isNull);
+    expect(controller.outcome, isNull);
+    expect(mac.requests, isEmpty);
+    // It can also be locked while the details are read.
+    health
+      ..accessError = null
+      ..routesError = const HealthLocked();
+    expect(await controller.readAndSync(), isNull);
+    expect(mac.activities, isEmpty);
+    health.routesError = null;
+    expect(await controller.readAndSync(), isA<SyncDone>());
+    expect(mac.activities, hasLength(1));
+  });
+
+  test('asks a locked keychain again', () async {
+    mac
+      ..pair()
+      ..keychainError = Exception('locked');
+    await controller.open();
+    expect(controller.isPaired, isFalse);
+    mac.keychainError = null;
+    await controller.open();
+    expect(controller.isPaired, isTrue);
+  });
+
+  test('pairs: keeps the Mac and exchanges everything', () async {
+    mac.pair();
+    final paired = mac.stored!;
+    mac.stored = null;
+    await controller.open();
+    await controller.pair(paired);
+    expect(mac.stored, paired);
+    expect(controller.isPaired, isTrue);
+    while (controller.isSyncing) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(mac.activities, hasLength(1));
+  });
+
+  test('is not paired with a Mac it cannot keep', () async {
+    mac.pair();
+    final paired = mac.stored!;
+    mac
+      ..stored = null
+      ..keychainError = Exception('full');
+    await expectLater(controller.pair(paired), throwsException);
+    expect(controller.isPaired, isFalse);
+  });
+
+  group('disconnecting', () {
+    test('forgets the Mac but no activity', () async {
+      mac
+        ..pair()
+        ..add(const Origin('garmin', '7'), DateTime(2030, 5, 19, 8));
+      await controller.readAndSync();
+      await controller.disconnect();
+      expect((controller.isPaired, mac.stored), (false, null));
+      expect((controller.outcome, controller.syncedAt), (null, null));
+      expect(
+        {for (final a in await testStore.activities()) (a.id, a.mac)},
+        {('a', null), ('garmin/7', null)},
+      );
+      expect(await controller.readAndSync(), isNull);
+    });
+
+    test('ends a running exchange, which stores nothing more', () async {
+      mac.pair();
+      final reached = Completer<void>();
+      final gate = Completer<void>();
+      mac.onRequest = (request) async {
+        if (!request.startsWith('PUT')) return;
+        reached.complete();
+        await gate.future;
+      };
+      final running = controller.readAndSync();
+      await reached.future;
+      final ending = controller.disconnect();
+      gate.complete();
+      await ending;
+      expect(await running, isNull);
+      expect(controller.outcome, isNull);
+      expect(mac.activities, isEmpty);
+      expect((await testStore.activities()).single.mac, isNull);
+      expect(mac.stored, isNull);
+    });
+
+    test('during the search ends it, too', () async {
+      mac
+        ..pair()
+        ..found = [];
+      final running = controller.readAndSync();
+      while (mac.searching == 0) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      await controller.disconnect();
+      mac.announce(mac.address);
+      expect(await running, isNull);
+      expect(mac.requests, isEmpty);
+    });
+
+    test('leaves nothing of an activity that was just received', () async {
+      mac
+        ..pair()
+        ..add(const Origin('garmin', '7'), DateTime(2030, 5, 19, 8));
+      final reached = Completer<void>();
+      final gate = Completer<void>();
+      controller = MacController(
+        health: shown,
+        source: health,
+        healthStore: testStore,
+        access: mac.access,
+        background: <T>(work) async {
+          if (mac.requests.last.startsWith('GET garmin')) {
+            reached.complete();
+            await gate.future;
+          }
+          return await work();
+        },
+      );
+      final running = controller.readAndSync();
+      await reached.future;
+      final ending = controller.disconnect();
+      await pumpEventQueue();
+      gate.complete();
+      await ending;
+      await running;
+      expect(
+        [for (final activity in await testStore.activities()) activity.mac],
+        [null, null],
+      );
+    });
+
+    test('says if the keychain does not let it', () async {
+      mac.pair();
+      await controller.open();
+      mac.keychainError = Exception('locked');
+      await expectLater(controller.disconnect(), throwsException);
+      expect(controller.isPaired, isTrue);
+    });
+  });
+
+  test('a second exchange waits for the first', () async {
+    mac.pair();
+    final results = await Future.wait([
+      controller.readAndSync(),
+      controller.readAndSync(),
+    ]);
+    expect(
+      [for (final result in results) (result! as SyncDone).exchanged.sent],
+      [1, 0],
+    );
+    // The second finds what the first did.
+    expect(
+      mac.requests.where((request) => request.startsWith('PUT')),
+      hasLength(1),
+    );
+  });
+}

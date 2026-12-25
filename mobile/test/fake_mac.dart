@@ -1,0 +1,427 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:runningmate_companion/health/model.dart';
+import 'package:runningmate_companion/health/same_recording.dart';
+import 'package:runningmate_companion/mac/mac_link.dart';
+import 'package:runningmate_companion/mac/mac_sync.dart';
+import 'package:runningmate_companion/mac/pairing_keys.dart';
+import 'package:runningmate_companion/mac/tcx.dart';
+
+/// An activity on the [FakeMac], under each of its sources.
+class OnMac {
+  OnMac(
+    this.origins, {
+    required this.start,
+    required this.tcx,
+    required this.changed,
+    this.sport = 'Running',
+    this.distanceMeters,
+    this.duration = const Duration(hours: 1),
+  });
+
+  final List<Origin> origins;
+  DateTime start;
+  String tcx;
+
+  /// Unix seconds.
+  int changed;
+  String sport;
+  int? distanceMeters;
+  Duration duration;
+}
+
+/// The desktop app as ADR-0009 describes it, in memory: it can be found, paired, and exchanges
+/// activities. Nothing goes through a network.
+class FakeMac implements MacFinder, MacKeychain {
+  FakeMac({this.now = DateTime.now, int seed = 7})
+    : certificate = List.filled(32, seed);
+
+  final DateTime Function() now;
+
+  /// The SHA-256 of its certificate.
+  List<int> certificate;
+
+  String get id => certificate
+      .take(8)
+      .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+      .join();
+  MacAddress get address => (id: id, hosts: const ['192.0.2.1'], port: 1);
+
+  MacAccess get access => (finder: this, keychain: this, connect: connect);
+
+  /// What the search finds; others are found as soon as they are [announce]d.
+  late List<MacAddress> found = [address];
+  final _searches = <StreamController<MacAddress>>{};
+  Exception? searchError;
+  int searches = 0;
+
+  /// How many are looking for a Mac right now.
+  int get searching => _searches.length;
+
+  void announce(MacAddress address) {
+    for (final search in _searches) {
+      search.add(address);
+    }
+  }
+
+  @override
+  Stream<MacAddress> search() {
+    late final StreamController<MacAddress> search;
+    return (search = StreamController(
+      onListen: () {
+        searches++;
+        _searches.add(search);
+        found.forEach(search.add);
+        if (searchError case final error?) search.addError(error);
+      },
+      // A future of the zone of the test, whose clock is a fake one.
+      onCancel: () async => _searches.remove(search),
+    )).stream;
+  }
+
+  /// The keychain of the iPhone.
+  PairedMac? stored;
+  Exception? keychainError;
+
+  @override
+  Future<PairedMac?> read() async =>
+      keychainError == null ? stored : throw keychainError!;
+
+  @override
+  Future<void> write(PairedMac mac) async =>
+      keychainError == null ? stored = mac : throw keychainError!;
+
+  @override
+  Future<void> delete() async =>
+      keychainError == null ? stored = null : throw keychainError!;
+
+  /// The secret of the paired iPhone.
+  List<int>? token;
+
+  /// As if they had been paired before.
+  void pair() {
+    token = List.filled(32, 1);
+    stored = PairedMac(id: id, fingerprint: certificate, token: token!);
+  }
+
+  bool isReachable = true;
+
+  /// Called with every request, before it is answered.
+  FutureOr<void> Function(String request)? onRequest;
+
+  /// The requests about activities, such as `PUT healthkit/a`.
+  final requests = <String>[];
+
+  int openLinks = 0;
+
+  MacLink connect(
+    MacAddress address, {
+    List<int>? fingerprint,
+    List<int>? token,
+  }) {
+    openLinks++;
+    return _Link(this, address, fingerprint, token);
+  }
+
+  // Pairing.
+
+  /// The name and messages of the iPhone that asks.
+  (String, List<List<int>>)? asking;
+  int _requests = 0;
+  int _tries = 0;
+  MacProof? _proof;
+  PairingKeys? _keys;
+
+  /// Sent instead of the real confirmation, by a Mac that does not know the code.
+  List<int>? falseConfirmation;
+
+  /// Whether it is paired but its answer is lost.
+  bool losesConfirmation = false;
+
+  /// Someone enters [code] on the Mac.
+  void enter(String code) {
+    final iphone = asking!.$2[_tries++];
+    final exchange = CodeTry.onMac(code, certificate);
+    _keys = exchange.keys(iphone);
+    _proof = (
+      message: exchange.message,
+      confirmation: falseConfirmation ?? _keys!.macConfirmation,
+    );
+  }
+
+  bool _confirm(List<int> confirmation) {
+    _proof = null;
+    if (!sameBytes(_keys!.iphoneConfirmation, confirmation)) {
+      if (_tries == codeTries) asking = null;
+      return false;
+    }
+    token = _keys!.token;
+    asking = null;
+    return true;
+  }
+
+  // Activities.
+
+  final activities = <OnMac>[];
+  final _deleted = <(Origin, DateTime, int)>[];
+
+  /// The distance it calculates from a route, if it is not the one in the file.
+  double? measures;
+
+  /// Answers with this status to requests about the activity, by its [Origin.key].
+  final refuses = <String, int>{};
+
+  int get seconds => now().millisecondsSinceEpoch ~/ 1000;
+
+  OnMac? find(String key) => activities
+      .where((activity) => activity.origins.any((origin) => origin.key == key))
+      .firstOrNull;
+
+  /// Adds an activity, such as an imported file.
+  OnMac add(
+    Origin origin,
+    DateTime start, {
+    String? tcx,
+    String sport = 'Running',
+    int distanceMeters = 5000,
+    Duration duration = const Duration(hours: 1),
+    int? changed,
+  }) {
+    final activity = OnMac(
+      [origin],
+      start: start,
+      tcx: tcx ?? trackOf(start, duration),
+      changed: changed ?? seconds,
+      sport: sport,
+      distanceMeters: distanceMeters,
+      duration: duration,
+    );
+    activities.add(activity);
+    return activity;
+  }
+
+  /// Someone deletes an activity on the Mac.
+  void remove(String key) {
+    final activity = find(key)!;
+    activities.remove(activity);
+    for (final origin in activity.origins) {
+      _deleted.add((origin, activity.start, seconds));
+    }
+  }
+
+  MacReply _put(Origin origin, int changed, String tcx) {
+    if (_deleted.any((deleted) => deleted.$1.key == origin.key)) {
+      return (answer: MacAnswer.deleted, kept: null);
+    }
+    final track = readTcx(tcx);
+    // Not one that only has a copy of it, as in the desktop app (`by_origin` in `db/sources.rs`).
+    if (find(origin.key) case final known?
+        when known.origins.first.key == origin.key) {
+      if (known.changed >= changed ||
+          known.tcx == tcx ||
+          !startsMatch(readTcx(known.tcx).start, track.start)) {
+        return (answer: MacAnswer.unchanged, kept: null);
+      }
+      known
+        ..tcx = tcx
+        ..changed = changed;
+      return (answer: MacAnswer.replaced, kept: null);
+    }
+    String? tag(String name) =>
+        RegExp('<$name>(.+?)</$name>').firstMatch(tcx)?[1];
+    final meters = measures ?? double.parse(tag('DistanceMeters')!);
+    for (final other in activities) {
+      final day = other.start.day == track.start.day;
+      final apart = (meters - (other.distanceMeters ?? 0)).abs();
+      if (day && apart <= max(0.01 * meters, 50)) {
+        // Deleting one of the same time deletes both.
+        if (startsMatch(other.start, track.start) &&
+            find(origin.key) != other) {
+          other.origins.add(origin);
+        }
+        return (answer: MacAnswer.similar, kept: other.origins.first);
+      }
+    }
+    activities.add(
+      OnMac(
+        [origin],
+        start: track.start,
+        tcx: tcx,
+        changed: changed,
+        sport: RegExp('Sport="(.+?)"').firstMatch(tcx)![1]!,
+        distanceMeters: meters.round(),
+        duration: Duration(
+          milliseconds: (double.parse(tag('TotalTimeSeconds')!) * 1000).round(),
+        ),
+      ),
+    );
+    return (
+      answer: track.route.isEmpty ? MacAnswer.needsRoute : MacAnswer.imported,
+      kept: null,
+    );
+  }
+}
+
+class _Link implements MacLink {
+  _Link(this._mac, this._address, this._pinned, this._token);
+
+  final FakeMac _mac;
+  final MacAddress _address;
+  final List<int>? _pinned;
+  final List<int>? _token;
+  bool _isOpen = true;
+
+  Future<void> _reach(String request) async {
+    await _mac.onRequest?.call(request);
+    if (!_isOpen ||
+        !_mac.isReachable ||
+        _address.id != _mac.id ||
+        _pinned != null && !sameBytes(_pinned, _mac.certificate)) {
+      throw const MacUnreachable();
+    }
+  }
+
+  Future<void> _asPaired(String request, [Origin? origin]) async {
+    _mac.requests.add(request);
+    await _reach(request);
+    if (_token == null ||
+        _mac.token == null ||
+        !sameBytes(_token, _mac.token!)) {
+      throw const MacRefusal(401);
+    }
+    if (_mac.refuses[origin?.key] case final status?) throw MacRefusal(status);
+  }
+
+  @override
+  Future<List<int>> fingerprint() async {
+    await _reach('fingerprint');
+    return _mac.certificate;
+  }
+
+  @override
+  Future<String> beginPairing(String device, List<List<int>> messages) async {
+    await _reach('begin');
+    if (_mac.token != null) throw const MacRefusal(409);
+    _mac
+      ..asking = (device, messages)
+      .._tries = 0
+      .._proof = null;
+    return '${++_mac._requests}';
+  }
+
+  @override
+  Future<MacProof?> proof(String request) async {
+    await _reach('proof');
+    if (_mac.asking == null || request != '${_mac._requests}') {
+      throw const MacRefusal(410);
+    }
+    return _mac._proof;
+  }
+
+  @override
+  Future<bool> confirm(String request, List<int> confirmation) async {
+    await _reach('confirm');
+    final paired = _mac._confirm(confirmation);
+    if (paired && _mac.losesConfirmation) throw const MacUnreachable();
+    return paired;
+  }
+
+  @override
+  Future<MacChanges> changes(int since) async {
+    await _asPaired('GET since $since');
+    return (
+      until: _mac.seconds,
+      activities: [
+        for (final activity in _mac.activities)
+          if (activity.changed >= since)
+            (
+              origin: activity.origins.first,
+              start: activity.start,
+              sport: activity.sport,
+              distanceMeters: activity.distanceMeters,
+              duration: activity.duration,
+              changed: activity.changed,
+            ),
+      ],
+      deleted: [
+        for (final (origin, start, at) in _mac._deleted)
+          if (at >= since) (origin: origin, start: start),
+      ],
+    );
+  }
+
+  @override
+  Future<String> fetch(Origin origin) async {
+    await _asPaired('GET ${origin.source}/${origin.id}', origin);
+    return _mac.find(origin.key)?.tcx ?? (throw const MacRefusal(404));
+  }
+
+  @override
+  Future<MacReply> send(
+    Origin origin, {
+    required int changed,
+    required String tcx,
+  }) async {
+    await _asPaired('PUT ${origin.source}/${origin.id}', origin);
+    return _mac._put(origin, changed, tcx);
+  }
+
+  @override
+  Future<void> delete(Origin origin, DateTime start) async {
+    await _asPaired('DELETE ${origin.source}/${origin.id}', origin);
+    if (_mac.find(origin.key) != null) {
+      _mac.remove(origin.key);
+    } else {
+      _mac._deleted.add((origin, start, _mac.seconds));
+    }
+  }
+
+  @override
+  void close() {
+    if (_isOpen) _mac.openLinks--;
+    _isOpen = false;
+  }
+}
+
+/// A recording as the desktop app hands it over: some points with a position, altitude and heart
+/// rate.
+String trackOf(
+  DateTime start,
+  Duration length, {
+  double latitude = 0,
+  bool withHeartRate = true,
+}) => writeTcx(
+  Workout(
+    id: 'made-up',
+    sport: 'running',
+    start: start,
+    end: start.add(length),
+    duration: length,
+    sourceId: '',
+    sourceName: '',
+    route: [
+      for (var i = 0; i <= 4; i++)
+        RoutePoint(
+          time: start.add(length * (i / 4)),
+          latitude: latitude,
+          longitude: i / 1000,
+          altitude: 10,
+        ),
+    ],
+    heartRate: [
+      if (withHeartRate)
+        for (var i = 0; i <= 4; i++)
+          HeartRatePoint(start.add(length * (i / 4)), 120.0 + i),
+    ],
+  ),
+);
+
+/// Works at once, as the clock of a test does not wait for other isolates.
+Future<T> atOnce<T>(FutureOr<T> Function() work) async => work();
+
+/// The type of [atOnce] is that of the app.
+const Background inTest = atOnce;
+
+/// The access of an app whose user has no Mac.
+MacAccess get noMac => (FakeMac()..found = []).access;
