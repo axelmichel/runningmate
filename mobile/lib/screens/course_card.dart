@@ -185,7 +185,7 @@ double _placeOf(Course course, double tick) => switch (course.meters) {
 };
 
 /// The least a chart spans from bottom to top, so that small changes look small.
-double _leastSpan(CourseCurve curve) => switch (curve) {
+double leastSpan(CourseCurve curve) => switch (curve) {
   CourseCurve.elevation || CourseCurve.heartRate => 20,
   CourseCurve.pace || CourseCurve.gap => 1,
   CourseCurve.speed => 5,
@@ -223,7 +223,7 @@ class _Block extends StatelessWidget {
     final lowest = ranges.map((range) => range.lowest).reduce(min);
     final highest = ranges.map((range) => range.highest).reduce(max);
     // Half of what is missing goes below the curves, half above.
-    final added = max(0, _leastSpan(first) - (highest - lowest)) / 2;
+    final added = max(0, leastSpan(first) - (highest - lowest)) / 2;
     Color colorOf(CourseCurve curve) => switch (curve) {
       CourseCurve.elevation => colors.elevation,
       CourseCurve.heartRate => colors.heartRate,
@@ -379,7 +379,7 @@ class CoursePainter extends CustomPainter {
     required this.lowestAtTop,
     required this.filled,
     required this.ticks,
-    required this.position,
+    this.position,
     required this.grid,
     required this.cursor,
   });
@@ -400,7 +400,9 @@ class CoursePainter extends CustomPainter {
 
   /// Where the grid is, from 0 to 1.
   final List<double> ticks;
-  final double position;
+
+  /// Where the finger is; null without a line there.
+  final double? position;
   final Color grid;
   final Color cursor;
 
@@ -492,6 +494,8 @@ class CoursePainter extends CustomPainter {
         canvas.drawPath(Path()..addPolygon(part, false), stroke);
       }
     }
+    final position = this.position;
+    if (position == null) return;
     final x = position * size.width;
     canvas.drawLine(
       Offset(x, 0),
