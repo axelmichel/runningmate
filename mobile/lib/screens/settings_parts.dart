@@ -10,6 +10,8 @@ import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
 import '../widgets/app_back_button.dart';
+import '../widgets/line_icon.dart';
+import '../widgets/name_and_detail.dart';
 
 /// A screen of the settings: its header above [children].
 class SettingsPage extends StatelessWidget {
@@ -106,6 +108,83 @@ class Section extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// A row of a card: [name] with [detail] below it, [value] at the right. With [onTap] it leads on.
+class SettingsRow extends StatelessWidget {
+  const SettingsRow(
+    this.name, {
+    super.key,
+    this.detail,
+    this.value,
+    this.valueStyle,
+    this.isFirst = false,
+    this.onTap,
+  });
+
+  final String name;
+  final String? detail;
+  final String? value;
+
+  /// Of [value], instead of the usual one.
+  final TextStyle? valueStyle;
+
+  /// The first one has no line above it.
+  final bool isFirst;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.extension<AppColors>()!;
+    final value = this.value;
+    return MergeSemantics(
+      child: Semantics(
+        button: onTap != null,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 64),
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            decoration: BoxDecoration(
+              border: isFirst
+                  ? null
+                  : Border(top: BorderSide(color: colors.border)),
+            ),
+            child: Row(
+              spacing: 10,
+              children: [
+                Expanded(child: NameAndDetail(name, detail)),
+                if (value != null)
+                  ConstrainedBox(
+                    // Large text leaves some room for the name.
+                    constraints: const BoxConstraints(maxWidth: 150),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        value,
+                        style:
+                            valueStyle ??
+                            theme.textTheme.bodyMedium!.copyWith(
+                              fontWeight: FontWeight.w500,
+                              color: colors.text,
+                            ),
+                      ),
+                    ),
+                  ),
+                if (onTap != null)
+                  LineIcon(
+                    LineIcons.chevronRight,
+                    size: 18,
+                    color: colors.textMuted,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// The zones side by side, each as wide as its range.

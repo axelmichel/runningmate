@@ -11,7 +11,7 @@ import '../map/map_painting.dart';
 import '../map/route_colors.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
-import 'map_source_note.dart';
+import 'map_credits.dart';
 
 /// The map with a route in the colours of [scale]. Two fingers zoom it, one moves it.
 class MapView extends StatefulWidget {
@@ -38,7 +38,7 @@ class MapView extends StatefulWidget {
 }
 
 class _MapViewState extends State<MapView> {
-  /// Around the route, for its marks and the source of the map.
+  /// Around the route, for its marks and the button of the credits.
   static const _margin = EdgeInsets.fromLTRB(29, 26, 29, 32);
 
   /// How much of the route stays on the screen when it is moved away.
@@ -204,13 +204,9 @@ class _MapViewState extends State<MapView> {
             ),
             if (tiles.isNotEmpty)
               Positioned(
-                left: 8 + widget.covered.left,
-                right: 8 + widget.covered.right,
-                bottom: 6 + widget.covered.bottom,
-                child: const Align(
-                  alignment: Alignment.bottomRight,
-                  child: MapSourceNote(),
-                ),
+                right: widget.covered.right,
+                bottom: widget.covered.bottom,
+                child: const MapCreditsButton(),
               ),
           ],
         );

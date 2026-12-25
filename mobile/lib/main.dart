@@ -15,6 +15,7 @@ import 'mac/mac_on_device.dart';
 import 'mac/mac_sync.dart';
 import 'map/map_controller.dart';
 import 'map/tile_source.dart';
+import 'open_link.dart';
 import 'profile/profile_controller.dart';
 import 'providers.dart';
 import 'providers/provider_controller.dart';
@@ -48,6 +49,7 @@ class CompanionApp extends StatefulWidget {
     this.background = Isolate.run,
     this.providers = activityProviders,
     this.openSystemSettings = AppSettings.openAppSettings,
+    this.openLink = openInBrowser,
   });
 
   final HealthSource source;
@@ -65,6 +67,9 @@ class CompanionApp extends StatefulWidget {
 
   /// Opens the settings of iOS.
   final Future<void> Function() openSystemSettings;
+
+  /// Shows a page of the web.
+  final OpenLink openLink;
 
   @override
   State<CompanionApp> createState() => _CompanionAppState();
@@ -155,6 +160,8 @@ class _CompanionAppState extends State<CompanionApp> {
         ...GlobalMaterialLocalizations.delegates,
       ],
       supportedLocales: Texts.supportedLocales,
+      // Above the screens and their sheets.
+      builder: (_, child) => LinkOpener(open: widget.openLink, child: child!),
       home: HomeScreen(
         health: _health,
         mac: _mac,

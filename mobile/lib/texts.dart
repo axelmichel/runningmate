@@ -987,8 +987,21 @@ class Texts {
         );
   String get openMap => _text('Open map', 'Karte öffnen');
 
-  /// Who made the map; it has to be on it.
-  static const mapSource = 'OpenFreeMap © OpenMapTiles © OpenStreetMap';
+  String get mapData => _text('Map data', 'Kartendaten');
+
+  /// Who made the data of the map; its licence asks for this.
+  String get openStreetMapContributors =>
+      _text('© OpenStreetMap contributors', '© OpenStreetMap-Mitwirkende');
+  String get close => _text('Close', 'Schließen');
+  String get pageNotOpened => _text(
+    'The page could not be opened.',
+    'Die Seite konnte nicht geöffnet werden.',
+  );
+  String get about => _text('About', 'Über die App');
+  String get version => _text('Version', 'Version');
+  String get font => _text('Font', 'Schrift');
+  String get openSourceLicences =>
+      _text('Open-source licences', 'Open-Source-Lizenzen');
 
   /// `Thu, Dec 24 · 7:12 AM`, in German without `Uhr`.
   String shortDayAndTime(DateTime time) =>

@@ -96,6 +96,14 @@ void main() {
     expect(read('Runner/AppDelegate.swift'), contains('SignInPage.register('));
   });
 
+  test('opens the pages that the app asks for', () {
+    final delegate = read('Runner/AppDelegate.swift');
+    expect(delegate, contains('registerOpenLink(with: registrar.messenger())'));
+    expect(delegate, contains('name: "runningmate/open_link"'));
+    expect(delegate, contains('call.method == "open"'));
+    expect(delegate, contains('UIApplication.shared.open(url'));
+  });
+
   test(
     'says in English and German why it reads health data and looks for the Mac',
     () {

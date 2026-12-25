@@ -13,10 +13,9 @@ import 'package:runningmate_companion/map/map_store.dart';
 import 'package:runningmate_companion/map/tile_source.dart';
 import 'package:runningmate_companion/screens/map_preview.dart';
 import 'package:runningmate_companion/screens/map_screen.dart';
-import 'package:runningmate_companion/screens/map_source_note.dart';
+import 'package:runningmate_companion/screens/map_credits.dart';
 import 'package:runningmate_companion/screens/map_view.dart';
 import 'package:runningmate_companion/screens/route_map.dart';
-import 'package:runningmate_companion/texts.dart';
 import 'package:runningmate_companion/theme/colors.dart';
 import 'package:runningmate_companion/widgets/app_switch.dart';
 import 'package:runningmate_companion/widgets/segmented_switch.dart';
@@ -158,7 +157,7 @@ void main() {
   );
 
   final question = find.text('Load the map?');
-  final note = find.byType(MapSourceNote);
+  final note = find.byType(MapCreditsButton);
 
   group('the question whether the map may be loaded', () {
     testWidgets('comes with the map, and nothing is loaded before', (
@@ -328,23 +327,29 @@ void main() {
     expectNoError(tester);
   });
 
-  testWidgets('the source of the map is at the bottom right, above the sheet', (
-    tester,
-  ) async {
-    await toMap(tester);
-    final found = find.descendant(of: find.byType(MapScreen), matching: note);
-    expect(
-      find.descendant(of: found, matching: find.text(Texts.mapSource)),
-      findsOneWidget,
-    );
-    for (final name in ['OpenFreeMap', '© OpenMapTiles', '© OpenStreetMap']) {
-      expect(Texts.mapSource, contains(name));
-    }
-    final rect = tester.getRect(found);
-    expect(rect.right, closeTo(382, 1));
-    final sheet = tester.getRect(find.byType(SegmentedSwitch<CourseCurve>));
-    expect(rect.bottom, inInclusiveRange(sheet.top - 40, sheet.top - 18));
-  });
+  testWidgets(
+    'the button of the credits is at the bottom right, above the sheet',
+    (tester) async {
+      await toMap(tester);
+      final found = find.descendant(of: find.byType(MapScreen), matching: note);
+      expect(found, findsOneWidget);
+      expect(find.textContaining('OpenStreetMap'), findsNothing);
+      expect(find.textContaining('OpenFreeMap'), findsNothing);
+      // The circle, not the room around it to tap.
+      final rect = tester.getRect(
+        find.descendant(of: found, matching: find.byType(Container)),
+      );
+      expect(rect.size, const Size.square(MapCreditsButton.size));
+      expect(rect.right, closeTo(382, 1));
+      final sheet = tester.getRect(find.byType(SegmentedSwitch<CourseCurve>));
+      expect(rect.bottom, inInclusiveRange(sheet.top - 60, sheet.top - 18));
+      await tester.tap(found);
+      await tester.pumpAndSettle();
+      expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
+      expect(find.text('© OpenMapTiles'), findsOneWidget);
+      expect(find.text('OpenFreeMap'), findsOneWidget);
+    },
+  );
 
   group('the values', () {
     testWidgets('colour the route and change what is said below it', (
@@ -574,12 +579,27 @@ void main() {
       expect(find.byType(RouteMap), findsOneWidget);
       await drawMaps(tester);
       expect(picture, findsOneWidget);
-      expect(note, findsOneWidget);
+      // The one of the day has neither text nor button.
+      expect(note, findsNothing);
+      expect(find.textContaining('OpenStreetMap'), findsNothing);
       expect(drawn(tester), 1);
       await tapText(tester, 'Running');
       await drawMaps(tester);
       expect(picture, findsOneWidget);
       expect(drawn(tester), 2);
+      expect(find.textContaining('OpenStreetMap'), findsNothing);
+      // The one of the activity has the button, left of the other one, which does not open the map.
+      expect(note, findsOneWidget);
+      await tester.ensureVisible(note);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(note).right,
+        lessThan(tester.getRect(find.text('Open map')).left),
+      );
+      await tester.tap(note);
+      await tester.pumpAndSettle();
+      expect(find.text('© OpenStreetMap contributors'), findsOneWidget);
+      expect(find.byType(MapScreen), findsNothing);
 
       tiles.asked.clear();
       await start(tester);
@@ -588,6 +608,17 @@ void main() {
       expect(picture, findsOneWidget);
       expect(drawn(tester), 0);
       expect(tiles.asked, isEmpty);
+    });
+
+    testWidgets('of an activity without a map has no button of credits', (
+      tester,
+    ) async {
+      await MapStore(testStore).saveLoads(false);
+      await start(tester);
+      await toActivity(tester);
+      await drawMaps(tester);
+      expect(find.text('Open map'), findsOneWidget);
+      expect(note, findsNothing);
     });
 
     testWidgets('gets its map as soon as it is allowed', (tester) async {

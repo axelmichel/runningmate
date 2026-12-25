@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../health/model.dart';
 import '../map/map_controller.dart';
-import 'map_source_note.dart';
+import 'map_credits.dart';
 import 'route_map.dart';
 
 /// The route of an activity on the map as a finished picture; without a map, and until the picture
@@ -28,7 +28,8 @@ class MapPreview extends StatefulWidget {
   final MapController map;
   final double height;
 
-  /// In the lower right corner. The route stays above it, and the source of the map beside it.
+  /// In the lower right corner; the route stays above it. Only with one can the picture be taken for
+  /// a map: then the button of the credits is beside it.
   final PreferredSizeWidget? button;
 
   @override
@@ -117,20 +118,18 @@ class _MapPreviewState extends State<MapPreview> {
                   errorBuilder: (_, _, _) => const SizedBox.shrink(),
                 ),
               ),
-            Positioned(
-              left: _inset,
-              right: button == null ? 4 : _inset,
-              bottom: button == null ? 2 : _inset,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                spacing: 6,
-                children: [
-                  if (_picture != null) const Flexible(child: MapSourceNote()),
-                  ?button,
-                ],
+            if (button != null)
+              Positioned(
+                right: _inset,
+                bottom: _inset,
+                child: Row(
+                  spacing: 6,
+                  children: [
+                    if (_picture != null) const MapCreditsButton(),
+                    button,
+                  ],
+                ),
               ),
-            ),
           ],
         );
       },
