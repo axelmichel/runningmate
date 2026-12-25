@@ -110,9 +110,43 @@ class HealthKitSource implements HealthSource {
     for (final point in await _read(_asleepTypes, from, to)) _entry(point),
   ];
 
+  // Not getTotalStepsInInterval: that leaves out entries that began before the range, so a day
+  // would lack steps around midnight that Apple Health counts.
   @override
-  Future<int> steps(DateTime from, DateTime to) =>
-      _guard(() => _health.getTotalStepsInInterval(from, to));
+  Future<int> steps(DateTime from, DateTime to) async {
+    if (!to.isAfter(from)) return 0;
+    final seconds = (to.difference(from).inMilliseconds / 1000).ceil();
+    return (await _stepsEach(seconds, from, to)).single;
+  }
+
+  @override
+  Future<List<int>> stepsPerHour(DateTime from, DateTime to) async =>
+      to.isAfter(from) ? _stepsEach(Duration.secondsPerHour, from, to) : [];
+
+  /// The steps of each interval of so many [seconds] that begins in the range.
+  Future<List<int>> _stepsEach(int seconds, DateTime from, DateTime to) async {
+    final length = seconds * 1000;
+    final steps = List.filled(
+      (to.difference(from).inMilliseconds / length).ceil(),
+      0,
+    );
+    final found = await _guard(
+      () => _health.getHealthIntervalDataFromTypes(
+        startDate: from,
+        endDate: to,
+        types: const [HealthDataType.STEPS],
+        interval: seconds,
+      ),
+    );
+    for (final point in found) {
+      final index = (point.dateFrom.difference(from).inMilliseconds / length)
+          .round();
+      // HealthKit also names the interval that begins where the range ends.
+      if (index < 0 || index >= steps.length) continue;
+      steps[index] = (point.value as NumericHealthValue).numericValue.round();
+    }
+    return steps;
+  }
 
   Future<List<HealthDataPoint>> _read(
     List<HealthDataType> types,

@@ -6,6 +6,8 @@ import 'package:runningmate_companion/health/health_source.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/sport_names.dart';
 
+import 'time_zone.dart';
+
 /// Runs the real plugin against a native side that answers like HealthKit's.
 void main() {
   final messenger =
@@ -124,6 +126,7 @@ void main() {
       await expectLater(source.samples(HealthKind.hrv, start, end), locked);
       await expectLater(source.asleep(start, end), locked);
       await expectLater(source.steps(start, end), locked);
+      await expectLater(source.stepsPerHour(start, end), locked);
       answer = (call) => call.method == 'requestAuthorization'
           ? false
           : throw PlatformException(code: 'DEVICE_LOCKED');
@@ -269,18 +272,72 @@ void main() {
     expect((periods.single.start, periods.single.end), (start, end));
   });
 
-  test('asks HealthKit for the total of steps', () async {
-    answer = (_) => 4321;
-    expect(await source.steps(start, end), 4321);
-    expect(calls.single.method, 'getTotalStepsInInterval');
-    expect(
-      (calls.single.arguments as Map)['startTime'],
-      start.millisecondsSinceEpoch,
+  group('steps', () {
+    /// An interval as HealthKit counts it.
+    Map<String, Object?> interval(DateTime from, double value) => {
+      'date_from': from.millisecondsSinceEpoch,
+      'date_to': from.add(const Duration(hours: 1)).millisecondsSinceEpoch,
+      'source_id': '',
+      'source_name': '',
+      'value': value,
+    };
+
+    test(
+      'of a range are counted as Apple Health does, as one interval',
+      () async {
+        answer = (_) => [
+          interval(start, 4320.6),
+          // HealthKit adds the one that begins where the range ends.
+          interval(end, 99),
+        ];
+        expect(await source.steps(start, end), 4321);
+        // Not getTotalStepsInInterval, which leaves out what began before midnight.
+        expect(calls.single.method, 'getIntervalData');
+        final arguments = calls.single.arguments as Map;
+        expect(arguments['dataTypeKey'], 'STEPS');
+        expect(arguments['startTime'], start.millisecondsSinceEpoch);
+        expect(arguments['endTime'], end.millisecondsSinceEpoch);
+        expect(arguments['interval'], 3600);
+      },
     );
-    expect(
-      (calls.single.arguments as Map)['endTime'],
-      end.millisecondsSinceEpoch,
-    );
+
+    test('of a day with a clock change cover all of it', () async {
+      await inTimeZone('Europe/Berlin', () async {
+        for (final (day, hours) in [
+          (DateTime(2030, 3, 31), 23),
+          (DateTime(2030, 10, 27), 25),
+        ]) {
+          calls.clear();
+          answer = (_) => [interval(day, 1)];
+          await source.steps(day, DateTime(day.year, day.month, day.day + 1));
+          expect((calls.single.arguments as Map)['interval'], hours * 3600);
+        }
+      });
+    });
+
+    test('of a range that ends within a second reach its end', () async {
+      answer = (_) => [];
+      final late = end.add(const Duration(milliseconds: 1));
+      expect(await source.steps(start, late), 0);
+      expect((calls.single.arguments as Map)['interval'], 3601);
+    });
+
+    test('of nothing are none', () async {
+      expect(await source.steps(start, start), 0);
+      expect(await source.stepsPerHour(start, start), isEmpty);
+      expect(calls, isEmpty);
+    });
+
+    test('per hour have a place for each, also without steps', () async {
+      final last = start.add(const Duration(hours: 3, minutes: 20));
+      answer = (_) => [
+        interval(start.add(const Duration(hours: 1)), 50),
+        interval(start.add(const Duration(hours: 3)), 7),
+        interval(start.add(const Duration(hours: 4)), 99),
+      ];
+      expect(await source.stepsPerHour(start, last), [0, 50, 0, 7]);
+      expect((calls.single.arguments as Map)['interval'], 3600);
+    });
   });
 }
 

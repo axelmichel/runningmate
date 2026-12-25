@@ -26,8 +26,12 @@ abstract interface class HealthSource {
   /// The periods asleep that start in the range, in any order; they can overlap.
   Future<List<HealthEntry>> asleep(DateTime from, DateTime to);
 
-  /// Steps in the range, with those counted by several devices at once only counted once.
+  /// Steps in the range as Apple Health shows them: those counted by several devices at once only
+  /// once, and of an entry that lies partly in the range that part.
   Future<int> steps(DateTime from, DateTime to);
+
+  /// The [steps] of each hour in the range; the first hour begins at [from].
+  Future<List<int>> stepsPerHour(DateTime from, DateTime to);
 }
 
 /// Apple Health reports that the app has no access.

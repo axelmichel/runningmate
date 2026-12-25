@@ -15,8 +15,14 @@ class FakeHealth implements HealthSource {
   Map<HealthKind, List<HealthSample>> allSamples = {};
   List<HealthEntry> sleep = [];
 
-  /// Steps by the start of the asked range.
+  /// Steps by when they were taken.
   Map<DateTime, int> stepsFrom = {};
+
+  /// Thrown when steps are read.
+  Exception? stepsError;
+
+  /// While set, reading steps per hour waits for it.
+  Completer<void>? hoursGate;
 
   /// Thrown by [requestAccess].
   Exception? accessError;
@@ -31,6 +37,9 @@ class FakeHealth implements HealthSource {
   /// new, waits for it or throws it.
   Completer<void>? historyGate;
   Exception? historyError;
+
+  /// While set, reading earlier daily values, after the first read of each refresh, waits for it.
+  Completer<void>? daysGate;
   bool _history = false;
 
   int accessRequests = 0;
@@ -39,6 +48,7 @@ class FakeHealth implements HealthSource {
   /// What samples and time asleep were read for.
   final sampleRanges = <(HealthKind, DateTime, DateTime)>[];
   final stepRanges = <(DateTime, DateTime)>[];
+  final hourRanges = <(DateTime, DateTime)>[];
 
   static bool _in(DateTime time, DateTime from, DateTime to) =>
       !time.isBefore(from) && time.isBefore(to);
@@ -96,6 +106,7 @@ class FakeHealth implements HealthSource {
     kind == HealthKind.heartRate
         ? heartRateReads++
         : sampleRanges.add((kind, from, to));
+    if (_history && kind != HealthKind.heartRate) await daysGate?.future;
     return [
       for (final sample in allSamples[kind] ?? const <HealthSample>[])
         if (_in(sample.start, from, to)) sample,
@@ -114,7 +125,25 @@ class FakeHealth implements HealthSource {
   @override
   Future<int> steps(DateTime from, DateTime to) async {
     stepRanges.add((from, to));
-    return stepsFrom[from] ?? 0;
+    if (stepsError case final error?) throw error;
+    return _steps(from, to);
+  }
+
+  int _steps(DateTime from, DateTime to) => [
+    for (final MapEntry(key: time, value: steps) in stepsFrom.entries)
+      if (_in(time, from, to)) steps,
+  ].fold(0, (sum, steps) => sum + steps);
+
+  @override
+  Future<List<int>> stepsPerHour(DateTime from, DateTime to) async {
+    hourRanges.add((from, to));
+    await hoursGate?.future;
+    if (stepsError case final error?) throw error;
+    const hour = Duration(hours: 1);
+    return [
+      for (var start = from; start.isBefore(to); start = start.add(hour))
+        _steps(start, start.add(hour).isAfter(to) ? to : start.add(hour)),
+    ];
   }
 }
 
