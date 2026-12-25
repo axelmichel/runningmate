@@ -24,6 +24,7 @@ use crate::{
     db::{
         activities::{self, ActivityStamp},
         details::{self, Changes as DetailChanges, Details},
+        goals::{self, Basis},
         sources::{self, Deletion, Origin},
     },
     error::{AppError, AppResult},
@@ -45,6 +46,7 @@ pub(super) fn router(shared: App) -> Router {
         .layer(DefaultBodyLimit::max(DETAILS_BODY));
     let paired = Router::new()
         .route("/v1/activities", get(list))
+        .route("/v1/goals", get(list_goals))
         .route(
             "/v1/activities/{source}/{id}",
             get(fetch).put(accept).delete(delete),
@@ -421,6 +423,14 @@ async fn change_details(
     blocking(shared, move |shared| {
         details::apply(&mut *shared.host.db().conn()?, &changes)?;
         Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
+/// The goals with the activities their progress is calculated from.
+async fn list_goals(State(shared): State<App>) -> ApiResult<Json<Basis>> {
+    blocking(shared, move |shared| {
+        Ok(Json(goals::basis(&*shared.host.db().conn()?)?))
     })
     .await
 }

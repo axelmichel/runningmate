@@ -16,6 +16,7 @@ use crate::{
     db::{
         activities::{self, tests::insert_activity},
         connectors::{self, Direction},
+        goals::{self, GoalInput},
         sources::{self, Origin},
         users,
     },
@@ -413,6 +414,7 @@ async fn devices_without_the_code_are_rejected() {
             ),
             (Method::GET, "/v1/details".into()),
             (Method::PUT, "/v1/details".into()),
+            (Method::GET, "/v1/goals".into()),
         ] {
             let response = stranger.send(method, &path).body(RUN).send().await.unwrap();
             assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{path}");
@@ -1020,4 +1022,46 @@ async fn details_are_matched() {
         StatusCode::UNPROCESSABLE_ENTITY
     );
     assert_eq!(details().await["weight"], removed);
+}
+
+#[tokio::test]
+async fn goals_come_with_the_activities_they_count() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+    let listed = async || -> Value {
+        let response = iphone.get("/v1/goals").await;
+        assert_eq!(response.status(), StatusCode::OK);
+        response.json().await.unwrap()
+    };
+    let conn = || mac.host.db().conn().unwrap();
+    insert_activity(&conn(), 1, "Trailrun", 1_700_000_000, 5.25, "Morning");
+    // Without a goal nothing has to be calculated.
+    assert_eq!(listed().await, json!({ "goals": [], "activities": [] }));
+
+    let spec = json!({
+        "metric": "distance", "target": 10.0, "perActivity": true, "maxDuration": 3000,
+        "period": "days", "days": 10, "repeat": true
+    });
+    let input = json!({
+        "name": "Fast ten", "view": "Running", "spec": spec, "start": "2023-11-01",
+        "end": "2023-12-01"
+    });
+    let input: GoalInput = serde_json::from_value(input).unwrap();
+    let goal = goals::create(&conn(), &input, 42).unwrap();
+    assert_eq!(
+        listed().await,
+        json!({
+            "goals": [{
+                "id": goal.id, "name": "Fast ten", "view": "Running", "spec": spec,
+                "start": "2023-11-01", "end": "2023-12-01", "archived": false, "created": 42
+            }],
+            "activities": [{
+                "view": "Running", "date": 1_700_000_000, "distance": 5.25, "duration": 3600,
+                "elevation": 50.0
+            }]
+        })
+    );
+
+    goals::set_archived(&conn(), goal.id, true).unwrap();
+    assert_eq!(listed().await, json!({ "goals": [], "activities": [] }));
 }

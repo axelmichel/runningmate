@@ -2,6 +2,9 @@
 //! by one activity or as the total over a week, month, year, a number of days or an open stretch,
 //! once or repeating. Progress and the activities that hit a goal are computed on read, so
 //! importing, editing or deleting an activity leaves nothing to update.
+//!
+//! The iPhone app calculates the same in `mobile/lib/goals/goals.dart`: a change here belongs there,
+//! too.
 
 use chrono::{DateTime, Datelike, Days, Local, Months, NaiveDate, TimeZone};
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -335,13 +338,20 @@ pub fn delete(conn: &Connection, id: i64) -> AppResult<()> {
 }
 
 /// The activity fields goals look at.
-struct Activity {
+#[derive(Debug, Serialize)]
+pub struct Activity {
+    #[serde(skip)]
     id: i64,
     view: ViewMode,
+    /// Unix timestamp.
     date: i64,
+    /// km.
     distance: f64,
+    /// s.
     duration: i64,
+    /// m climbed.
     elevation: f64,
+    #[serde(skip)]
     title: Option<String>,
 }
 
@@ -596,6 +606,27 @@ fn progress_in<Tz: TimeZone>(
         .filter(|goal| include_archived || !goal.archived)
         .map(|goal| progress_of(goal, &activities, tz, now))
         .collect()
+}
+
+/// What the iPhone calculates the progress from. It gets the numbers of the Mac, as its own of the
+/// same activities can differ.
+#[derive(Debug, Serialize)]
+pub struct Basis {
+    /// Oldest first, without archived ones.
+    goals: Vec<Goal>,
+    /// Oldest first; none without a goal.
+    activities: Vec<Activity>,
+}
+
+pub fn basis(conn: &Connection) -> AppResult<Basis> {
+    let mut goals = list(conn)?;
+    goals.retain(|goal| !goal.archived);
+    let activities = if goals.is_empty() {
+        Vec::new()
+    } else {
+        load_activities(conn)?
+    };
+    Ok(Basis { goals, activities })
 }
 
 /// Progress of every goal, oldest goal first, as it stood at `now` in local time.
