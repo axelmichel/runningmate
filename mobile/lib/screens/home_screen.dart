@@ -182,6 +182,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           const SizedBox(height: AppSpacing.betweenCards),
                           DailyValuesView(
                             health: widget.health,
+                            mac: widget.mac,
                             kind: _kind,
                             onKind: (kind) => setState(() => _kind = kind),
                           ),

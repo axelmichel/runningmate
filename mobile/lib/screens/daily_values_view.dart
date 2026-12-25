@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../goals/goals.dart';
 import '../health/health_controller.dart';
 import '../health/model.dart';
 import '../health/period.dart';
+import '../mac/mac_controller.dart';
 import '../texts.dart';
 import '../theme/theme.dart';
 import '../widgets/segmented_switch.dart';
@@ -10,6 +12,8 @@ import 'calendar_strip.dart';
 import 'day_course.dart';
 import 'day_values.dart';
 import 'first_read_card.dart';
+import 'goal_cards.dart';
+import 'goals_screen.dart';
 import 'kind_chips.dart';
 import 'messages.dart';
 import 'month_values.dart';
@@ -22,11 +26,15 @@ class DailyValuesView extends StatelessWidget {
   const DailyValuesView({
     super.key,
     required this.health,
+    required this.mac,
     required this.kind,
     required this.onKind,
   });
 
   final HealthController health;
+
+  /// Has the goals.
+  final MacController mac;
 
   /// The one the month shows.
   final HealthKind kind;
@@ -166,6 +174,19 @@ class DailyValuesView extends StatelessWidget {
   void _turn(int steps) =>
       health.showValues(day: health.shownValues.turned(steps));
 
+  /// The goals for each [kind] of period, those of the week or month on the screen.
+  List<Widget> _goals(GoalPeriod kind) => [
+    if (mac.goals.goals.isNotEmpty)
+      _inPage(
+        PeriodGoals(
+          kind: kind,
+          period: health.shownValues.period,
+          goals: mac.goals.progress(health.now()),
+          onShowAll: (context) => GoalsScreen.open(context, mac),
+        ),
+      ),
+  ];
+
   List<Widget> _week(BuildContext context, {required bool isKnown}) {
     final week = health.shownValues.period;
     return [
@@ -190,6 +211,7 @@ class DailyValuesView extends StatelessWidget {
           ),
         ),
       ),
+      ..._goals(GoalPeriod.week),
       if (isKnown)
         _inPage(
           WeekMeasures(
@@ -214,5 +236,6 @@ class DailyValuesView extends StatelessWidget {
         onTrend: () => _openTrend(context, kind),
       ),
     ),
+    ..._goals(GoalPeriod.month),
   ];
 }

@@ -85,11 +85,61 @@ FakeHealth madeUp(int count) {
 
 typedef HealthSampleOf = (DateTime, double);
 
+/// A Mac with the goals of the drafts: runs a week, kilometres a month and one long run.
+FakeMac withGoals(DateTime Function() now) {
+  final runs = <(DateTime, double)>[
+    (DateTime(2026, 12, 6, 9), 14.3),
+    (DateTime(2026, 12, 21, 17), 8.2),
+    (DateTime(2026, 12, 24, 7), 7),
+    for (final (back, count) in [3, 3, 2, 3, 3, 3, 3, 2, 1, 3, 3, 3].indexed)
+      for (var run = 0; run < count; run++)
+        (DateTime(2026, 12, 14 - 7 * back + 2 * run, 18), 6.5),
+    for (final (month, ridden) in [
+      93, 105, 128, 117, 150, 135, 150, 111, 132, 80, 80, 92, //
+    ].indexed)
+      (DateTime(2026, month + 1, 15, 12), ridden.toDouble()),
+  ];
+  return FakeMac(now: now)
+    ..pair()
+    ..goals = [
+      goalOnMac(name: '3 Läufe pro Woche', start: '2026-09-28'),
+      goalOnMac(
+        name: '150 km im Monat',
+        sport: 'All',
+        metric: 'distance',
+        target: 150,
+        period: 'month',
+        start: '2026-01-01',
+      ),
+      goalOnMac(
+        name: '15 km in einem Lauf',
+        metric: 'distance',
+        target: 15,
+        perActivity: true,
+        period: 'open',
+        repeats: false,
+        start: '2026-01-01',
+      ),
+    ]
+    ..counted = [
+      for (final (start, kilometers) in [
+        ...runs,
+      ]..sort((a, b) => a.$1.compareTo(b.$1)))
+        countedOnMac(
+          start,
+          // Rides, which do not count for the runs.
+          sport: start.hour == 12 ? 'Cycling' : 'Running',
+          kilometers: kilometers,
+        ),
+    ];
+}
+
 const screens = [
   ('11-values-day', 'Tag', 1077.0),
   ('12-values-week', 'Woche', 1207.0),
   ('13-values-month', 'Monat', 1117.0),
   ('14-values-trend', 'Trend anzeigen', 844.0),
+  ('15-values-goals', 'Alle zeigen', 844.0),
 ];
 
 void main() {
@@ -112,7 +162,7 @@ void main() {
           CompanionApp(
             source: madeUp(200),
             store: testStore,
-            mac: noMac,
+            mac: withGoals(() => now).access,
             background: inTest,
             now: () => now,
           ),
@@ -120,7 +170,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Tageswerte'));
         await tester.pumpAndSettle();
-        if (label == 'Trend anzeigen') {
+        if (const ['Trend anzeigen', 'Alle zeigen'].contains(label)) {
           await tester.tap(find.text('Monat'));
           await tester.pumpAndSettle();
           await tester.tap(find.text('Ruhepuls'));

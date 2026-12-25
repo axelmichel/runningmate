@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
 
+import 'goals/goals.dart';
 import 'health/course.dart';
 import 'health/daily.dart';
 import 'health/fitness.dart';
@@ -267,12 +268,13 @@ class Texts {
     SyncDone(
       exchanged: (sent: 0, received: 0, deleted: 0, failed: 0),
       :final details,
+      :final hasGoals,
     ) =>
-      switch (_detailsLeft(details)) {
-        final left? => _capitalized(left),
-        null => allSynced,
+      switch (_left(details, hasGoals: hasGoals)) {
+        [] => allSynced,
+        final left => _capitalized(left.join(', ')),
       },
-    SyncDone(:final exchanged, :final details) => [
+    SyncDone(:final exchanged, :final details, :final hasGoals) => [
       _text(
         '${number(exchanged.sent)} sent to the Mac',
         '${number(exchanged.sent)} an den Mac gesendet',
@@ -291,13 +293,23 @@ class Texts {
           '${number(exchanged.failed)} failed',
           '${number(exchanged.failed)} fehlgeschlagen',
         ),
-      ?_detailsLeft(details),
+      ..._left(details, hasGoals: hasGoals),
     ].join(', '),
     MacNotReached() => macNotReached,
     DisconnectedByMac() => '$disconnectedByMac. $pairAgain',
     HealthNotRead() => readFailed,
     SyncFailed() => syncFailed,
   };
+
+  /// What did not work beside the activities.
+  List<String> _left(DetailsMatch details, {required bool hasGoals}) => [
+    ?_detailsLeft(details),
+    if (!hasGoals)
+      _text(
+        'your goals were not updated',
+        'deine Ziele wurden nicht aktualisiert',
+      ),
+  ];
 
   /// Why the details are not matched; null if they are, or are not to be.
   String? _detailsLeft(DetailsMatch details) => switch (details) {
@@ -1123,6 +1135,144 @@ class Texts {
   String trendSummary(HealthKind kind, double lowest, double highest) =>
       '${kindName(kind)} ${measure(kind, lowest)} ${_text('to', 'bis')} '
       '${measureWithUnit(kind, highest)}';
+
+  String get goals => _text('Goals', 'Ziele');
+  String get goalsFromMac =>
+      _text('Taken from your Mac', 'Von deinem Mac übernommen');
+  String get noGoals => _text(
+    'There are no goals from your Mac.',
+    'Es gibt keine Ziele von deinem Mac.',
+  );
+
+  /// If there are goals, but none for the [period] on the screen.
+  String noGoalIn(GoalPeriod period) => period == GoalPeriod.week
+      ? _text('No weekly goal in this week', 'Kein Wochenziel in dieser Woche')
+      : _text(
+          'No monthly goal in this month',
+          'Kein Monatsziel in diesem Monat',
+        );
+
+  /// As the desktop app writes it, with the same digits.
+  String goalValue(GoalMetric metric, double value) => switch (metric) {
+    GoalMetric.distance =>
+      '${number(value, decimals: value == value.roundToDouble()
+          ? 0
+          : (value * 10 - (value * 10).round()).abs() < 1e-6
+          ? 1
+          : 2)} km',
+    GoalMetric.duration when value % 3600 == 0 => '${number(value ~/ 3600)} h',
+    GoalMetric.duration => switch ((value / 60).round()) {
+      final minutes =>
+        '${number(minutes ~/ 60)} h ${'${minutes % 60}'.padLeft(2, '0')} min',
+    },
+    GoalMetric.elevation => '${number(value)} m',
+    GoalMetric.count => number(value),
+  };
+
+  /// `150 km`, and for a number of activities `3 runs`.
+  String goalTarget(Goal goal) {
+    final target = goalValue(goal.metric, goal.target);
+    if (goal.metric != GoalMetric.count) return target;
+    final one = goal.target == 1;
+    final activities = switch (goal.sport) {
+      GoalSport.all =>
+        one
+            ? _text('activity', 'Aktivität')
+            : _text('activities', 'Aktivitäten'),
+      GoalSport.running => one ? _text('run', 'Lauf') : _text('runs', 'Läufe'),
+      GoalSport.cycling =>
+        one ? _text('ride', 'Radfahrt') : _text('rides', 'Radfahrten'),
+      GoalSport.walking =>
+        one ? _text('walk', 'Spaziergang') : _text('walks', 'Spaziergänge'),
+    };
+    return '$target $activities';
+  }
+
+  String get goalReached => _text('reached', 'erreicht');
+
+  /// How [window] stands: that of the goal for its current period, else whether it was reached.
+  /// Empty if there is nothing to say.
+  String goalState(GoalProgress progress, GoalWindow window) {
+    final missed = _text('missed', 'verpasst');
+    if (!identical(window, progress.current)) {
+      return window.reached ? goalReached : missed;
+    }
+    final (:goal, :now) = (goal: progress.goal, now: progress.now);
+    return switch (progress.status) {
+      GoalStatus.upcoming => _text(
+        'starts ${_dayAndYear(goal.start, now)}',
+        'beginnt am ${_dayAndYear(goal.start, now)}',
+      ),
+      GoalStatus.missed => missed,
+      GoalStatus.ended => _text('ended', 'beendet'),
+      GoalStatus.achieved => goalReached,
+      GoalStatus.active when window.reached => goalReached,
+      GoalStatus.active => [
+        if (goal.perActivity && window.value > 0)
+          _text('best so far', 'bisher bester'),
+        if (window.daysLeft(now) case final left?)
+          _text('${days(left)} left', 'noch ${days(left)}'),
+      ].join(' · '),
+    };
+  }
+
+  /// For VoiceOver: the bars of the [earlier] periods.
+  String goalHistory(Goal goal, List<GoalWindow> earlier) {
+    final values = [
+      for (final window in earlier)
+        [
+          goalValue(goal.metric, window.value),
+          if (window.reached) goalReached,
+        ].join(' '),
+    ].join(', ');
+    return _text(
+      'Earlier periods, the oldest first: $values',
+      'Frühere Zeiträume, der älteste zuerst: $values',
+    );
+  }
+
+  String get periodsReached => _text('Reached', 'Erreicht');
+  String reachedOf(int reached, int periods) => _text(
+    '${number(reached)} of ${number(periods)}',
+    '${number(reached)} von ${number(periods)}',
+  );
+  String get inARow => _text('In a row', 'In Folge');
+
+  /// `2 weeks`.
+  String streak(GoalPeriod period, int count) {
+    final one = count == 1;
+    final unit = switch (period) {
+      GoalPeriod.week =>
+        one ? _text('week', 'Woche') : _text('weeks', 'Wochen'),
+      GoalPeriod.month =>
+        one ? _text('month', 'Monat') : _text('months', 'Monate'),
+      GoalPeriod.year => one ? _text('year', 'Jahr') : _text('years', 'Jahre'),
+      GoalPeriod.days || GoalPeriod.open =>
+        one ? _text('period', 'Zeitraum') : _text('periods', 'Zeiträume'),
+    };
+    return '${number(count)} $unit';
+  }
+
+  String get status => 'Status';
+
+  /// Of a goal that does not repeat.
+  String goalStatus(GoalStatus status) => switch (status) {
+    GoalStatus.upcoming => _text('Not started yet', 'Noch nicht begonnen'),
+    GoalStatus.active => _text('Not reached yet', 'Noch nicht erreicht'),
+    GoalStatus.achieved => _text('Reached', 'Erreicht'),
+    GoalStatus.missed => _text('Missed', 'Verpasst'),
+    GoalStatus.ended => _text('Ended', 'Beendet'),
+  };
+  String get goalPeriod => _text('Period', 'Zeitraum');
+
+  /// When the one period of a goal is: `Dec 1 – Dec 31`, `2026` or `No end`.
+  String goalDates(Goal goal, GoalWindow window, DateTime now) {
+    final end = window.end;
+    if (end == null) return _text('No end', 'Ohne Ende');
+    if (goal.period == GoalPeriod.year) return '${window.start.year}';
+    final dates = {window.start, daysAfter(end, -1)};
+    return [for (final day in dates) _dayAndYear(day, now)].join(' – ');
+  }
 
   String get allOptional =>
       _text('All details are optional', 'Alle Angaben sind freiwillig');
