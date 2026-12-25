@@ -17,13 +17,14 @@ The app only connects to these, and to each only after the user asked for it:
 |---|---|---|
 | The paired Mac | after pairing | activities, details |
 | OpenFreeMap | after the map was allowed | numbers of map tiles |
-| A provider | after signing in there | the login, requests for activities; activities only if export is on |
+| A provider | after signing in there | the login, with the key of the user's own app if the provider needs one; requests for activities; activities only if export is on |
 
 - The app talks to a provider directly. There is no server of ours in between, no analytics and no crash reports.
 - Over the internet only HTTPS, with the usual check of the certificate and no exception to it.
 - Requests to a provider follow no redirects, so that a token never goes to another address.
 - Credentials are only in the keychain of the iPhone, marked so that they stay on this device. They are not in the
-  database, in logs or in error messages, and signing out deletes them.
+  database, in logs or in error messages, and signing out deletes them. Only the key of the user's own app at a provider
+  stays until the user removes it ([ADR-0014](0014-strava-with-own-app.md)).
 - An error message names the step and the status, never the content of an answer.
 - Every request has a time limit. Without the network everything that is stored keeps working.
 

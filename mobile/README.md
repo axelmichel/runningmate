@@ -1,7 +1,7 @@
 # RunningMate companion
 
 The iPhone app beside [RunningMate](../README.md). It reads Apple Health, where the Apple Watch and
-many other apps write, and [Garmin Connect](#providers), exchanges activities and your details with
+many other apps write, and [Garmin Connect](#providers), uploads to [Strava](#strava), exchanges activities and your details with
 RunningMate on the Mac, gets your goals from there, and shows in English or German:
 
 - the activities by day, week or month, each with its totals:
@@ -80,8 +80,8 @@ RunningMate on the Mac, gets your goals from there, and shows in English or Germ
   walked per week,
 - the **Connections**: the [paired Mac](#with-the-mac) with the last sync, then
   **Apple Health**, which is connected from the start, and the [providers](#providers) you signed in to, and
-  under **Add** the others. Tapping a provider shows what is transferred with it. Strava is there as designed but
-  does nothing yet, and so is **Choose** for TCX and GPX files. Apple Health has a tick once something from it was read. Its row
+  under **Add** the others. Tapping a provider shows what is transferred with it. **Choose** for
+  TCX and GPX files is there as designed but does nothing yet. Apple Health has a tick once something from it was read. Its row
   says that access is or may be missing, and opens the settings of iOS instead, when Apple Health
   reports it, when everything was read and there was nothing, or when what was read before is not
   found any more (no activity of the last 30 days, or a whole kind of daily value),
@@ -211,6 +211,21 @@ opens or comes back from the background, and with **Sync now** or the button bes
   except an upload Garmin could not use.
 - **Sign out** keeps the activities on both sides, and resets what you picked.
 
+### Strava
+Activities are only uploaded to Strava, none come from there: **Import** is off and cannot be turned on yet. The same
+rules apply as above; **Export** is off until you turn it on.
+
+Strava asks for an app of your own ([ADR-0014](../docs/adr/0014-strava-with-own-app.md)), and wants a
+subscription for that. Create it at [strava.com/settings/api](https://www.strava.com/settings/api) with
+`localhost` as **Authorization Callback Domain**. **Sign in at Strava** then asks once for its client ID and
+client secret, which are kept in the keychain of this iPhone, and opens Strava's page in a browser. Leave both
+boxes ticked there: one is for uploading, the other for seeing what is there already.
+
+- To change the client ID and secret, tap **Client ID** while you are signed out. They stay after signing out,
+  until you tap **Remove** there.
+- If Strava refuses them, or a box was not ticked, the screen of Strava says so. Everything else goes on.
+- An upload Strava has not read after about 20 seconds is looked for, or tried again, with the next sync.
+
 ## With the Mac
 **Connections > Pair** shows a code to enter on the Mac;
 [Sync](../docs/ui/sync.md#iphone) describes both sides. From then on both exchange activities
@@ -308,7 +323,10 @@ Local Network.
   ([ADR-0010](../docs/adr/0010-provider-interface.md)).
 - `lib/providers/provider_service.dart`: what such a class has to do, and how it can fail. `garmin/` is the one
   for Garmin Connect; it makes the requests of `garmin/client.rs` and `oauth1.rs` of the desktop app, so a change there belongs
-  here, too. `test/fake_provider.dart` is the test provider, in memory.
+  here, too. `strava/` is the one for Strava, `test/fake_strava.dart` its answers in tests.
+  `test/fake_provider.dart` is the test provider, in memory.
+- `lib/providers/fit.dart`: reads what a provider hands over, TCX or FIT, the latter as `importer/fit.rs` of the
+  desktop app.
 - `lib/providers/provider_sync.dart`: one exchange with a provider. `provider_store.dart`: what it keeps in the
   database, and what is a duplicate or deleted; `provider_controller.dart`: which ones are connected, the order,
   and how the last exchange went. `sign_in_page.dart` shows the page of a provider with

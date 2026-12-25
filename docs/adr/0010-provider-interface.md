@@ -13,12 +13,12 @@ Each provider has its own login and its own way to fail, and some work only as l
 ## Decision
 
 A provider is one entry in `mobile/lib/providers.dart` and one class with five functions (`ProviderService`): log in,
-list the activities since a day, load one as TCX, upload one as TCX, log out. It knows nothing of the database, the
+list the activities since a day, load one as TCX or FIT, upload one as TCX, log out. It knows nothing of the database, the
 screens or other providers. Everything else is in one place for all of them (`mobile/lib/providers/`).
 
-**Errors.** A provider tells four things apart, and the app says each only at this provider: it was not reached; it
-works differently from what the app knows (with the step that failed); the login expired; a single activity was
-refused. Only what a provider says about the file itself counts for good. The others, Apple Health and the Mac go on.
+**Errors.** A provider tells these apart, and the app says each only at this provider: it was not reached; it works
+differently from what the app knows (with the step that failed); the login expired; the key of the user's own app was
+refused, or a permission is missing ([ADR-0014](0014-strava-with-own-app.md)); a single activity was refused. Only what a provider says about the file itself counts for good. The others, Apple Health and the Mac go on.
 
 **One recording, one row.** `activities` has every recording once. The table `copies` says where else it is: at a
 provider or in Apple Health, under which ID, which app wrote it there, and whether it was imported, uploaded, there
@@ -49,7 +49,8 @@ write the route later and an upload cannot be replaced.
 
 - Another provider needs a class, an entry in the list and an icon. The test provider in `mobile/test/fake_provider.dart`
   was added that way, without a change to overview, activity screen or exchange.
-- The exchange format is TCX. A provider that only has FIT has to convert it (plan phase 5b).
+- Uploads are TCX. A recording that is loaded can also be FIT; it is recognised by its content and read in one place
+  (`mobile/lib/providers/fit.dart`), by the same rules as in the desktop app.
 - What a provider changes later in an activity that was imported is not noticed.
 - The desktop app keeps its own module for Garmin in Rust. The plan wanted one for both; O3 decided against a shared
   core, so a change at Garmin has to be made twice.
