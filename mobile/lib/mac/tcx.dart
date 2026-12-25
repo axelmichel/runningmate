@@ -4,6 +4,7 @@ library;
 import 'package:xml/xml_events.dart';
 
 import '../health/model.dart';
+import '../health/trackpoints.dart';
 import '../health/values.dart';
 import '../sport_names.dart';
 
@@ -14,10 +15,6 @@ typedef Track = ({
   List<RoutePoint> route,
   List<HeartRatePoint> heartRate,
 });
-
-/// The desktop app counts heart rate only at a point of the route, so each point gets the nearest
-/// measurement up to this far from it.
-const _heartRateReach = Duration(seconds: 15);
 
 /// A longer gap is a wrong clock and no pause, as in the desktop app (`CLOCK_JUMP` in
 /// `importer/tcx.rs`).
@@ -61,39 +58,24 @@ String sportFromMac(String type, {String? current}) {
       : sport;
 }
 
-/// [activity] with its details as a TCX file. A route that began before the activity or went on
-/// after it is cut to it.
+/// [activity] with its details as a TCX file.
 String writeTcx(Workout activity) {
-  final route = [
-    for (final point in activity.route)
-      if (!point.time.isBefore(activity.start) &&
-          !point.time.isAfter(activity.end))
-        point,
-  ];
-  final beats = activity.heartRate;
-  final beatsAlong = _nearest(
-    [for (final point in route) point.time],
-    [for (final beat in beats) beat.time],
-  );
-  final pointsNear = _nearest(
-    [for (final beat in beats) beat.time],
-    [for (final point in route) point.time],
-  );
+  final recorded = trackpointsOf(activity);
   final distance = activity.distanceMeters;
   final points = [
-    for (final (index, point) in route.indexed)
+    for (final (:time, :position, :bpm) in recorded)
       (
-        point.time,
-        '<Position><LatitudeDegrees>${point.latitude}</LatitudeDegrees>'
-            '<LongitudeDegrees>${point.longitude}</LongitudeDegrees></Position>'
-            '${_element('AltitudeMeters', point.altitude)}'
-            '${_heartRate(beatsAlong[index], beats)}',
+        time,
+        [
+          if (position != null)
+            '<Position><LatitudeDegrees>${position.latitude}</LatitudeDegrees>'
+                '<LongitudeDegrees>${position.longitude}</LongitudeDegrees></Position>'
+                '${_element('AltitudeMeters', position.altitude)}',
+          if (bpm != null) '<HeartRateBpm><Value>$bpm</Value></HeartRateBpm>',
+        ].join(),
       ),
-    // Those without a point of the route near them.
-    for (final (index, beat) in beats.indexed)
-      if (pointsNear[index] == null) (beat.time, _heartRate(index, beats)),
     // The Mac shows the distance that was measured while the route is missing.
-    if (route.isEmpty) ...[
+    if (recorded.every((point) => point.position == null)) ...[
       (activity.start, _element('DistanceMeters', distance == null ? null : 0)),
       (activity.end, _element('DistanceMeters', distance)),
     ],
@@ -120,31 +102,6 @@ String _time(DateTime time) => time.toUtc().toIso8601String();
 
 String _element(String name, num? value) =>
     value == null ? '' : '<$name>$value</$name>';
-
-String _heartRate(int? index, List<HeartRatePoint> beats) => index == null
-    ? ''
-    : '<HeartRateBpm><Value>${beats[index].bpm}</Value></HeartRateBpm>';
-
-/// For each of [times] the index of the nearest of [others], null if that is out of
-/// [_heartRateReach]. Both are sorted.
-List<int?> _nearest(List<DateTime> times, List<DateTime> others) {
-  var next = 0;
-  Duration away(DateTime time, int index) =>
-      others[index].difference(time).abs();
-  return [
-    for (final time in times)
-      if (others.isEmpty)
-        null
-      else
-        () {
-          while (next + 1 < others.length &&
-              away(time, next + 1) <= away(time, next)) {
-            next++;
-          }
-          return away(time, next) <= _heartRateReach ? next : null;
-        }(),
-  ];
-}
 
 /// Reads a TCX file; throws a [FormatException] if it is none or has no times.
 Track readTcx(String xml) {
