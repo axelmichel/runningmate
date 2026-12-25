@@ -5,7 +5,7 @@ computes, and with which formulas. Everything here happens once on import and ag
 recomputed (after a route fix, a reset to the original, or one of the data fixes described at the end).
 
 ## Reading the file
-RunningMate reads **TCX** and **GPX** files.
+RunningMate reads **TCX**, **GPX** and **FIT** files.
 
 - **TCX**: every `<Trackpoint>` with a time is read, with its position, altitude, heart rate, cadence (`RunCadence`)
   and power (`Watts`). Calculations only use trackpoints that have a position *and* an altitude. Points without
@@ -15,18 +15,23 @@ RunningMate reads **TCX** and **GPX** files.
   from Garmin's track point extension (`hr`, `cad`), power from a `power` element. The GPX is converted to TCX and
   archived as TCX, with the original GPX kept next to it. A GPX without times is a planned route, not a recording,
   and is rejected.
+- **FIT** (from sports watches and bike computers): every record with a time is read, with its position, altitude,
+  distance, heart rate, cadence and power; records of the same second are put together. As in a GPX, a point without
+  altitude takes that of the point before it. The FIT is archived as TCX, too, with the original FIT kept next to it. A
+  FIT with a planned route or a workout is rejected, and so is one that is damaged or was cut off.
 
 The sport comes from the TCX `Sport` attribute, or from the GPX `<type>`, which apps fill freely: anything containing
 "run", "jog" or "lauf" becomes a run ("trail" a trail run), "cycl", "bik", "ride", "rad" or "velo" a ride, "walk",
 "hik", "wander" or "trek" a walk. Strava's old numbers work too (1 ride, 9 run, 10 walk, 11 hike). A GPX without a
-type counts as a run. A TCX with the sport "Other" counts as a walk.
+type counts as a run. A FIT says its sport with a number: runs, rides, walks and hikes are imported, a FIT without a
+sport counts as a run, and other sports, such as swimming, are rejected. A TCX or FIT with the sport "Other" counts as a walk.
 
 A file that has times but no GPS at all (a treadmill run, a watch with GPS switched off) isn't imported straight
 away. It waits until you draw its route in the route fix editor.
 
 ### Duplicates
-A file is skipped if a file with the same name (without `.tcx` or `.gpx`) was imported before, so a run exported in
-both formats is only imported once. It is also skipped if an activity on the same day has about the same distance:
+A file is skipped if a file with the same name (without `.tcx`, `.gpx` or `.fit`) was imported before, so a run exported in
+several formats is only imported once. It is also skipped if an activity on the same day has about the same distance:
 within 1 %, and at least within 50 m. That catches the same run recorded by two devices or apps. A file or Garmin
 activity RunningMate knows from an activity you deleted is skipped too, see [Deleting](../ui/main-window.md#deleting).
 

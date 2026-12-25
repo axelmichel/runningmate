@@ -6,21 +6,21 @@ sidebar, with **File → Sync…** or with ⌘O. It opens on the source you used
 On the left you pick the source:
 
 - **Garmin Connect**: imports new Garmin activities and uploads activities from elsewhere.
-- **Folder sync**: imports new TCX and GPX files from a folder.
-- **TCX / GPX files**: imports files you pick.
+- **Folder sync**: imports new TCX, GPX and FIT files from a folder.
+- **TCX / GPX / FIT files**: imports files you pick.
 - **iPhone**: exchanges activities and your details with RunningMate on your iPhone, in both directions, and shows your
   goals there.
 
-Strava and other services aren't supported yet.
+Strava and other services aren't supported yet; RunningMate on the iPhone can upload to Strava.
 
-## TCX / GPX files
-Click **Choose TCX or GPX files…** and pick one or more `.tcx` or `.gpx` files. The files are copied into
+## TCX / GPX / FIT files
+Click **Choose TCX, GPX or FIT files…** and pick one or more `.tcx`, `.gpx` or `.fit` files. The files are copied into
 RunningMate's archive; the originals stay where they are.
 
 ## Folder sync
 Use this for a folder that another app exports to, for example an iCloud folder of RunGap or HealthFit. Click
-**Choose…** to pick the folder. Below it you see **Last sync** and how many new files are in the folder: TCX and GPX
-files changed since the last sync (on the first sync, all of them). Only the folder itself is read, not its subfolders.
+**Choose…** to pick the folder. Below it you see **Last sync** and how many new files are in the folder: TCX, GPX
+and FIT files changed since the last sync (on the first sync, all of them). Only the folder itself is read, not its subfolders.
 Click **Sync** (the button shows the number of files) to import them.
 
 Files in iCloud Drive may have to be downloaded first. While that happens the progress line shows
@@ -74,7 +74,7 @@ before you pair again.
 - Your [goals](goals.md#on-the-iphone) go to the iPhone, which only shows them.
 
 ## Limiting the period
-Folder sync, Garmin Connect and TCX / GPX files have optional **From** and **To** dates. With dates set, only activities in that period are imported;
+Folder sync, Garmin Connect and TCX / GPX / FIT files have optional **From** and **To** dates. With dates set, only activities in that period are imported;
 **Any time** clears them. Without dates:
 
 - Folder sync imports every new file, except those of [deleted](main-window.md#deleting) activities.
@@ -91,8 +91,8 @@ In all cases the newest activities are imported first, so you see this week's ru
 A bar and a list show each file as it is done:
 
 - imported
-- **Already imported**: a file with the same name was imported before. A run exported as both TCX and GPX counts as
-  the same file.
+- **Already imported**: a file with the same name was imported before. A run exported in several formats, such as TCX and
+  GPX, counts as the same file.
 - **Already there (same day and distance)**: an activity on the same day with about the same distance (within 1 %,
   at least 50 m) exists, for example the same run recorded by your watch and your phone. The file is not imported.
 - **Deleted before, not imported again**: the file or Garmin activity belongs to an activity you
@@ -132,7 +132,7 @@ Everything lives in the `RunningData` folder in your home directory:
 | Path | What it holds |
 |---|---|
 | `running_data.db` | The database with all activities and computed values. |
-| `imports/` | One archive per activity, `{name}.tcx.tar.gz`, holding the TCX file. A GPX file is converted to TCX for this; the original GPX is kept in the same archive. |
+| `imports/` | One archive per activity, `{name}.tcx.tar.gz`, holding the TCX file. A GPX or FIT file is converted to TCX for this; the original is kept in the same archive. |
 | `imports/{name}.orig.tcx.tar.gz` | The original file of an activity you fixed in the detail window, kept so you can reset to it. |
 | `imports/pending/` | Files waiting for a route. |
 | `media/` | Photos and videos copied into RunningMate, photos scaled down to the [photo size](settings.md#photo-size). |

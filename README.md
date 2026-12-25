@@ -17,7 +17,7 @@ archived activity files (`imports`) and your photos and videos (`media`).
 The documentation can be found [here](https://axelmichel.github.io/runningmate).
 
 ## Features
-- **Sync** activities in from TCX and GPX files, a watched folder (e.g. an iCloud export of RunGap
+- **Sync** activities in from TCX, GPX and FIT files, a watched folder (e.g. an iCloud export of RunGap
   or HealthFit) or **Garmin Connect**. Garmin works both ways: new Garmin activities are imported,
   activities recorded elsewhere can be uploaded. Duplicates are recognised; files without GPS wait
   for their route to be drawn.

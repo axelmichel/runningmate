@@ -32,7 +32,7 @@ Download the latest release from [GitHub](https://github.com/axelmichel/runningm
 (on macOS the `.dmg`). The app is not code-signed yet, so macOS asks for confirmation the first time you open it.
 
 All data stays on your computer in the `RunningData` folder in your home directory: the database, the archived activity files and your photos and videos.
-Activities come in through [**Sync**](ui/sync.md): TCX and GPX files, a watched folder (e.g. an iCloud export) or Garmin Connect, which also works in the other direction.
+Activities come in through [**Sync**](ui/sync.md): TCX, GPX and FIT files, a watched folder (e.g. an iCloud export) or Garmin Connect, which also works in the other direction.
 
 ## What's in the app
 - [Dashboard](ui/dashboard.md): latest photos, the last four weeks, goals, the training week, volume and an activity feed.
