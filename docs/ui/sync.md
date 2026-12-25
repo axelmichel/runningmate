@@ -45,21 +45,25 @@ RunningMate on the iPhone and on the Mac exchange activities and deletions direc
 server in between. Tick **Allow the connection with an iPhone**; until then RunningMate can't be found in the network.
 The setting stays on when you open RunningMate the next time.
 
-To pair, choose to connect a Mac in RunningMate on the iPhone. It shows a six-digit code, and the Sync dialog asks for
+To pair, tap **Connections > Pair** in RunningMate on the iPhone. It shows a six-digit code, and the Sync dialog asks for
 it. Enter the code and click **Connect**. The code is valid for five minutes and can be used once. After three wrong
 entries it no longer counts and the iPhone has to create a new one. Both devices must be in the same Wi-Fi, and macOS
-may ask whether RunningMate may find devices in the local network.
+and iOS may ask whether RunningMate may find devices in the local network.
+
+The iPhone starts every exchange: when its app is opened, and with **Sync now** there.
 
 The paired iPhone is listed with the date it was paired. **Disconnect** locks it out at once; activities exchanged
 before stay on both. Only one iPhone can be paired at a time. The connection is encrypted, and the keys are kept in the
-system keychain.
+system keychain. **Disconnect** on the iPhone only ends it there: disconnect it on the Mac, too, before you pair again.
 
 - An activity from the iPhone is imported like a file: the same duplicate check applies, and one without GPS waits
   under [Waiting for a route](#files-without-gps).
 - If an activity was changed on both, the later change wins. Title, comment and equipment on the Mac stay;
   only when the sport changes between a ride and a run or walk, the shoe or bike is removed. Activities edited or
   corrected before the update that brought this connection count as changed at the update.
-- An activity deleted on one device is deleted on the other, even if it was changed there afterwards.
+- An activity deleted on one device is deleted on the other, even if it was changed there afterwards. If Apple Health
+  has the same run twice, it stays until both are deleted. What was deleted in Apple Health before pairing isn't deleted
+  on the Mac.
 
 ## Limiting the period
 Folder sync, Garmin Connect and TCX / GPX files have optional **From** and **To** dates. With dates set, only activities in that period are imported;
