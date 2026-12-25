@@ -24,6 +24,7 @@ import 'package:runningmate_companion/widgets/app_card.dart';
 import 'fake_health.dart';
 import 'fake_mac.dart';
 import 'fake_store.dart';
+import 'fake_tiles.dart';
 import 'geist.dart';
 
 void main() {
@@ -109,6 +110,7 @@ void main() {
         source: health,
         store: testStore,
         mac: noMac,
+        tiles: noTiles,
         background: inTest,
         now: () => DateTime(2030, 5, 22, 15),
       ),

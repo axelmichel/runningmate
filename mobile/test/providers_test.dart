@@ -16,6 +16,7 @@ import 'package:runningmate_companion/widgets/synced_mark.dart';
 import 'fake_health.dart';
 import 'fake_mac.dart';
 import 'fake_store.dart';
+import 'fake_tiles.dart';
 
 /// The providers in the connections, and the screen of each.
 void main() {
@@ -65,6 +66,7 @@ void main() {
               source: health,
               store: testStore,
               mac: mac.access,
+              tiles: noTiles,
               background: inTest,
               now: () => now,
               providers: providers ?? activityProviders,
@@ -74,6 +76,7 @@ void main() {
               source: health,
               store: testStore,
               mac: mac.access,
+              tiles: noTiles,
               background: inTest,
               now: () => now,
             ),

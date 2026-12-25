@@ -882,6 +882,61 @@ class Texts {
           'Diese Aktivität zählt hier nicht mit, weil sie keine Herzfrequenz hat.',
         );
   String get openMap => _text('Open map', 'Karte öffnen');
+
+  /// Who made the map; it has to be on it.
+  static const mapSource = 'OpenFreeMap © OpenMapTiles © OpenStreetMap';
+
+  /// `Thu, Dec 24 · 7:12 AM`, in German without `Uhr`.
+  String shortDayAndTime(DateTime time) =>
+      '${shortDay(time)} · ${timeOfDay(time)}';
+  String get climb => _text('Climb', 'Aufstieg');
+
+  /// What the colours of a route go by.
+  String routeValue(CourseCurve curve) => switch (curve) {
+    CourseCurve.elevation => elevation,
+    CourseCurve.heartRate => pulse,
+    CourseCurve.pace || CourseCurve.gap || CourseCurve.speed => pace,
+  };
+
+  /// The ends of the colours of a route, from [low] to [high]: `slow 6:44` and `4:40 fast`, or
+  /// `118 bpm` and `168 bpm`.
+  (String, String) routeScale(CourseCurve curve, double low, double high) {
+    String value(double end) => switch (curve) {
+      CourseCurve.pace || CourseCurve.gap => curveValue(curve, end),
+      _ => '${curveValue(curve, end)} ${curveUnit(curve)}',
+    };
+    return switch (curve) {
+      CourseCurve.pace || CourseCurve.gap || CourseCurve.speed => (
+        '${_text('slow', 'langsam')} ${value(low)}',
+        '${value(high)} ${_text('fast', 'schnell')}',
+      ),
+      CourseCurve.elevation ||
+      CourseCurve.heartRate => (value(low), value(high)),
+    };
+  }
+
+  String get map => _text('Map', 'Karte');
+  String get loadMap =>
+      _text('Load the map from the internet', 'Karte aus dem Internet laden');
+  String get loadMapHint => _text(
+    'OpenFreeMap then sees which area you look at, not your route. Off, you only see what is stored.',
+    'OpenFreeMap sieht dann, welche Gegend du ansiehst, nicht deine Strecke. Ausgeschaltet siehst du '
+        'nur, was schon gespeichert ist.',
+  );
+  String get loadMapTitle => _text('Load the map?', 'Karte laden?');
+  String get loadMapQuestion => _text(
+    'RunningMate would load the maps of your activities from OpenFreeMap, also for the previews. '
+        'OpenFreeMap then sees your IP address and which area you look at, often the one around your '
+        'home. Your route itself stays on this iPhone. You can change this at any time under '
+        'Connections > Settings.',
+    'RunningMate würde die Karten zu deinen Aktivitäten von OpenFreeMap laden, auch für die '
+        'Vorschaubilder. OpenFreeMap sieht dann deine IP-Adresse und welche Gegend du ansiehst, oft '
+        'die um deine Wohnung. Die Strecke selbst bleibt auf diesem iPhone. Du kannst das jederzeit '
+        'unter Verbindungen > Einstellungen ändern.',
+  );
+  String get loadMapYes => _text('Load the map', 'Karte laden');
+  String get loadMapNo => _text('Only the route', 'Nur die Strecke');
+
   String get noActivity => _text('No activity', 'Keine Aktivität');
   String get noActivityThatDay => _text(
     'RunningMate found none in Apple Health for this day.',

@@ -12,6 +12,7 @@ import 'package:runningmate_companion/widgets/line_icon.dart';
 import 'fake_health.dart';
 import 'fake_mac.dart';
 import 'fake_store.dart';
+import 'fake_tiles.dart';
 
 /// The goals of the Mac below the daily values and on their own screen, in the whole app.
 void main() {
@@ -53,6 +54,7 @@ void main() {
         source: health,
         store: testStore,
         mac: mac.access,
+        tiles: noTiles,
         background: inTest,
         now: () => now,
       ),

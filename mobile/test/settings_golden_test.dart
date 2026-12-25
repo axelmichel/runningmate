@@ -14,6 +14,7 @@ import 'package:runningmate_companion/profile/zones.dart';
 import 'fake_health.dart';
 import 'fake_mac.dart';
 import 'fake_store.dart';
+import 'fake_tiles.dart';
 import 'geist.dart';
 
 /// The settings, the heart rate zones and the first match with the Mac as the drafts show them, with
@@ -86,6 +87,7 @@ void main() {
         source: health,
         store: testStore,
         mac: mac.access,
+        tiles: noTiles,
         background: inTest,
         now: () => now,
       ),
@@ -105,7 +107,7 @@ void main() {
 
   for (final brightness in Brightness.values) {
     testWidgets('screens 16 and 18 in ${brightness.name}', (tester) async {
-      await openSettings(tester, brightness, isFilled: true, height: 956);
+      await openSettings(tester, brightness, isFilled: true, height: 1150);
       await looksLike('16-settings', brightness);
       await tester.tap(find.text('Gewicht'));
       await tester.pumpAndSettle();

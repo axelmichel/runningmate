@@ -23,6 +23,7 @@ import 'package:runningmate_companion/widgets/line_icon.dart';
 import 'fake_health.dart';
 import 'fake_mac.dart';
 import 'fake_store.dart';
+import 'fake_tiles.dart';
 
 /// The connection with the Mac as the user sees it.
 void main() {
@@ -64,6 +65,7 @@ void main() {
         source: health,
         store: testStore,
         mac: mac.access,
+        tiles: noTiles,
         background: inTest,
         now: () => now,
       ),

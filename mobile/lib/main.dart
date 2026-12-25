@@ -13,6 +13,8 @@ import 'mac/mac_controller.dart';
 import 'mac/mac_link.dart';
 import 'mac/mac_on_device.dart';
 import 'mac/mac_sync.dart';
+import 'map/map_controller.dart';
+import 'map/tile_source.dart';
 import 'profile/profile_controller.dart';
 import 'providers.dart';
 import 'screens/home_screen.dart';
@@ -24,6 +26,7 @@ void main() => runApp(
     source: HealthKitSource(),
     store: HealthStore.onDevice(),
     mac: macOnDevice,
+    tiles: HttpTileSource(),
   ),
 );
 
@@ -35,6 +38,7 @@ class CompanionApp extends StatefulWidget {
     required this.source,
     required this.store,
     required this.mac,
+    required this.tiles,
     this.now = DateTime.now,
     this.background = Isolate.run,
     this.providers = activityProviders,
@@ -44,6 +48,9 @@ class CompanionApp extends StatefulWidget {
   final HealthSource source;
   final HealthStore store;
   final MacAccess mac;
+
+  /// Where the map comes from.
+  final TileSource tiles;
   final DateTime Function() now;
   final Background background;
   final List<ActivityProvider> providers;
@@ -74,6 +81,11 @@ class _CompanionAppState extends State<CompanionApp> {
     access: widget.mac,
     background: widget.background,
   );
+  late final _map = MapController(
+    healthStore: widget.store,
+    source: widget.tiles,
+    background: widget.background,
+  );
   late final AppLifecycleListener _lifecycle;
 
   @override
@@ -91,6 +103,7 @@ class _CompanionAppState extends State<CompanionApp> {
   Future<void> _comeBack() async {
     // First, as the settings can be opened while the rest is still read.
     await _ifPossible(_profile.open);
+    await _ifPossible(_map.open);
     unawaited(_mac.open());
     await _health.comeBack();
     await _ifPossible(_profile.readHealth);
@@ -127,6 +140,7 @@ class _CompanionAppState extends State<CompanionApp> {
         health: _health,
         mac: _mac,
         profile: _profile,
+        map: _map,
         providers: widget.providers,
         openSystemSettings: widget.openSystemSettings,
       ),

@@ -15,6 +15,7 @@ import 'package:runningmate_companion/widgets/sport_icon.dart';
 import 'fake_health.dart';
 import 'fake_mac.dart';
 import 'fake_store.dart';
+import 'fake_tiles.dart';
 
 /// The button beside the title of the activities, which reads Apple Health again.
 final readAgainButton = find.descendant(
@@ -43,6 +44,7 @@ void main() {
         source: health,
         store: testStore,
         mac: noMac,
+        tiles: noTiles,
         background: inTest,
         now: () => now,
       ),

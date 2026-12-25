@@ -15,6 +15,7 @@ import 'package:runningmate_companion/profile/profile_store.dart';
 import 'fake_health.dart';
 import 'fake_mac.dart';
 import 'fake_store.dart';
+import 'fake_tiles.dart';
 import 'geist.dart';
 
 /// Screens 09 and 10 to compare with the drafts, with a made-up run like the one they show and runs
@@ -126,6 +127,7 @@ void main() {
             source: health,
             store: testStore,
             mac: noMac,
+            tiles: noTiles,
             background: inTest,
             now: () => DateTime(2026, 12, 24, 15),
           ),

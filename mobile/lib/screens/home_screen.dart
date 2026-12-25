@@ -5,6 +5,7 @@ import '../health/health_controller.dart';
 import '../health/model.dart';
 import '../health/period.dart';
 import '../mac/mac_controller.dart';
+import '../map/map_controller.dart';
 import '../profile/profile_controller.dart';
 import '../providers.dart';
 import '../texts.dart';
@@ -34,6 +35,7 @@ class HomeScreen extends StatefulWidget {
     required this.health,
     required this.mac,
     required this.profile,
+    required this.map,
     required this.providers,
     required this.openSystemSettings,
   });
@@ -41,6 +43,7 @@ class HomeScreen extends StatefulWidget {
   final HealthController health;
   final MacController mac;
   final ProfileController profile;
+  final MapController map;
   final List<ActivityProvider> providers;
   final Future<void> Function() openSystemSettings;
 
@@ -165,6 +168,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               health: widget.health,
                               mac: widget.mac,
                               profile: widget.profile,
+                              map: widget.map,
                               providers: widget.providers,
                               openSystemSettings: widget.openSystemSettings,
                             ),
@@ -384,6 +388,7 @@ class _HomeScreenState extends State<HomeScreen> {
               preview: RoutePreview(
                 activity,
                 health: health,
+                map: widget.map,
                 reads: health.reads,
               ),
             ),
@@ -401,6 +406,7 @@ class _HomeScreenState extends State<HomeScreen> {
         health: widget.health,
         mac: widget.mac,
         profile: widget.profile,
+        map: widget.map,
         isNew: _newIds.contains(activity.id),
         timeOnly: timeOnly,
         preview: preview,

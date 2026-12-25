@@ -17,6 +17,7 @@ import 'package:runningmate_companion/theme/theme.dart';
 import 'fake_health.dart';
 import 'fake_mac.dart';
 import 'fake_store.dart';
+import 'fake_tiles.dart';
 import 'geist.dart';
 
 /// The screens of the connection with the Mac as the drafts show them.
@@ -49,6 +50,7 @@ void main() {
             ..allWorkouts = [workout('a', DateTime(2026, 12, 20, 8))],
           store: testStore,
           mac: mac.access,
+          tiles: noTiles,
           background: inTest,
           now: () => now,
         ),

@@ -20,6 +20,7 @@ import 'package:runningmate_companion/widgets/value_tile.dart';
 import 'fake_health.dart';
 import 'fake_mac.dart';
 import 'fake_store.dart';
+import 'fake_tiles.dart';
 import 'geist.dart';
 
 void main() {
@@ -49,6 +50,7 @@ void main() {
         source: health,
         store: testStore,
         mac: noMac,
+        tiles: noTiles,
         background: inTest,
         now: () => now,
       ),
@@ -793,7 +795,6 @@ void main() {
       health.allRoutes = [route(monday, const Duration(hours: 1))];
       await open(tester, '5.00 km', size: const Size(390, 1400));
       for (final (text, label) in [
-        ('Open map', 'Open map'),
         ('Garmin Connect', 'Garmin Connect\nConnect'),
         ('Strava', 'Strava\nConnect'),
       ]) {

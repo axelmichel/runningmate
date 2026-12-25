@@ -9,6 +9,7 @@ import '../health/model.dart';
 import '../health/period.dart';
 import '../health/recording.dart';
 import '../mac/mac_controller.dart';
+import '../map/map_controller.dart';
 import '../profile/profile_controller.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
@@ -19,14 +20,14 @@ import '../widgets/app_card.dart';
 import '../widgets/line_icon.dart';
 import '../widgets/segmented_switch.dart';
 import '../widgets/sport_icon.dart';
-import '../widgets/without_function.dart';
 import 'activity_values.dart';
 import 'analysis_screen.dart';
 import 'calendar_strip.dart';
 import 'heart_rate_chart.dart';
+import 'map_preview.dart';
+import 'map_screen.dart';
 import 'messages.dart';
 import 'no_activity.dart';
-import 'route_map.dart';
 import 'synced_with.dart';
 
 /// The details of an activity, and of those of any other day picked in the calendar strip. Route
@@ -38,6 +39,7 @@ class ActivityScreen extends StatefulWidget {
     required this.health,
     required this.mac,
     required this.profile,
+    required this.map,
   });
 
   /// Shown first; without route and heart rate.
@@ -45,6 +47,7 @@ class ActivityScreen extends StatefulWidget {
   final HealthController health;
   final MacController mac;
   final ProfileController profile;
+  final MapController map;
 
   @override
   State<ActivityScreen> createState() => _ActivityScreenState();
@@ -236,6 +239,12 @@ class _ActivityScreenState extends State<ActivityScreen> {
     );
   }
 
+  void _openMap(Workout details) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => MapScreen(details, _analysis?.course, map: widget.map),
+    ),
+  );
+
   List<Widget> _content(
     BuildContext context,
     Workout activity, {
@@ -261,6 +270,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
                 health: widget.health,
                 mac: widget.mac,
                 profile: widget.profile,
+                map: widget.map,
               ),
             ),
           ),
@@ -269,18 +279,17 @@ class _ActivityScreenState extends State<ActivityScreen> {
         details.hasRoute
             ? AppCard(
                 padding: EdgeInsets.zero,
-                child: Stack(
-                  children: [
-                    RouteMap(
-                      details.route,
-                      coveredBelow: _OpenMap.height + _OpenMap.inset,
-                    ),
-                    const Positioned(
-                      right: _OpenMap.inset,
-                      bottom: _OpenMap.inset,
-                      child: _OpenMap(),
-                    ),
-                  ],
+                child: GestureDetector(
+                  // The button says so to VoiceOver.
+                  excludeFromSemantics: true,
+                  onTap: () => _openMap(details),
+                  child: MapPreview(
+                    details.id,
+                    details.route,
+                    key: ValueKey(details.id),
+                    map: widget.map,
+                    button: _OpenMap(() => _openMap(details)),
+                  ),
                 ),
               )
             : _Missing(texts.noRoute)
@@ -385,44 +394,55 @@ class _AnalysisRow extends StatelessWidget {
   }
 }
 
-/// Leads to the map once there is one.
-class _OpenMap extends StatelessWidget {
-  const _OpenMap();
+/// Leads to the map.
+class _OpenMap extends StatelessWidget implements PreferredSizeWidget {
+  const _OpenMap(this.onTap);
 
-  static const height = 34.0;
+  final VoidCallback onTap;
 
-  /// From the edges of the map.
-  static const inset = 10.0;
+  static const _height = 34.0;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(_height);
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.extension<AppColors>()!;
-    return WithoutFunction(
-      // Grows only a little with the text size, as its height is fixed.
-      child: MediaQuery.withClampedTextScaling(
-        maxScaleFactor: 1.3,
-        child: Container(
-          height: height,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        // Grows only a little with the text size, as its height is fixed.
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.3,
+          child: Material(
             color: colors.card,
-            border: Border.all(color: colors.border),
-            borderRadius: BorderRadius.circular(11),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 6,
-            children: [
-              LineIcon(LineIcons.expand, size: 15, color: colors.text),
-              Text(
-                Texts.of(context).openMap,
-                style: theme.textTheme.bodyMedium!.copyWith(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              side: BorderSide(color: colors.border),
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: InkWell(
+              onTap: onTap,
+              child: Container(
+                height: _height,
+                padding: const EdgeInsets.symmetric(horizontal: 13),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6,
+                  children: [
+                    LineIcon(LineIcons.expand, size: 15, color: colors.text),
+                    Text(
+                      Texts.of(context).openMap,
+                      style: theme.textTheme.bodyMedium!.copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),

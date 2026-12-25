@@ -19,6 +19,7 @@ import 'package:runningmate_companion/widgets/app_tab_bar.dart';
 import 'fake_health.dart';
 import 'fake_mac.dart';
 import 'fake_store.dart';
+import 'fake_tiles.dart';
 
 /// Matching the details with the Mac as the user sees it, through the whole app.
 void main() {
@@ -75,6 +76,7 @@ void main() {
         source: health,
         store: testStore,
         mac: mac.access,
+        tiles: noTiles,
         background: inTest,
         now: () => now,
       ),
@@ -115,7 +117,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  final matchSwitch = find.byType(AppSwitch).last;
+  // After the one for Apple Health, before the one for the map.
+  final matchSwitch = find.byType(AppSwitch).at(1);
   final screen = find.byType(MatchScreen);
   final apply = find.descendant(
     of: screen,

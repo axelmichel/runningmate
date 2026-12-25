@@ -11,6 +11,7 @@ import '../health/recording.dart';
 import '../health/summary_reader.dart';
 import '../health/values.dart';
 import '../mac/mac_controller.dart';
+import '../map/map_controller.dart';
 import '../profile/profile.dart';
 import '../profile/profile_controller.dart';
 import '../profile/training.dart';
@@ -40,6 +41,7 @@ class AnalysisScreen extends StatefulWidget {
     required this.health,
     required this.mac,
     required this.profile,
+    required this.map,
   });
 
   /// With route and heart rate, which [course] and [recording] were made from.
@@ -49,6 +51,7 @@ class AnalysisScreen extends StatefulWidget {
   final HealthController health;
   final MacController mac;
   final ProfileController profile;
+  final MapController map;
 
   @override
   State<AnalysisScreen> createState() => _AnalysisScreenState();
@@ -134,8 +137,12 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
   void _openZones() => ZonesScreen.open(
     context,
     widget.profile,
-    toSettings: (context) =>
-        SettingsScreen.open(context, profile: widget.profile, mac: widget.mac),
+    toSettings: (context) => SettingsScreen.open(
+      context,
+      profile: widget.profile,
+      mac: widget.mac,
+      map: widget.map,
+    ),
   );
 
   List<Widget> _content(Profile profile) {

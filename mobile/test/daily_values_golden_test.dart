@@ -12,6 +12,7 @@ import 'package:runningmate_companion/main.dart';
 import 'fake_health.dart';
 import 'fake_mac.dart';
 import 'fake_store.dart';
+import 'fake_tiles.dart';
 import 'geist.dart';
 
 /// Made-up values that swing around [middle].
@@ -163,6 +164,7 @@ void main() {
             source: madeUp(200),
             store: testStore,
             mac: withGoals(() => now).access,
+            tiles: noTiles,
             background: inTest,
             now: () => now,
           ),

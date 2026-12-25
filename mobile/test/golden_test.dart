@@ -13,6 +13,7 @@ import 'package:runningmate_companion/main.dart';
 import 'fake_health.dart';
 import 'fake_mac.dart';
 import 'fake_store.dart';
+import 'fake_tiles.dart';
 import 'geist.dart';
 
 /// The made-up activities of the drafts: day of December, sport, hour, minute, meters, seconds.
@@ -102,6 +103,7 @@ void main() {
             source: health,
             store: testStore,
             mac: noMac,
+            tiles: noTiles,
             background: inTest,
             now: () => now,
           ),

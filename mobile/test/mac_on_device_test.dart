@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:bonsoir/bonsoir.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -9,6 +10,7 @@ import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/mac/mac_link.dart';
 import 'package:runningmate_companion/mac/mac_on_device.dart';
 import 'package:runningmate_companion/mac/mac_store.dart';
+import 'package:runningmate_companion/map/map_store.dart';
 import 'package:runningmate_companion/profile/profile.dart';
 import 'package:runningmate_companion/profile/profile_store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -172,5 +174,21 @@ void main() {
     final goals = await mac.goals();
     expect(goals.goals.single.name, 'Three runs');
     expect(goals.progress(start).single.current.value, 1);
+    // And the map; a picture goes with its activity.
+    final map = MapStore(store);
+    expect(await map.loads(), isNull);
+    await map.saveLoads(true);
+    expect(await map.loads(), isTrue);
+    const tile = (zoom: 14, x: 1, y: 2);
+    await map.saveTile(tile, Uint8List.fromList([1, 2]));
+    expect(await map.tile(tile), [1, 2]);
+    final route = [RoutePoint(time: start, latitude: 1, longitude: 2)];
+    await store.saveRoute('c', route);
+    await map.savePreview('c', 'light', Uint8List(3), route: route);
+    expect(await map.preview('c', 'light'), hasLength(3));
+    await store.mergeActivities(DateTime(2030), DateTime(2031), [
+      workout('d', start),
+    ]);
+    expect(await map.preview('c', 'light'), isNull);
   });
 }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../health/health_controller.dart';
 import '../mac/mac_controller.dart';
+import '../map/map_controller.dart';
 import '../providers.dart';
 import '../profile/profile_controller.dart';
 import '../texts.dart';
@@ -27,6 +28,7 @@ class ConnectionsCards extends StatefulWidget {
     required this.health,
     required this.mac,
     required this.profile,
+    required this.map,
     required this.providers,
     required this.openSystemSettings,
   });
@@ -34,6 +36,7 @@ class ConnectionsCards extends StatefulWidget {
   final HealthController health;
   final MacController mac;
   final ProfileController profile;
+  final MapController map;
   final List<ActivityProvider> providers;
 
   /// Opens the settings of iOS.
@@ -100,6 +103,7 @@ class _ConnectionsCardsState extends State<ConnectionsCards> {
                 context,
                 profile: widget.profile,
                 mac: widget.mac,
+                map: widget.map,
               ),
               style: IconButton.styleFrom(
                 fixedSize: const Size.square(AppSpacing.tapTarget),

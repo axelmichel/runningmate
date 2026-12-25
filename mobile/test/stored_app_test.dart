@@ -15,6 +15,7 @@ import 'package:runningmate_companion/screens/workout_tile.dart';
 import 'fake_health.dart';
 import 'fake_mac.dart';
 import 'fake_store.dart';
+import 'fake_tiles.dart';
 
 /// What the app shows of what it stored, and when it reads.
 void main() {
@@ -52,6 +53,7 @@ void main() {
         source: health,
         store: store ?? testStore,
         mac: noMac,
+        tiles: noTiles,
         background: inTest,
         now: () => now,
       ),

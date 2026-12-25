@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../mac/mac_controller.dart';
+import '../map/map_controller.dart';
 import '../profile/profile.dart';
 import '../profile/profile_controller.dart';
 import '../texts.dart';
@@ -17,20 +18,27 @@ import 'pairing_screen.dart';
 import 'settings_parts.dart';
 import 'zones_screen.dart';
 
-/// What the user can say about themselves. All of it is optional.
+/// What the user can say about themselves, all of it optional, and whether the map may be loaded.
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key, required this.profile, required this.mac});
+  const SettingsScreen({
+    super.key,
+    required this.profile,
+    required this.mac,
+    required this.map,
+  });
 
   final ProfileController profile;
   final MacController mac;
+  final MapController map;
 
   static Future<void> open(
     BuildContext context, {
     required ProfileController profile,
     required MacController mac,
+    required MapController map,
   }) => Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => SettingsScreen(profile: profile, mac: mac),
+      builder: (_) => SettingsScreen(profile: profile, mac: mac, map: map),
     ),
   );
 
@@ -92,7 +100,7 @@ class SettingsScreen extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.extension<AppColors>()!;
     return ListenableBuilder(
-      listenable: Listenable.merge([profile, mac]),
+      listenable: Listenable.merge([profile, mac, map]),
       builder: (context, _) {
         final known = profile.profile;
         final zones = known.zones;
@@ -230,6 +238,15 @@ class SettingsScreen extends StatelessWidget {
                   ],
                 ),
               ),
+            Section(
+              texts.map,
+              child: _SwitchCard(
+                texts.loadMap,
+                texts.loadMapHint,
+                value: map.loads == true,
+                onChanged: (loads) => saying(context, map.setLoads(loads)),
+              ),
+            ),
             if (!known.isEmpty)
               Center(
                 child: TextButton(
@@ -346,7 +363,13 @@ class _SwitchCard extends StatelessWidget {
         child: Row(
           spacing: 12,
           children: [
-            Expanded(child: NameAndDetail(name, detail)),
+            Expanded(
+              child: Padding(
+                // For a detail of several lines.
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: NameAndDetail(name, detail),
+              ),
+            ),
             AppSwitch(value: value, onChanged: onChanged),
           ],
         ),

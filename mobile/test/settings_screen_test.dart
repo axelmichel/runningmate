@@ -19,6 +19,7 @@ import 'package:runningmate_companion/widgets/app_switch.dart';
 import 'fake_health.dart';
 import 'fake_mac.dart';
 import 'fake_store.dart';
+import 'fake_tiles.dart';
 
 /// The settings and the heart rate zones as the user sees them, through the whole app.
 void main() {
@@ -72,6 +73,7 @@ void main() {
         source: health,
         store: testStore,
         mac: mac.access,
+        tiles: noTiles,
         background: inTest,
         now: () => now,
       ),

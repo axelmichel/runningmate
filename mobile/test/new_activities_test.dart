@@ -9,6 +9,7 @@ import 'package:runningmate_companion/screens/workout_tile.dart';
 import 'fake_health.dart';
 import 'fake_mac.dart';
 import 'fake_store.dart';
+import 'fake_tiles.dart';
 
 void main() {
   late FakeHealth health;
@@ -41,6 +42,7 @@ void main() {
         source: health,
         store: testStore,
         mac: noMac,
+        tiles: noTiles,
         background: inTest,
         now: () => now,
       ),
