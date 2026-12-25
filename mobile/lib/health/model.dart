@@ -180,6 +180,12 @@ class DailyValues {
 /// From one moment up to another.
 typedef TimeRange = ({DateTime from, DateTime to});
 
+/// As Apple Health and the desktop app name it. [other] only comes from Apple Health.
+enum Sex { female, male, other }
+
+/// What Apple Health knows of the user; null where it has nothing or may not be read.
+typedef Characteristics = ({DateTime? birthday, Sex? sex});
+
 /// The kinds of entries the app reads.
 enum HealthKind {
   workouts,

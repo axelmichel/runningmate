@@ -50,6 +50,28 @@ class FakeHealth implements HealthSource {
   final stepRanges = <(DateTime, DateTime)>[];
   final hourRanges = <(DateTime, DateTime)>[];
 
+  /// Birthday and sex, once access to them was asked for.
+  Characteristics user = (birthday: null, sex: null);
+  int characteristicsRequests = 0;
+  int characteristicsReads = 0;
+
+  /// While set, reading them waits for it or throws it.
+  Completer<void>? characteristicsGate;
+  Exception? characteristicsError;
+
+  @override
+  Future<void> requestAccessToCharacteristics() async {
+    characteristicsRequests++;
+  }
+
+  @override
+  Future<Characteristics> characteristics() async {
+    characteristicsReads++;
+    await characteristicsGate?.future;
+    if (characteristicsError case final error?) throw error;
+    return characteristicsRequests > 0 ? user : (birthday: null, sex: null);
+  }
+
   static bool _in(DateTime time, DateTime from, DateTime to) =>
       !time.isBefore(from) && time.isBefore(to);
 

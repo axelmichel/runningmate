@@ -34,7 +34,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSHealthShareUsageDescription</key>
-	<string>RunningMate shows your activities with route and heart rate, and your resting heart rate, HRV, sleep, weight, VO2max and steps.</string>
+	<string>RunningMate shows your activities with route and heart rate, and your resting heart rate, HRV, sleep, weight, VO2max and steps. It reads your birthday and sex only if you turn that on in its settings.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>RunningMate only reads from Apple Health and writes nothing to it.</string>
 	<key>NSBonjourServices</key>

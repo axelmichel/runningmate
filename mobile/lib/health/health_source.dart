@@ -10,6 +10,12 @@ abstract interface class HealthSource {
   /// Throws [HealthRequestFailed] when that is not possible.
   Future<void> requestAccess();
 
+  /// Asks for read access to birthday and sex, like [requestAccess]. Only for who wants them read.
+  Future<void> requestAccessToCharacteristics();
+
+  /// Birthday, as local midnight, and sex.
+  Future<Characteristics> characteristics();
+
   /// The workouts that start in the range, in any order, without route and heart rate.
   Future<List<Workout>> workouts(DateTime from, DateTime to);
 

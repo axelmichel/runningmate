@@ -85,6 +85,15 @@ void main() {
       );
     });
 
+    test('asks for birthday and sex only by themselves', () async {
+      answer = (_) => true;
+      await source.requestAccessToCharacteristics();
+      final arguments = calls.single.arguments as Map;
+      expect(calls.single.method, 'requestAuthorization');
+      expect(arguments['types'], ['BIRTH_DATE', 'GENDER']);
+      expect(arguments['permissions'], [0, 0]);
+    });
+
     test('reports a request that HealthKit could not complete', () {
       answer = (_) => false;
       expect(source.requestAccess(), throwsA(isA<HealthRequestFailed>()));
@@ -139,6 +148,44 @@ void main() {
         isNot(anyOf(isA<HealthAccessDenied>(), isA<HealthLocked>())),
       );
       await expectLater(source.workouts(start, end), passedOn);
+    });
+  });
+
+  group('birthday and sex', () {
+    /// The plugin answers with one point each, whose value is null without one.
+    void answerWithUser(Object? birthday, Object? sex) => answer = (call) => {
+      'data': [
+        {
+          for (final MapEntry(:key, :value) in point().entries)
+            if (key != 'uuid') key: value,
+          'value': (call.arguments as Map)['dataTypeKey'] == 'BIRTH_DATE'
+              ? birthday
+              : sex,
+        },
+      ],
+      'nextPageToken': null,
+    };
+
+    test('are read', () async {
+      final day = DateTime(1984, 2, 29);
+      answerWithUser(day.millisecondsSinceEpoch / 1000, 1);
+      expect(await source.characteristics(), (birthday: day, sex: Sex.female));
+      expect(readTypes(), ['BIRTH_DATE', 'GENDER']);
+      answerWithUser(DateTime(1950, 7).millisecondsSinceEpoch / 1000, 2);
+      expect(await source.characteristics(), (
+        birthday: DateTime(1950, 7),
+        sex: Sex.male,
+      ));
+    });
+
+    test('can be missing', () async {
+      answerWithUser(null, null);
+      expect(await source.characteristics(), (birthday: null, sex: null));
+      // Not set, and neither female nor male.
+      answerWithUser(null, 0);
+      expect((await source.characteristics()).sex, isNull);
+      answerWithUser(null, 3);
+      expect((await source.characteristics()).sex, Sex.other);
     });
   });
 

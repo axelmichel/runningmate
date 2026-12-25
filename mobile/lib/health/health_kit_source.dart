@@ -3,6 +3,7 @@ import 'package:health/health.dart';
 
 import 'health_source.dart';
 import 'model.dart';
+import 'period.dart';
 
 /// [HealthSource] on top of HealthKit; the only file that uses the plugin.
 class HealthKitSource implements HealthSource {
@@ -35,8 +36,14 @@ class HealthKitSource implements HealthSource {
   };
 
   @override
-  Future<void> requestAccess() async {
-    final types = _types.values.expand((types) => types).toList();
+  Future<void> requestAccess() =>
+      _requestAccess(_types.values.expand((types) => types).toList());
+
+  @override
+  Future<void> requestAccessToCharacteristics() =>
+      _requestAccess(const [HealthDataType.BIRTH_DATE, HealthDataType.GENDER]);
+
+  Future<void> _requestAccess(List<HealthDataType> types) async {
     final permissions = List.filled(types.length, HealthDataAccess.READ);
     final completed = await _health.requestAuthorization(
       types,
@@ -60,6 +67,35 @@ class HealthKitSource implements HealthSource {
       // Without a reason, the request failed all the same.
     }
     throw HealthRequestFailed(reason);
+  }
+
+  @override
+  Future<Characteristics> characteristics() async {
+    final now = DateTime.now();
+    // The range means nothing here. The plugin gives 0 for what is not set or may not be read.
+    Future<num> read(HealthDataType type) async => switch (await _read(
+      [type],
+      now.subtract(const Duration(days: 1)),
+      now,
+    )) {
+      [final point, ...] => (point.value as NumericHealthValue).numericValue,
+      _ => 0,
+    };
+    final seconds = await read(HealthDataType.BIRTH_DATE);
+    return (
+      birthday: seconds == 0
+          ? null
+          : dayOf(
+              DateTime.fromMillisecondsSinceEpoch((seconds * 1000).round()),
+            ),
+      // The numbers of HKBiologicalSex.
+      sex: switch (await read(HealthDataType.GENDER)) {
+        1 => Sex.female,
+        2 => Sex.male,
+        3 => Sex.other,
+        _ => null,
+      },
+    );
   }
 
   @override

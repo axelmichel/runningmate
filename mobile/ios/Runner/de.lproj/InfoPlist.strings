@@ -1,3 +1,3 @@
-"NSHealthShareUsageDescription" = "RunningMate zeigt deine Aktivitäten mit Strecke und Herzfrequenz sowie Ruhepuls, HRV, Schlaf, Gewicht, VO2max und Schritte.";
+"NSHealthShareUsageDescription" = "RunningMate zeigt deine Aktivitäten mit Strecke und Herzfrequenz sowie Ruhepuls, HRV, Schlaf, Gewicht, VO2max und Schritte. Geburtstag und Geschlecht liest es nur, wenn du das in seinen Einstellungen einschaltest.";
 "NSHealthUpdateUsageDescription" = "RunningMate liest nur aus Apple Health und schreibt nichts hinein.";
 "NSLocalNetworkUsageDescription" = "RunningMate verbindet sich im lokalen Netzwerk mit deinem Mac, um deine Aktivitäten abzugleichen.";
