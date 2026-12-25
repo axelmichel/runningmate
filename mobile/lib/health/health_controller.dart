@@ -34,8 +34,8 @@ class HealthController extends ChangeNotifier {
   /// When Apple Health was last read.
   DateTime? get readAt => _soFar.readAt;
 
-  /// How often it was read since the app started. After each time, what was not found before can
-  /// be there.
+  /// How often it was read, or activities were exchanged with the Mac, since the app started. After
+  /// each time, what was not found before can be there.
   int get reads => _reads;
   int _reads = 0;
 
@@ -163,6 +163,16 @@ class HealthController extends ChangeNotifier {
       return running;
     }
     return _running = _readUntilCurrent();
+  }
+
+  /// Shows what is stored now, after the exchange with the Mac.
+  Future<void> reload() async {
+    await _running;
+    await _open();
+    _activities = await _store.activities();
+    await _update();
+    _reads++;
+    notifyListeners();
   }
 
   /// Follows the clock to a new day, week or month, also if an earlier day of the week or month

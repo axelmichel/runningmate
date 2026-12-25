@@ -1,6 +1,48 @@
-/// What the companion app knows from Apple Health. Free of plugin types, so that it can be shown
-/// and, later, sent to the desktop app.
+/// What the companion app knows from Apple Health and the paired Mac. Free of plugin types, so that
+/// it can be shown and sent to the desktop app.
 library;
+
+/// The source of an activity and its ID there, as the desktop app names it too.
+class Origin {
+  const Origin(this.source, this.id);
+
+  /// From [Workout.id].
+  factory Origin.of(String key) => switch (key.indexOf('/')) {
+    < 0 => Origin(health, key),
+    final slash => Origin(key.substring(0, slash), key.substring(slash + 1)),
+  };
+
+  /// Apple Health, and a file, whose ID is its name.
+  static const health = 'healthkit';
+  static const file = 'file';
+
+  final String source;
+  final String id;
+
+  /// The ID alone for Apple Health, whose IDs have no slash.
+  String get key => source == health ? id : '$source/$id';
+}
+
+/// What is known of an activity on the paired Mac.
+enum MacState {
+  /// It is there: sent, received, or the same recording from another source.
+  there,
+
+  /// It has no route and waits on the Mac for one to be drawn.
+  needsRoute,
+
+  /// It has no route and is of a sport that has none, so it was not sent.
+  noRoute,
+
+  /// The Mac has another activity of that day with the same distance and did not take this one.
+  similar,
+
+  /// The Mac could not read it.
+  refused,
+}
+
+/// [at] is when it was sent or received; null if the Mac had it already, or has not got it.
+typedef MacCopy = ({MacState state, DateTime? at});
 
 class Workout {
   const Workout({
@@ -16,10 +58,20 @@ class Workout {
     this.route = const [],
     this.heartRate = const [],
     this.heartRateSource,
+    this.inHealth = true,
+    this.mac,
   });
 
-  /// The identifier Apple Health gives the workout.
+  /// The [Origin.key]: the identifier Apple Health gives the workout, or one with its source.
   final String id;
+
+  Origin get origin => Origin.of(id);
+
+  /// Whether Apple Health on this iPhone has it.
+  final bool inHealth;
+
+  /// Null as long as it was not exchanged with the paired Mac.
+  final MacCopy? mac;
 
   /// Lower-case name of the workout type, e.g. `running`.
   final String sport;
@@ -29,7 +81,8 @@ class Workout {
   /// Without pauses, so it can be shorter than the time between [start] and [end].
   final Duration duration;
 
-  /// Bundle identifier and name of the app or device that wrote the workout.
+  /// Bundle identifier and name of the app or device that wrote the workout to Apple Health; empty
+  /// if it is not from there.
   final String sourceId;
   final String sourceName;
   final int? distanceMeters;
@@ -46,6 +99,27 @@ class Workout {
 
   bool get hasRoute => route.isNotEmpty;
   bool get hasHeartRate => heartRate.isNotEmpty;
+
+  Workout withDetails(
+    List<RoutePoint> route,
+    List<HeartRatePoint> heartRate, {
+    String? heartRateSource,
+  }) => Workout(
+    id: id,
+    sport: sport,
+    start: start,
+    end: end,
+    duration: duration,
+    sourceId: sourceId,
+    sourceName: sourceName,
+    distanceMeters: distanceMeters,
+    energyKcal: energyKcal,
+    route: route,
+    heartRate: heartRate,
+    heartRateSource: heartRateSource,
+    inHealth: inHealth,
+    mac: mac,
+  );
 }
 
 class RoutePoint {

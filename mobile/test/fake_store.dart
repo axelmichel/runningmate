@@ -7,17 +7,19 @@ import 'fake_health.dart';
 late HealthStore testStore;
 
 /// An empty store in memory, without any file.
-HealthStore memoryStore() => HealthStore(
-  // In the isolate of the test, whose clock is a fake one.
-  () => databaseFactoryFfiNoIsolate.openDatabase(
-    inMemoryDatabasePath,
-    options: OpenDatabaseOptions(
-      version: HealthStore.version,
-      singleInstance: false,
-      onCreate: (database, _) => HealthStore.create(database),
-    ),
-  ),
-);
+HealthStore memoryStore({DateTime Function() now = DateTime.now}) =>
+    HealthStore(
+      // In the isolate of the test, whose clock is a fake one.
+      () => databaseFactoryFfiNoIsolate.openDatabase(
+        inMemoryDatabasePath,
+        options: OpenDatabaseOptions(
+          version: HealthStore.version,
+          singleInstance: false,
+          onCreate: (database, _) => HealthStore.create(database),
+        ),
+      ),
+      now: now,
+    );
 
 /// Stores what an earlier opening of the app would have read: every activity of [health] but
 /// those in [added], all of Apple Health.

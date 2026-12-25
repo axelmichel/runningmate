@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
 
 import 'model.dart';
+import 'same_recording.dart';
 
 /// A return after less than this in the background is not a new opening.
 const shortAbsence = Duration(minutes: 30);
@@ -19,12 +20,13 @@ typedef ReadSoFar = ({
   DateTime? activitiesFrom,
 });
 
-/// What was read from Apple Health, in a database on the iPhone.
+/// What was read from Apple Health, in a database on the iPhone. `mac/mac_store.dart` keeps there
+/// what the paired Mac has.
 ///
 /// Apple Health answers with nothing both when there is nothing and when it may not be read.
 /// So nothing is taken away because of an answer that is empty altogether.
 class HealthStore {
-  HealthStore(this._open);
+  HealthStore(this._open, {this.now = DateTime.now});
 
   /// The one of the app. iOS keeps it in the folder of the app.
   HealthStore.onDevice()
@@ -33,18 +35,19 @@ class HealthStore {
           'runningmate.db',
           version: version,
           onCreate: (database, _) => create(database),
+          onUpgrade: upgrade,
         ),
       );
 
-  static const version = 1;
+  static const version = 2;
 
   final Future<Database> Function() _open;
+  final DateTime Function() now;
   Database? _database;
 
-  Future<Database> get _opened async => _database ??= await _open();
+  Future<Database> get database async => _database ??= await _open();
 
-  /// Where the activities come from; other sources follow.
-  static const _source = 'healthkit';
+  static const _source = Origin.health;
 
   static const _readAt = 'read_at';
   static const _activitiesReadAt = 'activities_read_at';
@@ -54,7 +57,7 @@ class HealthStore {
   static const _leftAt = 'left_at';
 
   /// Set from the first opening on after which added activities can be told from older ones.
-  static const _marksNew = 'marks_new';
+  static const marksNew = 'marks_new';
 
   static const _columnOf = {
     HealthKind.restingHeartRate: 'resting_heart_rate',
@@ -70,29 +73,7 @@ class HealthStore {
 
   static Future<void> create(Database database) =>
       database.transaction((transaction) async {
-        // Times in milliseconds since 1970. Route and heart rate are JSON, null until they were
-        // read, and last, so that lists do not have to read past them.
-        await transaction.execute('''
-      CREATE TABLE activities (
-        source TEXT NOT NULL,
-        id TEXT NOT NULL,
-        sport TEXT NOT NULL,
-        start_ms INTEGER NOT NULL,
-        end_ms INTEGER NOT NULL,
-        duration_ms INTEGER NOT NULL,
-        distance_m INTEGER,
-        energy_kcal INTEGER,
-        source_id TEXT NOT NULL,
-        source_name TEXT NOT NULL,
-        is_new INTEGER NOT NULL,
-        heart_rate_source TEXT,
-        heart_rate TEXT,
-        route TEXT,
-        PRIMARY KEY (source, id)
-      )''');
-        await transaction.execute(
-          'CREATE INDEX activities_by_start ON activities (start_ms)',
-        );
+        await _createActivities(transaction);
         // The day as yyyy-MM-dd.
         await transaction.execute('''
       CREATE TABLE daily_values (
@@ -109,60 +90,166 @@ class HealthStore {
         );
       });
 
-  static Future<Map<String, int>> _state(DatabaseExecutor database) async => {
+  /// Times in milliseconds since 1970, or in seconds (`_s`) as the Mac has them. Route and heart
+  /// rate are JSON, null until they were read, and last, so that lists do not have to read past
+  /// them.
+  ///
+  /// `recorded_ms` is when the recording began, for Apple Health the start it has. The start can
+  /// have been edited on the Mac. `changed_s` is the last change on the iPhone, `from_mac` whether
+  /// the Mac's version is stored, which Apple Health does not overwrite. `seen` is whether Apple
+  /// Health had it in a read since the pairing. The `mac_` columns are about the paired Mac:
+  /// `mac_changed_s` is the change both have, `mac_key` the [Origin.key] under which it has the
+  /// recording from another source. `found_s` is when something was found that the Mac lacks. That
+  /// is no change: it is sent, but does not win over one made on the Mac.
+  static Future<void> _createActivities(DatabaseExecutor database) async {
+    await database.execute('''
+      CREATE TABLE activities (
+        source TEXT NOT NULL,
+        id TEXT NOT NULL,
+        sport TEXT NOT NULL,
+        start_ms INTEGER NOT NULL,
+        end_ms INTEGER NOT NULL,
+        duration_ms INTEGER NOT NULL,
+        distance_m INTEGER,
+        energy_kcal INTEGER,
+        source_id TEXT NOT NULL,
+        source_name TEXT NOT NULL,
+        is_new INTEGER NOT NULL,
+        in_health INTEGER NOT NULL,
+        seen INTEGER NOT NULL,
+        from_mac INTEGER NOT NULL,
+        recorded_ms INTEGER NOT NULL,
+        changed_s INTEGER NOT NULL,
+        found_s INTEGER,
+        mac_changed_s INTEGER,
+        mac_state TEXT,
+        mac_at_ms INTEGER,
+        mac_key TEXT,
+        heart_rate_source TEXT,
+        heart_rate TEXT,
+        route TEXT,
+        PRIMARY KEY (source, id)
+      )''');
+    await database.execute(
+      'CREATE INDEX activities_by_start ON activities (start_ms)',
+    );
+    // Deleted activities. `by_mac` tells those deleted on the Mac, which Apple Health can still
+    // have; `was_there` those the Mac had, `told` whether it knows. `mac_key` as for activities.
+    await database.execute('''
+      CREATE TABLE deleted (
+        source TEXT NOT NULL,
+        id TEXT NOT NULL,
+        recorded_ms INTEGER NOT NULL,
+        mac_key TEXT,
+        by_mac INTEGER NOT NULL,
+        was_there INTEGER NOT NULL,
+        told INTEGER NOT NULL,
+        PRIMARY KEY (source, id, recorded_ms)
+      )''');
+  }
+
+  /// Version 2 adds what the exchange with the Mac needs. sqflite runs this in a transaction.
+  static Future<void> upgrade(Database database, int from, int to) async {
+    await database.execute('ALTER TABLE activities RENAME TO activities_1');
+    await database.execute('DROP INDEX activities_by_start');
+    await _createActivities(database);
+    await database.execute('''
+      INSERT INTO activities (source, id, sport, start_ms, end_ms, duration_ms, distance_m,
+        energy_kcal, source_id, source_name, is_new, in_health, seen, from_mac, recorded_ms,
+        changed_s, heart_rate_source, heart_rate, route)
+      SELECT source, id, sport, start_ms, end_ms, duration_ms, distance_m, energy_kcal, source_id,
+        source_name, is_new, 1, 1, 0, start_ms, end_ms / 1000, heart_rate_source, heart_rate, route
+      FROM activities_1''');
+    await database.execute('DROP TABLE activities_1');
+  }
+
+  static Future<Map<String, int>> stateOf(DatabaseExecutor database) async => {
     for (final row in await database.query('state'))
       row['name']! as String: row['value']! as int,
   };
 
-  static Future<void> _set(DatabaseExecutor database, String name, int value) =>
-      database.insert('state', {
-        'name': name,
-        'value': value,
-      }, conflictAlgorithm: ConflictAlgorithm.replace);
+  static Future<void> setState(
+    DatabaseExecutor database,
+    String name,
+    int value,
+  ) => database.insert('state', {
+    'name': name,
+    'value': value,
+  }, conflictAlgorithm: ConflictAlgorithm.replace);
 
-  static DateTime? _time(Object? milliseconds) => milliseconds == null
+  static DateTime? timeOf(Object? milliseconds) => milliseconds == null
       ? null
       : DateTime.fromMillisecondsSinceEpoch(milliseconds as int);
 
   Future<ReadSoFar> readSoFar() async {
-    final state = await _state(await _opened);
+    final state = await stateOf(await database);
     return (
-      readAt: _time(state[_readAt]),
-      activitiesReadAt: _time(state[_activitiesReadAt]),
-      activitiesFrom: _time(state[_activitiesFrom]),
+      readAt: timeOf(state[_readAt]),
+      activitiesReadAt: timeOf(state[_activitiesReadAt]),
+      activitiesFrom: timeOf(state[_activitiesFrom]),
     );
   }
 
   /// The activities that start in the range, or all of them, without route and heart rate.
   Future<List<Workout>> activities([DateTime? from, DateTime? to]) async => [
-    for (final row in await (await _opened).query(
+    for (final row in await (await database).query(
       'activities',
-      columns: const [
-        'id',
-        'sport',
-        'start_ms',
-        'end_ms',
-        'duration_ms',
-        'distance_m',
-        'energy_kcal',
-        'source_id',
-        'source_name',
-      ],
+      columns: listed,
       where: from == null || to == null ? null : _inRange,
       whereArgs: from == null || to == null ? null : _range(from, to),
     ))
-      Workout(
-        id: row['id']! as String,
-        sport: row['sport']! as String,
-        start: _time(row['start_ms'])!,
-        end: _time(row['end_ms'])!,
-        duration: Duration(milliseconds: row['duration_ms']! as int),
-        distanceMeters: row['distance_m'] as int?,
-        energyKcal: row['energy_kcal'] as int?,
-        sourceId: row['source_id']! as String,
-        sourceName: row['source_name']! as String,
-      ),
+      fromRow(row),
   ];
+
+  /// Whether any activity is stored that Apple Health had when it was last read, in the range or
+  /// at all.
+  Future<bool> hasFromHealth([DateTime? from, DateTime? to]) async =>
+      (await (await database).query(
+        'activities',
+        columns: const ['id'],
+        where: from == null || to == null
+            ? 'in_health = 1'
+            : 'in_health = 1 AND $_inRange',
+        whereArgs: from == null || to == null ? null : _range(from, to),
+        limit: 1,
+      )).isNotEmpty;
+
+  /// The columns of [fromRow].
+  static const listed = [
+    'source',
+    'id',
+    'sport',
+    'start_ms',
+    'end_ms',
+    'duration_ms',
+    'distance_m',
+    'energy_kcal',
+    'source_id',
+    'source_name',
+    'in_health',
+    'mac_state',
+    'mac_at_ms',
+  ];
+
+  static Workout fromRow(Map<String, Object?> row) => Workout(
+    id: Origin(row['source']! as String, row['id']! as String).key,
+    sport: row['sport']! as String,
+    start: timeOf(row['start_ms'])!,
+    end: timeOf(row['end_ms'])!,
+    duration: Duration(milliseconds: row['duration_ms']! as int),
+    distanceMeters: row['distance_m'] as int?,
+    energyKcal: row['energy_kcal'] as int?,
+    sourceId: row['source_id']! as String,
+    sourceName: row['source_name']! as String,
+    inHealth: row['in_health'] == 1,
+    mac: switch (row['mac_state']) {
+      final String state => (
+        state: MacState.values.byName(state),
+        at: timeOf(row['mac_at_ms']),
+      ),
+      _ => null,
+    },
+  );
 
   static const _inRange = 'start_ms >= ? AND start_ms < ?';
   static List<Object> _range(DateTime from, DateTime to) => [
@@ -171,41 +258,141 @@ class HealthStore {
   ];
 
   /// Stores [found], all that Apple Health has between [from] and [to]: what is no longer among
-  /// it is removed, unless nothing was found at all. From [from] on, all is stored then. [readAt]
-  /// is when it was read, for a read up to the present.
+  /// it was deleted there and is removed, unless nothing was found at all. It stays if Apple Health
+  /// has not had it since the pairing: a new iPhone gets its activities from iCloud little by
+  /// little. The Mac hears of a deletion only if Apple Health has no other copy of the recording.
+  /// What was deleted on the Mac stays away. From [from] on, all is stored then. [readAt] is when it was read, for a read
+  /// up to the present.
   Future<void> mergeActivities(
     DateTime from,
     DateTime to,
     List<Workout> found, {
     DateTime? readAt,
-  }) async => (await _opened).transaction((transaction) async {
-    final state = await _state(transaction);
+  }) async => (await database).transaction((transaction) async {
+    final state = await stateOf(transaction);
     final batch = transaction.batch();
+    final ids = {for (final activity in found) activity.id};
+    final known = <Object?>{};
+    // Those from elsewhere: one Apple Health has now, too, is not shown twice.
+    final others = <(Workout, Object?)>[];
+    final gone = <Map<String, Object?>>[];
     if (found.isNotEmpty) {
-      final ids = {for (final activity in found) activity.id};
       for (final row in await transaction.query(
         'activities',
-        columns: ['id'],
-        where: 'source = ? AND $_inRange',
+        columns: const [...listed, 'recorded_ms', 'mac_key', 'is_new', 'seen'],
+        // Not by the start, which can have been edited on the Mac.
+        where: 'source <> ? OR in_health = 1 AND recorded_ms >= ? AND recorded_ms < ?',
         whereArgs: [_source, ..._range(from, to)],
       )) {
-        if (!ids.contains(row['id'])) {
-          batch.delete('activities', where: _isId, whereArgs: _id(row['id']!));
+        final activity = fromRow(row);
+        if (row['source'] != _source) {
+          others.add((activity, row['is_new']));
+        } else if (ids.contains(activity.id)) {
+          known.add(activity.id);
+        } else {
+          gone.add(row);
+        }
+      }
+    }
+    final deleted = await transaction.query(
+      'deleted',
+      where: 'source = ?',
+      whereArgs: const [_source],
+    );
+    final deletedOnMac = {
+      for (final row in deleted)
+        if (row['by_mac'] == 1) row['id'],
+    };
+    final deletedHere = [
+      for (final row in deleted)
+        if (row['by_mac'] == 0) row,
+    ];
+    final back = {
+      for (final row in deletedHere)
+        if (ids.contains(row['id'])) _recordingOf(row),
+    };
+    for (final row in deletedHere) {
+      // To the Mac all copies of a recording are one.
+      if (!back.contains(_recordingOf(row)) &&
+          !ids.contains(_recordingOf(row))) {
+        continue;
+      }
+      batch.delete(
+        'deleted',
+        where: isId,
+        whereArgs: idArgs(row['id']! as String),
+      );
+    }
+    if (gone.isNotEmpty) {
+      final goneIds = {for (final row in gone) row['id']};
+      final left = [
+        for (final row in await transaction.query(
+          'activities',
+          columns: const [...listed, 'mac_key'],
+          where: 'in_health = 1',
+        ))
+          if (!goneIds.contains(row['id'])) (fromRow(row), _onMac(row)),
+        for (final activity in found)
+          if (!known.contains(activity.id) &&
+              !deletedOnMac.contains(activity.id))
+            (activity, null),
+      ];
+      for (final row in gone) {
+        final activity = fromRow(row);
+        final onMac = _onMac(row);
+        final hasCopy = left.any(
+          (other) => onMac != null && other.$2 != null
+              ? onMac == other.$2
+              : sameRecording(activity, other.$1),
+        );
+        if (hasCopy) {
+          batch.delete(
+            'activities',
+            where: isId,
+            whereArgs: idArgs(activity.id),
+          );
+        } else if (row['seen'] == 0) {
+          batch.update(
+            'activities',
+            const {'in_health': 0},
+            where: isId,
+            whereArgs: idArgs(activity.id),
+          );
+        } else {
+          delete(batch, row, byMac: false);
         }
       }
     }
     for (final activity in found) {
+      if (deletedOnMac.contains(activity.id)) continue;
+      final copy = known.contains(activity.id)
+          ? null
+          : others
+                .where((other) => sameRecording(other.$1, activity))
+                .firstOrNull;
+      if (copy != null) {
+        others.remove(copy);
+        batch.delete('activities', where: isId, whereArgs: idArgs(copy.$1.id));
+      }
       // One that is known keeps its label, route and heart rate.
       batch.rawInsert(
         '''
         INSERT INTO activities (source, id, sport, start_ms, end_ms, duration_ms, distance_m,
-          energy_kcal, source_id, source_name, is_new)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT (source, id) DO UPDATE SET sport = excluded.sport,
-          start_ms = excluded.start_ms, end_ms = excluded.end_ms,
-          duration_ms = excluded.duration_ms, distance_m = excluded.distance_m,
-          energy_kcal = excluded.energy_kcal, source_id = excluded.source_id,
-          source_name = excluded.source_name''',
+          energy_kcal, source_id, source_name, is_new, in_health, seen, from_mac, recorded_ms,
+          changed_s, mac_state, mac_key)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 0, ?, ?, ?, ?)
+        ON CONFLICT (source, id) DO UPDATE SET in_health = 1, seen = 1,
+          source_id = excluded.source_id, source_name = excluded.source_name, energy_kcal = excluded.energy_kcal,
+          changed_s = CASE WHEN from_mac OR sport = excluded.sport
+              AND start_ms = excluded.start_ms AND end_ms = excluded.end_ms
+              AND distance_m IS excluded.distance_m
+            THEN changed_s ELSE ? END,
+          sport = CASE WHEN from_mac THEN sport ELSE excluded.sport END,
+          start_ms = CASE WHEN from_mac THEN start_ms ELSE excluded.start_ms END,
+          recorded_ms = excluded.recorded_ms,
+          end_ms = CASE WHEN from_mac THEN end_ms ELSE excluded.end_ms END,
+          duration_ms = CASE WHEN from_mac THEN duration_ms ELSE excluded.duration_ms END,
+          distance_m = CASE WHEN from_mac THEN distance_m ELSE excluded.distance_m END''',
         [
           _source,
           activity.id,
@@ -217,26 +404,67 @@ class HealthStore {
           activity.energyKcal,
           activity.sourceId,
           activity.sourceName,
-          state[_marksNew] ?? 0,
+          copy?.$2 ?? state[marksNew] ?? 0,
+          activity.start.millisecondsSinceEpoch,
+          // Not now: after a new installation it would seem newer than what the Mac has.
+          seconds(activity.end),
+          copy == null ? null : MacState.there.name,
+          copy?.$1.id,
+          seconds(now()),
         ],
       );
     }
     await batch.commit(noResult: true);
     final stored = state[_activitiesFrom];
     if (stored == null || from.millisecondsSinceEpoch < stored) {
-      await _set(transaction, _activitiesFrom, from.millisecondsSinceEpoch);
+      await setState(transaction, _activitiesFrom, from.millisecondsSinceEpoch);
     }
     if (readAt != null) {
       final at = readAt.millisecondsSinceEpoch;
-      await _set(transaction, _readAt, at);
+      await setState(transaction, _readAt, at);
       if (found.isNotEmpty || state[_activitiesReadAt] == null) {
-        await _set(transaction, _activitiesReadAt, at);
+        await setState(transaction, _activitiesReadAt, at);
       }
     }
   });
 
+  static int seconds(DateTime time) => time.millisecondsSinceEpoch ~/ 1000;
+
+  /// The [Origin.key] of the recording on the Mac that a row of an activity or a deletion of Apple
+  /// Health stands for.
+  static String _recordingOf(Map<String, Object?> row) =>
+      row['mac_key'] as String? ?? row['id']! as String;
+
+  /// As [_recordingOf], null if it is not known that the Mac has it.
+  static String? _onMac(Map<String, Object?> row) =>
+      _isThere(fromRow(row)) ? _recordingOf(row) : null;
+
+  static bool _isThere(Workout activity) =>
+      const [MacState.there, MacState.needsRoute].contains(activity.mac?.state);
+
+  /// Removes an activity, given its [listed] columns, `recorded_ms` and `mac_key`, and remembers
+  /// that it was deleted.
+  static void delete(
+    Batch batch,
+    Map<String, Object?> row, {
+    required bool byMac,
+  }) {
+    final activity = fromRow(row);
+    batch
+      ..delete('activities', where: isId, whereArgs: idArgs(activity.id))
+      ..insert('deleted', {
+        'source': row['source'],
+        'id': row['id'],
+        'recorded_ms': row['recorded_ms'],
+        'mac_key': row['mac_key'],
+        'by_mac': byMac ? 1 : 0,
+        'was_there': _isThere(activity) ? 1 : 0,
+        'told': byMac ? 1 : 0,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
   /// Forgets how far the activities were read, for a first read from the start.
-  Future<void> startAnew() async => (await _opened).delete(
+  Future<void> startAnew() async => (await database).delete(
     'state',
     where: 'name IN (?, ?)',
     whereArgs: const [_activitiesReadAt, _activitiesFrom],
@@ -246,8 +474,8 @@ class HealthStore {
   /// that is an opening: what was new no longer is, and what is added from now on will be.
   /// Before all activities were read once, added ones could not be told from older ones.
   Future<void> show(DateTime now, {required bool allRead}) async =>
-      (await _opened).transaction((transaction) async {
-        final left = _time((await _state(transaction))[_leftAt]);
+      (await database).transaction((transaction) async {
+        final left = timeOf((await stateOf(transaction))[_leftAt]);
         await transaction.delete(
           'state',
           where: 'name = ?',
@@ -256,36 +484,38 @@ class HealthStore {
         if (left != null && now.difference(left) < shortAbsence) return;
         await transaction.update('activities', const {'is_new': 0});
         final any = await transaction.query('activities', limit: 1);
-        if (allRead && any.isNotEmpty) await _set(transaction, _marksNew, 1);
+        if (allRead && any.isNotEmpty) await setState(transaction, marksNew, 1);
       });
 
   /// The app goes to the background.
   Future<void> leave(DateTime now) async =>
-      _set(await _opened, _leftAt, now.millisecondsSinceEpoch);
+      setState(await database, _leftAt, now.millisecondsSinceEpoch);
 
   /// The ids of the activities added since the last opening.
   Future<Set<String>> newIds() async => {
-    for (final row in await (await _opened).query(
+    for (final row in await (await database).query(
       'activities',
-      columns: const ['id'],
+      columns: const ['source', 'id'],
       where: 'is_new = 1',
     ))
-      row['id']! as String,
+      Origin(row['source']! as String, row['id']! as String).key,
   };
 
-  static const _isId = 'source = ? AND id = ?';
-  static List<Object> _id(Object id) => [_source, id];
+  static const isId = 'source = ? AND id = ?';
+  static List<Object> idArgs(String key) => switch (Origin.of(key)) {
+    Origin(:final source, :final id) => [source, id],
+  };
 
   /// One of the JSON columns of an activity, with the source of the heart rate.
   Future<(List<List<num?>>, String?)?> _details(
     String id,
     String column,
   ) async {
-    final rows = await (await _opened).query(
+    final rows = await (await database).query(
       'activities',
       columns: [column, 'heart_rate_source'],
-      where: _isId,
-      whereArgs: _id(id),
+      where: isId,
+      whereArgs: idArgs(id),
     );
     final stored = rows.firstOrNull;
     final json = stored?[column] as String?;
@@ -299,14 +529,18 @@ class HealthStore {
     );
   }
 
-  /// Does nothing if the activity was removed meanwhile.
-  Future<void> _saveDetails(String id, Map<String, Object?> values) async =>
-      (await _opened).update(
-        'activities',
-        values,
-        where: _isId,
-        whereArgs: _id(id),
+  /// Does nothing if the activity was removed meanwhile. The version the Mac has lacks what was
+  /// found only now.
+  Future<void> _saveDetails(String id, Map<String, Object?> values) async {
+    final batch = (await database).batch()
+      ..update('activities', values, where: isId, whereArgs: idArgs(id))
+      ..rawUpdate(
+        'UPDATE activities SET found_s = MAX(?, mac_changed_s + 1) '
+        'WHERE $isId AND mac_changed_s IS NOT NULL',
+        [seconds(now()), ...idArgs(id)],
       );
+    await batch.commit(noResult: true);
+  }
 
   /// Null if it was not read yet.
   Future<List<RoutePoint>?> route(String id) async =>
@@ -314,7 +548,7 @@ class HealthStore {
         (final points, _) => [
           for (final [time, latitude, longitude, altitude] in points)
             RoutePoint(
-              time: _time(time)!,
+              time: timeOf(time)!,
               latitude: latitude!.toDouble(),
               longitude: longitude!.toDouble(),
               altitude: altitude?.toDouble(),
@@ -324,17 +558,17 @@ class HealthStore {
       };
 
   Future<void> saveRoute(String id, List<RoutePoint> route) =>
-      _saveDetails(id, {
-        'route': jsonEncode([
-          for (final point in route)
-            [
-              point.time.millisecondsSinceEpoch,
-              point.latitude,
-              point.longitude,
-              point.altitude,
-            ],
-        ]),
-      });
+      _saveDetails(id, {'route': routeJson(route)});
+
+  static String routeJson(List<RoutePoint> route) => jsonEncode([
+    for (final point in route)
+      [
+        point.time.millisecondsSinceEpoch,
+        point.latitude,
+        point.longitude,
+        point.altitude,
+      ],
+  ]);
 
   /// Null if it was not read yet.
   Future<HeartRate?> heartRate(String id) async =>
@@ -342,7 +576,7 @@ class HealthStore {
         (final points, final source) => (
           points: [
             for (final [time, bpm] in points)
-              HeartRatePoint(_time(time)!, bpm!.toDouble()),
+              HeartRatePoint(timeOf(time)!, bpm!.toDouble()),
           ],
           source: source,
         ),
@@ -351,18 +585,19 @@ class HealthStore {
 
   Future<void> saveHeartRate(String id, HeartRate heartRate) =>
       _saveDetails(id, {
-        'heart_rate': jsonEncode([
-          for (final point in heartRate.points)
-            [point.time.millisecondsSinceEpoch, point.bpm],
-        ]),
+        'heart_rate': heartRateJson(heartRate.points),
         'heart_rate_source': heartRate.source,
       });
+
+  static String heartRateJson(List<HeartRatePoint> points) => jsonEncode([
+    for (final point in points) [point.time.millisecondsSinceEpoch, point.bpm],
+  ]);
 
   static String _dayKey(DateTime day) => day.toIso8601String().substring(0, 10);
 
   /// The stored days from [first] on, by local midnight.
   Future<Map<DateTime, DailyValues>> days(DateTime first) async => {
-    for (final row in await (await _opened).query(
+    for (final row in await (await database).query(
       'daily_values',
       where: 'day >= ?',
       whereArgs: [_dayKey(first)],
@@ -383,7 +618,7 @@ class HealthStore {
 
   /// The last day with a value of each kind; none for a kind without any.
   Future<Map<HealthKind, DateTime>> lastDays() async {
-    final row = (await (await _opened).query(
+    final row = (await (await database).query(
       'daily_values',
       columns: [
         for (final column in _columnOf.values)
@@ -399,7 +634,7 @@ class HealthStore {
   /// Stores all that Apple Health has of each kind from a day on. It takes the place of what was
   /// stored from there on, unless there is nothing at all.
   Future<void> saveDays(Map<HealthKind, ReadDays> read) async =>
-      (await _opened).transaction((transaction) async {
+      (await database).transaction((transaction) async {
         final batch = transaction.batch();
         for (final MapEntry(key: kind, value: (:from, :values))
             in read.entries) {

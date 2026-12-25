@@ -12,6 +12,7 @@ import 'package:runningmate_companion/screens/route_map.dart';
 import 'package:runningmate_companion/screens/workout_tile.dart';
 
 import 'fake_health.dart';
+import 'fake_mac.dart';
 import 'fake_store.dart';
 
 /// What the app shows of what it stored, and when it reads.
@@ -46,7 +47,13 @@ void main() {
     addTearDown(tester.platformDispatcher.clearLocalesTestValue);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(
-      CompanionApp(source: health, store: store ?? testStore, now: () => now),
+      CompanionApp(
+        source: health,
+        store: store ?? testStore,
+        mac: noMac,
+        background: inTest,
+        now: () => now,
+      ),
     );
     await tester.pump();
     await tester.pump();

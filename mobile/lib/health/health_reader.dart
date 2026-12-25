@@ -60,12 +60,11 @@ Future<DateTime?> refreshActivities(
   final found = await source.workouts(from, to);
   // The very first ones. Access can have been missing until now, so the earlier ones count as
   // unread. This happens once: from then on something is stored.
-  if (found.isNotEmpty && (await store.activities()).isEmpty) {
+  if (found.isNotEmpty && !await store.hasFromHealth()) {
     await store.startAnew();
   }
   await store.mergeActivities(from, to, found, readAt: now);
-  final missing =
-      found.isEmpty && (await store.activities(from, to)).isNotEmpty;
+  final missing = found.isEmpty && await store.hasFromHealth(from, to);
   return missing ? null : from;
 }
 
@@ -143,18 +142,9 @@ Future<Workout> readDetails(
 ) async {
   final route = await readRoute(source, store, workout);
   final heartRate = await _readHeartRate(source, store, workout);
-  return Workout(
-    id: workout.id,
-    sport: workout.sport,
-    start: workout.start,
-    end: workout.end,
-    duration: workout.duration,
-    sourceId: workout.sourceId,
-    sourceName: workout.sourceName,
-    distanceMeters: workout.distanceMeters,
-    energyKcal: workout.energyKcal,
-    route: route,
-    heartRate: heartRate.points,
+  return workout.withDetails(
+    route,
+    heartRate.points,
     heartRateSource: heartRate.source,
   );
 }
