@@ -1,0 +1,61 @@
+# ADR-0010: One interface for all providers of activities
+
+- Status: proposed
+- Date: 2026-12-25
+- Decision basis: plan phase 5, steps 3 and 5 to 11; O3 (rebuilt in Dart, not shared from the Rust core)
+
+## Context
+
+The iPhone app gets activities from Apple Health and the Mac. Garmin Connect is to follow, then Strava and others. The
+same run is often in several of these places: the watch writes it to Apple Health, and so does the app of the provider.
+Each provider has its own login and its own way to fail, and some work only as long as nobody there changes anything.
+
+## Decision
+
+A provider is one entry in `mobile/lib/providers.dart` and one class with five functions (`ProviderService`): log in,
+list the activities since a day, load one as TCX, upload one as TCX, log out. It knows nothing of the database, the
+screens or other providers. Everything else is in one place for all of them (`mobile/lib/providers/`).
+
+**Errors.** A provider tells four things apart, and the app says each only at this provider: it was not reached; it
+works differently from what the app knows (with the step that failed); the login expired; a single activity was
+refused. Only what a provider says about the file itself counts for good. The others, Apple Health and the Mac go on.
+
+**One recording, one row.** `activities` has every recording once. The table `copies` says where else it is: at a
+provider or in Apple Health, under which ID, which app wrote it there, and whether it was imported, uploaded, there
+already or refused. All rules below follow from this table.
+
+- *Duplicates:* two activities are the same recording if they start at most ten minutes apart and their distance is
+  within 1 %, at least 50 m; this is the rule the app has for Apple Health. What the app of a provider wrote to Apple
+  Health, recognised by its bundle identifier, is also the same with another distance if it starts within a minute: it
+  is the same file. It is left out if the provider has the activity here; otherwise it stays, or older activities would
+  disappear.
+- *Which version stays:* the one with route and heart rate, then the one with a route, then the one with heart rate.
+  Between equals the first one stays. A version the Mac already has is not replaced, also not one the Mac has from the
+  same provider. As long as an activity may not be imported, its version is not compared; that is made up for later.
+- *Deleted:* if the activity of an entry in `copies` is gone, it was deleted, and does not come back from there. What
+  disappears from Apple Health is deleted, whichever version is stored, unless Apple Health has another copy.
+- *No circles:* only what has no entry for a provider is uploaded there, and only one version of a recording. What came
+  from it, its app wrote, or it lists is never uploaded.
+- *At the same time:* Apple Health and the Mac go on while a recording is loaded. So what was decided before is checked
+  again when it is stored, and decided anew if it changed.
+
+**Order.** Providers, one after the other, then Apple Health, then uploads, then the Mac. Apple Health waits at most ten
+seconds. The order only saves work: the result is the same in any order.
+
+**Export** is off until the user turns it on for a provider. An activity without a route waits a day, as the watch can
+write the route later and an upload cannot be replaced.
+
+## Consequences
+
+- Another provider needs a class, an entry in the list and an icon. The test provider in `mobile/test/fake_provider.dart`
+  was added that way, without a change to overview, activity screen or exchange.
+- The exchange format is TCX. A provider that only has FIT has to convert it (plan phase 5b).
+- What a provider changes later in an activity that was imported is not noticed.
+- The desktop app keeps its own module for Garmin in Rust. The plan wanted one for both; O3 decided against a shared
+  core, so a change at Garmin has to be made twice.
+
+## Alternatives
+
+- **A row per source, merged when shown**: every total, trend and goal would have to know the rule for duplicates.
+- **Leaving out everything the provider's app wrote to Apple Health**: loses what the provider was not asked for, such
+  as activities before the first day or of a sport that is not transferred.
