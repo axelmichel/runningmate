@@ -1,6 +1,8 @@
 /// The heart rate zones, as `resolve_zones` in `db/users.rs` of the desktop app has them.
 library;
 
+import '../health/training_effect.dart';
+
 /// How the zones are set.
 enum ZoneMethod {
   /// Shares of the maximum heart rate.
@@ -25,6 +27,27 @@ class ZoneBounds {
     for (final (index, bound) in upper.indexed)
       (from: index == 0 ? floor : upper[index - 1] + 1, to: bound),
   ];
+}
+
+/// The index of the zone of [bpm]: the first whose upper bound it does not exceed, else the last.
+int zoneOf(double bpm, ZoneBounds bounds) {
+  final index = bounds.upper.indexWhere((bound) => bpm <= bound);
+  return index < 0 ? bounds.upper.length - 1 : index;
+}
+
+/// A longer time without a heart rate counts in no zone.
+const _longestStep = 30;
+
+/// The seconds in each zone, as `analysis/zones.rs` of the desktop app counts them: each heart rate
+/// for the time since the one before it.
+List<double> secondsInZones(Iterable<Sample> steps, ZoneBounds bounds) {
+  final result = List.filled(bounds.upper.length, 0.0);
+  for (final (:bpm, :seconds) in steps) {
+    if (bpm != null && bpm > 0 && seconds > 0 && seconds <= _longestStep) {
+      result[zoneOf(bpm, bounds)] += seconds;
+    }
+  }
+  return result;
 }
 
 const _percents = [60, 70, 80, 90, 100];

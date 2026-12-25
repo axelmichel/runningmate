@@ -20,11 +20,20 @@ import 'values.dart';
 };
 
 /// Nothing recorded for longer than this is a pause.
-const _pauseSeconds = 10;
+const pauseSeconds = 10;
 
 /// Every list has one entry per point of the route.
 class Track {
-  Track._(this.steps, this.distance, this.pace, this.costFactors, this.gap);
+  Track._({
+    required this.seconds,
+    required this.times,
+    required this.steps,
+    required this.distance,
+    required this.speed,
+    required this.pace,
+    required this.costFactors,
+    required this.gap,
+  });
 
   factory Track(List<RoutePoint> route, SportFamily family) {
     final count = route.length;
@@ -60,22 +69,45 @@ class Track {
 
     final pace = [for (var i = 0; i < count; i++) paceAt(i)];
     final factors = _costFactors(route, distance, family);
-    return Track._(steps, distance, pace, factors, [
-      for (var i = 0; i < count; i++)
-        switch ((pace[i], factors[i])) {
-          (final pace?, final factor?)
-              when (seconds[i] ?? 0) <= _pauseSeconds =>
-            pace / factor,
-          _ => null,
-        },
-    ]);
+    return Track._(
+      seconds: seconds,
+      times: times,
+      steps: steps,
+      distance: distance,
+      speed: [
+        for (var i = 0; i < count; i++)
+          switch ((moved[i], times[i])) {
+            (final meters?, final time?) when time > 0 => meters / time,
+            _ => null,
+          },
+      ],
+      pace: pace,
+      costFactors: factors,
+      gap: [
+        for (var i = 0; i < count; i++)
+          switch ((pace[i], factors[i])) {
+            (final pace?, final factor?)
+                when (seconds[i] ?? 0) <= pauseSeconds =>
+              pace / factor,
+            _ => null,
+          },
+      ],
+    );
   }
+
+  /// Seconds since the point before, null for the first; [times] are those speed and pace are
+  /// calculated with, smoothed for a recording with a point every second.
+  final List<double?> seconds;
+  final List<double?> times;
 
   /// Metres since the point before.
   final List<double> steps;
 
   /// Metres since the first point.
   final List<double> distance;
+
+  /// Metres per second, however plausible; null for the first point.
+  final List<double?> speed;
 
   /// Minutes per kilometre; null where it is not plausible for the sport.
   final List<double?> pace;
