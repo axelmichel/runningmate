@@ -19,6 +19,7 @@ import 'package:runningmate_companion/texts.dart';
 import 'package:runningmate_companion/theme/colors.dart';
 
 import 'fake_health.dart';
+import 'fake_mac.dart';
 import 'fake_store.dart';
 import 'geist.dart';
 import 'time_zone.dart';
@@ -48,7 +49,13 @@ void main() {
       await openedBefore(health, added: newActivities);
     }
     await tester.pumpWidget(
-      CompanionApp(source: health, store: testStore, now: () => now),
+      CompanionApp(
+        source: health,
+        store: testStore,
+        mac: noMac,
+        background: inTest,
+        now: () => now,
+      ),
     );
     await tester.pumpAndSettle();
     if (view != null) {

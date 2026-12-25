@@ -13,6 +13,7 @@ import 'package:runningmate_companion/widgets/app_tab_bar.dart';
 import 'package:runningmate_companion/widgets/sport_icon.dart';
 
 import 'fake_health.dart';
+import 'fake_mac.dart';
 import 'fake_store.dart';
 
 /// The button beside the title of the activities, which reads Apple Health again.
@@ -38,7 +39,13 @@ void main() {
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearLocalesTestValue);
     await tester.pumpWidget(
-      CompanionApp(source: health, store: testStore, now: () => now),
+      CompanionApp(
+        source: health,
+        store: testStore,
+        mac: noMac,
+        background: inTest,
+        now: () => now,
+      ),
     );
     if (settle) await tester.pumpAndSettle();
   }

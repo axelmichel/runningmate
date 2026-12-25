@@ -3,7 +3,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 /// Line icons on a 24 px grid with 2 px round strokes, as the desktop app draws them.
 ///
-/// `running` and `walking` are the figures of `app/src/components/icons.tsx`, `laptop` and `watch`
+/// `running` and `walking` are the figures of `app/src/components/icons.tsx`, `laptop`, `phone` and `watch`
 /// are from the drafts. The others are from Lucide (https://lucide.dev, ISC licence, Copyright (c)
 /// Lucide Icons and Contributors).
 enum LineIcons {
@@ -29,6 +29,17 @@ enum LineIcons {
     '-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/>',
   ),
   laptop('<path d="M5 5h14a1 1 0 0 1 1 1v10H4V6a1 1 0 0 1 1-1M2 19h20"/>'),
+  phone(
+    '<path d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2M11 18h2"/>',
+  ),
+  settings(
+    '<path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/>',
+  ),
+  folder(
+    '<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9L9.6 3.9A2 2 0 0 0 7.9 3'
+    'H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  ),
+  check('<path d="M20 6 9 17l-5-5"/>'),
   watch(
     '<path d="M12 10v2.2l1.6 1M6 12a6 6 0 1 0 12 0a6 6 0 1 0-12 0M16.1 7.7l-.8-3.6a2 2 0 0 0-2-1.6'
     'h-2.7a2 2 0 0 0-2 1.6L7.9 7.7M7.9 16.3l.8 3.6a2 2 0 0 0 2 1.6h2.7a2 2 0 0 0 2-1.6l.8-3.6"/>',
@@ -56,22 +67,31 @@ enum LineIcons {
 
   final String _shapes;
 
-  String get svg =>
+  String svg(double stroke) =>
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" '
-      'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">$_shapes</svg>';
+      'stroke-width="$stroke" stroke-linecap="round" stroke-linejoin="round">$_shapes</svg>';
 }
 
 /// One of the [LineIcons] in one colour.
 class LineIcon extends StatelessWidget {
-  const LineIcon(this.icon, {super.key, required this.color, this.size = 24});
+  const LineIcon(
+    this.icon, {
+    super.key,
+    required this.color,
+    this.size = 24,
+    this.stroke = 2,
+  });
 
   final LineIcons icon;
   final Color color;
   final double size;
 
+  /// Of the 24 units the shapes are drawn in.
+  final double stroke;
+
   @override
   Widget build(BuildContext context) => SvgPicture.string(
-    icon.svg,
+    icon.svg(stroke),
     width: size,
     height: size,
     // It only decorates, as an [Icon] does; VoiceOver would call it an image.

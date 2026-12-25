@@ -18,6 +18,7 @@ import 'package:runningmate_companion/widgets/sport_icon.dart';
 import 'package:runningmate_companion/widgets/value_tile.dart';
 
 import 'fake_health.dart';
+import 'fake_mac.dart';
 import 'fake_store.dart';
 import 'geist.dart';
 
@@ -44,7 +45,13 @@ void main() {
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearAllTestValues);
     await tester.pumpWidget(
-      CompanionApp(source: health, store: testStore, now: () => now),
+      CompanionApp(
+        source: health,
+        store: testStore,
+        mac: noMac,
+        background: inTest,
+        now: () => now,
+      ),
     );
     await tester.pumpAndSettle();
     // Below the calendar of the month the row can be further down.
@@ -754,7 +761,9 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('says only the source under "Synced with"', (tester) async {
+  testWidgets('says only the source under "Synced with" without a Mac', (
+    tester,
+  ) async {
     health.allWorkouts = [
       workout('a', monday, distanceMeters: 5000, sourceName: 'Run app'),
     ];
@@ -785,7 +794,6 @@ void main() {
       await open(tester, '5.00 km', size: const Size(390, 1400));
       for (final (text, label) in [
         ('Open map', 'Open map'),
-        ('RunningMate on the Mac', 'RunningMate on the Mac\nConnect'),
         ('Garmin Connect', 'Garmin Connect\nConnect'),
         ('Strava', 'Strava\nConnect'),
       ]) {

@@ -13,6 +13,7 @@ import 'package:runningmate_companion/theme/colors.dart';
 import 'package:runningmate_companion/widgets/app_card.dart';
 
 import 'fake_health.dart';
+import 'fake_mac.dart';
 import 'fake_store.dart';
 import 'geist.dart';
 
@@ -90,6 +91,8 @@ void main() {
       CompanionApp(
         source: health,
         store: testStore,
+        mac: noMac,
+        background: inTest,
         now: () => DateTime(2030, 5, 22, 15),
       ),
     );

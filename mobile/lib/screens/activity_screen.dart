@@ -7,6 +7,7 @@ import '../health/health_controller.dart';
 import '../health/latest_read.dart';
 import '../health/model.dart';
 import '../health/period.dart';
+import '../mac/mac_controller.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/screen_title.dart';
@@ -29,11 +30,17 @@ import 'synced_with.dart';
 /// The details of an activity, and of those of any other day picked in the calendar strip. Route
 /// and heart rate are read when an activity is shown.
 class ActivityScreen extends StatefulWidget {
-  const ActivityScreen(this.activity, {super.key, required this.health});
+  const ActivityScreen(
+    this.activity, {
+    super.key,
+    required this.health,
+    required this.mac,
+  });
 
   /// Shown first; without route and heart rate.
   final Workout activity;
   final HealthController health;
+  final MacController mac;
 
   @override
   State<ActivityScreen> createState() => _ActivityScreenState();
@@ -249,7 +256,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
             : _Missing(texts.noRoute)
       else if (reading)
         const Center(child: CircularProgressIndicator()),
-      SyncedWith(activity.sourceName),
+      SyncedWith(activity, mac: widget.mac, now: widget.health.now),
       if (details != null)
         details.hasHeartRate
             ? AppCard(

@@ -11,7 +11,6 @@ class AppTabBar extends StatelessWidget {
     required this.tabs,
     required this.selected,
     required this.onSelected,
-    this.unavailable = const {},
   });
 
   final List<(LineIcons, String)> tabs;
@@ -19,10 +18,6 @@ class AppTabBar extends StatelessWidget {
   /// Index into [tabs].
   final int selected;
   final ValueChanged<int> onSelected;
-
-  /// Indices of tabs that lead nowhere yet. They look like the others; VoiceOver says they are
-  /// dimmed.
-  final Set<int> unavailable;
 
   @override
   Widget build(BuildContext context) {
@@ -48,12 +43,10 @@ class AppTabBar extends StatelessWidget {
                     child: Semantics(
                       container: true,
                       button: true,
-                      enabled: !unavailable.contains(index),
+                      enabled: true,
                       selected: index == selected,
                       child: InkWell(
-                        onTap: unavailable.contains(index)
-                            ? null
-                            : () => onSelected(index),
+                        onTap: () => onSelected(index),
                         borderRadius: BorderRadius.circular(AppRadius.tab),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,

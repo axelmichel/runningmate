@@ -1,0 +1,96 @@
+// The pictures are rendered on Linux; other systems smooth the edges of the letters differently.
+@TestOn('linux')
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:runningmate_companion/health/health_controller.dart';
+import 'package:runningmate_companion/mac/mac_controller.dart';
+import 'package:runningmate_companion/main.dart';
+import 'package:runningmate_companion/screens/pairing_screen.dart';
+import 'package:runningmate_companion/texts.dart';
+import 'package:runningmate_companion/theme/theme.dart';
+
+import 'fake_health.dart';
+import 'fake_mac.dart';
+import 'fake_store.dart';
+import 'geist.dart';
+
+/// The screens of the connection with the Mac as the drafts show them.
+void main() {
+  Future<void> prepare(WidgetTester tester, Brightness brightness) async {
+    await tester.runAsync(loadGeist);
+    WidgetsApp.debugAllowBannerOverride = false;
+    addTearDown(() => WidgetsApp.debugAllowBannerOverride = true);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 47, bottom: 34);
+    tester.platformDispatcher.localesTestValue = [const Locale('de')];
+    tester.platformDispatcher.platformBrightnessTestValue = brightness;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+  }
+
+  for (final brightness in Brightness.values) {
+    testWidgets('screen 06, the connections, in ${brightness.name}', (
+      tester,
+    ) async {
+      await prepare(tester, brightness);
+      var now = DateTime(2026, 12, 24, 9, 20);
+      final mac = FakeMac(now: () => now)..pair();
+      await tester.pumpWidget(
+        CompanionApp(
+          source: FakeHealth(),
+          store: testStore,
+          mac: mac.access,
+          background: inTest,
+          now: () => now,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Verbindungen'));
+      await tester.pumpAndSettle();
+      now = now.add(const Duration(minutes: 4));
+      await tester.pump(const Duration(seconds: 30));
+
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/06-connections-${brightness.name}.png'),
+      );
+    });
+
+    testWidgets('screen 08, pairing, in ${brightness.name}', (tester) async {
+      await prepare(tester, brightness);
+      final health = FakeHealth();
+      final mac = MacController(
+        health: HealthController(health, testStore),
+        source: health,
+        healthStore: testStore,
+        access: FakeMac().access,
+        background: inTest,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: appTheme(Brightness.light),
+          darkTheme: appTheme(Brightness.dark),
+          localizationsDelegates: const [
+            Texts.delegate,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: Texts.supportedLocales,
+          home: PairingScreen(mac, newCode: () => '482913'),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 2));
+
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/08-pairing-${brightness.name}.png'),
+      );
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 2));
+    });
+  }
+}

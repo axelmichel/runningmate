@@ -73,7 +73,7 @@ class AnalysisScreen extends StatelessWidget {
           CourseCard(course),
           if (!course.curves.containsKey(CourseCurve.heartRate)) ...[
             const SizedBox(height: AppSpacing.betweenCards),
-            const _NoHeartRate(),
+            _NoHeartRate(activity),
           ],
         ],
       ),
@@ -82,7 +82,9 @@ class AnalysisScreen extends StatelessWidget {
 }
 
 class _NoHeartRate extends StatelessWidget {
-  const _NoHeartRate();
+  const _NoHeartRate(this.activity);
+
+  final Workout activity;
 
   @override
   Widget build(BuildContext context) {
@@ -112,7 +114,9 @@ class _NoHeartRate extends StatelessWidget {
               children: [
                 Text(texts.noHeartRate, style: theme.textTheme.titleSmall),
                 Text(
-                  texts.noHeartRateFound,
+                  activity.inHealth
+                      ? texts.noHeartRateFound
+                      : texts.noHeartRateRecorded,
                   style: theme.textTheme.bodySmall!.copyWith(
                     fontSize: 14,
                     height: 20 / 14,

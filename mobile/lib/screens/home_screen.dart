@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../health/health_controller.dart';
 import '../health/model.dart';
 import '../health/period.dart';
+import '../mac/mac_controller.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
@@ -13,6 +14,7 @@ import '../widgets/line_icon.dart';
 import '../widgets/segmented_switch.dart';
 import 'activities_header.dart';
 import 'calendar_strip.dart';
+import 'connections_cards.dart';
 import 'day_card.dart';
 import 'day_timeline.dart';
 import 'messages.dart';
@@ -22,11 +24,13 @@ import 'route_preview.dart';
 import 'week_chart.dart';
 import 'workout_tile.dart';
 
-/// Start screen: the activities of a day, a week or a month and, on a second tab, the daily values.
+/// Start screen: the activities of a day, a week or a month and, on further tabs, the daily values
+/// and the connections.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.health});
+  const HomeScreen({super.key, required this.health, required this.mac});
 
   final HealthController health;
+  final MacController mac;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -44,24 +48,30 @@ class _HomeScreenState extends State<HomeScreen> {
   /// While the button beside the title reads Apple Health again.
   bool _readingAgain = false;
 
-  /// Reads Apple Health again and says how it went.
+  /// Reads Apple Health again, exchanges activities with the paired Mac and says how it went.
   Future<void> _readAgain() async {
     setState(() => _readingAgain = true);
     final messenger = ScaffoldMessenger.of(context);
     final texts = Texts.of(context);
-    await widget.health.refresh();
+    final paired = widget.mac.isPaired;
+    final outcome = await widget.mac.readAndSync();
     if (!mounted) return;
     setState(() => _readingAgain = false);
     final health = widget.health;
     final found = health.activities;
     // It goes on when the iPhone is unlocked.
-    if (health.isWaiting || health.error == null && found == null) return;
+    if (health.isWaiting ||
+        (paired ? outcome == null : health.error == null && found == null)) {
+      return;
+    }
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           content: Text(
-            health.error == null
+            outcome != null
+                ? texts.syncOutcome(outcome)
+                : health.error == null
                 ? texts.updated(found!.activities.length)
                 : texts.readFailed,
           ),
@@ -72,7 +82,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _readAgainButton(Texts texts) {
     final primary = Theme.of(context).extension<AppColors>()!.primary;
     return IconButton(
-      tooltip: texts.readAgain,
+      tooltip: widget.mac.isPaired ? texts.syncNow : texts.readAgain,
       onPressed: _readingAgain ? null : _readAgain,
       icon: _readingAgain
           ? SizedBox.square(
@@ -104,8 +114,9 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final texts = Texts.of(context);
     final activitiesTab = _tab == 0;
+    final daysTab = _tab == 1;
     return Scaffold(
-      appBar: activitiesTab ? null : AppBar(title: const Text('RunningMate')),
+      appBar: daysTab ? AppBar(title: const Text('RunningMate')) : null,
       // Without an app bar nothing else says how the status bar has to look.
       body: AnnotatedRegion<SystemUiOverlayStyle>(
         value: Theme.of(context).brightness == Brightness.light
@@ -114,22 +125,35 @@ class _HomeScreenState extends State<HomeScreen> {
         child: SafeArea(
           bottom: false,
           child: ListenableBuilder(
-            listenable: widget.health,
+            listenable: Listenable.merge([widget.health, widget.mac]),
             builder: (context, _) {
               // Here, and not with the list: this also runs while the other tab is shown.
               _dropEmptyDay();
               final days = widget.health.days;
               final error = widget.health.error;
-              if (!activitiesTab && days == null && error == null) {
+              if (daysTab && days == null && error == null) {
                 return const Center(child: CircularProgressIndicator());
               }
               return RefreshIndicator(
-                onRefresh: widget.health.refresh,
+                onRefresh: activitiesTab || daysTab
+                    ? widget.health.refresh
+                    : widget.mac.readAndSync,
                 child: ListView(
                   key: PageStorageKey(_tab),
                   physics: const AlwaysScrollableScrollPhysics(),
                   children: activitiesTab
                       ? _activities(texts)
+                      : !daysTab
+                      ? [
+                          _page(
+                            ConnectionsCards(
+                              health: widget.health,
+                              mac: widget.mac,
+                            ),
+                            top: AppSpacing.betweenRows,
+                          ),
+                          const SizedBox(height: 20),
+                        ]
                       : [
                           if (error != null) ReadError(error),
                           if (days != null) ..._days(texts, days),
@@ -148,8 +172,6 @@ class _HomeScreenState extends State<HomeScreen> {
           (LineIcons.heartPulse, texts.dailyValues),
           (LineIcons.link, texts.connections),
         ],
-        // There is no screen of the connections yet.
-        unavailable: const {2},
       ),
     );
   }
@@ -337,6 +359,7 @@ class _HomeScreenState extends State<HomeScreen> {
       WorkoutTile(
         activity,
         health: widget.health,
+        mac: widget.mac,
         isNew: _newIds.contains(activity.id),
         timeOnly: timeOnly,
         preview: preview,

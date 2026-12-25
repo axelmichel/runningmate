@@ -7,6 +7,7 @@ import 'package:runningmate_companion/main.dart';
 import 'package:runningmate_companion/screens/workout_tile.dart';
 
 import 'fake_health.dart';
+import 'fake_mac.dart';
 import 'fake_store.dart';
 
 void main() {
@@ -36,7 +37,13 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpWidget(
-      CompanionApp(source: health, store: testStore, now: () => now),
+      CompanionApp(
+        source: health,
+        store: testStore,
+        mac: noMac,
+        background: inTest,
+        now: () => now,
+      ),
     );
     await tester.pumpAndSettle();
   }

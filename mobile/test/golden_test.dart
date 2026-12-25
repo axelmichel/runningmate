@@ -11,6 +11,7 @@ import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/main.dart';
 
 import 'fake_health.dart';
+import 'fake_mac.dart';
 import 'fake_store.dart';
 import 'geist.dart';
 
@@ -97,7 +98,13 @@ void main() {
         // The three the draft marks as new.
         await openedBefore(health, added: const {'0', '1', '2'});
         await tester.pumpWidget(
-          CompanionApp(source: health, store: testStore, now: () => now),
+          CompanionApp(
+            source: health,
+            store: testStore,
+            mac: noMac,
+            background: inTest,
+            now: () => now,
+          ),
         );
         await tester.pumpAndSettle();
         await tester.tap(find.text(label));

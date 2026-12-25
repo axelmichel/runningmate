@@ -11,10 +11,10 @@ import 'package:runningmate_companion/screens/activity_screen.dart';
 import 'package:runningmate_companion/screens/workout_tile.dart';
 import 'package:runningmate_companion/texts.dart';
 import 'package:runningmate_companion/theme/colors.dart';
-import 'package:runningmate_companion/widgets/app_tab_bar.dart';
 import 'package:runningmate_companion/widgets/line_icon.dart';
 
 import 'fake_health.dart';
+import 'fake_mac.dart';
 import 'fake_store.dart';
 
 void main() {
@@ -43,7 +43,13 @@ void main() {
       await openedBefore(health, added: newActivities);
     }
     await tester.pumpWidget(
-      CompanionApp(source: health, store: testStore, now: () => now),
+      CompanionApp(
+        source: health,
+        store: testStore,
+        mac: noMac,
+        background: inTest,
+        now: () => now,
+      ),
     );
     await tester.pumpAndSettle();
   }
@@ -743,7 +749,13 @@ void main() {
     ) async {
       final first = health.gate = Completer();
       await tester.pumpWidget(
-        CompanionApp(source: health, store: testStore, now: () => now),
+        CompanionApp(
+          source: health,
+          store: testStore,
+          mac: noMac,
+          background: inTest,
+          now: () => now,
+        ),
       );
       await tester.pump();
       await tester.tap(find.byTooltip('Previous month'));
@@ -921,7 +933,13 @@ void main() {
   testWidgets('both tabs show that the first read is running', (tester) async {
     health.gate = Completer();
     await tester.pumpWidget(
-      CompanionApp(source: health, store: testStore, now: () => now),
+      CompanionApp(
+        source: health,
+        store: testStore,
+        mac: noMac,
+        background: inTest,
+        now: () => now,
+      ),
     );
     await tester.pump();
     for (final tab in ['Activities', 'Daily values']) {
@@ -988,31 +1006,6 @@ void main() {
     await tester.tap(find.text('Month'));
     await tester.pumpAndSettle();
     expect(calendar, findsOneWidget);
-    semantics.dispose();
-  });
-
-  testWidgets('the connections tab leads nowhere yet', (tester) async {
-    final semantics = tester.ensureSemantics();
-    addMay();
-    await open(tester);
-    expect(
-      tester.getSemantics(find.text('Connections')),
-      isSemantics(
-        isButton: true,
-        hasEnabledState: true,
-        isEnabled: false,
-        hasTapAction: false,
-      ),
-    );
-    await tester.tap(find.text('Connections'));
-    await tester.pumpAndSettle();
-    expect(calendar, findsOneWidget);
-    expect(tester.widget<AppTabBar>(find.byType(AppTabBar)).selected, 0);
-    // The other tabs work as before.
-    expect(
-      tester.getSemantics(find.text('Daily values')),
-      isSemantics(isEnabled: true, hasTapAction: true),
-    );
     semantics.dispose();
   });
 

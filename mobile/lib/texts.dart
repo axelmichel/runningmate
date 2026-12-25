@@ -5,6 +5,9 @@ import 'package:intl/intl.dart';
 import 'health/course.dart';
 import 'health/health_reader.dart';
 import 'health/model.dart';
+import 'health/period.dart';
+import 'mac/mac_controller.dart';
+import 'mac/mac_pairing.dart';
 import 'sport_names.dart';
 
 /// Every text of the app in English and German, and how it writes values.
@@ -90,26 +93,32 @@ class Texts {
       : _text('active days', 'aktive Tage');
 
   /// How long ago Apple Health was read, seen at [now].
-  String readAgo(DateTime readAt, DateTime now) {
-    final ago = now.difference(readAt);
-    if (ago.inMinutes < 1) {
-      return _text('Updated just now', 'Gerade abgeglichen');
-    }
+  String readAgo(DateTime readAt, DateTime now) =>
+      now.difference(readAt).inMinutes < 1
+      ? _text('Updated just now', 'Gerade abgeglichen')
+      : _text(
+          'Updated ${_ago(readAt, now)}',
+          'Abgeglichen ${_ago(readAt, now)}',
+        );
+
+  /// `4 min ago`, and after a day `on Dec 24`.
+  String _ago(DateTime time, DateTime now) {
+    final ago = now.difference(time);
+    if (ago.inMinutes < 1) return _text('just now', 'gerade eben');
     if (ago.inHours < 1) {
-      return _text(
-        'Updated ${ago.inMinutes} min ago',
-        'Abgeglichen vor ${ago.inMinutes} Min.',
-      );
+      return _text('${ago.inMinutes} min ago', 'vor ${ago.inMinutes} Min.');
     }
     if (ago.inDays < 1) {
-      return _text(
-        'Updated ${ago.inHours} h ago',
-        'Abgeglichen vor ${ago.inHours} Std.',
-      );
+      return _text('${ago.inHours} h ago', 'vor ${ago.inHours} Std.');
     }
-    final date = DateFormat.MMMd(_locale).format(readAt);
-    return _text('Updated on $date', 'Abgeglichen am $date');
+    final date = DateFormat.MMMd(_locale).format(time);
+    return _text('on $date', 'am $date');
   }
+
+  /// `today, 9:20 AM` or `Thu, Dec 24, 9:20 AM`.
+  String _when(DateTime time, DateTime now) =>
+      '${dayOf(time) == dayOf(now) ? today : dayTitle(time, now)}, '
+      '${timeOfDay(time)}';
 
   /// `Thu, Dec 24`, in German `Do, 24. Dez.`.
   String shortDay(DateTime day) =>
@@ -199,6 +208,245 @@ class Texts {
 
   /// Who wrote an activity to Apple Health, which need not be who recorded it.
   String from(String source) => _text('From $source', 'Von $source');
+
+  /// The source of an activity, by its name in [Origin]; one that is not known by that name.
+  String sourceName(String source) => switch (source) {
+    Origin.health => 'Apple Health',
+    Origin.file => _text('File', 'Datei'),
+    'garmin' => 'Garmin Connect',
+    'strava' => 'Strava',
+    _ => source,
+  };
+
+  /// What an activity has to do with the paired Mac; [mac] is null before the exchange.
+  String onMac(MacCopy? mac, DateTime now) => switch (mac) {
+    null => _text('Not transferred yet', 'Noch nicht übertragen'),
+    (state: MacState.there, at: final at?) => _text(
+      'Transferred ${_when(at, now)}',
+      'Übertragen ${_when(at, now)}',
+    ),
+    (state: MacState.there, at: _) => _text(
+      'Already on the Mac',
+      'War schon am Mac',
+    ),
+    (state: MacState.needsRoute, at: _) => _text(
+      'Waits on the Mac for its route to be drawn',
+      'Wartet am Mac darauf, dass du die Strecke zeichnest',
+    ),
+    (state: MacState.noRoute, at: _) => _text(
+      'Not transferred, as it has no route',
+      'Nicht übertragen, weil es keine Strecke gibt',
+    ),
+    (state: MacState.similar, at: _) => _text(
+      'Not transferred: the Mac has a similar activity that day',
+      'Nicht übertragen: Am Mac gibt es an dem Tag eine ähnliche Aktivität',
+    ),
+    (state: MacState.refused, at: _) => _text(
+      'Not transferred: the Mac could not use it',
+      'Nicht übertragen: Der Mac konnte damit nichts anfangen',
+    ),
+  };
+
+  /// What the button beside the title did with the Mac.
+  String syncOutcome(SyncOutcome outcome) => switch (outcome) {
+    SyncDone(exchanged: (sent: 0, received: 0, deleted: 0, failed: 0)) =>
+      allSynced,
+    SyncDone(:final exchanged) => [
+      _text(
+        '${number(exchanged.sent)} sent to the Mac',
+        '${number(exchanged.sent)} an den Mac gesendet',
+      ),
+      _text(
+        '${number(exchanged.received)} received',
+        '${number(exchanged.received)} empfangen',
+      ),
+      if (exchanged.deleted > 0)
+        _text(
+          '${number(exchanged.deleted)} deleted',
+          '${number(exchanged.deleted)} gelöscht',
+        ),
+      if (exchanged.failed > 0)
+        _text(
+          '${number(exchanged.failed)} failed',
+          '${number(exchanged.failed)} fehlgeschlagen',
+        ),
+    ].join(', '),
+    MacNotReached() => macNotReached,
+    DisconnectedByMac() => '$disconnectedByMac. $pairAgain',
+    HealthNotRead() => readFailed,
+    SyncFailed() => syncFailed,
+  };
+
+  String get allSynced => _text('Everything is synced', 'Alles abgeglichen');
+  String get macNotReached =>
+      _text('The Mac was not reached', 'Der Mac wurde nicht erreicht');
+  String get disconnectedByMac => _text(
+    'This iPhone was disconnected on the Mac',
+    'Dieses iPhone wurde am Mac getrennt',
+  );
+  String get pairAgain => _text(
+    'Pair them again to go on syncing.',
+    'Kopple beide neu, um weiter abzugleichen.',
+  );
+  String get healthNotRead => _text(
+    'Apple Health could not be read',
+    'Apple Health konnte nicht gelesen werden',
+  );
+  String get syncFailed =>
+      _text('The sync did not work', 'Die Synchronisierung hat nicht geklappt');
+  String get syncNow => _text('Sync now', 'Jetzt synchronisieren');
+  String get syncing => _text('Syncing…', 'Synchronisiere…');
+  String get syncingBoth => _text(
+    'iPhone and Mac are exchanging activities',
+    'iPhone und Mac gleichen sich ab',
+  );
+  String get notPaired => _text('Not paired yet', 'Noch nicht gekoppelt');
+  String get whyPair => _text(
+    'Pair your Mac to have the same activities on both.',
+    'Kopple deinen Mac, um auf beiden dieselben Aktivitäten zu haben.',
+  );
+  String get macPaired =>
+      _text('Paired with your Mac', 'Mit deinem Mac gekoppelt');
+  String get notAllSynced =>
+      _text('Not everything was synced', 'Nicht alles abgeglichen');
+
+  /// After a complete exchange: `4 min ago · in the same Wi-Fi`.
+  String syncedInWifi(DateTime at, DateTime now) {
+    final ago = _ago(at, now);
+    return '${ago[0].toUpperCase()}${ago.substring(1)} · '
+        '${_text('in the same Wi-Fi', 'im selben WLAN')}';
+  }
+
+  /// [at] is null before the first complete exchange.
+  String lastSync(DateTime? at, DateTime now) => at == null
+      ? _text('Not synced yet', 'Noch nicht abgeglichen')
+      : _text(
+          'Last synced ${_ago(at, now)}',
+          'Zuletzt abgeglichen ${_ago(at, now)}',
+        );
+
+  String get pair => _text('Pair', 'Koppeln');
+  String get disconnect => _text('Disconnect', 'Trennen');
+  String get disconnectTitle =>
+      _text('Disconnect the Mac?', 'Verbindung zum Mac trennen?');
+  String get disconnectHint => _text(
+    'The activities stay on both. To pair again, disconnect the iPhone on the Mac, too: Sync > '
+        'iPhone.',
+    'Die Aktivitäten bleiben auf beiden. Um neu zu koppeln, trenne das iPhone auch am Mac: '
+        'Synchronisieren > iPhone.',
+  );
+  String get disconnectFailed => _text(
+    'The Mac could not be disconnected. Try again.',
+    'Der Mac konnte nicht getrennt werden. Versuche es noch einmal.',
+  );
+  String get cancel => _text('Cancel', 'Abbrechen');
+
+  String get settings => _text('Settings', 'Einstellungen');
+  String get connected => _text('Connected', 'Verbunden');
+  String get add => _text('Add', 'Hinzufügen');
+  String get choose => _text('Choose', 'Wählen');
+  String get files => _text('TCX and GPX files', 'TCX- und GPX-Dateien');
+  String get importAndExport => _text('Import and export', 'Import und Export');
+  String get importFromFolder =>
+      _text('Import from a folder', 'Import aus einem Ordner');
+
+  /// `Import · today, 9:20 AM`; [readAt] is null before the first read.
+  String importedAt(DateTime? readAt, DateTime now) =>
+      ['Import', if (readAt != null) _when(readAt, now)].join(' · ');
+
+  String get pairTitle => _text('Pair with the Mac', 'Mit dem Mac koppeln');
+  String get enterCode => _text(
+    'Enter this code in RunningMate on the Mac.',
+    'Gib diesen Code in RunningMate am Mac ein.',
+  );
+  String codeSpoken(String code) => 'Code ${code.split('').join(' ')}';
+  List<String> get pairingSteps => [
+    _text('Open RunningMate on the Mac.', 'Öffne RunningMate am Mac.'),
+    _text(
+      'Click Sync, then iPhone, and allow the connection.',
+      'Klicke auf Synchronisieren, dann auf iPhone, und erlaube die Verbindung.',
+    ),
+    _text('Enter the code.', 'Gib den Code ein.'),
+  ];
+  String get newCode => _text('New code', 'Neuer Code');
+  String get done => _text('Done', 'Fertig');
+
+  /// The state of the pairing in a few words.
+  String pairingStatus(PairingStatus status, int triesLeft) => switch (status) {
+    PairingStatus.searching => _text(
+      'Looking for your Mac…',
+      'Suche deinen Mac…',
+    ),
+    PairingStatus.notFound => _text('Mac not found', 'Mac nicht gefunden'),
+    PairingStatus.waiting => _text(
+      'Waiting for your Mac…',
+      'Warte auf deinen Mac…',
+    ),
+    PairingStatus.wrongCode => _text(
+      'Wrong code, ${triesLeft == 1 ? '1 try' : '$triesLeft tries'} left',
+      'Falscher Code, noch ${triesLeft == 1 ? '1 Versuch' : '$triesLeft Versuche'}',
+    ),
+    PairingStatus.taken => _text(
+      'Mac is already paired',
+      'Mac ist schon gekoppelt',
+    ),
+    PairingStatus.tooManyTries => _text(
+      'Wrong code too often',
+      'Code zu oft falsch',
+    ),
+    PairingStatus.expired => _text(
+      'The code has expired',
+      'Der Code ist abgelaufen',
+    ),
+    PairingStatus.notStored => _text(
+      'Pairing did not work',
+      'Koppeln hat nicht geklappt',
+    ),
+    PairingStatus.paired => macPaired,
+  };
+
+  /// What to do about it.
+  String pairingHint(PairingStatus status) => switch (status) {
+    PairingStatus.searching || PairingStatus.waiting => _text(
+      'Both devices have to be in the same Wi-Fi. Your data goes directly from the iPhone to the '
+          'Mac.',
+      'Beide Geräte müssen im selben WLAN sein. Deine Daten gehen direkt vom iPhone zum Mac.',
+    ),
+    PairingStatus.notFound => _text(
+      'Is RunningMate open on the Mac, the connection allowed there, and are both in the same '
+          'Wi-Fi? The iPhone also needs access: Settings > Apps > RunningMate > Local Network. The '
+          'search goes on.',
+      'Ist RunningMate am Mac offen, die Verbindung dort erlaubt, und sind beide im selben WLAN? '
+          'Auch das iPhone braucht Zugriff: Einstellungen > Apps > RunningMate > Lokales Netzwerk. '
+          'Die Suche läuft weiter.',
+    ),
+    PairingStatus.wrongCode => _text(
+      'Another code was entered on the Mac. Enter the one above there.',
+      'Am Mac wurde ein anderer Code eingegeben. Gib dort den von oben ein.',
+    ),
+    PairingStatus.taken => _text(
+      'An iPhone is paired with it. Disconnect that on the Mac first: Sync > iPhone.',
+      'Ein iPhone ist mit ihm gekoppelt. Trenne es zuerst am Mac: Synchronisieren > iPhone.',
+    ),
+    PairingStatus.tooManyTries => _text(
+      'For safety this code no longer counts. Create a new one.',
+      'Zur Sicherheit gilt dieser Code nicht mehr. Erzeuge einen neuen.',
+    ),
+    PairingStatus.expired => _text(
+      'A code is valid for five minutes. Create a new one.',
+      'Ein Code gilt fünf Minuten. Erzeuge einen neuen.',
+    ),
+    PairingStatus.notStored => _text(
+      'This iPhone could not store the connection. Disconnect the iPhone on the Mac (Sync > '
+          'iPhone), then create a new code.',
+      'Dieses iPhone konnte die Verbindung nicht speichern. Trenne das iPhone am Mac '
+          '(Synchronisieren > iPhone) und erzeuge dann einen neuen Code.',
+    ),
+    PairingStatus.paired => _text(
+      'Your activities are synced now and whenever you open the app.',
+      'Deine Aktivitäten werden jetzt und bei jedem Öffnen der App abgeglichen.',
+    ),
+  };
 
   String get analysis => _text('Analysis', 'Auswertung');
   String get course => _text('Curves', 'Verlauf');
@@ -303,6 +551,10 @@ class Texts {
   String get noHeartRateFound => _text(
     'RunningMate found none in Apple Health along this route.',
     'RunningMate hat auf dieser Strecke keine in Apple Health gefunden.',
+  );
+  String get noHeartRateRecorded => _text(
+    'The recording from the Mac has none along this route.',
+    'Die Aufzeichnung vom Mac hat auf dieser Strecke keine.',
   );
   String get openMap => _text('Open map', 'Karte öffnen');
   String get noActivity => _text('No activity', 'Keine Aktivität');

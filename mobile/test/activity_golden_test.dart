@@ -8,6 +8,7 @@ import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/main.dart';
 
 import 'fake_health.dart';
+import 'fake_mac.dart';
 import 'fake_store.dart';
 import 'geist.dart';
 
@@ -88,6 +89,8 @@ void main() {
           CompanionApp(
             source: sampleDay(),
             store: testStore,
+            mac: noMac,
+            background: inTest,
             now: () => DateTime(2026, 12, 24, 15),
           ),
         );
