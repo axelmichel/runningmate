@@ -7,6 +7,7 @@ import 'package:runningmate_companion/mac/mac_link.dart';
 import 'package:runningmate_companion/mac/mac_sync.dart';
 import 'package:runningmate_companion/mac/pairing_keys.dart';
 import 'package:runningmate_companion/mac/tcx.dart';
+import 'package:runningmate_companion/profile/matching.dart';
 
 /// An activity on the [FakeMac], under each of its sources.
 class OnMac {
@@ -32,7 +33,7 @@ class OnMac {
 }
 
 /// The desktop app as ADR-0009 describes it, in memory: it can be found, paired, and exchanges
-/// activities. Nothing goes through a network.
+/// activities and details. Nothing goes through a network.
 class FakeMac implements MacFinder, MacKeychain {
   FakeMac({this.now = DateTime.now, int seed = 7})
     : certificate = List.filled(32, seed);
@@ -160,6 +161,35 @@ class FakeMac implements MacFinder, MacKeychain {
     asking = null;
     return true;
   }
+
+  // Details.
+
+  final _details = <Matched, Said>{};
+
+  /// Whether its app is older and does not know about them.
+  bool knowsDetails = true;
+
+  /// Answers with this status when they are to be changed.
+  int? refusesDetails;
+
+  /// What it has of them.
+  Map<Matched, Object> get details => {
+    for (final MapEntry(key: matched, :value) in _details.entries)
+      matched: ?value.value,
+  };
+
+  /// Someone changes a detail on the Mac, or removes it with null.
+  void setDetail(Matched matched, Object? value, {DateTime? at}) =>
+      _details[matched] = (
+        value: value,
+        changed: at == null ? seconds : at.millisecondsSinceEpoch ~/ 1000,
+      );
+
+  /// As if they had been entered before the time of a change was noted.
+  void hadDetails(Map<Matched, Object> details) => _details.addAll({
+    for (final MapEntry(key: matched, :value) in details.entries)
+      matched: (value: value, changed: null),
+  });
 
   // Activities.
 
@@ -374,6 +404,36 @@ class _Link implements MacLink {
       _mac.remove(origin.key);
     } else {
       _mac._deleted.add((origin, start, _mac.seconds));
+    }
+  }
+
+  @override
+  Future<Map<Matched, Said>> details() async {
+    await _asPaired('GET details');
+    if (!_mac.knowsDetails) throw const MacRefusal(404);
+    return {
+      for (final matched in Matched.values)
+        matched: _mac._details[matched] ?? saysNothing,
+    };
+  }
+
+  @override
+  Future<void> changeDetails(Map<Matched, DetailChange> changes) async {
+    await _asPaired('PUT details');
+    if (_mac.refusesDetails case final status?) throw MacRefusal(status);
+    // As `db/details.rs` does.
+    for (final MapEntry(key: matched, value: (:value, :seen))
+        in changes.entries) {
+      final current = _mac._details[matched] ?? saysNothing;
+      if (current.changed != seen) continue;
+      if ((value, current.value) case (
+        final ZoneChoice zones,
+        final ZoneChoice own,
+      )) {
+        _mac.setDetail(matched, zones.completedBy(own));
+      } else {
+        _mac.setDetail(matched, value);
+      }
     }
   }
 

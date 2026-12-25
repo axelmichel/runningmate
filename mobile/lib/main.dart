@@ -25,7 +25,8 @@ void main() => runApp(
   ),
 );
 
-/// The companion app: shows what Apple Health has and exchanges activities with the desktop app.
+/// The companion app: shows what Apple Health has, and exchanges activities and matches the user's
+/// details with the desktop app.
 class CompanionApp extends StatefulWidget {
   const CompanionApp({
     super.key,
@@ -52,17 +53,18 @@ class _CompanionAppState extends State<CompanionApp> {
     widget.store,
     now: widget.now,
   );
-  late final _mac = MacController(
-    health: _health,
-    source: widget.source,
-    healthStore: widget.store,
-    access: widget.mac,
-    background: widget.background,
-  );
   late final _profile = ProfileController(
     health: _health,
     source: widget.source,
     healthStore: widget.store,
+  );
+  late final _mac = MacController(
+    health: _health,
+    profile: _profile,
+    source: widget.source,
+    healthStore: widget.store,
+    access: widget.mac,
+    background: widget.background,
   );
   late final AppLifecycleListener _lifecycle;
 

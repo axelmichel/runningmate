@@ -27,6 +27,7 @@ void main() {
     shown = HealthController(health, testStore, now: () => now);
     controller = MacController(
       health: shown,
+      profile: profileOf(shown, health, testStore),
       source: health,
       healthStore: testStore,
       access: mac.access,
@@ -270,6 +271,7 @@ void main() {
       final gate = Completer<void>();
       controller = MacController(
         health: shown,
+        profile: profileOf(shown, health, testStore),
         source: health,
         healthStore: testStore,
         access: mac.access,

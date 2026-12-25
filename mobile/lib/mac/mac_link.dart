@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../health/model.dart';
+import '../profile/matching.dart';
 
 /// Where a Mac was found in the local network. [id] tells it from others: the first 16 hex digits
 /// of its certificate's fingerprint. It can have several [hosts], not all within reach.
@@ -77,6 +78,10 @@ typedef MacReply = ({MacAnswer answer, Origin? kept});
 /// The Mac's side of a try of the code.
 typedef MacProof = ({List<int> message, List<int> confirmation});
 
+/// A detail to store on the Mac, null to remove it. It stays if it changed there since [seen], the
+/// time of its last change when that was asked.
+typedef DetailChange = ({Object? value, int? seen});
+
 /// The requests of ADR-0009. Each can throw [MacUnreachable] and [MacRefusal].
 abstract interface class MacLink {
   /// The SHA-256 of the Mac's certificate.
@@ -101,6 +106,10 @@ abstract interface class MacLink {
     required String tcx,
   });
   Future<void> delete(Origin origin, DateTime start);
+
+  /// What the Mac says about the user.
+  Future<Map<Matched, Said>> details();
+  Future<void> changeDetails(Map<Matched, DetailChange> changes);
 
   void close();
 }

@@ -1,4 +1,6 @@
+import 'package:runningmate_companion/health/health_controller.dart';
 import 'package:runningmate_companion/health/health_store.dart';
+import 'package:runningmate_companion/profile/profile_controller.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'fake_health.dart';
@@ -39,3 +41,10 @@ Future<void> openedBefore(
     readAt: newest,
   );
 }
+
+/// The details as the app of a test has them.
+ProfileController profileOf(
+  HealthController shown,
+  FakeHealth health,
+  HealthStore store,
+) => ProfileController(health: shown, source: health, healthStore: store);

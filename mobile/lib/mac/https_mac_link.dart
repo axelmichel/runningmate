@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 
 import '../health/model.dart';
+import '../profile/matching.dart';
 import 'mac_link.dart';
 import 'pairing_keys.dart';
 
@@ -238,6 +239,33 @@ class HttpsMacLink implements MacLink {
       'DELETE',
       _path(origin),
       query: {'start': '${start.millisecondsSinceEpoch ~/ 1000}'},
+    ),
+  );
+
+  @override
+  Future<Map<Matched, Said>> details() async => _parsed(
+    await _successful(_request('GET', ['details'])),
+    (json) => {
+      for (final matched in Matched.values)
+        matched: switch (json[matched.name] as Map<String, dynamic>) {
+          final said => (
+            value: matched.fromJson(said['value']),
+            changed: said['changed'] as int?,
+          ),
+        },
+    },
+  );
+
+  @override
+  Future<void> changeDetails(Map<Matched, DetailChange> changes) => _successful(
+    _request(
+      'PUT',
+      ['details'],
+      json: {
+        for (final MapEntry(key: matched, value: (:value, :seen))
+            in changes.entries)
+          matched.name: {'value': matched.toJson(value), 'seen': seen},
+      },
     ),
   );
 

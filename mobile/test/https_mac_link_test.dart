@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/mac/https_mac_link.dart';
 import 'package:runningmate_companion/mac/mac_link.dart';
+import 'package:runningmate_companion/profile/matching.dart';
+import 'package:runningmate_companion/profile/zones.dart';
 
 import 'self_signed.dart';
 
@@ -174,6 +176,74 @@ void main() {
     answer = (204, null);
     await link.delete(origin, DateTime.fromMillisecondsSinceEpoch(5000));
     expect(asked.last.$1, 'DELETE $path?start=5');
+  });
+
+  test('asks for the details and changes them', () async {
+    final link = paired();
+    const nothing = {'value': null, 'changed': null};
+    final details = {
+      'birthday': {'value': '1980-06-02', 'changed': 42},
+      'sex': {'value': null, 'changed': 43},
+      'weight': {'value': 70, 'changed': null},
+      'maximumHeartRate': nothing,
+      'restingHeartRate': nothing,
+      'zones': {
+        'value': {
+          'method': 'karvonen',
+          'bounds': [1, 2, 3, 4, 5],
+        },
+        'changed': 44,
+      },
+    };
+    answer = (200, details);
+    expect(await link.details(), {
+      Matched.birthday: (value: DateTime(1980, 6, 2), changed: 42),
+      Matched.sex: (value: null, changed: 43),
+      Matched.weight: (value: 70.0, changed: null),
+      Matched.maximumHeartRate: saysNothing,
+      Matched.restingHeartRate: saysNothing,
+      Matched.zones: (
+        value: const ZoneChoice(ZoneMethod.karvonen, [1, 2, 3, 4, 5]),
+        changed: 44,
+      ),
+    });
+    expect(asked.single.$1, 'GET /v1/details');
+    expect(asked.single.$2, 'Bearer AQID');
+
+    answer = (204, null);
+    await link.changeDetails({
+      Matched.birthday: (value: DateTime(1981, 1, 3), seen: 42),
+      Matched.weight: (value: null, seen: null),
+      Matched.zones: (value: const ZoneChoice(ZoneMethod.custom, [9]), seen: 1),
+    });
+    expect(asked.last.$1, 'PUT /v1/details');
+    expect(jsonDecode(asked.last.$3), {
+      'birthday': {'value': '1981-01-03', 'seen': 42},
+      'weight': {'value': null, 'seen': null},
+      'zones': {
+        'value': {
+          'method': 'custom',
+          'bounds': [9],
+        },
+        'seen': 1,
+      },
+    });
+
+    // Not as agreed: that is not an empty Mac.
+    for (final body in [
+      <String, Object?>{},
+      {...details, 'weight': nothing['value']},
+      {
+        ...details,
+        'zones': {
+          'value': {'method': 'new', 'bounds': null},
+          'changed': 1,
+        },
+      },
+    ]) {
+      answer = (200, body);
+      await expectLater(link.details(), throwsA(isA<MacRefusal>()));
+    }
   });
 
   test('tells the errors of the Mac apart', () async {

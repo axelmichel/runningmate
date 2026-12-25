@@ -6,6 +6,10 @@ import 'package:flutter/foundation.dart';
 import '../health/health_controller.dart';
 import '../health/health_source.dart';
 import '../health/health_store.dart';
+import '../profile/matching.dart';
+import '../profile/profile_controller.dart';
+import 'details_match.dart' as details_match;
+import 'details_match.dart' show Choices;
 import 'mac_link.dart';
 import 'mac_store.dart';
 import 'mac_sync.dart';
@@ -16,9 +20,23 @@ sealed class SyncOutcome {
 }
 
 class SyncDone extends SyncOutcome {
-  const SyncDone(this.exchanged);
+  const SyncDone(this.exchanged, [this.details = DetailsMatch.off]);
 
   final Exchanged exchanged;
+  final DetailsMatch details;
+}
+
+/// How the last match of the details went.
+enum DetailsMatch {
+  /// It is turned off, or was not tried yet.
+  off,
+  done,
+
+  /// The user has to choose first, see [MacController.comparison].
+  differs,
+
+  /// The Mac does not know about it, as its app is older, or had an error.
+  failed,
 }
 
 class MacNotReached extends SyncOutcome {
@@ -39,10 +57,11 @@ class SyncFailed extends SyncOutcome {
   const SyncFailed();
 }
 
-/// Knows the paired Mac and exchanges activities with it.
+/// Knows the paired Mac, exchanges activities with it and matches the details.
 class MacController extends ChangeNotifier {
   MacController({
     required this.health,
+    required this.profile,
     required this._source,
     required HealthStore healthStore,
     required this.access,
@@ -54,6 +73,7 @@ class MacController extends ChangeNotifier {
   static const _patience = Duration(seconds: 6);
 
   final HealthController health;
+  final ProfileController profile;
   final HealthSource _source;
   final HealthStore _healthStore;
   final MacStore _store;
@@ -81,6 +101,17 @@ class MacController extends ChangeNotifier {
 
   /// The connection of the running exchange.
   MacLink? _link;
+
+  /// The one of a match on its own, which does not wait for the activities.
+  MacLink? _matchLink;
+  Future<void> _lastMatch = Future.value();
+
+  DetailsMatch get details => _details;
+  DetailsMatch _details = DetailsMatch.off;
+
+  /// In what iPhone and Mac differ as long as the user has to choose, else null.
+  Comparison? get comparison => _comparison;
+  Comparison? _comparison;
 
   /// Reads which Mac is paired.
   Future<void> open() => _opening ??= () async {
@@ -139,35 +170,118 @@ class MacController extends ChangeNotifier {
     });
   }
 
-  Future<SyncOutcome?> _exchange(PairedMac mac) async {
+  Future<SyncOutcome?> _exchange(PairedMac mac) => _reaching(mac, (link) async {
+    _link = link;
+    try {
+      // First, as the activities can take long.
+      final details = await _match(link);
+      return SyncDone(
+        await MacSync(
+          source: _source,
+          health: _healthStore,
+          store: _store,
+          link: link,
+          now: health.now,
+          background: background,
+        ).run(),
+        details,
+      );
+    } finally {
+      link.close();
+      // Also what was exchanged before it was interrupted.
+      _syncedAt = await _store.syncedAt();
+      await health.reload();
+    }
+  });
+
+  /// Lets the details be matched, beginning at once, or stops that: both keep what they have.
+  Future<SyncOutcome?> setMatches(bool matches) async {
+    await profile.setMatches(matches);
+    _forgetMatch();
+    notifyListeners();
+    if (!matches) return null;
+    // Without knowing what Apple Health has the details would look emptier than they are.
+    if (health.readAt == null) await health.refresh();
+    return matchDetails();
+  }
+
+  /// Matches only the details, with the sides the user chose where they differ. It worked if
+  /// [details] is [DetailsMatch.done] then. Null without a paired Mac, and while the iPhone is
+  /// locked.
+  Future<SyncOutcome?> matchDetails([Choices choices = const {}]) async {
+    await open();
+    final mac = _mac;
+    if (mac == null) return null;
+    final outcome = await _reaching(mac, (link) async {
+      _matchLink = link;
+      try {
+        return SyncDone(const (
+          sent: 0,
+          received: 0,
+          deleted: 0,
+          failed: 0,
+        ), await _match(link, choices));
+      } finally {
+        link.close();
+        _matchLink = null;
+      }
+    });
+    if (_mac != mac) return null;
+    // The exchange gets the same answer, and forgets the Mac.
+    return outcome is DisconnectedByMac ? sync() : outcome;
+  }
+
+  /// One after the other: each starts from what the one before stored.
+  Future<DetailsMatch> _match(MacLink link, [Choices choices = const {}]) {
+    final next = _lastMatch.then((_) => _matchNow(link, choices));
+    _lastMatch = next.then((_) {}, onError: (_) {});
+    return next;
+  }
+
+  Future<DetailsMatch> _matchNow(MacLink link, Choices choices) async {
+    // Details that cannot be read are not missing ones.
+    await profile.open();
+    if (!profile.profile.matching.isOn) return _details = DetailsMatch.off;
+    try {
+      _comparison = await details_match.matchDetails(
+        profile,
+        link,
+        now: HealthStore.seconds(health.now()),
+        choices: choices,
+      );
+      _details = !profile.profile.matching.isOn
+          ? DetailsMatch.off
+          : _comparison == null
+          ? DetailsMatch.done
+          : DetailsMatch.differs;
+    } on MacRefusal catch (refusal) {
+      if (refusal.notPaired) rethrow;
+      // The activities can be exchanged all the same.
+      _details = DetailsMatch.failed;
+    }
+    notifyListeners();
+    return _details;
+  }
+
+  void _forgetMatch() {
+    _comparison = null;
+    _details = DetailsMatch.off;
+  }
+
+  /// Does [work] with a connection to [mac], if it can be reached, and says how that ended.
+  Future<SyncOutcome?> _reaching(
+    PairedMac mac,
+    Future<SyncOutcome> Function(MacLink link) work,
+  ) async {
     if (health.isWaiting) return null;
     if (health.error != null) return const HealthNotRead();
     try {
       final address = await _find(mac);
       // Disconnected during the search.
       if (_mac != mac) return null;
-      final link = _link = access.connect(
-        address,
-        fingerprint: mac.fingerprint,
-        token: mac.token,
+      return await work(
+        access.connect(address, fingerprint: mac.fingerprint, token: mac.token),
       );
-      try {
-        return SyncDone(
-          await MacSync(
-            source: _source,
-            health: _healthStore,
-            store: _store,
-            link: link,
-            now: health.now,
-            background: background,
-          ).run(),
-        );
-      } finally {
-        link.close();
-        // Also what was exchanged before it was interrupted.
-        _syncedAt = await _store.syncedAt();
-        await health.reload();
-      }
     } on MacUnreachable {
       return const MacNotReached();
     } on MacRefusal catch (refusal) {
@@ -191,10 +305,13 @@ class MacController extends ChangeNotifier {
     }
   }
 
-  /// Keeps [mac] as the paired one and exchanges everything with it for the first time.
+  /// Keeps [mac] as the paired one and exchanges everything with it for the first time, also the
+  /// details.
   Future<void> pair(PairedMac mac) async {
     await access.keychain.write(mac);
     await _store.begin();
+    await profile.setMatches(true);
+    _forgetMatch();
     _mac = mac;
     _syncedAt = null;
     _outcome = null;
@@ -212,14 +329,18 @@ class MacController extends ChangeNotifier {
   Future<void> _forget() async {
     _mac = null;
     _syncedAt = null;
+    _forgetMatch();
     notifyListeners();
-    // Ends a running exchange, which must not store anything afterwards.
+    // Ends a running match and exchange, which must not store anything afterwards.
+    _matchLink?.close();
     if (_link case final link?) {
       link.close();
       await _last;
     }
     await access.keychain.delete();
     await _store.forget();
+    await profile.setMatches(false);
+    _forgetMatch();
     await health.reload();
   }
 }

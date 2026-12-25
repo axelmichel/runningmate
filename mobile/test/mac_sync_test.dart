@@ -28,6 +28,7 @@ void main() {
     shown = HealthController(health, store, now: () => now);
     controller = MacController(
       health: shown,
+      profile: profileOf(shown, health, store),
       source: health,
       healthStore: store,
       access: mac.access,
@@ -87,7 +88,11 @@ void main() {
     final before = await ids();
     final last = mac.seconds;
     expect(await sync(), nothing);
-    expect(mac.requests, ['GET since $last']);
+    expect(mac.requests, [
+      // Since it was paired in the app.
+      if (controller.profile.profile.matching.isOn) 'GET details',
+      'GET since $last',
+    ]);
     expect(await ids(), before);
   }
 
