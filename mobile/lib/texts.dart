@@ -30,6 +30,9 @@ class Texts {
   /// The language, one of [supportedLocales].
   final String _locale;
 
+  /// The code of that language, for texts that are kept in a file.
+  String get languageCode => _locale;
+
   /// The first one is for an iPhone in any other language.
   static const supportedLocales = [Locale('en'), Locale('fr'), Locale('de')];
 
@@ -1786,6 +1789,13 @@ class Texts {
   String get showTrend =>
       _text('Show trend', 'Afficher la tendance', 'Trend anzeigen');
   String get trends => _text('Trends', 'Tendances', 'Trends');
+  String get whatItMeans => _text(
+    'What the value means',
+    'Ce que signifie la valeur',
+    'Was der Wert bedeutet',
+  );
+  String get valuesExplained =>
+      _text('Values explained', 'Valeurs expliquées', 'Werte erklärt');
 
   String span(TrendSpan span) => switch (span) {
     TrendSpan.month => _text('1 month', '1 mois', '1 Monat'),

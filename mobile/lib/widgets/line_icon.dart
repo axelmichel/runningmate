@@ -52,6 +52,7 @@ enum LineIcons {
   /// Without a circle, as it stands in one.
   info('<path d="M12 11v7M12 6h.01"/>'),
   check('<path d="M20 6 9 17l-5-5"/>'),
+  infoCircle('<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>'),
   watch(
     '<path d="M12 10v2.2l1.6 1M6 12a6 6 0 1 0 12 0a6 6 0 1 0-12 0M16.1 7.7l-.8-3.6a2 2 0 0 0-2-1.6'
     'h-2.7a2 2 0 0 0-2 1.6L7.9 7.7M7.9 16.3l.8 3.6a2 2 0 0 0 2 1.6h2.7a2 2 0 0 0 2-1.6l.8-3.6"/>',

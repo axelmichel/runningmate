@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 
 import '../health/daily.dart';
@@ -9,6 +7,7 @@ import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
 import '../widgets/app_card.dart';
+import '../widgets/day_fill.dart';
 import '../widgets/line_icon.dart';
 import '../widgets/small_tiles.dart';
 import 'measure_text.dart';
@@ -31,10 +30,12 @@ class MonthValues extends StatefulWidget {
     required this.month,
     required this.kind,
     required this.history,
+    required this.isBeforeKnown,
     required this.today,
     required this.onPrevious,
     required this.onNext,
     required this.onTrend,
+    required this.onExplain,
   });
 
   final Period month;
@@ -42,6 +43,9 @@ class MonthValues extends StatefulWidget {
 
   /// Null while the values of [month] are not read.
   final DailyHistory? history;
+
+  /// Whether the month before [month] is read as a whole, to compare with it.
+  final bool isBeforeKnown;
   final DateTime today;
   final VoidCallback onPrevious;
 
@@ -49,14 +53,19 @@ class MonthValues extends StatefulWidget {
   final VoidCallback? onNext;
   final VoidCallback onTrend;
 
+  /// Leads to what [kind] means.
+  final VoidCallback onExplain;
+
+  /// The month that [month] is compared with.
+  static Period before(Period month) =>
+      Period.month(daysAfter(month.start, -1));
+
   @override
   State<MonthValues> createState() => _MonthValuesState();
 }
 
 class _MonthValuesState extends State<MonthValues> {
   DateTime? _picked;
-
-  static const _cell = Size(34, 38);
 
   @override
   void didUpdateWidget(MonthValues old) {
@@ -83,11 +92,10 @@ class _MonthValuesState extends State<MonthValues> {
     final lowestOver = history == null
         ? null
         : lowestOf(history.measured(kind, month.start, month.end));
-    final change = history?.change(
-      kind,
-      month,
-      Period.month(daysAfter(month.start, -1)),
-    );
+    // Against a part of the month before it would not be its average.
+    final change = widget.isBeforeKnown
+        ? history?.change(kind, month, MonthValues.before(month))
+        : null;
     String date(Measured? measured) =>
         measured == null ? '' : texts.shortDay(measured.day);
     String value(Measured? measured) =>
@@ -194,39 +202,47 @@ class _MonthValuesState extends State<MonthValues> {
               note: texts.toMonthBefore,
             ),
           ]),
-        AppCard(
-          radius: AppRadius.row,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          onTap: widget.onTrend,
-          child: Row(
-            spacing: 12,
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: colors.surface,
-                  borderRadius: BorderRadius.circular(AppRadius.sportTile),
-                ),
-                child: LineIcon(
-                  LineIcons.chart,
-                  size: 21,
-                  color: colors.primary,
-                ),
-              ),
-              Expanded(
-                child: Text(texts.showTrend, style: theme.textTheme.titleSmall),
-              ),
-              LineIcon(
-                LineIcons.chevronRight,
-                size: 20,
-                color: colors.textMuted,
-              ),
-            ],
-          ),
+        _link(context, LineIcons.chart, texts.showTrend, widget.onTrend),
+        _link(
+          context,
+          LineIcons.infoCircle,
+          texts.whatItMeans,
+          widget.onExplain,
         ),
       ],
+    );
+  }
+
+  /// A row that leads to another screen.
+  Widget _link(
+    BuildContext context,
+    LineIcons icon,
+    String label,
+    VoidCallback onTap,
+  ) {
+    final theme = Theme.of(context);
+    final colors = theme.extension<AppColors>()!;
+    return AppCard(
+      radius: AppRadius.row,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      onTap: onTap,
+      child: Row(
+        spacing: 12,
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(AppRadius.sportTile),
+            ),
+            child: LineIcon(icon, size: 21, color: colors.primary),
+          ),
+          Expanded(child: Text(label, style: theme.textTheme.titleSmall)),
+          LineIcon(LineIcons.chevronRight, size: 20, color: colors.textMuted),
+        ],
+      ),
     );
   }
 
@@ -252,28 +268,13 @@ class _MonthValuesState extends State<MonthValues> {
     final cell = Column(
       spacing: 3,
       children: [
-        Container(
+        DayFill(
           key: isHere ? ValueKey(('value', day)) : null,
-          width: _cell.width,
-          height: _cell.height,
-          clipBehavior: Clip.antiAlias,
-          alignment: Alignment.bottomCenter,
-          decoration: BoxDecoration(
-            color: isPast ? colors.surface : null,
-            borderRadius: BorderRadius.circular(9),
+          fill: value == null ? null : fillOf(kind, value, lowest!, highest!),
+          background: isPast ? colors.surface : null,
+          color: colors.primary.withValues(
+            alpha: picked == null || isPicked ? 1 : 0.4,
           ),
-          child: value == null
-              ? null
-              : Container(
-                  width: _cell.width,
-                  height:
-                      4 +
-                      max(0, fillOf(kind, value, lowest!, highest!)) *
-                          (_cell.height - 4),
-                  color: colors.primary.withValues(
-                    alpha: picked == null || isPicked ? 1 : 0.4,
-                  ),
-                ),
         ),
         Text(
           '${day.day}',
@@ -312,8 +313,8 @@ class _MonthValuesState extends State<MonthValues> {
               Positioned(
                 top: -4,
                 child: Container(
-                  width: _cell.width + 8,
-                  height: _cell.height + 8,
+                  width: DayFill.size.width + 8,
+                  height: DayFill.size.height + 8,
                   decoration: BoxDecoration(
                     border: Border.all(color: colors.primary, width: 2),
                     borderRadius: BorderRadius.circular(13),

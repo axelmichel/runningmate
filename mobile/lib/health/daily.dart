@@ -17,6 +17,16 @@ const measuredKinds = [
   HealthKind.weight,
 ];
 
+/// The kinds the month shows and explains, in its order.
+const monthKinds = [
+  HealthKind.steps,
+  HealthKind.sleep,
+  HealthKind.restingHeartRate,
+  HealthKind.hrv,
+  HealthKind.weight,
+  HealthKind.vo2max,
+];
+
 /// What is usual on a day is taken from this many days before it.
 const usualDays = 60;
 

@@ -215,6 +215,9 @@ void main() {
     await tap(tester, text(texts.showTrend));
     await at('trend');
     await back(tester);
+    await tap(tester, text(texts.whatItMeans));
+    await at('explained');
+    await back(tester);
 
     await tap(tester, text(texts.connections));
     await at('connections');

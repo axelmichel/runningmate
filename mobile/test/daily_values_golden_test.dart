@@ -139,9 +139,10 @@ FakeMac withGoals(DateTime Function() now) {
 const screens = [
   ('11-values-day', 'Tag', 1077.0),
   ('12-values-week', 'Woche', 1207.0),
-  ('13-values-month', 'Monat', 1117.0),
+  ('13-values-month', 'Monat', 1123.0),
   ('14-values-trend', 'Trend anzeigen', 844.0),
   ('15-values-goals', 'Alle zeigen', 844.0),
+  ('34-values-explained', 'Was der Wert bedeutet', 1098.0),
 ];
 
 void main() {
@@ -174,6 +175,11 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Tageswerte'));
         await tester.pumpAndSettle();
+        // It is opened from the month, with its first value.
+        if (label == 'Was der Wert bedeutet') {
+          await tester.tap(find.text('Monat'));
+          await tester.pumpAndSettle();
+        }
         if (const ['Trend anzeigen', 'Alle zeigen'].contains(label)) {
           await tester.tap(find.text('Monat'));
           await tester.pumpAndSettle();

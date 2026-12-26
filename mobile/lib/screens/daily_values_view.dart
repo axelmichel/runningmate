@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../goals/goals.dart';
+import '../health/daily.dart';
 import '../health/health_controller.dart';
 import '../health/model.dart';
 import '../health/period.dart';
@@ -11,6 +12,7 @@ import '../widgets/segmented_switch.dart';
 import 'calendar_strip.dart';
 import 'day_course.dart';
 import 'day_values.dart';
+import 'explanation_screen.dart';
 import 'first_read_card.dart';
 import 'goal_cards.dart';
 import 'goals_screen.dart';
@@ -40,21 +42,16 @@ class DailyValuesView extends StatelessWidget {
   final HealthKind kind;
   final ValueChanged<HealthKind> onKind;
 
-  static const _kinds = [
-    HealthKind.steps,
-    HealthKind.sleep,
-    HealthKind.restingHeartRate,
-    HealthKind.hrv,
-    HealthKind.weight,
-    HealthKind.vo2max,
-  ];
-
   void _openTrend(BuildContext context, HealthKind kind) =>
       Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => TrendScreen(health: health, kind: kind),
         ),
       );
+
+  void _openExplanation(BuildContext context) => Navigator.of(context).push(
+    MaterialPageRoute<void>(builder: (_) => ExplanationScreen(kind: kind)),
+  );
 
   static const _spinner = Center(child: CircularProgressIndicator());
 
@@ -224,16 +221,20 @@ class DailyValuesView extends StatelessWidget {
   }
 
   List<Widget> _month(BuildContext context, {required bool isKnown}) => [
-    KindChips(kinds: _kinds, selected: kind, onChanged: onKind),
+    KindChips(kinds: monthKinds, selected: kind, onChanged: onKind),
     _inPage(
       MonthValues(
         month: health.shownValues.period,
         kind: kind,
         history: isKnown ? health.history : null,
+        isBeforeKnown: health.hasValuesOf(
+          MonthValues.before(health.shownValues.period),
+        ),
         today: _today,
         onPrevious: () => _turn(-1),
         onNext: _next,
         onTrend: () => _openTrend(context, kind),
+        onExplain: () => _openExplanation(context),
       ),
     ),
     ..._goals(GoalPeriod.month),
