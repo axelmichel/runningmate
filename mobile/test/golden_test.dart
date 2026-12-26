@@ -96,6 +96,8 @@ void main() {
               ),
           ];
         health.allRoutes = [loop(0, 0.006, 0.004), loop(1, 0.013, 0.006)];
+        health.stepsFrom = {DateTime(2026, 12, 24, 7, 15): 12669};
+        await ownGoals(testStore, reachedInDrafts);
         var now = DateTime(2026, 12, 24, 15);
         // The three the draft marks as new.
         await openedBefore(health, added: const {'0', '1', '2'});

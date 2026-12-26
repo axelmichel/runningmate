@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:runningmate_companion/health/model.dart';
@@ -6,7 +8,9 @@ import 'package:runningmate_companion/screens/goal_cards.dart';
 import 'package:runningmate_companion/screens/goals_screen.dart';
 import 'package:runningmate_companion/screens/month_values.dart';
 import 'package:runningmate_companion/screens/week_values.dart';
+import 'package:runningmate_companion/screens/workout_tile.dart';
 import 'package:runningmate_companion/theme/colors.dart';
+import 'package:runningmate_companion/widgets/app_switch.dart';
 import 'package:runningmate_companion/widgets/line_icon.dart';
 
 import 'fake_health.dart';
@@ -15,7 +19,7 @@ import 'fake_provider.dart';
 import 'fake_store.dart';
 import 'fake_tiles.dart';
 
-/// The goals of the Mac below the daily values and on their own screen, in the whole app.
+/// The goals with the activities, below the daily values and on their own screen, in the whole app.
 void main() {
   late FakeHealth health;
   late FakeMac mac;
@@ -43,6 +47,7 @@ void main() {
     String view = 'Week',
     String language = 'en',
     Size size = const Size(390, 1600),
+    bool settle = true,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -61,15 +66,22 @@ void main() {
         now: () => now,
       ),
     );
+    Future<void> wait() async {
+      if (settle) await tester.pumpAndSettle();
+      for (var i = 0; i < 8; i++) {
+        await tester.pump();
+      }
+    }
+
     // Also until the Mac is given up on.
     await tester.pump(const Duration(seconds: 10));
-    await tester.pumpAndSettle();
+    await wait();
     await tester.tap(
       find.text(language == 'de' ? 'Tageswerte' : 'Daily values'),
     );
-    await tester.pumpAndSettle();
+    await wait();
     await tester.tap(find.text(view));
-    await tester.pumpAndSettle();
+    await wait();
   }
 
   Future<void> tap(WidgetTester tester, Finder finder) async {
@@ -114,24 +126,54 @@ void main() {
   }
 
   group('the section', () {
-    testWidgets('is left out without a Mac', (tester) async {
-      mac
-        ..goals = [goalOnMac(), goalOnMac(period: 'month')]
-        ..stored = null;
-      await open(tester);
-      expect(find.byType(WeekSteps), findsOneWidget);
-      expect(find.text('Goals'), findsNothing);
-      await tap(tester, find.text('Month'));
-      expect(find.byType(MonthValues), findsOneWidget);
-      expect(find.text('Goals'), findsNothing);
+    testWidgets('is left out without goals, with a Mac or without', (
+      tester,
+    ) async {
+      for (final isPaired in [true, false]) {
+        if (!isPaired) {
+          mac
+            ..goals = [goalOnMac(), goalOnMac(period: 'month')]
+            ..stored = null;
+        }
+        testStore = memoryStore();
+        await open(tester);
+        expect(find.byType(WeekSteps), findsOneWidget);
+        expect(find.text('Goals'), findsNothing);
+        await tap(tester, find.text('Month'));
+        expect(find.byType(MonthValues), findsOneWidget);
+        expect(find.text('Goals'), findsNothing);
+        await tap(tester, find.text('Day'));
+        expect(find.text('Goals'), findsNothing);
+      }
     });
 
-    testWidgets('is left out if the Mac has none', (tester) async {
-      await open(tester);
-      expect(find.byType(WeekSteps), findsOneWidget);
-      expect(find.text('Goals'), findsNothing);
+    testWidgets('has the steps of the iPhone for a day, a week and a month', (
+      tester,
+    ) async {
+      mac.stored = null;
+      Map<String, Object?> steps(num target, String period, {int? days}) =>
+          goalOnMac(
+            name: period,
+            metric: 'steps',
+            sport: 'All',
+            target: target,
+            period: period,
+            days: days,
+            start: '2030-05-01',
+          );
+      await ownGoals(testStore, [
+        steps(5000, 'days', days: 1),
+        steps(15000, 'week'),
+        steps(90000, 'month'),
+      ]);
+      await open(tester, view: 'Day');
+      expect(inSection(tester), ['days', '4,000 / 5,000', '1,000 to go']);
+      await tap(tester, find.text('22'));
+      expect(inSection(tester), ['days', '4,000 / 5,000', '1,000 short']);
+      await tap(tester, find.text('Week'));
+      expect(inSection(tester), ['week', '16,000 / 15,000', 'reached']);
       await tap(tester, find.text('Month'));
-      expect(find.text('Goals'), findsNothing);
+      expect(inSection(tester), ['month', '92,000 / 90,000', 'reached']);
     });
 
     testWidgets('has the weekly goals below the week and the monthly ones '
@@ -160,9 +202,46 @@ void main() {
       );
       await tap(tester, find.text('Month'));
       expect(inSection(tester), ['Far', '15 km / 50 km', '9 days left']);
-      // The day has none, as designed.
       await tap(tester, find.text('Day'));
-      expect(section, findsNothing);
+      expect(inSection(tester), ['No daily goal on this day']);
+    });
+
+    testWidgets('leaves out what is not read yet', (tester) async {
+      mac.stored = null;
+      for (var back = 40; back < 90; back++) {
+        health.stepsFrom[DateTime(2030, 5, 23 - back)] = 4000;
+      }
+      health
+        ..allWorkouts = [workout('a', DateTime(2030, 3, 5, 8))]
+        ..onRead = () {
+          if (health.workoutRanges.length == 2) {
+            health.historyGate = Completer();
+          }
+        };
+      await ownGoals(testStore, [
+        goalOnMac(name: 'Runs', target: 1),
+        goalOnMac(name: 'Steps', metric: 'steps', sport: 'All', target: 1000),
+      ]);
+      await open(tester, settle: false);
+      List<String> names() => [
+        for (final name in ['Runs', 'Steps'])
+          if (find.text(name).evaluate().isNotEmpty) name,
+      ];
+      Future<void> go(String way) async {
+        await tester.tap(find.byTooltip(way));
+        await tester.pump();
+      }
+
+      expect(names(), ['Runs', 'Steps']);
+      for (var week = 0; week < 11; week++) {
+        await go('Previous week');
+      }
+      // It would look as if they were missed.
+      expect(names(), isEmpty);
+      health.historyGate!.complete();
+      await tester.pumpAndSettle();
+      expect(inSection(tester).take(3), ['Runs', '1 / 1 run', 'reached']);
+      expect(names(), ['Runs', 'Steps']);
     });
 
     testWidgets('says if none belongs to the period, and leads to the others', (
@@ -255,9 +334,10 @@ void main() {
           '2 of 3',
           'In a row',
           '2 weeks',
+          'Edit',
         ],
       ]);
-      expect(find.text('Taken from your Mac'), findsOneWidget);
+      expect(find.text('Synced with your Mac'), findsOneWidget);
       Finder bar(DateTime monday) => find.byKey(ValueKey(monday));
       final low = bar(DateTime(2030, 4, 29));
       final full = bar(DateTime(2030, 5, 6));
@@ -409,7 +489,7 @@ void main() {
         mac.goals = [goal];
         ran(runs);
         final card = (await all(tester)).single;
-        expect(card.skip(1), expected, reason: 'case $index');
+        expect(card.skip(1), [...expected, 'Edit'], reason: 'case $index');
       }
     });
 
@@ -452,23 +532,27 @@ void main() {
         ];
       expect(await all(tester, language: 'de'), [
         ['Drei Läufe', '2 / 3 Läufe', 'noch 4 Tage', 'Erreicht', '0 von 2'] +
-            ['In Folge', '0 Wochen'],
+            ['In Folge', '0 Wochen', 'Bearbeiten'],
         ['Goal', '2 / 1 Lauf', 'erreicht', 'Erreicht', '1 von 1'] +
-            ['In Folge', '1 Monat'],
+            ['In Folge', '1 Monat', 'Bearbeiten'],
         ['Goal', '40,25 km / 42,5 km', 'bisher bester', 'Status'] +
-            ['Noch nicht erreicht', 'Zeitraum', 'Ohne Ende'],
+            ['Noch nicht erreicht', 'Zeitraum', 'Ohne Ende', 'Bearbeiten'],
         ['Goal', '0 / 1 Spaziergang', 'beginnt am 25. Mai', 'Erreicht'] +
-            ['0 von 0', 'In Folge', '0 Wochen'],
+            ['0 von 0', 'In Folge', '0 Wochen', 'Bearbeiten'],
         ['Goal', '0 / 3 Aktivitäten', 'verpasst', 'Status', 'Verpasst'] +
-            ['Zeitraum', '13. Mai – 19. Mai'],
+            ['Zeitraum', '13. Mai – 19. Mai', 'Bearbeiten'],
       ]);
-      expect(find.text('Von deinem Mac übernommen'), findsOneWidget);
+      expect(find.text('Mit deinem Mac abgeglichen'), findsOneWidget);
     });
 
-    testWidgets('go once the Mac is disconnected', (tester) async {
+    testWidgets('stay once the Mac is disconnected, with what the iPhone has', (
+      tester,
+    ) async {
       mac.goals = [goalOnMac(name: 'Three runs')];
+      ran([20, 21]);
+      health.allWorkouts = [workout('a', may(20))];
       await all(tester);
-      expect(find.byType(GoalCard), findsOneWidget);
+      expect(texts(tester, find.byType(GoalCard))[1], '2 / 3 runs');
       mac.token = null;
       for (final state in [
         AppLifecycleState.inactive,
@@ -479,18 +563,217 @@ void main() {
         tester.binding.handleAppLifecycleStateChanged(state);
       }
       await tester.pumpAndSettle();
-      expect(find.byType(GoalCard), findsNothing);
-      expect(find.text('Taken from your Mac'), findsNothing);
-      expect(
-        find.descendant(
-          of: find.byType(GoalsScreen),
-          matching: find.text('There are no goals from your Mac.'),
+      expect(texts(tester, find.byType(GoalCard))[1], '1 / 3 runs');
+      expect(find.text('Synced with your Mac'), findsNothing);
+    });
+
+    testWidgets('say that they are synced only if they are', (tester) async {
+      final synced = find.text('Synced with your Mac');
+      mac.goals = [goalOnMac(), goalOnMac(name: 'Other')];
+      await all(tester);
+      expect(synced, findsOneWidget);
+      Future<void> deleteFirst() async {
+        now = now.add(const Duration(minutes: 1));
+        // Until the message of the sync is gone.
+        await tester.pump(const Duration(seconds: 10));
+        await tester.pumpAndSettle();
+        await tap(tester, find.text('Edit').first);
+        await tap(tester, find.text('Delete goal'));
+        await tap(tester, find.text('Delete'));
+        await tester.pump(const Duration(seconds: 10));
+        await tester.pumpAndSettle();
+      }
+
+      // The activities are exchanged, the goals not.
+      mac.refusesGoals = 500;
+      await tap(tester, find.byTooltip('Back'));
+      await tap(tester, find.byTooltip('Sync now'));
+      await tap(tester, find.text('Show all'));
+      expect(find.byType(GoalCard), findsNWidgets(2));
+      expect(synced, findsNothing);
+      mac.refusesGoals = null;
+      await tap(tester, find.byTooltip('Back'));
+      await tap(tester, find.byTooltip('Sync now'));
+      await tap(tester, find.text('Show all'));
+      expect(synced, findsOneWidget);
+      mac.isReachable = false;
+      await deleteFirst();
+      expect(find.byType(GoalCard), findsOneWidget);
+      expect(synced, findsNothing);
+      expect(mac.goals, hasLength(2));
+    });
+
+    testWidgets('of an older Mac cannot be changed here', (tester) async {
+      mac
+        ..knowsEntries = false
+        ..goals = [goalOnMac(name: 'Three runs')];
+      expect((await all(tester)).single.first, 'Three runs');
+      expect(find.text('Edit'), findsNothing);
+      // A new one would only be here.
+      expect(find.text('Synced with your Mac'), findsNothing);
+      expect(find.byTooltip('New goal'), findsOneWidget);
+    });
+
+    testWidgets('show the archived ones on request, to be taken back', (
+      tester,
+    ) async {
+      mac
+        ..stored = null
+        ..goals = [];
+      await ownGoals(testStore, [
+        goalOnMac(name: 'Now'),
+        {...goalOnMac(name: 'Before'), 'archived': true},
+      ]);
+      expect((await all(tester)).map((card) => card.first), ['Now']);
+      await tap(tester, find.byType(AppSwitch));
+      expect(find.text('Before'), findsOneWidget);
+      await tap(tester, find.text('Restore'));
+      expect(find.byType(AppSwitch), findsNothing);
+      expect(find.text('Edit'), findsNWidgets(2));
+    });
+  });
+
+  group('with the activities', () {
+    /// The rows with the goals that were reached.
+    List<String> reached(WidgetTester tester) =>
+        texts(tester, find.byType(ReachedGoals));
+
+    Future<void> overview(WidgetTester tester) async {
+      await open(tester);
+      await tap(tester, find.text('Activities'));
+      await tap(tester, find.text('Day'));
+    }
+
+    final far = goalOnMac(
+      name: 'Far',
+      metric: 'distance',
+      target: 10,
+      perActivity: true,
+      period: 'open',
+      repeats: false,
+    );
+
+    setUp(() {
+      mac.stored = null;
+      health.allWorkouts = [
+        workout('a', may(20), distanceMeters: 10000),
+        workout('b', may(21), distanceMeters: 5000),
+        workout('c', may(23), distanceMeters: 12000),
+      ];
+    });
+
+    testWidgets('the reached ones of the period are there, and only they', (
+      tester,
+    ) async {
+      await ownGoals(testStore, [
+        goalOnMac(name: 'Daily', target: 1, period: 'days', days: 1),
+        goalOnMac(name: 'Daily not', target: 2, period: 'days', days: 1),
+        goalOnMac(name: 'Weekly', target: 2),
+        goalOnMac(name: 'Weekly not', target: 4),
+        goalOnMac(name: 'Monthly', target: 3, period: 'month'),
+        goalOnMac(name: 'Year', target: 1, period: 'year'),
+        goalOnMac(name: 'Ten days', target: 1, period: 'days', days: 10),
+        far,
+        {...goalOnMac(name: 'Old', target: 1), 'archived': true},
+      ]);
+      await overview(tester);
+      expect(reached(tester), ['Daily', 'Reached', '1']);
+      await tap(tester, find.text('22'));
+      expect(reached(tester), isEmpty);
+      await tap(tester, find.text('Week'));
+      expect(reached(tester), ['Weekly', 'Reached on Tue, May 21', '3']);
+      await tap(tester, find.text('Month'));
+      expect(reached(tester), ['Monthly', 'Reached on Thu, May 23', '3']);
+      await tap(tester, find.byType(ReachedGoals));
+      expect(find.byType(GoalsScreen), findsOneWidget);
+    });
+
+    testWidgets('steps are there on a day without activities', (tester) async {
+      await ownGoals(testStore, [
+        goalOnMac(
+          name: 'Steps',
+          metric: 'steps',
+          sport: 'All',
+          target: 4000,
+          period: 'days',
+          days: 1,
         ),
+      ]);
+      await overview(tester);
+      await tap(tester, find.text('22'));
+      expect(reached(tester), ['Steps', 'Reached', '4,000']);
+      await tap(tester, find.text('Month'));
+      expect(star, findsNothing);
+    });
+
+    testWidgets('each that reached one has a star and says which', (
+      tester,
+    ) async {
+      await ownGoals(testStore, [
+        far,
+        goalOnMac(name: 'Two', target: 2),
+        {...goalOnMac(name: 'Old', target: 3), 'archived': true},
+      ]);
+      await overview(tester);
+      await tap(tester, find.text('Month'));
+      Finder tile(String detail) => find.ancestor(
+        of: find.textContaining(detail),
+        matching: find.byType(WorkoutTile),
+      );
+      Finder starIn(Finder tile) => find.descendant(of: tile, matching: star);
+      expect(starIn(find.byType(WorkoutTile)), findsNWidgets(3));
+      expect(
+        find.bySemanticsLabel(RegExp('Goal reached: Far, Old')),
         findsOneWidget,
       );
+      await tap(tester, tile('Tue, May 21'));
+      expect(reached(tester), ['Two', 'Reached with this run']);
+      await tap(tester, find.byType(ReachedGoals));
+      expect(find.byType(GoalsScreen), findsOneWidget);
+      // Without the goal nothing is said any more.
+      await tap(tester, find.text('Edit').last);
+      await tap(tester, find.text('Delete goal'));
+      await tap(tester, find.text('Delete'));
       await tap(tester, find.byTooltip('Back'));
-      expect(find.byType(WeekSteps), findsOneWidget);
-      expect(section, findsNothing);
+      expect(reached(tester), isEmpty);
+    });
+
+    testWidgets('the star of the Mac goes to the same activity here', (
+      tester,
+    ) async {
+      mac
+        ..pair()
+        ..goals = [
+          goalOnMac(name: 'Two', target: 2),
+          // By an activity that is only on the Mac.
+          goalOnMac(
+            name: 'Far',
+            metric: 'distance',
+            target: 30,
+            perActivity: true,
+          ),
+        ]
+        ..counted = [
+          // The first point with a position came later.
+          countedOnMac(may(20).add(const Duration(minutes: 3))),
+          countedOnMac(may(21).add(const Duration(minutes: 3))),
+          countedOnMac(may(22).add(const Duration(hours: 9)), kilometers: 30),
+        ];
+      await overview(tester);
+      await tap(tester, find.text('Month'));
+      final tile = tester.widget<WorkoutTile>(
+        find.ancestor(of: star, matching: find.byType(WorkoutTile)),
+      );
+      expect(tile.workout.id, 'b');
+    });
+
+    testWidgets('nothing is there without goals', (tester) async {
+      await overview(tester);
+      for (final view in ['Day', 'Week', 'Month']) {
+        await tap(tester, find.text(view));
+        expect(reached(tester), isEmpty);
+        expect(star, findsNothing);
+      }
     });
   });
 

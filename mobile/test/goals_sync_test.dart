@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:runningmate_companion/goals/goals.dart';
 import 'package:runningmate_companion/health/health_controller.dart';
+import 'package:runningmate_companion/health/health_source.dart';
 import 'package:runningmate_companion/health/health_store.dart';
 import 'package:runningmate_companion/health/model.dart';
+import 'package:runningmate_companion/health/period.dart';
 import 'package:runningmate_companion/mac/entry_store.dart';
 import 'package:runningmate_companion/mac/mac_controller.dart';
 import 'package:runningmate_companion/mac/mac_link.dart';
@@ -64,8 +68,9 @@ void main() {
     expect(standing(), expected);
   }
 
-  Future<void> expectNothingStored() async {
-    await expectStored({});
+  /// Nothing the Mac counted is left; [own] goals stay with the numbers of the iPhone.
+  Future<void> expectNothingStored([Map<String, double> own = const {}]) async {
+    await expectStored(own);
     expect(await (await store.database).query('mac_goals'), isEmpty);
   }
 
@@ -157,28 +162,28 @@ void main() {
     await expectStored({'Goal': 1});
   });
 
-  test('are gone once disconnected here', () async {
+  test('stay once disconnected here, with the numbers of the iPhone', () async {
     await sync();
     expect(standing(), hasLength(1));
     await controller.disconnect();
-    await expectNothingStored();
+    await expectNothingStored({'Goal': 0});
   });
 
-  test('are gone once disconnected on the Mac', () async {
+  test('stay once disconnected on the Mac', () async {
     await sync();
     mac.token = null;
     expect(await controller.readAndSync(), isA<DisconnectedByMac>());
-    await expectNothingStored();
+    await expectNothingStored({'Goal': 0});
   });
 
-  test('disconnecting while they are asked for stores none', () async {
+  test('disconnecting while they are asked for stores no numbers', () async {
     late Future<void> ending;
     mac.onRequest = (request) {
       if (request == 'GET goals') ending = controller.disconnect();
     };
     expect(await controller.readAndSync(), isNull);
     await ending;
-    await expectNothingStored();
+    await expectNothingStored({'Goal': 0});
   });
 
   test('those of an old Mac show with another one once it counted', () async {
@@ -191,14 +196,14 @@ void main() {
     mac = other..stored = null;
     start();
     await controller.open();
-    expect(standing(), isEmpty);
+    expect(standing(), {'Goal': 0});
     other.isReachable = false;
     await controller.pair(paired);
-    expect(standing(), isEmpty);
+    expect(standing(), {'Goal': 0});
     while (controller.isSyncing) {
       await Future<void>.delayed(Duration.zero);
     }
-    await expectNothingStored();
+    await expectNothingStored({'Goal': 0});
     other.isReachable = true;
     await sync();
     // They are the user's, so the new Mac has them, too.
@@ -230,11 +235,11 @@ void main() {
     await expectStored({'Goal': 0});
   });
 
-  test('there are none if the app of the Mac is older', () async {
+  test('the iPhone counts if the app of the Mac is older', () async {
     await sync();
     mac.refusesGoals = 404;
     expect((await sync()).hasGoals, isTrue);
-    await expectStored({});
+    await expectNothingStored({'Goal': 0});
   });
 
   test('a disconnection noticed only then counts', () async {
@@ -242,7 +247,7 @@ void main() {
     mac.refusesGoals = 401;
     expect(await controller.readAndSync(), isA<DisconnectedByMac>());
     expect(controller.isPaired, isFalse);
-    await expectNothingStored();
+    await expectNothingStored({'Goal': 0});
   });
 
   test('a match of the details alone does not ask for them', () async {
@@ -252,6 +257,319 @@ void main() {
     expect(mac.requests, contains('GET details'));
     expect(mac.requests, isNot(contains('GET goals')));
     expect(standing(), {'Goal': 0});
+  });
+
+  group('without a Mac', () {
+    final run = DateTime(2030, 5, 21, 8);
+
+    setUp(() => mac.stored = null);
+
+    Future<void> counting(List<Map<String, Object?>> goals) async {
+      await ownGoals(store, goals);
+      start();
+      await controller.open();
+      await controller.health.refresh();
+      await controller.goals.load();
+    }
+
+    test('the iPhone counts its own activities', () async {
+      health.allWorkouts = [
+        workout('a', run, distanceMeters: 5000),
+        workout(
+          'b',
+          run.add(const Duration(days: 1)),
+          sport: 'swimming',
+          distanceMeters: 1000,
+        ),
+      ];
+      await counting([
+        goalOnMac(name: 'runs'),
+        goalOnMac(name: 'all', sport: 'All', metric: 'distance'),
+        goalOnMac(name: 'time', metric: 'duration'),
+      ]);
+      expect(standing(), {'runs': 1, 'all': 6, 'time': 3600});
+    });
+
+    test('a climb is read from the route', () async {
+      health
+        ..allWorkouts = [workout('a', run)]
+        ..allRoutes = [route(run, const Duration(hours: 1), climb: 200)];
+      await counting([goalOnMac(metric: 'elevation', target: 100)]);
+      await pumpEventQueue();
+      expect(standing()['Goal'], greaterThan(100));
+      expect(controller.goals.stars(now).keys, ['a']);
+    });
+
+    test('a climb is read for a new goal and for a new activity', () async {
+      health
+        ..allWorkouts = [workout('a', run)]
+        ..allRoutes = [route(run, const Duration(hours: 1), climb: 200)];
+      await counting([]);
+      await controller.goals.save({
+        ...goalOnMac(metric: 'elevation', target: 1000),
+      });
+      await pumpEventQueue();
+      final before = standing()['Goal']!;
+      expect(before, greaterThan(100));
+      final next = run.add(const Duration(days: 1));
+      health
+        ..allWorkouts.add(workout('b', next))
+        ..allRoutes.add(route(next, const Duration(hours: 1), climb: 200));
+      now = now.add(const Duration(minutes: 1));
+      await controller.health.refresh();
+      await pumpEventQueue();
+      expect(standing()['Goal'], closeTo(2 * before, 0.01));
+    });
+
+    test('a climb that could not be read is tried again', () async {
+      health
+        ..allWorkouts = [workout('a', run)]
+        ..allRoutes = [route(run, const Duration(hours: 1), climb: 200)]
+        ..routesError = const HealthLocked();
+      await counting([goalOnMac(metric: 'elevation', target: 100)]);
+      await pumpEventQueue();
+      expect(standing(), {'Goal': 0});
+      health.routesError = null;
+      now = now.add(const Duration(minutes: 1));
+      await controller.goals.load();
+      await pumpEventQueue();
+      expect(standing()['Goal'], greaterThan(100));
+    });
+
+    group('while the routes for a climb are read', () {
+      final week = Period.week(run);
+
+      /// Two runs, of which the route of the older one is not there before [gate] opens.
+      late Completer<void> gate;
+
+      setUp(() async {
+        gate = Completer();
+        final next = run.add(const Duration(days: 1));
+        health
+          ..allWorkouts = [workout('a', run), workout('b', next)]
+          ..allRoutes = [
+            for (final start in [run, next])
+              route(start, const Duration(hours: 1), climb: 200),
+          ]
+          ..onRoutes = () async {
+            if (health.routeReads > 1) await gate.future;
+          };
+        await counting([]);
+        // Does not wait for them.
+        await controller.goals.save({
+          ...goalOnMac(metric: 'elevation', target: 300),
+        });
+        await pumpEventQueue();
+      });
+
+      test('it is known how far that is, and nothing missed', () async {
+        final goals = controller.goals;
+        expect(goals.climbsRead.value?.share, 0.5);
+        expect(goals.isKnown(goals.goals.single, week), isFalse);
+        // Nothing there has to be read.
+        final before = Period.week(DateTime(2030, 5, 14));
+        expect(goals.isKnown(goals.goals.single, before), isTrue);
+        gate.complete();
+        await pumpEventQueue();
+        expect(goals.climbsRead.value, isNull);
+        expect(goals.isKnown(goals.goals.single, week), isTrue);
+        expect(standing()['Goal'], greaterThan(300));
+      });
+
+      test('runs before the goal began do not matter', () async {
+        final goals = controller.goals;
+        await goals.save({
+          ...goalOnMac(
+            metric: 'elevation',
+            period: 'days',
+            days: 1,
+            start: '2030-05-23',
+          ),
+        }, goal: goals.goals.single);
+        expect(goals.isKnown(goals.goals.single, week), isTrue);
+      });
+
+      test('deleting the goal ends that', () async {
+        final third = run.subtract(const Duration(hours: 20));
+        health.allWorkouts.add(workout('c', third));
+        now = now.add(const Duration(minutes: 1));
+        await controller.health.refresh();
+        await pumpEventQueue();
+        final goals = controller.goals;
+        await goals.delete(goals.goals.single);
+        expect(goals.climbsRead.value, isNull);
+        gate.complete();
+        await pumpEventQueue();
+        expect(goals.climbsRead.value, isNull);
+        // The one that was being read is finished, the next one is not begun.
+        expect(health.routeReads, 2);
+      });
+
+      test('an error ends that, and it is still not known', () async {
+        health.routesError = const HealthLocked();
+        gate.complete();
+        await pumpEventQueue();
+        final goals = controller.goals;
+        expect(goals.climbsRead.value, isNull);
+        expect(goals.isKnown(goals.goals.single, week), isFalse);
+      });
+
+      test('the app can be closed', () async {
+        controller.dispose();
+        gate.complete();
+        await pumpEventQueue();
+        expect(health.routeReads, 2);
+      });
+
+      test('the app can be closed before an error', () async {
+        controller.dispose();
+        health.routesError = const HealthLocked();
+        gate.complete();
+        await pumpEventQueue();
+        expect(health.routeReads, 2);
+      });
+    });
+
+    test('made, changed and deleted, they stay as they are', () async {
+      await counting([]);
+      final goals = controller.goals;
+      await goals.save({...goalOnMac(name: 'Own')});
+      await expectStored({'Own': 0});
+      await controller.goals.save({
+        ...goalOnMac(name: 'Other'),
+      }, goal: controller.goals.goals.single);
+      await expectStored({'Other': 0});
+      expect(controller.goals.isShared, isFalse);
+      await controller.goals.delete(controller.goals.goals.single);
+      await expectStored({});
+      expect(mac.requests, isEmpty);
+    });
+  });
+
+  test('the iPhone counts until the Mac did, and once it is gone', () async {
+    final run = DateTime(2030, 5, 21, 8);
+    health.allWorkouts = [workout('a', run)];
+    mac
+      ..goals = []
+      ..counted = [for (var i = 0; i < 2; i++) countedOnMac(run)];
+    await sync();
+    // Made while the Mac is away: it said that it counts nothing.
+    mac.isReachable = false;
+    await controller.goals.save({...goalOnMac()});
+    expect(standing(), {'Goal': 1});
+    mac.isReachable = true;
+    await sync();
+    expect(standing(), {'Goal': 2});
+    // A new iPhone with this backup has no key for the Mac.
+    mac.stored = null;
+    start();
+    await controller.open();
+    await controller.health.refresh();
+    expect(standing(), {'Goal': 1});
+    expect(controller.goals.isShared, isFalse);
+  });
+
+  test('a change here goes to the Mac at once', () async {
+    await sync();
+    Future<void> synced() async {
+      await pumpEventQueue();
+      while (controller.isSyncing) {
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    final goals = controller.goals;
+    expect(goals.isShared, isTrue);
+    now = now.add(const Duration(minutes: 1));
+    await goals.save({...goalOnMac(name: 'New')});
+    await synced();
+    expect([for (final goal in mac.goals) goal['name']], ['Goal', 'New']);
+    now = now.add(const Duration(minutes: 1));
+    await goals.save({...goalOnMac(name: 'Changed')}, goal: goals.goals.first);
+    await synced();
+    expect([for (final goal in mac.goals) goal['name']], ['Changed', 'New']);
+    await goals.delete(goals.goals.first);
+    await synced();
+    expect([for (final goal in mac.goals) goal['name']], ['New']);
+  });
+
+  test('goals only an older Mac has are not there without it', () async {
+    mac.knowsEntries = false;
+    await sync();
+    await expectStored({'Goal': 0});
+    mac.stored = null;
+    start();
+    await controller.open();
+    expect(standing(), isEmpty);
+  });
+
+  test('it is known whether the Mac was told of all changes', () async {
+    await sync();
+    expect(controller.hasSyncedGoals, isTrue);
+    final id = mac.goalEntries.keys.single;
+    now = now.add(const Duration(minutes: 1));
+    mac.isReachable = false;
+    await controller.goals.save({
+      ...goalOnMac(name: 'Changed'),
+    }, goal: controller.goals.goals.single);
+    mac
+      ..isReachable = true
+      ..refusesEntry[id] = 500;
+    await sync();
+    expect(controller.goals.isTold, isFalse);
+    mac.refusesEntry.clear();
+    await sync();
+    expect(controller.goals.isTold, isTrue);
+    // Changed again while it is told.
+    late Future<void> change;
+    mac.onRequest = (request) {
+      if (request != 'GET entries/goals') return;
+      change = entries.change(EntryKind.goals, id, {...goalOnMac()});
+    };
+    await sync();
+    await change;
+    mac.onRequest = null;
+    await controller.goals.load();
+    expect(controller.goals.isTold, isFalse);
+    expect(controller.hasSyncedGoals, isFalse);
+    await sync();
+    expect(controller.hasSyncedGoals, isTrue);
+  });
+
+  test('climbs are those of the Mac, and not read here', () async {
+    final run = DateTime(2030, 1, 8, 8);
+    health
+      ..allWorkouts = [workout('a', run)]
+      ..allRoutes = [route(run, const Duration(hours: 1), climb: 200)];
+    mac
+      ..goals = [goalOnMac(metric: 'elevation', target: 100, period: 'year')]
+      ..counted = [countedOnMac(run, climbed: 123)];
+    await sync();
+    await pumpEventQueue();
+    await controller.goals.load();
+    now = now.add(const Duration(minutes: 1));
+    await controller.health.refresh();
+    await pumpEventQueue();
+    expect(standing(), {'Goal': 123});
+    expect(await store.summaries(), isEmpty);
+  });
+
+  test('steps count from the iPhone, also with a Mac', () async {
+    health.stepsFrom = {DateTime(2030, 5, 23, 9): 7000};
+    mac.goals = [
+      goalOnMac(name: 'Runs'),
+      goalOnMac(name: 'Steps', metric: 'steps', sport: 'All', target: 8000),
+    ];
+    await sync();
+    expect(standing(), {'Runs': 0, 'Steps': 7000});
+    // The day goes on.
+    health.stepsFrom[DateTime(2030, 5, 23, 14)] = 500;
+    await sync();
+    expect(standing(), {'Runs': 0, 'Steps': 7500});
+    // Without another goal the Mac counts nothing, and the steps go on.
+    mac.goals = [mac.goals.last];
+    await sync();
+    expect(standing(), {'Steps': 7500});
   });
 
   group('in both directions:', () {

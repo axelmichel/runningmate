@@ -66,6 +66,32 @@ void main() {
     expect(await keychain.read(), isNull);
   });
 
+  test('summaries from before they had a climb are made again', () async {
+    final folder = Directory.systemTemp.createTempSync('runningmate');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    databaseFactory = databaseFactoryFfiNoIsolate;
+    await databaseFactory.setDatabasesPath(folder.path);
+    final before = HealthStore.onDevice();
+    await before.mergeActivities(DateTime(2030), DateTime(2031), [
+      workout('a', DateTime(2030, 5, 20, 8)),
+    ]);
+    await before.summarize('a', isFinal: true);
+    final database = await before.database;
+    // Without the climb at its end, as version 9 wrote it.
+    final column = (await database.query('summaries')).single.entries
+        .firstWhere((entry) => '${entry.value}'.startsWith('['))
+        .key;
+    await database.update('summaries', {column: '[1.0,60,[]]'});
+    await database.setVersion(9);
+    await database.close();
+
+    final store = HealthStore.onDevice();
+    addTearDown(() async => (await store.database).close());
+    expect(await store.summaries(), isEmpty);
+    await store.summarize('a', isFinal: true);
+    expect((await store.summaries()).keys, ['a']);
+  });
+
   test('what an earlier version of the app stored stays', () async {
     final folder = Directory.systemTemp.createTempSync('runningmate');
     addTearDown(() => folder.deleteSync(recursive: true));
@@ -166,20 +192,20 @@ void main() {
     expect((await profile.read(start))[Detail.weight], 70.5);
     // And the goals of the Mac.
     final mac = MacStore(store);
-    expect((await mac.goals()).goals, isEmpty);
+    expect(await mac.goals(), isNull);
     await mac.setGoals(
       MacGoals.fromJson({
         'goals': [goalOnMac(name: 'Three runs')],
         'activities': [countedOnMac(start)],
       }),
     );
-    final goals = await mac.goals();
-    expect(goals.goals.single.name, 'Three runs');
-    expect(goals.progress(start).single.current.value, 1);
+    final goals = (await mac.goals())!;
+    expect(goals.goals.single['name'], 'Three runs');
+    expect(goals.activities.single.start, start);
     // And what is kept on both, also what was deleted of it.
     final entries = EntryStore(store);
     final id = await entries.add(EntryKind.goals, goalOnMac(name: 'Own'));
-    expect((await mac.goals()).goals, hasLength(2));
+    expect((await entries.all(EntryKind.goals)).single.id, id);
     await entries.delete(EntryKind.goals, id);
     final left = await entries.match(EntryKind.goals, (
       entries: [],

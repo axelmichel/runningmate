@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:runningmate_companion/goals/goal_draft.dart';
+import 'package:runningmate_companion/goals/goals.dart';
 import 'package:runningmate_companion/health/health_source.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/main.dart';
@@ -124,6 +126,7 @@ void main() {
             repeats: false,
             start: '2026-12-01',
           ),
+          reachedInDrafts.last,
         ]
         ..counted = [
           for (final day in [1, 3, 8, 21, 24])
@@ -209,6 +212,29 @@ void main() {
     await at('values week');
     await tap(tester, text(texts.showAll));
     await at('goals');
+    await tap(tester, find.byTooltip(texts.newGoal));
+    await at('new goal');
+    await tap(tester, text(texts.goalMetric(GoalMetric.distance)));
+    await tap(tester, text(texts.inOneActivity));
+    await tap(tester, text(texts.goalSpan(GoalSpan.days)));
+    await tap(tester, find.byTooltip(texts.moreOf(texts.distance)));
+    await at('goal without days');
+    await tap(tester, find.byTooltip(texts.moreOf(texts.timeLimit)));
+    await tap(
+      tester,
+      find.byTooltip(texts.moreOf(texts.goalSpan(GoalSpan.days))),
+    );
+    await at('goal');
+    await tap(tester, text(texts.goalEnd));
+    await at('end of a goal');
+    await tap(tester, find.byTooltip(texts.closeUnchanged));
+    await back(tester);
+    await tap(tester, text(texts.edit));
+    await at('editing a goal');
+    await tap(tester, text(texts.deleteGoal));
+    await at('deleting a goal');
+    await tap(tester, text(texts.cancel));
+    await back(tester);
     await back(tester);
     await tap(tester, text(texts.monthPeriod));
     await at('values month');
@@ -328,6 +354,7 @@ void main() {
       'iPhone',
       'Mac',
       'Export',
+      'Sport',
       'Sports',
       'Fatigue',
       'Apple Health',
@@ -351,7 +378,7 @@ void main() {
         'en',
         'de',
         const {
-          'Fitness', 'Form', 'Training', 'HRV', 'Status', 'Trends', //
+          'Fitness', 'Form', 'Training', 'HRV', 'Start', 'Status', 'Trends', //
           'Nov', 'April', 'August', 'September', 'November',
         },
       ),
@@ -441,6 +468,9 @@ void main() {
         await tap(tester, find.text(texts.dailyValues));
         await show(tester, find.text(texts.noDailyValues));
         await tap(tester, find.text(texts.more));
+        await tap(tester, find.text(texts.goals));
+        await show(tester, find.text(texts.createGoal));
+        await back(tester);
         await tap(tester, find.text(texts.connections));
         await tap(tester, find.text(texts.pair));
         await tester.pump(const Duration(seconds: 20));

@@ -88,6 +88,7 @@ void main() {
         addTearDown(tester.view.reset);
         addTearDown(tester.platformDispatcher.clearAllTestValues);
         final now = DateTime(2026, 12, 24, 15);
+        await ownGoals(testStore, reachedInDrafts);
         await tester.pumpWidget(
           CompanionApp(
             providers: withFakeGarmin(),

@@ -274,14 +274,21 @@ void main() {
     expect(asked.single.$1, 'GET /v1/goals');
     expect(asked.single.$2, 'Bearer AQID');
     expect(goals.json, body);
-    final read = goals.goals.single;
+    final read = Goal.tryParse(goals.goals.single)!;
     expect((read.name, read.sport), ('Fast ten', GoalSport.running));
     expect((read.metric, read.target), (GoalMetric.distance, 10));
     expect((read.perActivity, read.maxDuration), (true, 3000));
     expect((read.period, read.days, read.repeats), (GoalPeriod.days, 10, true));
     expect((read.start, read.end), (dayOf(start), DateTime(2030, 6, 20)));
     // Within an hour is too slow.
-    expect(goals.progress(start).single.current.value, 0);
+    expect(
+      GoalProgress(
+        read,
+        GoalNumbers(activities: goals.activities),
+        start,
+      ).current.value,
+      0,
+    );
 
     // Not as agreed: that is not a Mac without goals.
     for (final body in [

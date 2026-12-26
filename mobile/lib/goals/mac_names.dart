@@ -60,6 +60,15 @@ GoalNaming goalNaming(Goal goal) {
   return GoalNaming.typed;
 }
 
+/// The name of [goal] as the desktop app makes it up in [language], without which it would not take the
+/// goal.
+String macNameOf(Goal goal, String language) => _MacLanguage.values
+    .firstWhere(
+      (one) => one.locale == language,
+      orElse: () => _MacLanguage.english,
+    )
+    .target(goal);
+
 /// A [value] of a goal with its unit, with the same digits as in the desktop app. The units are the
 /// same in every language, the numbers are written as in [locale].
 String goalValueIn(String locale, GoalMetric metric, double value) {
@@ -81,7 +90,7 @@ String goalValueIn(String locale, GoalMetric metric, double value) {
         '${number(minutes ~/ 60)} h ${'${minutes % 60}'.padLeft(2, '0')} min',
     },
     GoalMetric.elevation => '${number(value)} m',
-    GoalMetric.count => number(value),
+    GoalMetric.count || GoalMetric.steps => number(value),
   };
 }
 
@@ -110,7 +119,12 @@ enum _MacLanguage {
         '{{value}}',
         goalValueIn(locale, goal.metric, goal.target),
       ),
-      _ => goalValueIn(locale, goal.metric, goal.target),
+      GoalMetric.steps => words['{{value}} steps']!.replaceFirst(
+        '{{value}}',
+        goalValueIn(locale, goal.metric, goal.target),
+      ),
+      GoalMetric.distance ||
+      GoalMetric.duration => goalValueIn(locale, goal.metric, goal.target),
     };
     final limit = goal.maxDuration;
     return [
@@ -172,6 +186,7 @@ const macWords = {
     '{{count}} activities_one': '{{count}} activity',
     '{{count}} activities_other': '{{count}} activities',
     '{{value}} climbed': '{{value}} climbed',
+    '{{value}} steps': '{{value}} steps',
     'in under {{time}}': 'in under {{time}}',
     'in one activity': 'in one activity',
     'every week': 'every week',
@@ -194,6 +209,7 @@ const macWords = {
     '{{count}} activities_one': '{{count}} Aktivität',
     '{{count}} activities_other': '{{count}} Aktivitäten',
     '{{value}} climbed': '{{value}} Anstieg',
+    '{{value}} steps': '{{value}} Schritte',
     'in under {{time}}': 'in unter {{time}}',
     'in one activity': 'in einer Aktivität',
     'every week': 'jede Woche',

@@ -3,7 +3,7 @@ import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 
-import '../goals/goals.dart';
+import '../goals/goals_controller.dart';
 import '../health/health_controller.dart';
 import '../health/health_source.dart';
 import '../health/health_store.dart';
@@ -80,7 +80,9 @@ class MacController extends ChangeNotifier {
     this._readAll,
   }) : _healthStore = healthStore,
        _store = MacStore(healthStore),
-       _entries = EntryStore(healthStore);
+       _entries = EntryStore(healthStore) {
+    goals.addListener(notifyListeners);
+  }
 
   /// How long the Mac is looked for before it counts as not reached.
   static const _patience = Duration(seconds: 6);
@@ -105,9 +107,23 @@ class MacController extends ChangeNotifier {
   DateTime? get syncedAt => _syncedAt;
   DateTime? _syncedAt;
 
-  /// The goals as of the last exchange with the paired Mac; none without one.
-  MacGoals get goals => isPaired ? _goals : MacGoals.none;
-  MacGoals _goals = MacGoals.none;
+  /// The goals, with or without a paired Mac. A change is exchanged at once, if it is within reach.
+  late final goals = GoalsController(
+    health,
+    _healthStore,
+    isPaired: () => isPaired,
+    onEdited: () => unawaited(sync()),
+  );
+
+  /// Whether the paired Mac has the goals as they are here.
+  bool get hasSyncedGoals =>
+      goals.isShared &&
+      goals.isTold &&
+      _syncedAt != null &&
+      switch (_outcome) {
+        SyncDone(:final hasGoals) => hasGoals,
+        _ => true,
+      };
 
   /// How the last exchange since the app started ended. Null before it, and if the iPhone was
   /// locked meanwhile: then it is still to come.
@@ -134,17 +150,21 @@ class MacController extends ChangeNotifier {
   Comparison? get comparison => _comparison;
   Comparison? _comparison;
 
-  /// Reads which Mac is paired.
+  /// Reads which Mac is paired, and the goals.
   Future<void> open() => _opening ??= () async {
     try {
       _mac = await access.keychain.read();
       _syncedAt = await _store.syncedAt();
-      _goals = await _store.goals();
-      notifyListeners();
     } on Exception {
       // The keychain can be locked; asked again the next time.
       _opening = null;
     }
+    try {
+      await goals.load();
+    } on Exception {
+      _opening = null;
+    }
+    notifyListeners();
   }();
 
   /// Reads Apple Health and the providers, and exchanges what is new. Null without a paired Mac, and like [outcome].
@@ -236,7 +256,7 @@ class MacController extends ChangeNotifier {
         worked = true;
       }
     }
-    _goals = await _store.goals();
+    await goals.load();
     return worked;
   }
 
@@ -360,9 +380,8 @@ class MacController extends ChangeNotifier {
     _forgetMatch();
     _mac = mac;
     _syncedAt = null;
-    _goals = MacGoals.none;
     _outcome = null;
-    notifyListeners();
+    await goals.load();
     unawaited(readAndSync());
   }
 
@@ -388,6 +407,13 @@ class MacController extends ChangeNotifier {
     await _store.forget();
     await profile.setMatches(false);
     _forgetMatch();
+    await goals.load();
     await health.reload();
+  }
+
+  @override
+  void dispose() {
+    goals.dispose();
+    super.dispose();
   }
 }

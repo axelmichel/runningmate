@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../goals/goals.dart';
 import '../health/health_controller.dart';
 import '../health/model.dart';
 import '../mac/mac_controller.dart';
@@ -10,6 +11,7 @@ import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
 import '../widgets/app_card.dart';
+import '../widgets/line_icon.dart';
 import '../widgets/sport_icon.dart';
 import 'activity_screen.dart';
 
@@ -24,6 +26,7 @@ class WorkoutTile extends StatelessWidget {
     required this.profile,
     required this.map,
     this.isNew = false,
+    this.stars = const [],
     this.timeOnly = false,
     this.preview,
   });
@@ -39,6 +42,9 @@ class WorkoutTile extends StatelessWidget {
 
   /// Whether it carries the "New" label.
   final bool isNew;
+
+  /// The goals it reached.
+  final List<Goal> stars;
 
   /// Where the day is already said.
   final bool timeOnly;
@@ -121,6 +127,15 @@ class WorkoutTile extends StatelessWidget {
                               fontWeight: FontWeight.w600,
                               color: colors.onNewLabel,
                             ),
+                          ),
+                        ),
+                      if (stars.isNotEmpty)
+                        Semantics(
+                          label: texts.starFor(stars),
+                          child: LineIcon(
+                            LineIcons.star,
+                            size: 16,
+                            color: colors.primary,
                           ),
                         ),
                     ],

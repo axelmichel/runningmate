@@ -22,10 +22,21 @@ void main() {
     Map<String, Object?> goal,
     DateTime now, {
     List<Map<String, Object?>>? activities,
-  }) => MacGoals.fromJson({
-    'goals': [goal],
-    'activities': activities ?? seeded,
-  }).progress(now).single;
+    Map<DateTime, int> steps = const {},
+  }) => GoalProgress(
+    Goal.tryParse(goal)!,
+    GoalNumbers(
+      activities: MacGoals.fromJson({
+        'goals': [goal],
+        'activities': activities ?? seeded,
+      }).activities,
+      steps: [
+        for (final MapEntry(key: day, value: steps) in steps.entries)
+          (day: day, steps: steps),
+      ],
+    ),
+    now,
+  );
 
   /// The first and the last day of every period up to [now], at most 13.
   List<(DateTime, DateTime?)> periods(Map<String, Object?> goal, DateTime now) {
@@ -87,20 +98,35 @@ void main() {
   });
 
   group('leaves out', () {
-    List<String> shown(Map<String, Object?> goal) => [
-      for (final Goal(:name) in MacGoals.fromJson({
-        'goals': [goalOnMac(name: 'Before'), goal, goalOnMac(name: 'After')],
-        'activities': seeded,
-      }).goals)
-        name,
-    ];
+    Map<String, Object?> steps({
+      String sport = 'All',
+      bool perActivity = false,
+      String period = 'week',
+      int? days,
+      bool repeats = true,
+    }) => goalOnMac(
+      metric: 'steps',
+      target: 8000,
+      sport: sport,
+      perActivity: perActivity,
+      period: period,
+      days: days,
+      repeats: repeats,
+    );
     final most = {
       'usable': goalOnMac(),
-      'metric': goalOnMac(metric: 'steps'),
+      'usable steps of a week': steps(),
+      'usable steps of a month': steps(period: 'month', repeats: false),
+      'usable steps of a day': steps(period: 'days', days: 1),
+      'steps of a sport': steps(sport: 'Walking'),
+      'steps in one activity': steps(perActivity: true),
+      'steps of a year': steps(period: 'year'),
+      'steps of several days': steps(period: 'days', days: 2),
+      'steps without a period': steps(period: 'open', repeats: false),
+      'metric': goalOnMac(metric: 'floors'),
       'period': goalOnMac(period: 'quarter'),
       'sport': goalOnMac(sport: 'Swimming'),
       'missing': {...goalOnMac()}..remove('spec'),
-      'archived': {...goalOnMac(), 'archived': true},
       'name': goalOnMac(name: ' '),
       'date': goalOnMac(start: 'soon'),
       'end': goalOnMac(start: '2030-01-02', end: '2030-01-01'),
@@ -123,7 +149,10 @@ void main() {
     };
     for (final MapEntry(key: why, value: goal) in most.entries) {
       test('only a goal it cannot use: $why', () {
-        expect(shown(goal), ['Before', if (why == 'usable') 'Goal', 'After']);
+        expect(
+          Goal.tryParse(goal),
+          why.startsWith('usable') ? isNotNull : isNull,
+        );
       });
     }
   });
@@ -316,12 +345,12 @@ void main() {
     final now = DateTime(2026, 11, 12);
     final weekly = progressOf(goalOnMac(start: '2025-11-05'), now);
     GoalWindow? inWeek(GoalProgress progress, DateTime day) =>
-        progress.windowIn(Period.week(day), GoalPeriod.week);
+        progress.windowIn(Period.week(day), PeriodKind.week);
     expect(inWeek(weekly, november(7))!.value, 3);
     expect(inWeek(weekly, now), same(weekly.current));
     expect(inWeek(weekly, november(2)), isNull);
     expect(
-      weekly.windowIn(Period.month(DateTime(2026, 6)), GoalPeriod.month),
+      weekly.windowIn(Period.month(DateTime(2026, 6)), PeriodKind.month),
       isNull,
     );
     // Also if it begins on the same day.
@@ -331,9 +360,167 @@ void main() {
     );
     expect(inWeek(monthly, DateTime(2025, 9)), isNull);
     expect(
-      monthly.windowIn(Period.month(november(20)), GoalPeriod.month)!.value,
+      monthly.windowIn(Period.month(november(20)), PeriodKind.month)!.value,
       4,
     );
+  });
+
+  test('belongs to the day, week or month it is for', () {
+    PeriodKind? shownIn(String period, {int? days, bool repeats = true}) =>
+        Goal.tryParse(goalOnMac(period: period, days: days, repeats: repeats))!
+            .shownIn;
+    expect(shownIn('days', days: 1), PeriodKind.day);
+    expect(shownIn('week'), PeriodKind.week);
+    expect(shownIn('month', repeats: false), PeriodKind.month);
+    // These are only shown with all goals.
+    expect(shownIn('days', days: 7), isNull);
+    expect(shownIn('year'), isNull);
+    expect(shownIn('open', repeats: false), isNull);
+    final daily = progressOf(
+      goalOnMac(target: 1, period: 'days', days: 1, start: '2025-11-01'),
+      november(12),
+    );
+    expect(daily.windowIn(Period.day(november(4)), PeriodKind.day)!.value, 0);
+    expect(
+      daily.windowIn(Period.day(november(5)), PeriodKind.day)!.reachedAt,
+      november(5, 7),
+    );
+  });
+
+  group('the star', () {
+    /// The hours of the activities that have it, of these with an id each.
+    List<String> stars(
+      Map<String, Object?> goal,
+      List<(DateTime, double)> runs, {
+      int seconds = 3600,
+    }) => [
+      ...GoalProgress(
+        Goal.tryParse(goal)!,
+        GoalNumbers(
+          activities: [
+            for (final (start, kilometers) in runs)
+              (
+                sport: GoalSport.running,
+                start: start,
+                kilometers: kilometers,
+                seconds: seconds,
+                climbed: 0,
+                id: '${start.day}',
+              ),
+          ],
+          steps: [(day: november(3), steps: 100000)],
+        ),
+        november(20),
+      ).hits,
+    ];
+    final runs = [
+      (november(3, 7), 8.0),
+      (november(5, 7), 10.0),
+      (november(9, 9), 21.1),
+      (november(10, 7), 10.0),
+    ];
+
+    test('goes to every activity that reached it alone', () {
+      final goal = goalOnMac(
+        metric: 'distance',
+        target: 10,
+        perActivity: true,
+        start: '2025-11-03',
+      );
+      expect(stars(goal, runs), ['5', '9', '10']);
+      final fast = goalOnMac(
+        metric: 'distance',
+        target: 10,
+        perActivity: true,
+        maxDuration: 3000,
+        start: '2025-11-03',
+      );
+      expect(stars(fast, runs), isEmpty);
+      expect(stars(fast, runs, seconds: 3000), ['5', '9', '10']);
+    });
+
+    test('goes to the activity that filled a total, once a period', () {
+      final goal = goalOnMac(
+        metric: 'distance',
+        target: 10,
+        start: '2025-11-03',
+      );
+      expect(stars(goal, runs), ['5', '10']);
+    });
+
+    test('never comes from steps', () {
+      final goal = goalOnMac(
+        metric: 'steps',
+        sport: 'All',
+        target: 1,
+        start: '2025-11-03',
+      );
+      expect(stars(goal, runs), isEmpty);
+    });
+  });
+
+  test('steps count by the day, whatever was run', () {
+    final steps = {
+      for (var day = 3; day <= 12; day++) november(day): day * 1000,
+    };
+    GoalProgress of(num target, String period, {int? days, DateTime? now}) =>
+        progressOf(
+          goalOnMac(
+            metric: 'steps',
+            sport: 'All',
+            target: target,
+            period: period,
+            days: days,
+            start: '2025-11-03',
+          ),
+          now ?? november(12, 15),
+          steps: steps,
+        );
+    final daily = of(11000, 'days', days: 1);
+    expect((daily.current.value, daily.current.reached), (12000, true));
+    expect((daily.achieved, daily.windows, daily.streak), (2, 10, 2));
+    expect(daily.current.reachedAt, november(12));
+    final weekly = of(42000, 'week');
+    expect((weekly.current.value, weekly.history.single.value), (33000, 42000));
+    // It was full on its last day.
+    expect(weekly.history.single.reachedAt, november(9));
+    expect(of(80000, 'month').current.share, closeTo(0.9375, 1e-9));
+    // Without any there are none, not those of the activities.
+    expect(
+      progressOf(
+        goalOnMac(metric: 'steps', sport: 'All', start: '2025-11-03'),
+        november(5),
+      ).current.value,
+      0,
+    );
+  });
+
+  test('steps of a day with a clock change count for that day', () async {
+    await inTimeZone('Europe/Berlin', () async {
+      final sunday = DateTime(2025, 10, 26);
+      final progress = progressOf(
+        goalOnMac(
+          metric: 'steps',
+          sport: 'All',
+          target: 8000,
+          period: 'days',
+          days: 1,
+          start: '2025-10-25',
+        ),
+        DateTime(2025, 10, 27, 12),
+        steps: {
+          DateTime(2025, 10, 25): 1000,
+          sunday: 9000,
+          DateTime(2025, 10, 27): 2000,
+        },
+      );
+      expect(
+        [for (final window in progress.history) window.value],
+        [1000, 9000],
+      );
+      expect(progress.current.value, 2000);
+      expect(progress.current.start, DateTime(2025, 10, 27));
+    });
   });
 
   test('counts single days over many years', () {

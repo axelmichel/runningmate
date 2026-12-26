@@ -122,6 +122,7 @@ FakeMac withGoals(DateTime Function() now) {
         repeats: false,
         start: '2026-01-01',
       ),
+      reachedInDrafts.last,
     ]
     ..counted = [
       for (final (start, kilometers) in [
@@ -137,11 +138,11 @@ FakeMac withGoals(DateTime Function() now) {
 }
 
 const screens = [
-  ('11-values-day', 'Tag', 1077.0),
+  ('11-values-day', 'Tag', 1225.0),
   ('12-values-week', 'Woche', 1207.0),
-  ('13-values-month', 'Monat', 1123.0),
+  ('13-values-month', 'Monat', 1210.0),
   ('14-values-trend', 'Trend anzeigen', 844.0),
-  ('15-values-goals', 'Alle zeigen', 844.0),
+  ('15-values-goals', 'Alle zeigen', 1100.0),
   ('34-values-explained', 'Was der Wert bedeutet', 1098.0),
 ];
 

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
 
+import 'goals/goal_draft.dart';
 import 'goals/goals.dart';
 import 'goals/mac_names.dart';
 import 'health/course.dart';
@@ -11,6 +12,7 @@ import 'health/model.dart';
 import 'health/period.dart';
 import 'health/recording.dart';
 import 'health/training_effect.dart';
+import 'health/values.dart';
 import 'mac/mac_controller.dart';
 import 'mac/mac_pairing.dart';
 import 'profile/matching.dart';
@@ -1641,6 +1643,12 @@ class Texts {
         decimalDigits: decimals,
       ).format(value);
 
+  /// A number with a point as it is typed in this language.
+  String withDecimalSign(String number) => number.replaceFirst(
+    '.',
+    NumberFormat.decimalPattern(_locale).symbols.DECIMAL_SEP,
+  );
+
   String dayAndTime(DateTime time) => '${shortDay(time)} · ${atTime(time)}';
 
   /// `45%`, in French and German with a space before the sign. [share] is from 0 to 1.
@@ -1874,25 +1882,200 @@ class Texts {
       '${_fromTo(measure(kind, lowest), measureWithUnit(kind, highest))}';
 
   String get goals => _text('Goals', 'Objectifs', 'Ziele');
-  String get goalsFromMac => _text(
-    'Taken from your Mac',
-    'Repris de ton Mac',
-    'Von deinem Mac übernommen',
+  String get goalsSynced => _text(
+    'Synced with your Mac',
+    'Synchronisés avec ton Mac',
+    'Mit deinem Mac abgeglichen',
   );
-  String get noGoals => _text(
-    'There are no goals from your Mac.',
-    'Il n’y a pas d’objectifs de ton Mac.',
-    'Es gibt keine Ziele von deinem Mac.',
+  String get noGoals =>
+      _text('No goals yet', 'Pas encore d’objectifs', 'Noch keine Ziele');
+  String get noGoalsHint => _text(
+    'You set your goals yourself: distance, time, climb, activities or steps, in the period that '
+        'suits you.',
+    'Tu fixes toi-même tes objectifs\u00a0: distance, temps, dénivelé, activités ou pas, sur la '
+        'période qui te convient.',
+    'Du setzt dir deine Ziele selbst: Distanz, Zeit, Höhenmeter, Aktivitäten oder Schritte, in dem '
+        'Zeitraum, der zu dir passt.',
   );
+  String get newGoal => _text('New goal', 'Nouvel objectif', 'Neues Ziel');
+  String get editGoal =>
+      _text('Edit goal', 'Modifier l’objectif', 'Ziel bearbeiten');
+  String get createGoal =>
+      _text('Create goal', 'Créer l’objectif', 'Ziel anlegen');
+  String get deleteGoal =>
+      _text('Delete goal', 'Supprimer l’objectif', 'Ziel löschen');
+  String get deleteGoalQuestion =>
+      _text('Delete goal?', 'Supprimer l’objectif\u00a0?', 'Ziel löschen?');
 
-  /// How the goals of the Mac stand, in one line: [count] of them, [reached] in a running period.
+  /// What deleting does. Steps have no stars, and only a Mac that keeps the goals, too, loses it.
+  String deleteGoalHint({required bool hasStars, required bool isShared}) =>
+      switch ((hasStars, isShared)) {
+        (true, true) => _text(
+          'The goal and its stars go, on the Mac, too. Your activities stay.',
+          'L’objectif et ses étoiles disparaissent, sur le Mac aussi. Tes activités restent.',
+          'Das Ziel und seine Sterne verschwinden, auch auf dem Mac. Deine Aktivitäten bleiben.',
+        ),
+        (true, false) => _text(
+          'The goal and its stars go. Your activities stay.',
+          'L’objectif et ses étoiles disparaissent. Tes activités restent.',
+          'Das Ziel und seine Sterne verschwinden. Deine Aktivitäten bleiben.',
+        ),
+        (false, true) => _text(
+          'The goal goes, on the Mac, too. Your steps stay.',
+          'L’objectif disparaît, sur le Mac aussi. Tes pas restent.',
+          'Das Ziel verschwindet, auch auf dem Mac. Deine Schritte bleiben.',
+        ),
+        (false, false) => _text(
+          'The goal goes. Your steps stay.',
+          'L’objectif disparaît. Tes pas restent.',
+          'Das Ziel verschwindet. Deine Schritte bleiben.',
+        ),
+      };
+  String get delete => _text('Delete', 'Supprimer', 'Löschen');
+  String get save => _text('Save', 'Enregistrer', 'Speichern');
+  String get edit => _text('Edit', 'Modifier', 'Bearbeiten');
+  String get restore => _text('Restore', 'Restaurer', 'Wiederherstellen');
+  String get showArchived => _text(
+    'Show archived',
+    'Afficher les objectifs archivés',
+    'Archivierte zeigen',
+  );
+  String get yourGoal => _text('Your goal', 'Ton objectif', 'Dein Ziel');
+
+  /// What to enter next for a goal.
+  String goalGap(GoalGap gap) => switch (gap) {
+    GoalGap.metric => _text(
+      'What do you want to reach?',
+      'Que veux-tu atteindre\u00a0?',
+      'Was möchtest du erreichen?',
+    ),
+    GoalGap.target => _text(
+      'Enter a target',
+      'Indique une valeur cible',
+      'Gib einen Zielwert ein',
+    ),
+    GoalGap.span => _text(
+      'Choose a period',
+      'Choisis une période',
+      'Wähle einen Zeitraum',
+    ),
+    GoalGap.days => _text(
+      'Enter 1 to ${number(GoalDraft.mostDays)} days',
+      'Indique de 1 à ${number(GoalDraft.mostDays)} jours',
+      'Gib 1 bis ${number(GoalDraft.mostDays)} Tage ein',
+    ),
+  };
+  String get goalFor => _text('Goal for', 'Objectif pour', 'Ziel für');
+  String goalMetric(GoalMetric metric) => switch (metric) {
+    GoalMetric.distance => distance,
+    GoalMetric.duration => _text('Time', 'Temps', 'Zeit'),
+    GoalMetric.elevation => elevationGain,
+    GoalMetric.count => workouts,
+    GoalMetric.steps => steps,
+  };
+
+  /// Beside the value while it is entered; times are in hours.
+  String goalUnit(GoalMetric metric) => switch (metric) {
+    GoalMetric.distance => 'km',
+    GoalMetric.duration => _text('h', 'h', 'Std.'),
+    GoalMetric.elevation => 'm',
+    GoalMetric.count || GoalMetric.steps => '',
+  };
+  String get goalSport => _text('Sport', 'Sport', 'Sportart');
+  String goalSportName(GoalSport sport) => switch (sport) {
+    GoalSport.all => _text('All', 'Tous', 'Alle'),
+    GoalSport.running => this.sport('running'),
+    GoalSport.cycling => this.sport('biking'),
+    GoalSport.walking => this.sport('walking'),
+  };
+  String get target => _text('Target', 'Valeur cible', 'Zielwert');
+  String get counted => _text('Counted', 'Décompte', 'Gezählt');
+  String get allTogether =>
+      _text('All together', 'Toutes ensemble', 'Alle zusammen');
+  String get inOneActivity =>
+      _text('In one activity', 'En une activité', 'In einer Aktivität');
+  String get timeLimit => _text('Time limit', 'Temps limite', 'Zeitlimit');
+  String get optional => _text('Optional', 'Facultatif', 'Freiwillig');
+  String get noLimit => _text('none', 'aucun', 'ohne');
+  String goalSpan(GoalSpan span) => switch (span) {
+    GoalSpan.day => dayPeriod,
+    GoalSpan.week => weekPeriod,
+    GoalSpan.month => monthPeriod,
+    GoalSpan.year => _text('Year', 'Année', 'Jahr'),
+    GoalSpan.days => _text('Number of days', 'Nombre de jours', 'Anzahl Tage'),
+    GoalSpan.open => _text('No period', 'Sans période', 'Kein Zeitraum'),
+  };
+  String get repeat => _text('Repeat', 'Répéter', 'Wiederholen');
+  String get repeatHint => _text(
+    'Starts over in every period',
+    'Recommence à chaque période',
+    'Beginnt in jedem Zeitraum neu',
+  );
+  String get goalStart => _text('Start', 'Début', 'Start');
+  String get goalEnd => _text('End', 'Fin', 'Ende');
+  String get noEndDate =>
+      _text('No end date', 'Sans date de fin', 'Kein Enddatum');
+
+  /// `Today`, `Mon, Oct 5` or `Oct 5, 2025`.
+  String goalDay(DateTime day, DateTime today) => day == today
+      ? _text('Today', 'Aujourd’hui', 'Heute')
+      : day.year == today.year
+      ? shortDay(day)
+      : _dayAndYear(day, today);
+
+  /// For VoiceOver: a button beside the value of [name].
+  String lessOf(String name) =>
+      _text('Decrease: $name', 'Diminuer\u00a0: $name', '$name verringern');
+  String moreOf(String name) =>
+      _text('Increase: $name', 'Augmenter\u00a0: $name', '$name erhöhen');
+
+  /// Below a goal that was reached in the day, week or month on the screen.
+  String reachedOn(DateTime? day) => day == null
+      ? periodsReached
+      : _text(
+          'Reached on ${shortDay(day)}',
+          'Atteint le ${shortDay(day)}',
+          'Erreicht am ${shortDay(day)}',
+        );
+
+  /// Below a goal an activity of [sport] reached.
+  String reachedWith(String sport) => switch (sportFamily(sport)) {
+    SportFamily.running => _text(
+      'Reached with this run',
+      'Atteint avec cette course',
+      'Mit diesem Lauf erreicht',
+    ),
+    SportFamily.cycling => _text(
+      'Reached with this ride',
+      'Atteint avec cette sortie à vélo',
+      'Mit dieser Radfahrt erreicht',
+    ),
+    SportFamily.walking => _text(
+      'Reached with this walk',
+      'Atteint avec cette marche',
+      'Mit diesem Spaziergang erreicht',
+    ),
+    SportFamily.other => _text(
+      'Reached with this activity',
+      'Atteint avec cette activité',
+      'Mit dieser Aktivität erreicht',
+    ),
+  };
+
+  /// For VoiceOver: the star of an activity.
+  String starFor(List<Goal> goals) {
+    final names = [for (final goal in goals) goalName(goal)].join(', ');
+    return _text(
+      'Goal reached: $names',
+      'Objectif atteint\u00a0: $names',
+      'Ziel erreicht: $names',
+    );
+  }
+
+  /// How the goals stand, in one line: [count] of them, [reached] in a running period.
   String goalsState(int count, {required int reached}) {
     if (count == 0) {
-      return _text(
-        'No goals from your Mac',
-        'Aucun objectif de ton Mac',
-        'Keine Ziele von deinem Mac',
-      );
+      return noGoals;
     }
     final n = '$count';
     final goals = _plural(
@@ -1939,17 +2122,23 @@ class Texts {
       _text('Details and zones', 'Données et zones', 'Angaben und Zonen');
 
   /// If there are goals, but none for the [period] on the screen.
-  String noGoalIn(GoalPeriod period) => period == GoalPeriod.week
-      ? _text(
-          'No weekly goal in this week',
-          'Aucun objectif hebdomadaire cette semaine',
-          'Kein Wochenziel in dieser Woche',
-        )
-      : _text(
-          'No monthly goal in this month',
-          'Aucun objectif mensuel ce mois-ci',
-          'Kein Monatsziel in diesem Monat',
-        );
+  String noGoalIn(PeriodKind period) => switch (period) {
+    PeriodKind.day => _text(
+      'No daily goal on this day',
+      'Aucun objectif quotidien ce jour-là',
+      'Kein Tagesziel an diesem Tag',
+    ),
+    PeriodKind.week => _text(
+      'No weekly goal in this week',
+      'Aucun objectif hebdomadaire cette semaine',
+      'Kein Wochenziel in dieser Woche',
+    ),
+    PeriodKind.month => _text(
+      'No monthly goal in this month',
+      'Aucun objectif mensuel ce mois-ci',
+      'Kein Monatsziel in diesem Monat',
+    ),
+  };
 
   String goalValue(GoalMetric metric, double value) =>
       goalValueIn(_locale, metric, value);
@@ -1991,8 +2180,7 @@ class Texts {
   /// such as `3 runs a week`.
   String goalName(Goal goal) => switch (goalNaming(goal)) {
     GoalNaming.typed => goal.name,
-    GoalNaming.target =>
-      goal.perActivity ? _bestInWords(goal) : _totalInWords(goal),
+    GoalNaming.target => goalInWords(goal),
     GoalNaming.race => _raceInWords(goal),
     GoalNaming.shape => _text(
       'Get in shape',
@@ -2005,6 +2193,10 @@ class Texts {
       'Mehr Fitness',
     ),
   };
+
+  /// What a goal asks for, whatever its name is.
+  String goalInWords(Goal goal) =>
+      goal.perActivity ? _bestInWords(goal) : _totalInWords(goal);
 
   /// `Half marathon in 1:45:00`.
   String _raceInWords(Goal goal) {
@@ -2023,12 +2215,64 @@ class Texts {
     );
   }
 
-  /// [goalTarget], and that a climb is one.
+  /// The sport a total is for. In one activity it is part of the template, see [_bestInWords].
+  static GoalSport _sportOfTotal(Goal goal) =>
+      goal.perActivity ? GoalSport.all : goal.sport;
+
+  /// [goalTarget], and what it is of.
   String _targetInWords(Goal goal) {
     final target = goalTarget(goal);
-    return goal.metric == GoalMetric.elevation
-        ? _text('$target climbed', '$target de dénivelé', '$target Anstieg')
-        : target;
+    return switch (goal.metric) {
+      GoalMetric.elevation => switch (_sportOfTotal(goal)) {
+        GoalSport.all => _text(
+          '$target climbed',
+          '$target de dénivelé',
+          '$target Anstieg',
+        ),
+        GoalSport.running => _text(
+          '$target climbed running',
+          '$target de dénivelé en course',
+          '$target Anstieg beim Laufen',
+        ),
+        GoalSport.cycling => _text(
+          '$target climbed cycling',
+          '$target de dénivelé à vélo',
+          '$target Anstieg beim Radfahren',
+        ),
+        GoalSport.walking => _text(
+          '$target climbed walking',
+          '$target de dénivelé en marche',
+          '$target Anstieg beim Gehen',
+        ),
+      },
+      GoalMetric.steps => _plural(
+        goal.target.round(),
+        ('$target step', '$target steps'),
+        ('$target pas', '$target pas'),
+        ('$target Schritt', '$target Schritte'),
+      ),
+      GoalMetric.distance || GoalMetric.duration => switch (_sportOfTotal(
+        goal,
+      )) {
+        GoalSport.all => target,
+        GoalSport.running => _text(
+          '$target of running',
+          '$target de course',
+          '$target Laufen',
+        ),
+        GoalSport.cycling => _text(
+          '$target of cycling',
+          '$target de vélo',
+          '$target Radfahren',
+        ),
+        GoalSport.walking => _text(
+          '$target of walking',
+          '$target de marche',
+          '$target Gehen',
+        ),
+      },
+      GoalMetric.count => target,
+    };
   }
 
   /// `150 km a month`.
@@ -2165,6 +2409,11 @@ class Texts {
         '$what en un an',
         '$what in einem Jahr',
       ),
+      GoalPeriod.days when goal.days == 1 => _text(
+        '$what in a day',
+        '$what en un jour',
+        '$what an einem Tag',
+      ),
       GoalPeriod.days => _plural(
         goal.days,
         ('$what in $n day', '$what in $n days'),
@@ -2179,11 +2428,22 @@ class Texts {
   /// How [window] stands: that of the goal for its current period, else whether it was reached.
   /// Empty if there is nothing to say.
   String goalState(GoalProgress progress, GoalWindow window) {
-    final missed = _text('missed', 'manqué', 'verpasst');
+    final goal = progress.goal;
+    // On a single day it says more what is missing than that a day is left.
+    final missing = goal.shownIn == PeriodKind.day && !goal.perActivity
+        ? goalValue(goal.metric, goal.target - window.value)
+        : null;
+    final missed = missing == null
+        ? _text('missed', 'manqué', 'verpasst')
+        : _text(
+            '$missing short',
+            'il manquait $missing',
+            'es fehlten $missing',
+          );
     if (!identical(window, progress.current)) {
       return window.reached ? goalReached : missed;
     }
-    final (:goal, :now) = (goal: progress.goal, now: progress.now);
+    final now = progress.now;
     return switch (progress.status) {
       GoalStatus.upcoming => _text(
         'starts ${_dayAndYear(goal.start, now)}',
@@ -2194,6 +2454,11 @@ class Texts {
       GoalStatus.ended => _text('ended', 'terminé', 'beendet'),
       GoalStatus.achieved => goalReached,
       GoalStatus.active when window.reached => goalReached,
+      GoalStatus.active when missing != null => _text(
+        '$missing to go',
+        'encore $missing',
+        'noch $missing',
+      ),
       GoalStatus.active => [
         if (goal.perActivity && window.value > 0)
           _text('best so far', 'meilleur jusqu’ici', 'bisher bester'),
@@ -2236,9 +2501,10 @@ class Texts {
   String get inARow => _text('In a row', 'D’affilée', 'In Folge');
 
   /// `2 weeks`.
-  String streak(GoalPeriod period, int count) {
+  String streak(Goal goal, int count) {
+    if (goal.shownIn == PeriodKind.day) return days(count);
     final n = number(count);
-    return switch (period) {
+    return switch (goal.period) {
       GoalPeriod.week => _plural(
         count,
         ('$n week', '$n weeks'),
@@ -2710,7 +2976,6 @@ class Texts {
     'Deine Angaben bleiben auf diesem iPhone.',
   );
 
-  String get delete => _text('Delete', 'Supprimer', 'Löschen');
   String get deleteDetails => _text(
     'Delete all details',
     'Supprimer toutes les données',

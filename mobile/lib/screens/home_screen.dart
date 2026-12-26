@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../goals/goals.dart';
 import '../health/health_controller.dart';
 import '../health/model.dart';
 import '../health/period.dart';
@@ -19,6 +20,8 @@ import 'connections_cards.dart';
 import 'daily_values_view.dart';
 import 'day_timeline.dart';
 import 'first_read_card.dart';
+import 'goal_cards.dart';
+import 'goals_screen.dart';
 import 'messages.dart';
 import 'month_calendar.dart';
 import 'more_view.dart';
@@ -70,6 +73,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// The ids of the activities to mark as new.
   Set<String> get _newIds => widget.health.newIds;
+
+  /// The goals each activity reached, by its id.
+  Map<String, List<Goal>> _stars = const {};
 
   /// The day the list is filtered by.
   DateTime? _day;
@@ -289,6 +295,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   List<Widget> _activities(Texts texts) {
     final health = widget.health;
+    _stars = widget.mac.goals.stars(health.now());
     final error = health.error;
     return [
       _header(texts, texts.workouts, health.readAt, texts.readAgo),
@@ -314,6 +321,18 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       ...health.view == PeriodKind.day ? _oneDay(texts) : _weekOrMonth(texts),
     ];
+  }
+
+  /// The goals reached in the day, week or month on the screen.
+  Widget get _reachedGoals {
+    final health = widget.health;
+    final card = ReachedGoals.inPeriod(
+      health.view,
+      health.period,
+      widget.mac.goals.progress(health.now()),
+      onTap: (context) => GoalsScreen.open(context, widget.mac),
+    );
+    return card.rows.isEmpty ? const SizedBox.shrink() : _page(card);
   }
 
   /// Instead of the activities until they are read; nothing if they cannot be.
@@ -356,6 +375,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 onNext: next,
               ),
       ),
+      _reachedGoals,
       if (found == null)
         ..._reading
       else if (found.activities.isEmpty)
@@ -423,6 +443,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ),
+      _reachedGoals,
       if (ofDay == null)
         ..._reading
       // Without anything in the whole week, access can be what is missing.
@@ -461,6 +482,7 @@ class _HomeScreenState extends State<HomeScreen> {
         profile: widget.profile,
         map: widget.map,
         isNew: _newIds.contains(activity.id),
+        stars: _stars[activity.id] ?? const [],
         timeOnly: timeOnly,
         preview: preview,
       );

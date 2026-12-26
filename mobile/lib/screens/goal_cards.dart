@@ -1,4 +1,4 @@
-/// How the goals of the Mac are shown, below the daily values and on their own screen.
+/// How the goals are shown: with the activities, below the daily values and on their own screen.
 library;
 
 import 'dart:math';
@@ -13,7 +13,11 @@ import '../theme/theme.dart';
 import '../widgets/app_card.dart';
 import '../widgets/line_icon.dart';
 
-(LineIcons, Color) _look(GoalSport sport, AppColors colors) => switch (sport) {
+(LineIcons, Color) _look(Goal goal, AppColors colors) => switch (goal.sport) {
+  _ when goal.metric == GoalMetric.steps => (
+    LineIcons.footprints,
+    colors.primary,
+  ),
   GoalSport.all => (LineIcons.activity, colors.primary),
   GoalSport.running => (LineIcons.running, colors.running),
   GoalSport.cycling => (LineIcons.bike, colors.cycling),
@@ -30,7 +34,7 @@ class PeriodGoals extends StatelessWidget {
     required this.onShowAll,
   });
 
-  final GoalPeriod kind;
+  final PeriodKind kind;
   final Period period;
 
   /// All of them.
@@ -91,9 +95,12 @@ class PeriodGoals extends StatelessWidget {
 
 /// A goal with its current period, the earlier ones and how often it was reached.
 class GoalCard extends StatelessWidget {
-  const GoalCard(this.progress, {super.key});
+  const GoalCard(this.progress, {super.key, this.action});
 
   final GoalProgress progress;
+
+  /// The label of the button and what it does; null for a goal that can only be changed on the Mac.
+  final (String label, VoidCallback onPressed)? action;
 
   @override
   Widget build(BuildContext context) {
@@ -125,19 +132,15 @@ class GoalCard extends StatelessWidget {
             decoration: BoxDecoration(
               border: Border(top: BorderSide(color: colors.border)),
             ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 12,
-              children: goal.repeats
+            child: _Facts(
+              action: action,
+              facts: goal.repeats
                   ? [
                       fact(
                         texts.periodsReached,
                         texts.reachedOf(progress.achieved, progress.windows),
                       ),
-                      fact(
-                        texts.inARow,
-                        texts.streak(goal.period, progress.streak),
-                      ),
+                      fact(texts.inARow, texts.streak(goal, progress.streak)),
                     ]
                   : [
                       fact(texts.status, texts.goalStatus(progress.status)),
@@ -148,6 +151,163 @@ class GoalCard extends StatelessWidget {
                     ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The facts of a goal beside its button, or above it with large text.
+class _Facts extends StatelessWidget {
+  const _Facts({required this.facts, required this.action});
+
+  final List<Widget> facts;
+  final (String label, VoidCallback onPressed)? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.extension<AppColors>()!;
+    final button = switch (action) {
+      (final label, final onPressed) => OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 13),
+          side: BorderSide(color: colors.border),
+          textStyle: theme.textTheme.bodyMedium!.copyWith(
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        child: Text(label),
+      ),
+      null => null,
+    };
+    final isLarge = MediaQuery.textScalerOf(context).scale(10) > 12;
+    final row = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 12,
+      children: [...facts, if (!isLarge) ?button],
+    );
+    return isLarge && button != null
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [row, button],
+          )
+        : row;
+  }
+}
+
+/// The goals that were reached, in one card; nothing without any. It leads to all goals.
+class ReachedGoals extends StatelessWidget {
+  const ReachedGoals(this.rows, {super.key, required this.onTap});
+
+  /// The goals of a day, week or month that are reached in the [period] on the screen.
+  ReachedGoals.inPeriod(
+    PeriodKind kind,
+    Period period,
+    List<GoalProgress> goals, {
+    Key? key,
+    required void Function(BuildContext context) onTap,
+  }) : this(
+         [
+           for (final progress in goals)
+             if (progress.windowIn(period, kind) case GoalWindow(
+               :final value,
+               reachedAt: final day?,
+             ))
+               (
+                 goal: progress.goal,
+                 detail: (texts) =>
+                     texts.reachedOn(kind == PeriodKind.day ? null : day),
+                 value: value,
+               ),
+         ],
+         key: key,
+         onTap: onTap,
+       );
+
+  /// The goals the activity of [sport] reached.
+  ReachedGoals.by(
+    String sport,
+    List<Goal> goals, {
+    Key? key,
+    required void Function(BuildContext context) onTap,
+  }) : this(
+         [
+           for (final goal in goals)
+             (
+               goal: goal,
+               detail: (texts) => texts.reachedWith(sport),
+               value: null,
+             ),
+         ],
+         key: key,
+         onTap: onTap,
+       );
+
+  /// With what is said below the name, and what was done at the right.
+  final List<({Goal goal, String Function(Texts texts) detail, double? value})>
+  rows;
+  final void Function(BuildContext context) onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    if (rows.isEmpty) return const SizedBox.shrink();
+    final texts = Texts.of(context);
+    final text = Theme.of(context).textTheme;
+    final colors = Theme.of(context).extension<AppColors>()!;
+    final name = text.titleSmall!.copyWith(fontSize: 15, height: 20 / 15);
+    return AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      onTap: () => onTap(context),
+      child: Column(
+        children: [
+          for (final (index, (:goal, :detail, :value)) in rows.indexed)
+            MergeSemantics(
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 56),
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                decoration: BoxDecoration(
+                  border: index == 0
+                      ? null
+                      : Border(top: BorderSide(color: colors.border)),
+                ),
+                child: Row(
+                  spacing: 12,
+                  children: [
+                    LineIcon(LineIcons.star, size: 20, color: colors.primary),
+                    Expanded(
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 12,
+                        children: [
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(texts.goalName(goal), style: name),
+                              Text(
+                                detail(texts),
+                                style: text.bodySmall!.copyWith(
+                                  height: 18 / 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (value != null)
+                            Text(
+                              texts.goalValue(goal.metric, value),
+                              style: name,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -167,7 +327,7 @@ class _Standing extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final colors = Theme.of(context).extension<AppColors>()!;
     final goal = progress.goal;
-    final (icon, color) = _look(goal.sport, colors);
+    final (icon, color) = _look(goal, colors);
     final small = text.bodySmall!.copyWith(height: 18 / 13);
     return MergeSemantics(
       child: Column(
@@ -260,10 +420,7 @@ class _History extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (_, color) = _look(
-      goal.sport,
-      Theme.of(context).extension<AppColors>()!,
-    );
+    final (_, color) = _look(goal, Theme.of(context).extension<AppColors>()!);
     return Semantics(
       container: true,
       image: true,

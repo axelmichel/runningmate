@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:runningmate_companion/goals/goals.dart';
+import 'package:runningmate_companion/health/health_store.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/health/same_recording.dart';
 import 'package:runningmate_companion/mac/entry_store.dart';
@@ -248,10 +249,15 @@ class FakeMac implements MacFinder, MacKeychain {
   /// Answers with this status when it is asked for them; 404 as its app is older.
   int? refusesGoals;
 
-  /// Those its version knows.
+  /// Those that count activities: it leaves out steps, which it does not have.
+  List<Map<String, Object?>> get _counted => [
+    for (final goal in goals)
+      if ((goal['spec']! as Map)['metric'] != 'steps') goal,
+  ];
+
   MacGoals get _goals => MacGoals.fromJson({
-    'goals': goals,
-    'activities': goals.isEmpty
+    'goals': _counted,
+    'activities': _counted.isEmpty
         ? <Object>[]
         : counted ??
               [
@@ -604,6 +610,44 @@ Map<String, Object?> goalOnMac({
   'archived': false,
   'created': 0,
 };
+
+/// Stores these goals on the iPhone, each made by [goalOnMac], as if they were made there.
+Future<void> ownGoals(
+  HealthStore store,
+  List<Map<String, Object?>> goals,
+) async {
+  for (final goal in goals) {
+    await EntryStore(store).add(EntryKind.goals, {...goal}..remove('id'));
+  }
+}
+
+/// The goals of the drafts that are reached.
+final reachedInDrafts = [
+  goalOnMac(
+    name: '150 km jeden Monat',
+    sport: 'All',
+    metric: 'distance',
+    target: 150,
+    period: 'month',
+    start: '2026-01-01',
+  ),
+  goalOnMac(
+    name: '40 km jede Woche',
+    sport: 'All',
+    metric: 'distance',
+    target: 40,
+    start: '2026-10-05',
+  ),
+  goalOnMac(
+    name: '10.000 Schritte jeden Tag',
+    sport: 'All',
+    metric: 'steps',
+    target: 10000,
+    period: 'days',
+    days: 1,
+    start: '2026-11-24',
+  ),
+];
 
 /// An activity as it comes with the goals.
 Map<String, Object?> countedOnMac(

@@ -1,4 +1,4 @@
-/// The goals and their progress, calculated as `app/src-tauri/src/db/goals.rs` of the
+/// The goals, their progress and their stars, calculated as `app/src-tauri/src/db/goals.rs` of the
 /// desktop app does (`docs/ui/goals.md`); a change there belongs here, too.
 library;
 
@@ -18,6 +18,9 @@ enum GoalMetric {
 
   /// Number of activities.
   count,
+
+  /// Of a day, week or month, without a sport. Never those of an activity.
+  steps,
 }
 
 enum GoalPeriod {
@@ -62,6 +65,9 @@ DateTime _day(Object? text) => dayOf(DateTime.parse(text! as String));
 /// A target the user set.
 class Goal {
   Goal._({
+    required this.id,
+    required this.value,
+    required this.isArchived,
     required this.name,
     required this.sport,
     required this.metric,
@@ -77,9 +83,9 @@ class Goal {
 
   /// Null for a goal this version cannot use: of a kind only a newer app knows, or with values
   /// that make no sense. It is left out, but stays stored.
-  static Goal? _tryParse(Object? json) {
+  static Goal? tryParse(Object? json, {String? id}) {
     try {
-      final goal = Goal._fromJson(json! as Map<String, dynamic>);
+      final goal = Goal._fromJson(json! as Map<String, dynamic>, id);
       return goal._isPossible ? goal : null;
     } on FormatException {
       return null;
@@ -99,11 +105,18 @@ class Goal {
           maxDuration! > 0 && perActivity && metric != GoalMetric.duration) &&
       (period != GoalPeriod.days || days >= 1 && days <= 3650) &&
       !(period == GoalPeriod.open && repeats) &&
+      (metric != GoalMetric.steps || _isForSteps) &&
       !(end?.isBefore(start) ?? false);
 
-  factory Goal._fromJson(Map<String, dynamic> json) {
+  bool get _isForSteps =>
+      sport == GoalSport.all && !perActivity && shownIn != null;
+
+  factory Goal._fromJson(Map<String, dynamic> json, String? id) {
     final spec = json['spec'] as Map<String, dynamic>;
     return Goal._(
+      id: id,
+      value: json,
+      isArchived: json['archived'] == true,
       name: json['name'] as String,
       sport:
           GoalSport._of(json['view']) ??
@@ -120,6 +133,14 @@ class Goal {
     );
   }
 
+  /// Of its entry, see `mac/entry_store.dart`; null for one that only an older app on the Mac has.
+  final String? id;
+
+  /// As it is stored, also with what a newer version added.
+  final Map<String, dynamic> value;
+
+  /// Left out of the lists, but its stars stay.
+  final bool isArchived;
   final String name;
   final GoalSport sport;
   final GoalMetric metric;
@@ -144,8 +165,17 @@ class Goal {
   final DateTime start;
   final DateTime? end;
 
+  /// Where the goal belongs on the screens that show a day, a week or a month; null for a year, several
+  /// days or no period.
+  PeriodKind? get shownIn => switch (period) {
+    GoalPeriod.week => PeriodKind.week,
+    GoalPeriod.month => PeriodKind.month,
+    GoalPeriod.days when days == 1 => PeriodKind.day,
+    GoalPeriod.days || GoalPeriod.year || GoalPeriod.open => null,
+  };
+
   /// The first day of the period holding [start].
-  DateTime get _firstDay => switch (period) {
+  DateTime get firstDay => switch (period) {
     GoalPeriod.week => Period.week(start).start,
     GoalPeriod.month => Period.month(start).start,
     GoalPeriod.year => DateTime(start.year),
@@ -168,7 +198,7 @@ class Goal {
   Iterable<(DateTime, DateTime?)> _periods(DateTime today) sync* {
     final end = this.end;
     final last = end != null && end.isBefore(today) ? end : today;
-    for (DateTime? first = _firstDay; first != null;) {
+    for (DateTime? first = firstDay; first != null;) {
       final after = _after(first);
       yield (first, after);
       first = repeats && after != null && !after.isAfter(last) ? after : null;
@@ -176,26 +206,60 @@ class Goal {
   }
 }
 
-/// What goals look at of an activity, as the Mac has it.
+/// What goals look at of an activity. [id] is that of the activity on the iPhone; null if it has none
+/// for it.
 typedef GoalActivity = ({
   GoalSport sport,
   DateTime start,
   double kilometers,
+
+  /// From the start to the end, with pauses.
   int seconds,
   double climbed,
+  String? id,
 });
 
-/// The goals and the activities of the paired Mac that count for them. The iPhone uses the numbers
-/// of the Mac: its own of the same activity can differ, and then so would the progress.
+/// What is counted for the goals, all oldest first.
+class GoalNumbers {
+  const GoalNumbers({this.activities = const [], this.steps = const []});
+
+  final List<GoalActivity> activities;
+
+  /// Of whole days, by their local midnight, and of today so far.
+  final List<({DateTime day, int steps})> steps;
+
+  /// What adds to [goal], in its unit; without what is over its time limit.
+  List<_Part> _of(Goal goal) => goal.metric == GoalMetric.steps
+      ? [
+          for (final (:day, :steps) in steps)
+            (start: day, value: steps.toDouble(), activity: null),
+        ]
+      : [
+          for (final activity in activities)
+            if ((goal.sport == GoalSport.all || activity.sport == goal.sport) &&
+                activity.seconds <= (goal.maxDuration ?? activity.seconds))
+              (
+                start: activity.start,
+                value: switch (goal.metric) {
+                  GoalMetric.distance => activity.kilometers,
+                  GoalMetric.duration => activity.seconds.toDouble(),
+                  GoalMetric.elevation => activity.climbed,
+                  GoalMetric.count || GoalMetric.steps => 1.0,
+                },
+                activity: activity.id,
+              ),
+        ];
+}
+
+typedef _Part = ({DateTime start, double value, String? activity});
+
+/// The answer of the paired Mac: the activities that count for the goals. The iPhone uses these
+/// numbers: its own of the same activity can differ, and then so would the progress.
 class MacGoals {
-  /// Without archived goals and those this version cannot use. Throws a [TypeError] if [json] is not
-  /// as agreed in ADR-0009.
+  /// Throws a [TypeError] if [json] is not as agreed in ADR-0009.
   MacGoals.fromJson(this.json)
-    : goals = [
-        for (final goal in json['goals'] as List)
-          if (!(goal is Map && goal['archived'] == true)) ?Goal._tryParse(goal),
-      ],
-      _activities = [
+    : goals = (json['goals'] as List).cast(),
+      activities = [
         for (final activity
             in (json['activities'] as List).cast<Map<String, dynamic>>())
           (
@@ -206,72 +270,76 @@ class MacGoals {
             kilometers: (activity['distance'] as num).toDouble(),
             seconds: activity['duration'] as int,
             climbed: (activity['elevation'] as num).toDouble(),
+            id: null,
           ),
       ];
-
-  static final none = MacGoals.fromJson(const {
-    'goals': <Object>[],
-    'activities': <Object>[],
-  });
 
   /// As the Mac sent it, to be stored.
   final Map<String, dynamic> json;
 
-  /// In the order in which they came.
-  final List<Goal> goals;
+  /// As the Mac has them. An older app there hands them over only here.
+  final List<Map<String, dynamic>> goals;
+  final List<GoalActivity> activities;
 
-  /// Oldest first.
-  final List<GoalActivity> _activities;
-
-  /// The progress of every goal at [now].
-  List<GoalProgress> progress(DateTime now) => [
-    for (final goal in goals) GoalProgress._(goal, _activities, now),
-  ];
+  /// Whether the Mac counted: without a goal it sends no activities.
+  bool get hasCounted => goals.isNotEmpty;
 }
 
 /// One period of a goal with what was done in it.
 class GoalWindow {
-  GoalWindow._(this._goal, this.start, this.end, List<GoalActivity> activities)
-    : _done = _reach(_goal, activities);
+  factory GoalWindow._(
+    Goal goal,
+    DateTime start,
+    DateTime? end,
+    Iterable<_Part> parts,
+  ) {
+    var value = 0.0;
+    DateTime? reachedAt;
+    final hits = <String>[];
+    for (final part in parts) {
+      value = goal.perActivity ? max(value, part.value) : value + part.value;
+      final hit = goal.perActivity
+          ? part.value + _epsilon >= goal.target
+          : reachedAt == null && value + _epsilon >= goal.target;
+      if (!hit) continue;
+      reachedAt ??= part.start;
+      if (part.activity case final activity?) hits.add(activity);
+    }
+    return GoalWindow._of(goal, start, end, value, reachedAt, hits);
+  }
+
+  GoalWindow._of(
+    this._goal,
+    this.start,
+    this.end,
+    this.value,
+    this.reachedAt,
+    this.hits,
+  );
 
   final Goal _goal;
   final DateTime start;
 
   /// Midnight after the last day; null if it never ends.
   final DateTime? end;
-  final ({double value, bool reached}) _done;
 
   /// The total, or the best activity within the time limit, in the unit of the goal's metric.
-  double get value => _done.value;
-  bool get reached => _done.reached;
+  final double value;
+
+  /// When the activity began that reached the target, or the day with the steps that did; null if it
+  /// is not reached.
+  final DateTime? reachedAt;
+  bool get reached => reachedAt != null;
+
+  /// The ids of the activities that reached the target: every one that did it alone, or the one that
+  /// filled the total.
+  final List<String> hits;
 
   /// How much of the target was reached, from 0 to 1.
   double get share => reached ? 1 : value / _goal.target;
 
   /// Stored distances have two decimals; a target of 21.1 km is reached by 21.1 km.
   static const _epsilon = 1e-9;
-
-  static ({double value, bool reached}) _reach(
-    Goal goal,
-    List<GoalActivity> activities,
-  ) {
-    var value = 0.0;
-    for (final activity in activities) {
-      if (goal.sport != GoalSport.all && activity.sport != goal.sport) continue;
-      final own = switch (goal.metric) {
-        GoalMetric.distance => activity.kilometers,
-        GoalMetric.duration => activity.seconds.toDouble(),
-        GoalMetric.elevation => activity.climbed,
-        GoalMetric.count => 1.0,
-      };
-      if (!goal.perActivity) {
-        value += own;
-      } else if (activity.seconds <= (goal.maxDuration ?? activity.seconds)) {
-        value = max(value, own);
-      }
-    }
-    return (value: value, reached: value + _epsilon >= goal.target);
-  }
 
   bool _isOver(DateTime now) => end != null && !end!.isAfter(now);
 
@@ -302,22 +370,22 @@ enum GoalStatus {
 
 /// How a goal stands at [now].
 class GoalProgress {
-  GoalProgress._(this.goal, List<GoalActivity> activities, this.now)
-    : _windows = _windowsOf(goal, activities, now);
+  GoalProgress(this.goal, GoalNumbers numbers, this.now)
+    : _windows = _windowsOf(goal, numbers._of(goal), now);
 
-  /// Goes through the [activities] once, however many periods there are.
+  /// Goes through the [parts] once, however many periods there are.
   static List<GoalWindow> _windowsOf(
     Goal goal,
-    List<GoalActivity> activities,
+    List<_Part> parts,
     DateTime now,
   ) {
     var next = 0;
-    List<GoalActivity> until(bool Function(DateTime start) isIn) {
+    List<_Part> until(bool Function(DateTime start) isIn) {
       final from = next;
-      while (next < activities.length && isIn(activities[next].start)) {
+      while (next < parts.length && isIn(parts[next].start)) {
         next++;
       }
-      return activities.sublist(from, next);
+      return parts.sublist(from, next);
     }
 
     return [
@@ -385,7 +453,10 @@ class GoalProgress {
   }
 
   /// The period of the goal that is [shown]; null if it has none there, or another kind of period.
-  GoalWindow? windowIn(Period shown, GoalPeriod kind) => goal.period != kind
+  GoalWindow? windowIn(Period shown, PeriodKind kind) => goal.shownIn != kind
       ? null
       : _windows.where((window) => window.start == shown.start).firstOrNull;
+
+  /// The ids of the activities with a star for this goal.
+  Iterable<String> get hits => _windows.expand((window) => window.hits);
 }

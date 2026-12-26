@@ -198,7 +198,7 @@ void main() {
       expect(shown, [
         'More',
         'Goals',
-        'No goals from your Mac',
+        'No goals yet',
         'Settings',
         'Details and zones',
       ]);
@@ -210,7 +210,7 @@ void main() {
         ..stored = null;
       await open(tester);
       await tap(tester, tab('More'));
-      expect(inMore('No goals from your Mac'), findsOneWidget);
+      expect(inMore('No goals yet'), findsOneWidget);
     });
 
     testWidgets('counts the goals and those reached right now', (tester) async {
@@ -283,7 +283,7 @@ void main() {
       (
         'en',
         [
-          'No goals from your Mac',
+          'No goals yet',
           '1 goal, not reached right now',
           '1 goal, reached right now',
           '5 goals, none reached right now',
@@ -295,7 +295,7 @@ void main() {
       (
         'fr',
         [
-          'Aucun objectif de ton Mac',
+          'Pas encore d’objectifs',
           '1 objectif, pas atteint en ce moment',
           '1 objectif, atteint en ce moment',
           '5 objectifs, aucun atteint en ce moment',
@@ -307,7 +307,7 @@ void main() {
       (
         'de',
         [
-          'Keine Ziele von deinem Mac',
+          'Noch keine Ziele',
           '1 Ziel, gerade nicht erreicht',
           '1 Ziel, gerade erreicht',
           '5 Ziele, keines gerade erreicht',

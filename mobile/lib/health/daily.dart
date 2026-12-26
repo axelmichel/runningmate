@@ -104,6 +104,12 @@ class DailyHistory {
 
   int? stepsOn(DateTime day) => _days[day]?.steps;
 
+  /// The steps of every day that has any, oldest first.
+  List<({DateTime day, int steps})> get steps => [
+    for (final MapEntry(key: day, value: DailyValues(:steps)) in _days.entries)
+      if (steps != null) (day: day, steps: steps),
+  ]..sort((a, b) => a.day.compareTo(b.day));
+
   /// Whether [day] was over when it was read.
   bool isOver(DateTime day) => switch (readAt) {
     final readAt? => !daysAfter(day, 1).isAfter(readAt),

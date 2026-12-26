@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../goals/goals.dart';
 import '../health/daily.dart';
 import '../health/health_controller.dart';
 import '../health/model.dart';
@@ -152,6 +151,7 @@ class DailyValuesView extends StatelessWidget {
             ),
           ),
         ),
+      ..._goals(),
       // Also of a day that is still to be read: the last values stored, with their date.
       if (isKnown && !nothing ||
           health.valuesEndBefore(health.shownValues.period))
@@ -171,18 +171,26 @@ class DailyValuesView extends StatelessWidget {
   void _turn(int steps) =>
       health.showValues(day: health.shownValues.turned(steps));
 
-  /// The goals for each [kind] of period, those of the week or month on the screen.
-  List<Widget> _goals(GoalPeriod kind) => [
-    if (mac.goals.goals.isNotEmpty)
-      _inPage(
-        PeriodGoals(
-          kind: kind,
-          period: health.shownValues.period,
-          goals: mac.goals.progress(health.now()),
-          onShowAll: (context) => GoalsScreen.open(context, mac),
+  /// The goals for each day, week or month, as that on the screen is. Those of which not everything
+  /// was read that counts are left out.
+  List<Widget> _goals() {
+    final goals = [
+      for (final progress in mac.goals.progress(health.now()))
+        if (mac.goals.isKnown(progress.goal, health.shownValues.period))
+          progress,
+    ];
+    return [
+      if (goals.isNotEmpty)
+        _inPage(
+          PeriodGoals(
+            kind: health.shownValues.kind,
+            period: health.shownValues.period,
+            goals: goals,
+            onShowAll: (context) => GoalsScreen.open(context, mac),
+          ),
         ),
-      ),
-  ];
+    ];
+  }
 
   List<Widget> _week(BuildContext context, {required bool isKnown}) {
     final week = health.shownValues.period;
@@ -208,7 +216,7 @@ class DailyValuesView extends StatelessWidget {
           ),
         ),
       ),
-      ..._goals(GoalPeriod.week),
+      ..._goals(),
       if (isKnown)
         _inPage(
           WeekMeasures(
@@ -237,6 +245,6 @@ class DailyValuesView extends StatelessWidget {
         onExplain: () => _openExplanation(context),
       ),
     ),
-    ..._goals(GoalPeriod.month),
+    ..._goals(),
   ];
 }

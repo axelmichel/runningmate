@@ -24,6 +24,8 @@ import '../widgets/sport_icon.dart';
 import 'activity_values.dart';
 import 'analysis_screen.dart';
 import 'calendar_strip.dart';
+import 'goal_cards.dart';
+import 'goals_screen.dart';
 import 'heart_rate_chart.dart';
 import 'map_preview.dart';
 import 'map_screen.dart';
@@ -81,12 +83,15 @@ class _ActivityScreenState extends State<ActivityScreen> {
   void initState() {
     super.initState();
     widget.health.addListener(_update);
+    // For its goals.
+    widget.mac.addListener(_update);
     unawaited(_readDetails());
   }
 
   @override
   void dispose() {
     widget.health.removeListener(_update);
+    widget.mac.removeListener(_update);
     super.dispose();
   }
 
@@ -260,6 +265,13 @@ class _ActivityScreenState extends State<ActivityScreen> {
     return [
       _Title(activity),
       ActivityValues(details ?? activity),
+      if (widget.mac.goals.stars(widget.health.now())[activity.id]
+          case final goals?)
+        ReachedGoals.by(
+          activity.sport,
+          goals,
+          onTap: (context) => GoalsScreen.open(context, widget.mac),
+        ),
       if ((details, _analysis) case (
         final details?,
         (:final course, :final recording),

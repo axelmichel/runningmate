@@ -7,7 +7,6 @@ import '../goals/goals.dart';
 import '../health/health_store.dart';
 import '../health/model.dart';
 import '../health/same_recording.dart';
-import 'entry_store.dart';
 import 'mac_link.dart';
 import 'tcx.dart';
 
@@ -78,27 +77,14 @@ class MacStore {
         }
       });
 
-  /// The goals with the activities that count for them on the paired Mac, as of the last exchange.
-  /// Without these there are none, as their progress would be wrong.
-  Future<MacGoals> goals() async {
-    final row = (await (await _database).query('mac_goals')).firstOrNull;
-    if (row == null) return MacGoals.none;
-    final json = jsonDecode(row['json']! as String) as Map<String, dynamic>;
-    final store = EntryStore(_health);
-    const kind = EntryKind.goals;
-    final kept = [for (final entry in await store.all(kind)) entry.value];
-    return MacGoals.fromJson({
-      ...json,
-      'goals': [
-        // An older app on the Mac only has them here.
-        if (!await store.isMatched(kind))
-          for (final goal
-              in (json['goals'] as List).cast<Map<String, dynamic>>())
-            if (!kept.any((own) => kind.isSame(own, goal))) goal,
-        ...kept,
-      ],
-    });
-  }
+  /// What the paired Mac counts for the goals, as of the last exchange; null if it did not say.
+  Future<MacGoals?> goals() async =>
+      switch ((await (await _database).query('mac_goals')).firstOrNull) {
+        final row? => MacGoals.fromJson(
+          jsonDecode(row['json']! as String) as Map<String, dynamic>,
+        ),
+        null => null,
+      };
 
   /// Stores the answer of the Mac; null if it knows no goals.
   Future<void> setGoals(MacGoals? goals) async {

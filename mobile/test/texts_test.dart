@@ -131,6 +131,8 @@ void main() {
   });
 
   test('0, 1 and 2 have the right form', () {
+    Goal goalFor(String period, {int? days}) =>
+        Goal.tryParse(goalOnMac(period: period, days: days))!;
     // French counts 0 as one.
     for (final (write, expected) in <(String Function(Texts, int), String)>[
       (
@@ -158,21 +160,25 @@ void main() {
         '0 steps, 1 step, 2 steps | 0 pas, 1 pas, 2 pas | 0 Schritte, 1 Schritt, 2 Schritte',
       ),
       (
-        (texts, count) => texts.streak(GoalPeriod.week, count),
+        (texts, count) => texts.streak(goalFor('week'), count),
         '0 weeks, 1 week, 2 weeks | 0 semaine, 1 semaine, 2 semaines | '
             '0 Wochen, 1 Woche, 2 Wochen',
       ),
       (
-        (texts, count) => texts.streak(GoalPeriod.month, count),
+        (texts, count) => texts.streak(goalFor('month'), count),
         '0 months, 1 month, 2 months | 0 mois, 1 mois, 2 mois | '
             '0 Monate, 1 Monat, 2 Monate',
       ),
       (
-        (texts, count) => texts.streak(GoalPeriod.year, count),
+        (texts, count) => texts.streak(goalFor('year'), count),
         '0 years, 1 year, 2 years | 0 an, 1 an, 2 ans | 0 Jahre, 1 Jahr, 2 Jahre',
       ),
       (
-        (texts, count) => texts.streak(GoalPeriod.days, count),
+        (texts, count) => texts.streak(goalFor('days', days: 1), count),
+        '0 days, 1 day, 2 days | 0 jour, 1 jour, 2 jours | 0 Tage, 1 Tag, 2 Tage',
+      ),
+      (
+        (texts, count) => texts.streak(goalFor('days', days: 2), count),
         '0 periods, 1 period, 2 periods | 0 période, 1 période, 2 périodes | '
             '0 Zeiträume, 1 Zeitraum, 2 Zeiträume',
       ),
@@ -287,10 +293,7 @@ void main() {
   });
 
   group('the name of a goal', () {
-    Goal goal(Map<String, Object?> json) => MacGoals.fromJson({
-      'goals': [json],
-      'activities': <Object>[],
-    }).goals.single;
+    Goal goal(Map<String, Object?> json) => Goal.tryParse(json)!;
 
     /// What the Mac calls it in each language, and what the app says.
     void expectNamed(
@@ -332,9 +335,9 @@ void main() {
           '1.050,5 km jeden Monat',
         ],
         [
-          '1,050.5 km a month',
-          '1\u202f050,5 km par mois',
-          '1.050,5 km im Monat',
+          '1,050.5 km of running a month',
+          '1\u202f050,5 km de course par mois',
+          '1.050,5 km Laufen im Monat',
         ],
       );
       expectNamed(
@@ -347,9 +350,9 @@ void main() {
         ),
         ['500 m climbed every day', '500 m Anstieg jeden Tag'],
         [
-          '500 m climbed a day',
-          '500 m de dénivelé par jour',
-          '500 m Anstieg am Tag',
+          '500 m climbed running a day',
+          '500 m de dénivelé en course par jour',
+          '500 m Anstieg beim Laufen am Tag',
         ],
       );
       expectNamed(
@@ -362,9 +365,9 @@ void main() {
         ),
         ['1 h 30 min every 10 days', '1 h 30 min alle 10 Tage'],
         [
-          '1 h 30 min every 10 days',
-          '1 h 30 min tous les 10 jours',
-          '1 h 30 min alle 10 Tage',
+          '1 h 30 min of running every 10 days',
+          '1 h 30 min de course tous les 10 jours',
+          '1 h 30 min Laufen alle 10 Tage',
         ],
       );
       expectNamed(
@@ -377,7 +380,11 @@ void main() {
           repeats: false,
         ),
         ['100 km in 30 days', '100 km in 30 Tagen'],
-        ['100 km in 30 days', '100 km en 30 jours', '100 km in 30 Tagen'],
+        [
+          '100 km of running in 30 days',
+          '100 km de course en 30 jours',
+          '100 km Laufen in 30 Tagen',
+        ],
       );
       expectNamed(
         (name) => goalOnMac(
