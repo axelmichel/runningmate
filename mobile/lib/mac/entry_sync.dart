@@ -9,6 +9,7 @@ Future<bool> exchangeEntries(
   EntryStore store,
   MacLink link,
 ) async {
+  final untold = await store.untold(kind);
   final MacEntries onMac;
   try {
     onMac = await link.entries(kind);
@@ -36,5 +37,6 @@ Future<bool> exchangeEntries(
   for (final entry in toTell.changed) {
     await tell(link.sendEntry(kind, entry));
   }
+  if (worked) await store.setTold(kind, untold);
   return worked;
 }

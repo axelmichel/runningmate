@@ -53,6 +53,35 @@ class EntryStore {
   /// In the state: there if the Mac of the last exchange knew this kind.
   static String _matched(EntryKind kind) => 'mac_entries_${kind.name}';
 
+  /// In the state: how often something was changed here since all of it was last on the Mac, too.
+  static String _untold(EntryKind kind) => 'mac_untold_${kind.name}';
+
+  /// Changes something as the user says, in one go with the note that the Mac has to be told.
+  Future<void> _edit(
+    EntryKind kind,
+    Future<void> Function(Transaction transaction) change,
+  ) async => (await _database).transaction((transaction) async {
+    await change(transaction);
+    final state = await HealthStore.stateOf(transaction);
+    await HealthStore.setState(
+      transaction,
+      _untold(kind),
+      (state[_untold(kind)] ?? 0) + 1,
+    );
+  });
+
+  /// The changes the Mac was not told of; 0 for none. To be handed to [setTold].
+  Future<int> untold(EntryKind kind) async =>
+      (await HealthStore.stateOf(await _database))[_untold(kind)] ?? 0;
+
+  /// The Mac has everything up to these [untold] changes. What was changed since then stays.
+  Future<void> setTold(EntryKind kind, int untold) async =>
+      (await _database).delete(
+        'state',
+        where: 'name = ? AND value = ?',
+        whereArgs: [_untold(kind), untold],
+      );
+
   static Future<List<Entry>> _read(
     DatabaseExecutor database,
     EntryKind kind,
@@ -88,9 +117,12 @@ class EntryStore {
         random.nextInt(256).toRadixString(16).padLeft(2, '0'),
     ].join();
     final changed = HealthStore.seconds(_health.now());
-    await (await _database).insert(
-      'entries',
-      _row(kind, (id: id, changed: changed, value: value)),
+    await _edit(
+      kind,
+      (transaction) => transaction.insert(
+        'entries',
+        _row(kind, (id: id, changed: changed, value: value)),
+      ),
     );
     return id;
   }
@@ -103,18 +135,22 @@ class EntryStore {
     Map<String, dynamic> value,
   ) async {
     final json = jsonEncode(value);
-    await (await _database).rawUpdate(
-      'UPDATE entries SET changed_s = MAX(?, changed_s + 1), value = ? '
-      'WHERE $_isEntry AND value <> ?',
-      [HealthStore.seconds(_health.now()), json, kind.name, id, json],
+    await _edit(
+      kind,
+      (transaction) => transaction.rawUpdate(
+        'UPDATE entries SET changed_s = MAX(?, changed_s + 1), value = ? '
+        'WHERE $_isEntry AND value <> ?',
+        [HealthStore.seconds(_health.now()), json, kind.name, id, json],
+      ),
     );
   }
 
-  Future<void> delete(EntryKind kind, String id) async {
-    final batch = (await _database).batch();
-    _delete(batch, kind, id);
-    await batch.commit(noResult: true);
-  }
+  Future<void> delete(EntryKind kind, String id) =>
+      _edit(kind, (transaction) async {
+        final batch = transaction.batch();
+        _delete(batch, kind, id);
+        await batch.commit(noResult: true);
+      });
 
   static void _delete(Batch batch, EntryKind kind, String id) => batch
     ..delete('entries', where: _isEntry, whereArgs: [kind.name, id])
