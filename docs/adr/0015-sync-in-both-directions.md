@@ -24,7 +24,7 @@ something else on every device, and nothing tells when one was changed or that o
 | 4 | Training plans, then their sessions | both |
 | 5 | Route segments with their efforts | only from the Mac |
 
-What refers to something else comes after it. Goals, shoes and bikes are exchanged now; the other kinds follow with their
+What refers to something else comes after it. Goals, shoes, bikes and segments are exchanged now; training follows with its
 screens, by the same rules and requests. The kilometres of gear and the run that did a session are never exchanged: both devices work
 them out from the activities. The personal details keep their own rules (ADR-0009).
 
@@ -93,6 +93,32 @@ belongs to the activity and goes with it.
 | the shoe or bike is unknown to the Mac, or not for this sport | the Mac keeps its own |
 | the app on the Mac is too old | skipped without an error |
 
+**Segments** are marked, named and deleted on the Mac, and only the Mac searches for efforts. So they are no entries: the
+iPhone gets all of them with each exchange, in place of those before.
+
+| Request | Answer |
+|---|---|
+| `GET /v1/segments` | `{segments: [{id, title, view, created, distance, elevationGain, elevationLoss, avgGrade, maxGrade, minElevation, maxElevation, points, efforts}]}` by title |
+
+- `id` is the running number on this Mac, `distance` and the elevations are in metres, the grades in percent.
+- `points` are `[latitude, longitude, elevation, metres from the start]`.
+- `efforts` are `{source, id, date, elapsed, avgHeartRate, startKm, endKm, rank}`, the fastest first: the activity (`id` is
+  `null` if it has no file), its start, the seconds the pass took, its place in the activity, and its rank among all.
+  Equal times share a rank. The iPhone shows the ranks as they come and calculates none.
+
+| Case | Then |
+|---|---|
+| a new activity from the iPhone | the Mac searches it when it arrives, so its efforts come at the end of the same exchange |
+| segment renamed, deleted or added on the Mac | the same on the iPhone after the next exchange |
+| segment passed several times in one activity | each pass is an effort |
+| activity deleted on one device | its efforts are gone and the ranks move after the next exchange |
+| activity only on the Mac, or without a file | the effort counts and is shown, but leads to no activity |
+| the Mac has the activity from another source | the effort belongs to that activity on the iPhone |
+| another version takes the place of the activity on the iPhone | the efforts go along |
+| the request fails | the iPhone keeps those from before and says so |
+| the app on the Mac is too old | skipped without an error |
+| disconnected | the segments stay on the iPhone as of the last exchange, until a Mac hands over its own |
+
 **What the other side doesn't know.** A goal of an unknown metric, period or sport, or with values that are impossible by
 the rules of this version, is stored as it came, left out everywhere, and handed over unchanged. After an update of the
 app it is there.
@@ -116,6 +142,7 @@ a Mac, and until its numbers are there, the iPhone counts its own activities.
   get an ID and count as changed when they were made, or at 0 if that isn't known.
 - Migration 71 adds `gear_changed` to `activities`, with triggers as well. What was chosen before counts as chosen at 0.
   `db/gear.rs` has the rules of the Mac for it, `mobile/lib/gear/` those of the iPhone.
+- `route_segments::hand_over` in `db/` makes the answer with the segments, `mobile/lib/segments/` keeps it.
 - The kilometres of gear are no change: every run would be one otherwise.
 - `db/synced.rs` has the rules of the Mac, `mobile/lib/mac/entry_store.dart` and `entry_sync.dart` those of the iPhone. A
   kind only says how its value is read and stored, and what makes two of them the same.

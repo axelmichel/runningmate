@@ -113,6 +113,14 @@ and of the desktop app says it alike. English and German come from the desktop a
 | Bike | Vélo | Rad |
 | In use | En service | In Gebrauch |
 | Equipment | Équipement | Ausrüstung |
+| Routes (the segments of the Mac) | Parcours | Strecken |
+| Segment | Segment | Abschnitt |
+| Try, tries (passes over a segment) | Essai, essais | Versuch, Versuche |
+| Best (time) | Record | Bestzeit |
+| Place, 2 of 7 | Place, 2e sur 7 | Platz, 2. von 7 |
+| Podium place | Place sur le podium | Podestplatz |
+| Grade | Pente | Steigung |
+| Ranking | Classement | Rangliste |
 | Run, runs | Course, courses | Lauf, Läufe |
 | Ride, rides | Sortie à vélo, sorties à vélo | Radfahrt, Radfahrten |
 | Walk, walks | Marche, marches | Spaziergang, Spaziergänge |

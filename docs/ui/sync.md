@@ -8,7 +8,8 @@ On the left you pick the source:
 - **Garmin Connect**: imports new Garmin activities and uploads activities from elsewhere.
 - **Folder sync**: imports new TCX, GPX and FIT files from a folder.
 - **TCX / GPX / FIT files**: imports files you pick.
-- **iPhone**: exchanges activities, goals, shoes and bikes, and your details with RunningMate on your iPhone, in both directions.
+- **iPhone**: exchanges activities, goals, shoes and bikes, and your details with RunningMate on your iPhone, in both directions,
+  and shows your segments there.
 
 Strava and other services aren't supported yet; RunningMate on the iPhone can upload to Strava.
 
@@ -53,7 +54,7 @@ and iOS may ask whether RunningMate may find devices in the local network.
 The iPhone starts every exchange: when its app is opened, and with **Sync now** there.
 
 The paired iPhone is listed with the date it was paired. **Disconnect** locks it out at once; activities,
-goals, shoes, bikes and details exchanged before stay on both. Only one iPhone can be paired at a time. The connection is encrypted, and the
+goals, shoes, bikes and details exchanged before stay on both, and the iPhone keeps the segments as of the last sync. Only one iPhone can be paired at a time. The connection is encrypted, and the
 keys are kept in the system keychain. **Disconnect** on the iPhone only ends it there: disconnect it on the Mac, too,
 before you pair again.
 
@@ -74,6 +75,7 @@ before you pair again.
   change on the iPhone is sent right away if the Mac is within reach.
 - Your [shoes and bikes](user-settings.md#on-the-iphone) are synced in both directions, too, and which of them you
   used for an activity.
+- Your [segments](segments.md#on-the-iphone) go from the Mac to the iPhone.
 
 ## Limiting the period
 Folder sync, Garmin Connect and TCX / GPX / FIT files have optional **From** and **To** dates. With dates set, only activities in that period are imported;

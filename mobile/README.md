@@ -23,7 +23,8 @@ with RunningMate on the Mac, and shows in English, French or German:
   over the duration in Apple Health, which leaves pauses out; the desktop app
   [calculates them differently](../docs/metrics/pace.md#values-of-an-activity). **Synced with**
   says where it comes from, when it was exchanged with the Mac, or why not, and the same for each
-  [provider](#providers) that is connected or has the activity,
+  [provider](#providers) that is connected or has the activity. The [segments](#routes-and-segments) it passed are
+  numbered on the map and listed below it,
 - the [**Map**](#map) of an activity, with **Open map**,
 - the **Analysis** of an activity: elevation, heart rate and pace above each other on one axis, the
   time in the heart rate zones, the training effect and the fitness trend. A finger moves one line
@@ -85,7 +86,7 @@ with RunningMate on the Mac, and shows in English, French or German:
   says that access is or may be missing, and opens the settings of iOS instead, when Apple Health
   reports it, when everything was read and there was nothing, or when what was read before is not
   found any more (no activity of the last 30 days, or a whole kind of daily value),
-- **More**: your [goals](#goals), with how many are reached right now, and the
+- **More**: your [goals](#goals), with how many are reached right now, the [**Routes**](#routes-and-segments), and the
   [**Settings**](#settings): what you can say about yourself, your heart rate zones, whether the map may
   be loaded, and [about the app](#about-the-app).
 
@@ -140,6 +141,7 @@ small streams, tracks and paths. It has no names, houses or symbols. One finger 
   end. Where there is no plausible value, the route is grey. A route shorter than 100 m has one colour.
 - The marks are full kilometres along the recorded route: every one, second, fifth, tenth and so on, at most five.
 - Below it are the curve, distance, duration and the average, or the climb.
+- [Segments](#routes-and-segments) lie as a shadow under the route, each with its number.
 
 The map is data from [OpenStreetMap](https://www.openstreetmap.org/copyright) as vector tiles of
 [OpenMapTiles](https://openmaptiles.org) from [OpenFreeMap](https://openfreemap.org). The **i** button at the
@@ -327,6 +329,19 @@ the activities that reached one.
 - If RunningMate on the Mac is too old to sync goals, those there are shown, but cannot be changed here. Disconnecting
   keeps the goals on both. Another Mac gets them, too.
 
+### Routes and segments
+**More > Routes** shows the [segments](../docs/ui/segments.md) of the Mac by sport, each with its best and last time. One
+opens with its map, elevation profile, the course of the times and the ranking, whose rows lead to the activities. The
+screen of an activity lists what it passed, with a trophy for the first three places.
+
+- They only come from the Mac, at the end of each sync ([ADR-0015](../docs/adr/0015-sync-in-both-directions.md)): the iPhone
+  neither searches activities nor calculates places. So a new run has its segments once the Mac has searched it.
+- A segment has one number in an activity, also if it is passed several times; each pass has its own row.
+- A try whose activity is not on this iPhone counts and is shown, but leads nowhere.
+- **More** counts the tries among the first three in activities that are still **New**.
+- After disconnecting they stay as of the last sync, with its date. If RunningMate on the Mac is too old to hand them over,
+  nothing changes here.
+
 **Disconnect** keeps the activities, details and goals on both. The iPhone cannot tell the Mac, so before
 pairing again it has to be disconnected there, too. If it is disconnected on the Mac, the app says so
 at the next sync.
@@ -404,6 +419,9 @@ Local Network.
   `entry_store.dart`: what is kept on both, such as goals, by one rule for every kind, and `entry_sync.dart` one
   exchange of it.
   `mac_controller.dart`: the paired Mac, and how the last exchange and match went.
+- `lib/segments/segment_store.dart`: the segments of the Mac in the database, as of the last sync. `segment.dart`: what a
+  segment and a pass are, `segments_controller.dart`: which passes belong to an activity. `lib/map/route_passes.dart` puts
+  them on the map.
 - `lib/theme`: colours, type, radii and spacing of the design, in light and dark as the system is
   set. The font is Geist (`assets/fonts`, with its OFL licence). `geist-LICENSE.txt` there, which the app shows,
   is a copy of the one in `mobile-screens/html`.
