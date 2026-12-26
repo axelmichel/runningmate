@@ -220,18 +220,27 @@ HealthSample sample(
   value: value,
 );
 
+final _tenths = [for (var i = 0; i <= 10; i++) i / 10];
+
 HealthRoute route(
   DateTime start,
   Duration length, {
   String sourceId = watch,
   double latitude = 0,
+  double? climb,
 }) => HealthRoute(
   start: start,
   end: start.add(length),
   sourceId: sourceId,
   sourceName: sourceId,
   points: [
-    RoutePoint(time: start, latitude: latitude, longitude: 0),
-    RoutePoint(time: start.add(length), latitude: latitude, longitude: 0.001),
+    // Uphill all the way, over [climb] metres.
+    for (final share in climb == null ? const [0, 1] : _tenths)
+      RoutePoint(
+        time: start.add(length * share),
+        latitude: latitude,
+        longitude: 0.001 * share,
+        altitude: climb == null ? null : climb * share,
+      ),
   ],
 );

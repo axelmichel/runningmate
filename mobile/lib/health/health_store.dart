@@ -59,7 +59,7 @@ class HealthStore {
         ),
       );
 
-  static const version = 9;
+  static const version = 10;
 
   final Future<Database> Function() _open;
   final DateTime Function() now;
@@ -333,7 +333,7 @@ class HealthStore {
   /// Version 2 adds what the exchange with the Mac needs, version 3 the course of a day,
   /// version 4 the profile, version 5 the summaries, version 6 the goals of the Mac,
   /// version 7 the map, version 8 the providers, version 9 what is kept
-  /// on both. sqflite runs this in a transaction.
+  /// on both, version 10 the climb in the summaries, which are made again. sqflite runs this in a transaction.
   static Future<void> upgrade(Database database, int from, int to) async {
     if (from < 2) await _addExchange(database);
     if (from < 3) await _createCourses(database);
@@ -343,6 +343,7 @@ class HealthStore {
     if (from < 7) await _createMap(database);
     if (from < 8) await _createProviders(database);
     if (from < 9) await _createEntries(database);
+    if (from >= 5 && from < 10) await database.delete('summaries');
   }
 
   static Future<void> _addExchange(Database database) async {

@@ -52,14 +52,16 @@ class Summary {
     this.splits = const [],
     this.kilometers = 0,
     this.movingSeconds = 0,
+    this.climbed = 0,
   });
 
   factory Summary.fromJson(String json) {
-    final [num kilometers, num moving, List<dynamic> splits] =
+    final [num kilometers, num moving, List<dynamic> splits, num climbed] =
         jsonDecode(json) as List<dynamic>;
     return Summary(
       kilometers: kilometers.toDouble(),
       movingSeconds: moving.toDouble(),
+      climbed: climbed.toDouble(),
       splits: [
         for (final split in splits)
           if (split case [
@@ -90,6 +92,9 @@ class Summary {
   /// Without pauses.
   final double movingSeconds;
 
+  /// Metres, 0 if there is no altitude.
+  final double climbed;
+
   String toJson() => jsonEncode([
     kilometers,
     movingSeconds,
@@ -104,6 +109,7 @@ class Summary {
           split.seconds,
         ],
     ],
+    climbed,
   ]);
 }
 
@@ -132,6 +138,7 @@ Summary summaryOf(Workout activity) {
     splits: _split(points, track, family),
     kilometers: roundEven(_projectedMeters(points, track) / 10) / 100,
     movingSeconds: elapsed - pauses.roundToDouble(),
+    climbed: elevationGain(activity.route) ?? 0,
   );
 }
 
