@@ -74,7 +74,7 @@ with RunningMate on the Mac, and shows in English, French or German:
   training, and for the values the range without the lowest and highest tenth. With fewer than 14
   values nothing is called usual. The steps of a day that is not over count in totals, but not in
   averages, the lowest value or changes,
-- the [**Goals**](#goals), with a paired Mac, below the week and the month,
+- the [**Goals**](#goals) below the day, the week and the month,
 - the **Trends**, from any value and with **Show trend** in the month: the average of the last 7 days
   for each day, of the last 14 for weight and VO2max, over 1 to 12 months, above the kilometres run and
   walked per week,
@@ -289,25 +289,30 @@ turn it on.
   match details, the activities are exchanged all the same.
 
 ### Goals
-Your [goals](../docs/ui/goals.md) are kept on both and synced in both directions, after the activities
-([ADR-0015](../docs/adr/0015-sync-in-both-directions.md)). The week of the
-daily values shows the weekly ones, the month those by calendar month, each for the week or month on the screen;
-**Show all**, like **Goals** under **More**, has every goal with up to twelve earlier periods as bars. The app has no
-screen yet to set or change one: that is done on the Mac.
+Your [goals](../docs/ui/goals.md#on-the-iphone) are set, changed and deleted here by the rules of the desktop app, with or
+without a Mac. Where one is shown follows from its period (`Goal.shownIn`): a day, week or month with the activities
+once it is reached, and below the daily values also on the way; any other only under **More > Goals**. A star marks
+the activities that reached one.
 
-- The last change wins, and deleting beats changing. The same goal on both without having been synced is there once.
+- With a paired Mac progress, streak and stars are calculated from the activities as the Mac has them. So both show the
+  same: a new run counts once it was synced, and one without a route once the route was drawn on the Mac. The star goes to
+  the activity here that starts closest.
+- Without a Mac, or while it has not counted yet, the activities of the iPhone count. A climb is read from the route, only
+  if there is a goal for one. Nothing waits for that: **More > Goals** says how far it is, and below the daily values such a
+  goal is left out until its climbs are read.
+- Steps always come from Apple Health. They are a goal for a day, a week or a month and never give a star.
+- They are synced in both directions, after the activities and right after a change
+  ([ADR-0015](../docs/adr/0015-sync-in-both-directions.md)). The last change wins, and deleting beats changing. The same
+  goal on both without having been synced is there once.
 - A goal of a kind the app does not know, as the Mac has a newer version, is left out, but kept until the app
   knows it. The Mac does the same.
-- Progress and streak are calculated on the iPhone, from the activities as the Mac has them. So both show the
-  same: a new run counts once it was synced, and one without a route once the route was drawn on the Mac.
-- Without a name of your own the Mac stores what the goal asks for in its language, such as "3 activities every
-  week". The app recognises that and says it in its own language. A goal that was changed later without its name, or
-  that you named yourself, keeps its name.
-- Without the Mac the goals go on as of the last sync, also into the next week or month.
-- If there are goals, but none for the week or month shown, the section says so and still leads to the others.
-- Without a paired Mac, without a goal, or if RunningMate there is too old to know goals, there is no such section.
-  If it is only too old to sync them, its goals are shown as they are there. Disconnecting keeps the goals on both, but
-  the iPhone shows them only once it has synced with a Mac again. If that is another one, it gets them, too.
+- Without a name of your own a goal is stored with what it asks for in the language of the app, such as "3 activities every
+  week". Both apps recognise that and say it in their own language. One that you named yourself keeps its name.
+- Without the Mac within reach the goals go on as of the last sync, also into the next week or month.
+- If there are goals, but none for the day, week or month shown, the section says so and still leads to the others.
+  Without any there is no section, and **More > Goals** offers to make the first.
+- If RunningMate on the Mac is too old to sync goals, those there are shown, but cannot be changed here. Disconnecting
+  keeps the goals on both. Another Mac gets them, too.
 
 **Disconnect** keeps the activities, details and goals on both. The iPhone cannot tell the Mac, so before
 pairing again it has to be disconnected there, too. If it is disconnected on the Mac, the app says so
@@ -323,7 +328,8 @@ Local Network.
   totals.
 - `lib/goals/goals.dart`: the goals and their progress, calculated as `db/goals.rs` of the desktop
   app does; a change there belongs here, too.
-- `lib/goals/mac_names.dart`: which names of goals the Mac made up, by the words of the desktop app.
+- `lib/goals/goals_controller.dart`: all goals and whose numbers count for them. `goal_draft.dart`: one while it is
+  entered. `mac_names.dart`: the names the desktop app makes up, by its words.
 - `lib/health/health_store.dart`: the database, with [sqflite](https://pub.dev/packages/sqflite):
   activities and what of them counts for the trend, daily values, the course of days, the details of the settings, the goals, the map, how far Apple Health was read,
   which activities are new and which were deleted.

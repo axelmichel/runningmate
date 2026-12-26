@@ -70,8 +70,8 @@ before you pair again.
   is off until you turn it on. The first time each side gets what only the other one has; where both differ, you choose
   on the iPhone, and until then nothing changes. After that a change or removal on one side applies to both with the
   next exchange, and of two changes the later one. Name, height, VO2max, shoes and bikes stay on the Mac.
-- Your [goals](goals.md#on-the-iphone) are synced in both directions, by the same rule as activities. RunningMate on
-  the iPhone only shows them so far.
+- Your [goals](goals.md#on-the-iphone) are synced in both directions, by the same rule as activities. A
+  change on the iPhone is sent right away if the Mac is within reach.
 
 ## Limiting the period
 Folder sync, Garmin Connect and TCX / GPX / FIT files have optional **From** and **To** dates. With dates set, only activities in that period are imported;

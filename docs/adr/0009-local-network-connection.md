@@ -93,7 +93,7 @@ and the goals of the Mac without archived ones for an iPhone app from before tha
 stores (`GoalSpec` in `db/goals.rs`), `view` is `All`, `Running`, `Cycling` or `Walking`, the elevation is in metres. The iPhone calculates progress and streak itself, so that they are right when a new period
 begins without the Mac. It does so from the activities in this answer and not from its own: distance, elapsed time and
 climb of the same activity can differ on both, and then the goals would, too. Without a goal the list of activities is
-empty. A Mac that doesn't know this request answers `404`, which counts as having no goals.
+empty. Then, without a Mac, or if the Mac answers `404` as it doesn't know this request, the iPhone counts its own.
 
 ## Consequences
 

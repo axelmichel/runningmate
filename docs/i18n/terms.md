@@ -19,6 +19,10 @@ and of the desktop app says it alike. English and German come from the desktop a
 |---|---|---|
 | Activity, activities | Activité, activités | Aktivität, Aktivitäten |
 | Goals | Objectifs | Ziele |
+| Target (of a goal) | Valeur cible | Zielwert |
+| Period (of a goal) | Période | Zeitraum |
+| Repeat | Répéter | Wiederholen |
+| Time limit | Temps limite | Zeitlimit |
 | Training | Entraînement | Training |
 | Settings | Réglages | Einstellungen |
 | Language | Langue | Sprache |

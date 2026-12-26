@@ -1,15 +1,16 @@
 # Goals
 
-A goal is a target you set yourself: a distance, a time, a climb or a number of activities. You can reach it in one
+A goal is a target you set yourself: a distance, a time, a climb, a number of activities or steps. You can reach it in one
 activity ("a 10 km run in under 50 minutes") or as the total over a period ("100 km a month", "3 runs a week",
 "500 km in 60 days"), once or again and again.
 
 ## Setting a goal
 Open the **Goals** page from the sidebar or with ⇧⌘O and click **New goal**.
 
-- **Sport**: all activities, or only runs, rides or walks.
-- **Goal for**: **Distance** (km), **Time** (hours, the elapsed time of the activities), **Elevation** (m climbed) or
-  the number of **Activities**.
+- **Sport**: all activities, or only runs, rides or walks. Steps have no sport.
+- **Goal for**: **Distance** (km), **Time** (hours, the elapsed time of the activities), **Elevation** (m climbed),
+  the number of **Activities**, or **Steps**. Steps are those of a day, a week or a month, and always a total. They come
+  from Apple Health, so progress is only shown [on the iPhone](#on-the-iphone); here the goal says **State on the iPhone**.
 - **Target**: the amount to reach, above zero.
 - **Counted**: **All activities together** adds them up over the period; **In one activity** needs a single activity
   to reach the target (the longest one, for a time). A number of activities is always a total.
@@ -69,14 +70,36 @@ dashboard and the list unless you tick **Show archived**, and keep their stars. 
 back. Deleting a goal removes its stars; the activities stay as they are.
 
 ## On the iPhone
-A paired [iPhone](sync.md#iphone) shows the goals that aren't archived, with the same progress and streak as of the last
-exchange: weekly goals below the week and monthly ones below the month of its daily values, all of them behind
-**Show all**. A goal without a name of its own is named in the language of the iPhone.
+RunningMate on the [iPhone](sync.md#iphone) sets, changes and deletes goals by the same rules, with a Mac or without.
 
-Goals are synced in both directions with every exchange: the last change wins, and a goal deleted on one device is deleted
-on the other, even if it was changed there afterwards. RunningMate on the iPhone has no screen yet to set or change
-them, so that is done here. A goal of a kind only a newer version on the iPhone knows is kept, but not shown here until
-RunningMate is updated.
+**More > Goals**, and **Show all** in the daily values, lead to all goals with their progress, earlier periods and streak.
+**+** makes a new one. It starts empty: the app suggests neither a kind nor a value or period. The box at the top asks for
+what is missing next and then says what the goal asks for; only then **Create goal** can be tapped. Tap the value to type
+it, a time in hours. A time limit is typed as minutes, as M:SS or as H:MM:SS. A **Day** is a number of days, namely one.
+**Edit** on a card changes a goal, and **Delete goal** asks before it does. Choosing another kind clears the target.
+
+Where a goal is shown depends on its period:
+
+| Period | Activities | Daily values |
+|---|---|---|
+| Day | below the days, once reached | below the course of the day |
+| Week | below the chart, once reached | below the week |
+| Month | below the calendar, once reached | below the month |
+| Year, several days, no period | – | only with all goals |
+
+An activity that hit a goal has a star in the lists, and its page says which goal it was. Steps never give a star, as they
+belong to a day and not to an activity.
+
+With a paired Mac both show the same: the iPhone takes the numbers of the activities from the Mac, so a new activity counts
+once it was synced. Without one, or as long as the Mac hasn't counted yet, the iPhone counts its own activities. Steps always
+come from the iPhone.
+
+Goals are synced in both directions with every exchange, and a change on the iPhone right away if the Mac is within reach:
+the last change wins, and a goal deleted on one device is deleted on the other, even if it was changed there afterwards. A
+goal without a name of its own is named after what it asks for, in the language of the app that shows it. One you named keeps
+its name; the iPhone has no field for it. Goals are archived here; the iPhone lists them with **Show archived** and can
+restore them. A goal of a kind only a newer version on the iPhone knows is kept, but not shown here until RunningMate is
+updated.
 
 ## Stars
 An activity that hit a goal shows a star, on the dashboard feed and in the activity panel, with the number of goals

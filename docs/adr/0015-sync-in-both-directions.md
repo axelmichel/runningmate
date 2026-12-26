@@ -77,10 +77,11 @@ app it is there.
   exchanged.
 - An older iPhone app takes its goals from it. It stops at a kind it doesn't know, so kinds added after this ADR must be
   left out of this answer.
-- With an older app on the Mac the iPhone shows the goals in this answer, as before.
+- Goals for steps are left out of it for that reason, and as they don't count activities.
+- With an older app on the Mac the iPhone shows the goals in this answer, as before, and doesn't change them.
 
-**Disconnecting** leaves the entries on both, as with activities. The next Mac to be paired gets them, too. Until its
-numbers are there, the iPhone shows no goals rather than wrong progress.
+**Disconnecting** leaves the entries on both, as with activities. The next Mac to be paired gets them, too. Without
+a Mac, and until its numbers are there, the iPhone counts its own activities.
 
 ## Consequences
 
