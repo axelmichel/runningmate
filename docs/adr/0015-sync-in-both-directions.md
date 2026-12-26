@@ -1,0 +1,102 @@
+# ADR-0015: One way to sync goals, training and gear in both directions
+
+- Status: proposed
+- Date: 2026-12-26
+- Decision basis: decisions of 2026-12-26 (kept on both devices); plan, "Zu den Phasen 10, 11 und 13: Abgleich"
+- Extends [ADR-0009](0009-local-network-connection.md), and replaces there that goals only go from the Mac to the
+  iPhone and that shoes and bikes stay on the Mac
+
+## Context
+
+ADR-0009 exchanges activities and details, and hands the goals of the Mac to the iPhone. Goals, training plans with
+their sessions, shoes and bikes are to be kept on both devices. On the Mac they only have running numbers, which mean
+something else on every device, and nothing tells when one was changed or that one was deleted.
+
+## Decision
+
+**What goes where**, in the order of one exchange:
+
+| Step | Kind | Direction |
+|---|---|---|
+| 1 | Activities (ADR-0009) | both |
+| 2 | Shoes, bikes, and which activity used them | both |
+| 3 | Goals | both |
+| 4 | Training plans, then their sessions | both |
+| 5 | Route segments with their efforts | only from the Mac |
+
+What refers to something else comes after it. Goals are exchanged now; the other kinds follow with their screens, by the
+same rules and requests. The kilometres of gear and the run that did a session are never exchanged: both devices work
+them out from the activities. The personal details keep their own rules (ADR-0009).
+
+**An entry** is a goal, plan, session, shoe or bike. All of them have
+
+- an ID that is the same on both devices: 32 random hex digits, given by the device that makes the entry,
+- the time of the last change in Unix seconds. A change is always later than the one before it, whatever the clock says:
+  the time is at least one second after the last one,
+- a memory of deletions: the ID stays, without a limit in time.
+
+**Rules.** The last change wins; deleting beats changing, whichever came later.
+
+| iPhone | Mac | Then |
+|---|---|---|
+| has it | never had it | the Mac gets it |
+| never had it | has it | the iPhone gets it |
+| has it | has it, changed at another time | both have the later one |
+| has it | has it, changed at the same time | both have that of the Mac |
+| deleted it | has it, changed or not | both deleted it |
+| has it, changed or not | deleted it | both deleted it |
+| has it under one ID | has the same under another ID | one entry, under the ID of the Mac |
+
+The last row is for goals set on both by hand and for a Mac restored from a backup. It counts only if neither side knows
+the other's ID, and one entry stands for one only. Goals are the same if name, sport, target and dates are; gear if name
+and kind are.
+
+**Requests.** `{kind}` is `goals`; later also `shoes`, `bikes`, `plans` and `sessions`. Each exchange compares
+everything there is: these are few and small, and nobody has to remember what the other side had. The iPhone compares
+and decides; the Mac checks again when something arrives, as it can have changed meanwhile.
+
+| Request | Answer |
+|---|---|
+| `GET /v1/entries/{kind}` | `{entries: [{id, changed, value}], deleted: [id]}` |
+| `PUT /v1/entries/{kind}/{id}` with `{changed, value}` | `204`, also if the Mac keeps a later version or deleted it |
+| `DELETE /v1/entries/{kind}/{id}` | `204`, also if the Mac never had it |
+
+A `404` says that the app on the Mac is too old for this kind: it is skipped without an error. A `422` says that the
+request is not as agreed.
+
+**Goals.** `value` is `{name, view, spec, start, end, archived, created}`, archived goals included. What a later version
+adds goes into `spec`.
+
+**What the other side doesn't know.** A goal of an unknown metric, period or sport, or with values that are impossible by
+the rules of this version, is stored as it came, left out everywhere, and handed over unchanged. After an update of the
+app it is there.
+
+**`GET /v1/goals` stays** for the numbers and for older apps:
+
+- The iPhone still calculates progress from the activities in this answer (ADR-0009). It asks after the goals were
+  exchanged.
+- An older iPhone app takes its goals from it. It stops at a kind it doesn't know, so kinds added after this ADR must be
+  left out of this answer.
+- With an older app on the Mac the iPhone shows the goals in this answer, as before.
+
+**Disconnecting** leaves the entries on both, as with activities. The next Mac to be paired gets them, too. Until its
+numbers are there, the iPhone shows no goals rather than wrong progress.
+
+## Consequences
+
+- Migration 70 adds `uid` and `changed_at` to `goals`, `training_plans`, `training_sessions`, `shoes` and `bikes`, and
+  the table `deleted_entries`. Triggers keep them, so every writer is covered, the Python app too. Entries from before
+  get an ID and count as changed when they were made, or at 0 if that isn't known.
+- The kilometres of gear are no change: every run would be one otherwise.
+- `db/synced.rs` has the rules of the Mac, `mobile/lib/mac/entry_store.dart` and `entry_sync.dart` those of the iPhone. A
+  kind only says how its value is read and stored, and what makes two of them the same.
+- Changes made on both between two exchanges are compared by the clocks of both devices.
+- `deleted_entries` only grows, by 32 characters for each deletion.
+
+## Alternatives
+
+- **An ID made from the content**: changes with it, and two equal goals made on purpose would be one.
+- **Only what changed since the last exchange**, as for activities: smaller answers, but it needs a mark for each side,
+  and a restored backup makes it wrong without anybody noticing.
+- **Asking the user when both changed**, as for the details: too much for something that is changed often.
+- **A request for each kind**: the same rules three times.

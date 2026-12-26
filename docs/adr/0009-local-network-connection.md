@@ -3,6 +3,7 @@
 - Status: proposed
 - Date: 2026-12-25
 - Decision basis: O4 (direct connection in the local Wi-Fi with a short code, as in screen 08)
+- Extended by [ADR-0015](0015-sync-in-both-directions.md): goals in both directions, then training and gear
 
 ## Context
 
@@ -87,9 +88,9 @@ The iPhone compares and decides, so the rule is in one place (`mobile/lib/profil
 - Turning matching off or disconnecting leaves both as they are. After that the rule for the first time applies again.
 - A Mac that doesn't know these requests answers `404`; activities are exchanged all the same.
 
-**Goals.** They only go from the Mac to the iPhone, without archived ones, after the activities were exchanged. `spec`
-is what the desktop app stores (`GoalSpec` in `db/goals.rs`), `view` is `All`, `Running`, `Cycling` or `Walking`, the
-elevation is in metres. The iPhone calculates progress and streak itself, so that they are right when a new period
+**Goals.** They are exchanged by [ADR-0015](0015-sync-in-both-directions.md). `GET /v1/goals` has the numbers for them,
+and the goals of the Mac without archived ones for an iPhone app from before that. `spec` is what the desktop app
+stores (`GoalSpec` in `db/goals.rs`), `view` is `All`, `Running`, `Cycling` or `Walking`, the elevation is in metres. The iPhone calculates progress and streak itself, so that they are right when a new period
 begins without the Mac. It does so from the activities in this answer and not from its own: distance, elapsed time and
 climb of the same activity can differ on both, and then the goals would, too. Without a goal the list of activities is
 empty. A Mac that doesn't know this request answers `404`, which counts as having no goals.
@@ -100,7 +101,7 @@ empty. A Mac that doesn't know this request answers `404`, which counts as havin
 - Changes are compared by the clocks of both devices. A time in the future counts as now.
 - `users.*_changed` (migration 69) records the last change of each detail, also of removed ones, with triggers as well.
   What was entered before has no time.
-- Name, height, own VO2max, shoes and bikes stay on the Mac.
+- Name, height and own VO2max stay on the Mac. So do shoes and bikes until ADR-0015 is carried out for them.
 - Only the recording travels as TCX. A title or comment edited on the Mac changes `changed`, but isn't transferred.
 - One iPhone can be paired at a time.
 - SPAKE2 is called in `aws-lc-sys`, which the app already links for TLS, through a few lines of `unsafe` in
