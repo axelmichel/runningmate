@@ -6,7 +6,7 @@ import WebKit
 /// Shows the sign-in page of a provider and hands over the ticket it ends with, for
 /// `lib/providers/sign_in_page.dart`: either `ticket`, or the text of the page that says that the
 /// login succeeded as `page`. Nothing that is entered is read, and nothing of the page is kept: its
-/// cookies are gone when it closes.
+/// cookies are gone when it closes. The script that comes with it only styles the page.
 final class SignInPage: UIViewController, WKNavigationDelegate, WKUIDelegate,
   UIAdaptivePresentationControllerDelegate
 {
@@ -14,6 +14,10 @@ final class SignInPage: UIViewController, WKNavigationDelegate, WKUIDelegate,
   private let returnTo: URL
   private let endsAt: Set<String>
   private let successTitle: String
+  private let heading: String
+  private let script: String
+  private let noteLabel = UILabel()
+  private let noteRow = UIStackView()
   private var finish: FlutterResult?
   private var hasShownPage = false
   private var webView: WKWebView!
@@ -30,7 +34,10 @@ final class SignInPage: UIViewController, WKNavigationDelegate, WKUIDelegate,
         let url = (arguments["url"] as? String).flatMap(URL.init(string:)),
         let returnTo = (arguments["returnTo"] as? String).flatMap(URL.init(string:)),
         let endsAt = arguments["endsAt"] as? [String],
-        let successTitle = arguments["successTitle"] as? String
+        let successTitle = arguments["successTitle"] as? String,
+        let title = arguments["title"] as? String,
+        let note = arguments["note"] as? String,
+        let script = arguments["script"] as? String
       else {
         return result(FlutterError(code: "unexpected", message: "arguments", details: nil))
       }
@@ -39,7 +46,7 @@ final class SignInPage: UIViewController, WKNavigationDelegate, WKUIDelegate,
       }
       let page = SignInPage(
         start: url, returnTo: returnTo, endsAt: Set(endsAt), successTitle: successTitle,
-        finish: result)
+        heading: title, note: note, script: script, finish: result)
       let navigation = UINavigationController(rootViewController: page)
       navigation.presentationController?.delegate = page
       presenter.present(navigation, animated: true)
@@ -57,12 +64,15 @@ final class SignInPage: UIViewController, WKNavigationDelegate, WKUIDelegate,
 
   private init(
     start: URL, returnTo: URL, endsAt: Set<String>, successTitle: String,
-    finish: @escaping FlutterResult
+    heading: String, note: String, script: String, finish: @escaping FlutterResult
   ) {
     self.start = start
     self.returnTo = returnTo
     self.endsAt = endsAt
     self.successTitle = successTitle
+    self.heading = heading
+    self.script = script
+    noteLabel.text = note
     self.finish = finish
     super.init(nibName: nil, bundle: nil)
   }
@@ -76,17 +86,52 @@ final class SignInPage: UIViewController, WKNavigationDelegate, WKUIDelegate,
     super.viewDidLoad()
     let configuration = WKWebViewConfiguration()
     configuration.websiteDataStore = .nonPersistent()
-    webView = WKWebView(frame: view.bounds, configuration: configuration)
-    webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    configuration.userContentController.addUserScript(
+      WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+    webView = WKWebView(frame: .zero, configuration: configuration)
     webView.navigationDelegate = self
     webView.uiDelegate = self
-    view.backgroundColor = .systemBackground
-    view.addSubview(webView)
-    // Says whose page it is.
-    title = start.host
+    // The background of the app, in light and dark.
+    view.backgroundColor = UIColor(named: "LaunchBackground")
+    layOut()
+    showHeading()
     navigationItem.leftBarButtonItem = UIBarButtonItem(
       barButtonSystemItem: .cancel, target: self, action: #selector(cancel))
     webView.load(URLRequest(url: start))
+  }
+
+  /// The note above the page.
+  private func layOut() {
+    noteLabel.font = .preferredFont(forTextStyle: .footnote)
+    noteLabel.adjustsFontForContentSizeCategory = true
+    noteLabel.textColor = .secondaryLabel
+    noteLabel.textAlignment = .center
+    noteLabel.numberOfLines = 0
+    noteRow.addArrangedSubview(noteLabel)
+    noteRow.isLayoutMarginsRelativeArrangement = true
+    noteRow.directionalLayoutMargins = NSDirectionalEdgeInsets(
+      top: 4, leading: 16, bottom: 8, trailing: 16)
+    let column = UIStackView(arrangedSubviews: [noteRow, webView])
+    column.axis = .vertical
+    column.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(column)
+    NSLayoutConstraint.activate([
+      column.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+      column.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      column.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      column.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+    ])
+  }
+
+  /// Says whose page it is. A long one gets smaller instead of being cut off.
+  private func showHeading() {
+    title = heading
+    let label = UILabel()
+    label.text = heading
+    label.font = .preferredFont(forTextStyle: .headline)
+    label.adjustsFontSizeToFitWidth = true
+    label.minimumScaleFactor = 0.6
+    navigationItem.titleView = label
   }
 
   @objc private func cancel() {
@@ -153,6 +198,11 @@ final class SignInPage: UIViewController, WKNavigationDelegate, WKUIDelegate,
       return fail(isPassing ? "unreachable" : "unexpected", "HTTP \(response.statusCode)")
     }
     decisionHandler(.allow)
+  }
+
+  func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+    // What the note says is only known of the page that was asked for.
+    noteRow.isHidden = webView.url?.host != start.host
   }
 
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

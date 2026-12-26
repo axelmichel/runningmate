@@ -52,6 +52,9 @@ void main() {
       returnTo: Uri.parse('https://example.com/done'),
       endsAt: const {'home.example.com'},
       successTitle: 'Done',
+      title: 'Sign in there',
+      note: 'Only there.',
+      script: 'style()',
     );
 
     test('hands over the ticket, or nothing if it was left', () async {
@@ -68,6 +71,9 @@ void main() {
           'returnTo': 'https://example.com/done',
           'endsAt': ['home.example.com'],
           'successTitle': 'Done',
+          'title': 'Sign in there',
+          'note': 'Only there.',
+          'script': 'style()',
         });
       }
     });

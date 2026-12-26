@@ -88,9 +88,39 @@ void main() {
     expect(page, contains('name: "runningmate/sign_in_page"'));
     expect(page, contains('.nonPersistent()'));
     // What `sign_in_page.dart` sends and understands.
-    for (final name in ['url', 'returnTo', 'endsAt', 'successTitle']) {
+    for (final name in [
+      'url',
+      'returnTo',
+      'endsAt',
+      'successTitle',
+      'title',
+      'note',
+      'script',
+    ]) {
       expect(page, contains('arguments["$name"]'));
     }
+    // What it shows of them, and that the script runs.
+    expect(page, contains('heading: title, note: note, script: script'));
+    expect(page, contains('title = heading'));
+    expect(page, contains('label.text = heading'));
+    expect(page, contains('navigationItem.titleView = label'));
+    expect(page, contains('noteLabel.text = note'));
+    expect(page, contains('noteRow.addArrangedSubview(noteLabel)'));
+    expect(page, contains('arrangedSubviews: [noteRow, webView]'));
+    expect(
+      page,
+      contains('noteRow.isHidden = webView.url?.host != start.host'),
+    );
+    expect(
+      page,
+      matches(
+        RegExp(
+          r'addUserScript\(\s*WKUserScript\(source: script, injectionTime: \.atDocumentEnd',
+        ),
+      ),
+    );
+    expect(page, contains('    layOut()\n'));
+    expect(page, contains('    showHeading()\n'));
     expect(page, contains('end(with: ["ticket": ticket])'));
     expect(page, contains('end(with: ["page": '));
     expect(read('Runner/AppDelegate.swift'), contains('SignInPage.register('));

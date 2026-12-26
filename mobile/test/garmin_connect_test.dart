@@ -1,6 +1,9 @@
 import 'dart:convert';
 
+import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:runningmate_companion/theme/colors.dart';
+import 'package:runningmate_companion/theme/theme.dart';
 import 'package:runningmate_companion/health/values.dart';
 import 'package:runningmate_companion/providers/garmin/garmin_connect.dart';
 import 'package:runningmate_companion/providers/garmin/oauth1.dart';
@@ -25,6 +28,9 @@ class FakeGarmin {
   String? ticket = 'ST-1';
   ({Uri url, Uri returnTo, Set<String> endsAt, String successTitle})? page;
 
+  /// What the page is shown with.
+  ({String title, String note, String script})? look;
+
   late final garmin = GarminConnect(
     page:
         ({
@@ -32,7 +38,11 @@ class FakeGarmin {
           required returnTo,
           required endsAt,
           required successTitle,
+          required title,
+          required note,
+          required script,
         }) async {
+          look = (title: title, note: note, script: script);
           page = (
             url: url,
             returnTo: returnTo,
@@ -85,6 +95,8 @@ class FakeGarmin {
 }
 
 void main() {
+  final phone =
+      TestWidgetsFlutterBinding.ensureInitialized().platformDispatcher;
   late FakeGarmin fake;
   late GarminConnect garmin;
   const credentials = '{"token":"to/ken","secret":"se&cret","mfa":"m"}';
@@ -158,6 +170,89 @@ void main() {
       expect(
         trade.headers['Authorization'],
         contains('oauth_consumer_key="app"'),
+      );
+    });
+
+    for (final (name, locales, title, note) in [
+      (
+        'English',
+        [const Locale('en', 'US')],
+        'Sign in to Garmin Connect',
+        'Your sign-in details go only to Garmin.',
+      ),
+      (
+        'German',
+        [const Locale('de', 'DE')],
+        'Bei Garmin Connect anmelden',
+        'Deine Anmeldedaten gehen nur an Garmin.',
+      ),
+      (
+        'German as the second language',
+        [const Locale('fr'), const Locale('de')],
+        'Bei Garmin Connect anmelden',
+        'Deine Anmeldedaten gehen nur an Garmin.',
+      ),
+      (
+        'another language',
+        [const Locale('fr')],
+        'Sign in to Garmin Connect',
+        'Your sign-in details go only to Garmin.',
+      ),
+    ]) {
+      test('says above the page whose it is, in $name', () async {
+        phone.localesTestValue = locales;
+        addTearDown(phone.clearLocalesTestValue);
+        await garmin.logIn();
+        expect((fake.look!.title, fake.look!.note), (title, note));
+      });
+    }
+
+    test("styles only Garmin's page, in the colours of the app", () async {
+      await garmin.logIn();
+      final script = fake.look!.script;
+      expect(
+        script,
+        contains("if (location.hostname !== 'sso.garmin.com') return;"),
+      );
+      String declaration(String name, Color color) =>
+          '--$name: #${color.toARGB32().toRadixString(16).substring(2)};';
+      final dark = script.indexOf('@media (prefers-color-scheme: dark)');
+      for (final (colors, part) in [
+        (AppColors.light, script.substring(0, dark)),
+        (AppColors.dark, script.substring(dark)),
+      ]) {
+        for (final (name, color) in [
+          ('background', colors.background),
+          ('card', colors.card),
+          ('border', colors.border),
+          ('text', colors.text),
+          ('primary', colors.primary),
+          ('on-primary', colors.onPrimary),
+        ]) {
+          expect(part, contains(declaration(name, color)), reason: name);
+        }
+      }
+      expect(script, contains('border-radius: ${AppRadius.row}px;'));
+      expect(script, contains('border-radius: ${AppRadius.button}px;'));
+      expect(script, contains('min-height: ${AppSpacing.tapTarget}px;'));
+      expect(script, contains('-apple-system'));
+      // A page that names no viewport would be shown as wide as on a desktop.
+      expect(
+        script,
+        contains("""if (!document.querySelector('meta[name="viewport"]'))"""),
+      );
+      expect(
+        script,
+        contains("meta.content = 'width=device-width, initial-scale=1';"),
+      );
+      expect(script, contains("add('style', function (style) {"));
+      // Only styles: nothing is hidden or shown, and nothing of the form is touched.
+      expect(script, isNot(matches(RegExp(r'\b(display|visibility)\s*:'))));
+      expect(
+        script,
+        isNot(
+          matches(RegExp(r'\.(remove|setAttribute|action|value|submit)\b')),
+        ),
       );
     });
 

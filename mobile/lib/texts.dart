@@ -566,6 +566,15 @@ class Texts {
     'Doppelte Aktivitäten erkennt RunningMate an Start und Distanz. Dein Passwort gibst du nur bei '
         '$name ein.',
   );
+
+  /// Above Garmin's sign-in page, and below that bar.
+  String get signInToGarmin =>
+      _text('Sign in to Garmin Connect', 'Bei Garmin Connect anmelden');
+  String get credentialsOnlyToGarmin => _text(
+    'Your sign-in details go only to Garmin.',
+    'Deine Anmeldedaten gehen nur an Garmin.',
+  );
+
   String signInAt(String name) =>
       _text('Sign in at $name', 'Bei $name anmelden');
 

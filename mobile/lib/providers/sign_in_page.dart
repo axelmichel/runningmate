@@ -6,6 +6,8 @@ import 'provider_service.dart';
 /// query. The page with the title [successTitle] follows the login, too: if it does not go on by
 /// itself, the address with the ticket is in its text. [endsAt] are hosts that are only reached after
 /// a login. Getting to one of these without a ticket means that the page works differently now.
+/// [title] is in the bar above the page; [note] below it, as long as the host of [url] is shown.
+/// [script] runs on every page once it is loaded.
 ///
 /// Returns the ticket, null if the user closed the page. Throws [ProviderUnreachable] and
 /// [ProviderUnavailable].
@@ -14,6 +16,9 @@ typedef SignInPage = Future<String?> Function({
   required Uri returnTo,
   required Set<String> endsAt,
   required String successTitle,
+  required String title,
+  required String note,
+  required String script,
 });
 
 /// The page in a web view of iOS, `SignInPage.swift`. The app sees none of what is entered there, and
@@ -23,6 +28,9 @@ Future<String?> showSignInPage({
   required Uri returnTo,
   required Set<String> endsAt,
   required String successTitle,
+  required String title,
+  required String note,
+  required String script,
 }) async {
   final end = await _asking(
     () => _channel.invokeMapMethod<String, String>('show', {
@@ -30,6 +38,9 @@ Future<String?> showSignInPage({
       'returnTo': '$returnTo',
       'endsAt': [...endsAt],
       'successTitle': successTitle,
+      'title': title,
+      'note': note,
+      'script': script,
     }),
   );
   return switch (end) {

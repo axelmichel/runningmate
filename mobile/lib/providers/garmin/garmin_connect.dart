@@ -1,9 +1,13 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart';
+
+import '../../texts.dart';
 import '../provider_service.dart';
 import '../sign_in_page.dart';
 import '../web_requests.dart';
+import 'garmin_page.dart';
 import 'oauth1.dart';
 
 /// Garmin Connect, the way the desktop app reaches it (`garmin/client.rs`), but with the login on
@@ -56,21 +60,32 @@ class GarminConnect implements ProviderService {
 
   @override
   Future<String?> logIn([ProviderKey? key]) async {
+    // In the language of the app, which goes by those of iOS.
+    final texts = Texts(
+      basicLocaleListResolution(
+        WidgetsBinding.instance.platformDispatcher.locales,
+        Texts.supportedLocales,
+      ),
+    );
+    final url = signInUrl;
     final ticket = await _page(
-      url: signInUrl,
+      url: url,
       returnTo: _embed,
       endsAt: const {'connect.garmin.com'},
       successTitle: 'Success',
+      title: texts.signInToGarmin,
+      note: texts.credentialsOnlyToGarmin,
+      script: garminPageScript(url.host),
     );
     if (ticket == null) return null;
-    final url = Uri.parse('$_oauth/preauthorized').replace(
+    final trade = Uri.parse('$_oauth/preauthorized').replace(
       queryParameters: {
         'ticket': ticket,
         'login-url': '$_embed',
         'accepts-mfa-tokens': 'true',
       },
     );
-    final answer = await _signed('GET', url);
+    final answer = await _signed('GET', trade);
     const step = 'trading the ticket';
     if (answer.status != 200) throw unexpectedAnswer(step, answer);
     final fields = readAnswer(
