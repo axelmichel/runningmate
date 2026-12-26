@@ -66,3 +66,11 @@ Shoes are for runs and walks, bikes for rides. Each page lists your items with t
   activities.
 - Deleting an item removes it from every activity it was assigned to. To keep the history, switch **In use** off
   instead.
+
+### On the iPhone
+RunningMate on the [iPhone](sync.md#iphone) keeps shoes and bikes by the same rules, with a Mac or without. Both are
+synced in both directions, and so is what you picked for an activity: of two changes the later one counts, and what
+you delete on one device is gone on the other. Shoes or a bike of the same name on both become one item.
+
+The kilometres aren't synced; each device counts them from its activities. The iPhone also counts activities that only it
+has, such as one that waits here for its route, so the two numbers can differ.

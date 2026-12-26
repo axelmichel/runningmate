@@ -3,7 +3,7 @@
 - Status: proposed
 - Date: 2026-12-25
 - Decision basis: O4 (direct connection in the local Wi-Fi with a short code, as in screen 08)
-- Extended by [ADR-0015](0015-sync-in-both-directions.md): goals in both directions, then training and gear
+- Extended by [ADR-0015](0015-sync-in-both-directions.md): goals and gear in both directions, then training
 
 ## Context
 
@@ -101,7 +101,7 @@ empty. Then, without a Mac, or if the Mac answers `404` as it doesn't know this 
 - Changes are compared by the clocks of both devices. A time in the future counts as now.
 - `users.*_changed` (migration 69) records the last change of each detail, also of removed ones, with triggers as well.
   What was entered before has no time.
-- Name, height and own VO2max stay on the Mac. So do shoes and bikes until ADR-0015 is carried out for them.
+- Name, height and own VO2max stay on the Mac. Shoes and bikes are exchanged by ADR-0015.
 - Only the recording travels as TCX. A title or comment edited on the Mac changes `changed`, but isn't transferred.
 - One iPhone can be paired at a time.
 - SPAKE2 is called in `aws-lc-sys`, which the app already links for TLS, through a few lines of `unsafe` in

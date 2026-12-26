@@ -110,6 +110,8 @@ and of the desktop app says it alike. English and German come from the desktop a
 | Matching | Mise en commun | Abgleich |
 | Pair | Jumeler | Koppeln |
 | Shoes and bikes | Chaussures et vélos | Schuhe und Räder |
+| Bike | Vélo | Rad |
+| In use | En service | In Gebrauch |
 | Equipment | Équipement | Ausrüstung |
 | Run, runs | Course, courses | Lauf, Läufe |
 | Ride, rides | Sortie à vélo, sorties à vélo | Radfahrt, Radfahrten |

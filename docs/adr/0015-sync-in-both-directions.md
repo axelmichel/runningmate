@@ -24,8 +24,8 @@ something else on every device, and nothing tells when one was changed or that o
 | 4 | Training plans, then their sessions | both |
 | 5 | Route segments with their efforts | only from the Mac |
 
-What refers to something else comes after it. Goals are exchanged now; the other kinds follow with their screens, by the
-same rules and requests. The kilometres of gear and the run that did a session are never exchanged: both devices work
+What refers to something else comes after it. Goals, shoes and bikes are exchanged now; the other kinds follow with their
+screens, by the same rules and requests. The kilometres of gear and the run that did a session are never exchanged: both devices work
 them out from the activities. The personal details keep their own rules (ADR-0009).
 
 **An entry** is a goal, plan, session, shoe or bike. All of them have
@@ -51,7 +51,7 @@ The last row is for goals set on both by hand and for a Mac restored from a back
 the other's ID, and one entry stands for one only. Goals are the same if name, sport, target and dates are; gear if name
 and kind are.
 
-**Requests.** `{kind}` is `goals`; later also `shoes`, `bikes`, `plans` and `sessions`. Each exchange compares
+**Requests.** `{kind}` is `goals`, `shoes` or `bikes`; later also `plans` and `sessions`. Each exchange compares
 everything there is: these are few and small, and nobody has to remember what the other side had. The iPhone compares
 and decides; the Mac checks again when something arrives, as it can have changed meanwhile.
 
@@ -66,6 +66,32 @@ request is not as agreed.
 
 **Goals.** `value` is `{name, view, spec, start, end, archived, created}`, archived goals included. What a later version
 adds goes into `spec`.
+
+**Shoes and bikes.** `value` is `{name, weight, inUse}`, the weight in kg and only for bikes, else `null`. Names are the
+same if they are letter for letter, without spaces around them. The Mac refuses fields it doesn't know with `422`, as it
+has no place to keep them: a later version has to add a way for that first.
+
+**What an activity was done with** is a choice with the time it was made, by the clock rules above. It is no entry: it
+belongs to the activity and goes with it.
+
+| Request | Answer |
+|---|---|
+| `GET /v1/gear` | `{choices: [{source, id, gear, changed}]}`: activity, ID of the shoe or bike or `null` for none |
+| `PUT /v1/gear/{source}/{id}` with `{gear, changed}` | `204`, also if the Mac keeps its own; `404` without this activity |
+
+| Case | Then |
+|---|---|
+| chosen on one side only | the other gets it |
+| chosen on both, at another time | both have the later one |
+| chosen on both, at the same time | both have that of the Mac |
+| the same shoe set on both by hand | the choices follow to the ID of the Mac |
+| shoe or bike deleted | the activity has none; that is no choice, so the time stays |
+| ride becomes a run or walk, or the other way round | the same; between run and walk the shoe stays |
+| activity deleted | its choice goes, too |
+| another version takes the place of the activity on the iPhone | the choice goes along, of two the later one |
+| the Mac doesn't have the activity, or it waits there for its route | the choice waits on the iPhone, without an error |
+| the shoe or bike is unknown to the Mac, or not for this sport | the Mac keeps its own |
+| the app on the Mac is too old | skipped without an error |
 
 **What the other side doesn't know.** A goal of an unknown metric, period or sport, or with values that are impossible by
 the rules of this version, is stored as it came, left out everywhere, and handed over unchanged. After an update of the
@@ -88,6 +114,8 @@ a Mac, and until its numbers are there, the iPhone counts its own activities.
 - Migration 70 adds `uid` and `changed_at` to `goals`, `training_plans`, `training_sessions`, `shoes` and `bikes`, and
   the table `deleted_entries`. Triggers keep them, so every writer is covered, the Python app too. Entries from before
   get an ID and count as changed when they were made, or at 0 if that isn't known.
+- Migration 71 adds `gear_changed` to `activities`, with triggers as well. What was chosen before counts as chosen at 0.
+  `db/gear.rs` has the rules of the Mac for it, `mobile/lib/gear/` those of the iPhone.
 - The kilometres of gear are no change: every run would be one otherwise.
 - `db/synced.rs` has the rules of the Mac, `mobile/lib/mac/entry_store.dart` and `entry_sync.dart` those of the iPhone. A
   kind only says how its value is read and stored, and what makes two of them the same.

@@ -186,10 +186,17 @@ begin with the suggestion of the desktop app; without maximum heart rate and bir
 **Delete all details** asks first. It also deletes your own limits and turns off filling in. If the
 details were matched with the Mac, they disappear there, too, with the next sync; the question says so.
 
+### Shoes and bikes
+Shoes are for runs and walks, bikes for rides, by the rules of the [desktop app](../docs/ui/user-settings.md#shoes-and-bikes).
+You choose them on the screen of an activity; none is suggested. Their kilometres are those of all activities they were
+chosen for. What is no longer **In use** keeps them, but is only offered where it was chosen. A swim or another sport is
+not asked for shoes, unless the Mac has some for it. The weight of a bike is only a note: the power is calculated with
+[8 kg](../docs/metrics/activity-data.md), as on the Mac.
+
 ### Language
 The app is in the language of the iPhone, or in English if that is not French or German. **Language** opens the
 settings of iOS at those of the app, where another one can be chosen for it alone; iOS offers that once the iPhone
-has more than one language. **Shoes and bikes** above it has no function yet and does not say how many there are.
+has more than one language.
 
 The words are those of the [list of terms](../docs/i18n/terms.md). Every text in `lib/texts.dart` has all three
 languages as required arguments, so without a translation the app cannot be built. Numbers, dates and plurals go
@@ -285,8 +292,14 @@ turn it on.
 - A maximum heart rate that is not above the resting one is never made of two sides: then both heart
   rates come from the same one.
 - Turned off or disconnected, both keep what they have. After that it begins as the first time.
-- Name, height, your own VO2max, shoes and bikes stay on the Mac. If RunningMate there is too old to
+- Name, height and your own VO2max stay on the Mac. If RunningMate there is too old to
   match details, the activities are exchanged all the same.
+
+### Shoes and bikes on both
+[Shoes and bikes](#shoes-and-bikes) are exchanged in both directions, and what you chose for each activity
+([ADR-0015](../docs/adr/0015-sync-in-both-directions.md)). The later change wins. Those of the same name are one, a
+choice for an activity the Mac does not have waits here, and deleted ones are gone on both. A change is sent at once if
+the Mac is within reach.
 
 ### Goals
 Your [goals](../docs/ui/goals.md#on-the-iphone) are set, changed and deleted here by the rules of the desktop app, with or
