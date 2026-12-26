@@ -1,6 +1,6 @@
 # Implementierungsplan: Design der iPhone-App
 
-Stand: 25.12.2026. Arbeitsbranch: `feature/mobile-app-design`. Geprüft gegen `main` (90521c8), `origin/preview/companion` (391f71a) und `fix/ai-coach` (2a20254).
+Stand: 26.12.2026. Arbeitsbranch: `feature/mobile-app-design`. Geprüft gegen `main` (90521c8), `origin/preview/companion` (391f71a) und `fix/ai-coach` (2a20254); die Phasen 8 bis 13 gegen `agent/stand` (71dca46).
 
 ## 1. Was in diesem Ordner liegt
 
@@ -25,12 +25,27 @@ Stand: 25.12.2026. Arbeitsbranch: `feature/mobile-app-design`. Geprüft gegen `m
 | 12 | Tageswerte Woche | neu |
 | 13 | Tageswerte Monat | neu |
 | 14 | Trends | neu; Einstieg über „Trend anzeigen“ in 13 |
-| 15 | Ziele | neu; Einstieg über „Alle zeigen“ in 12 und 13 |
-| 16 | Einstellungen | neu; Einstieg oben rechts in 06. `16b` zeigt das Eingabeblatt |
+| 15 | Ziele | neu; Einstieg über 21 und „Alle zeigen“ in 11 bis 13 |
+| 16 | Einstellungen | neu; Einstieg über 21. `16b` zeigt das Eingabeblatt |
 | 17 | Einstellungen ohne Angaben | Zustand von 16 |
 | 18 | Herzfrequenzzonen | neu; Einstieg über 16 |
 | 19 | Herzfrequenzzonen ohne Maximalpuls | Zustand von 18 |
 | 20 | Angaben abgleichen | neu; erscheint beim Koppeln, wenn sich Angaben unterscheiden |
+| 21 | Mehr | neu; vierter Eintrag der Navileiste |
+| 22 | Training | neu; Einstieg über 21. `22b` zeigt die Rückfrage beim Löschen |
+| 23 | Training ohne Plan | Zustand von 22 |
+| 24 | Neuer Trainingsplan | neu, drei Schritte: `24`, `24b`, `24c` |
+| 25 | Einheit | neu; geplante Einheit bearbeiten |
+| 26 | Einheit mit Lauf | Zustand von 25 mit Bewertung und zugeordnetem Lauf |
+| 27 | Neues Ziel | neu; Einstieg über das Plus in 15. `27b` zeigt ein ausgefülltes Beispiel |
+| 28 | Ziel bearbeiten | neu; Einstieg über „Bearbeiten“ in 15 |
+| 29 | Strecken | neu; Einstieg über 21 |
+| 30 | Abschnitt | neu; Einstieg über 29 und 04 |
+| 31 | Strecken ohne Mac | Zustand von 29 |
+| 32 | Schuhe und Räder | neu; Einstieg über 16. `32b` zeigt das Eingabeblatt |
+| 33 | Ziele ohne Ziel | Zustand von 15 |
+
+Am 26.12.2026 geändert: 01 bis 06, 11 bis 13, 15, 16 und 17. `04b` zeigt die Auswahl der Schuhe.
 
 Alle Werte in den Entwürfen sind Beispieldaten.
 
@@ -41,6 +56,8 @@ Alle Werte in den Entwürfen sind Beispieldaten.
 - Die ADRs 0001 bis 0008 liegen nur auf `fix/ai-coach` und sind alle „proposed“. Vor dem ersten neuen ADR müssen sie auf diesen Branch, sonst beginnt die Nummerierung wieder bei 0001.
 - Ein Push auf `main`, der `mobile/**` berührt, lädt automatisch einen Build zu TestFlight hoch. Bis zur Freigabe bleibt die Arbeit deshalb im Feature-Branch.
 - Bei Pull Requests laufen für `mobile/` keine Tests; `app.yml` prüft nur `app/**`.
+
+- **Stand am 26.12.2026:** Auf `agent/stand` sind laut Commits die Phasen bis 7b weitgehend umgesetzt, darunter Karte, Garmin, Strava-Export, Kopplung, Angaben und Ziele. Die Phasen 8 bis 13 bauen darauf auf. Geprüft sind nur die Stellen, die sie betreffen.
 
 ## 3. Entscheidungen
 
@@ -53,19 +70,24 @@ Alle Werte in den Entwürfen sind Beispieldaten.
 - **Garmin:** Anmeldung mit dem eigenen Garmin-Konto über Garmins Anmeldeseite, Import und Export, ohne eigenen Server. So arbeitet auch RunGap.
 - **Strava:** zuerst mit deinen Zugangsdaten, für andere mit einem kleinen Server, der nur die Anmeldung abwickelt.
 - **Weitere Anbieter** kommen dazu. Garmin und Strava sind die ersten zwei, keine Sonderfälle.
-
 - **Tageswerte** (25.12.2026): Tag, Woche und Monat wie bei den Aktivitäten. Statt Ringen zeigt der Tag einen Tagesverlauf von 0 bis 24 Uhr.
 - **Einstellungen** (25.12.2026): Geburtstag, Geschlecht, Gewicht und Herzfrequenzzonen. Alle Angaben sind und bleiben freiwillig. Mit der Desktop-App werden sie nur abgeglichen, wenn sie benutzt wird.
+- **Navileiste** (26.12.2026): vier Einträge. Der vierte heißt „Mehr“ und führt zu Zielen, Training, Strecken und Einstellungen.
+- **Sprachen** (26.12.2026): Englisch, Französisch und Deutsch, auf dem iPhone und am Desktop. Weitere können folgen.
+- **Ziele** (26.12.2026): auch auf dem iPhone anlegen, ändern und löschen. Erreichte Ziele stehen bei Aktivitäten und Tageswerten, jeweils im passenden Zeitraum. Die App gibt nie ein Ziel vor: Jedes legst du selbst an, mit eigenem Wert und Zeitraum.
+- **Schritte** (26.12.2026) sind eine Zielart wie Distanz oder Zeit, kein festes Tagesziel. Die 10.000 in den Entwürfen sind nur ein Beispiel. Das ersetzt die Entscheidung O5 vom 25.12.2026; der Eintrag in `DECISIONS.md` muss angepasst werden.
+- **Training** (26.12.2026): wird mit dem Mac abgeglichen und ist in der App pflegbar. Es erscheint nur bei Aktivitäten, nicht bei Tageswerten.
+- **Strecken** (26.12.2026): Abschnitte pflegst du nur am Mac. Die App zeigt sie an und kennzeichnet sie in der Aktivität.
+- **Schuhe und Räder** (26.12.2026): unter Einstellungen pflegbar, je Aktivität auswählbar.
 
 ### Offen
 
 | | Frage | Empfehlung | Nötig vor |
 |---|---|---|---|
 | O1 | Welche Anbieter kommen nach Garmin und Strava? | Die, die du oder deine Tester nutzen | Phase 5b |
-| O2 | Woher kommen die Kartendaten? | OpenStreetMap als Vektorkacheln, zum Beispiel über OpenFreeMap | Phase 3c |
-| O3 | Rust-Code teilen oder in Dart nachbauen? | Teilen | Phase 4 |
-| O4 | Wie koppeln iPhone und Mac? | Direkt im WLAN mit Code wie in Screen 08 | Phase 7 |
-| O5 | Soll es ein Schrittziel geben? Die Desktop-App kennt nur Distanz, Dauer, Höhenmeter und Anzahl. | Erst einmal nicht; der Vergleich mit dem üblichen Wert reicht | Phase 7b |
+| O6 | Wie zeigt der Mac den Stand eines Ziels für Schritte? Er kennt keine Schritte. | Das iPhone schickt die Schritte je Tag mit, nur solange du ein solches Ziel hast | Phase 10 |
+
+O2 bis O4 sind seit dem 25.12.2026 in `DECISIONS.md` entschieden: Kartendaten über OpenFreeMap, Formeln in Dart statt geteiltem Rust-Code, Kopplung direkt im WLAN. Wo die Phasen 4 bis 7 noch vom gemeinsamen Kern sprechen, gilt `DECISIONS.md`.
 
 ### Zu O1: Aufbau für beliebig viele Anbieter
 
@@ -149,6 +171,14 @@ Quelle ist `app/src/index.css`. Werte, die dort nicht stehen, sind mit * markier
 | Tageswerte: Schlaf* | `#DDD0E1` | `#3D2B45` |
 | Tageswerte: üblicher Bereich* | `#E3CFDD` | `#4A2D25` |
 | Tageswerte: übliche Schritte* | `#E6E6E6` | `#343434` |
+| Bewertung: wie geplant* | `#05966A` | `#34D39A` |
+| Bewertung: teilweise* | `#B4530A` | `#FBBF25` |
+| Bewertung: härter* | `#C2410D` | `#FB923D` |
+| Bewertung: leichter* | `#0284C8` | `#38BDF9` |
+| Bewertung: verpasst, ausgelassen | `#737373` | `#A1A1A1` |
+| Zeichen auf Bewertung* | `#FFFFFF` | `#171717` |
+| Abschnitt auf der Karte | `#F37651` | `#FDE3D3` |
+| Pokal Gold, Silber, Bronze* | `#B8860B`, `#8A8F98`, `#A9683A` | gleich |
 | Karte: Grund* | `#EFECF0` | `#211D23` |
 | Karte: Grünfläche* | `#DFEADD` | `#1C2922` |
 | Karte: Wasser* | `#DFE8F0` | `#16232E` |
@@ -351,7 +381,7 @@ Voraussetzung: O4 entschieden.
 1. **ADR vorschlagen:** Verbindung im lokalen Netz.
 2. **Mac, Backend:** kleiner Dienst, nur aktiv, wenn die Kopplung eingeschaltet ist, per Bonjour auffindbar. ADR-0001 bleibt gewahrt.
 3. **Mac, Oberfläche:** neuer Eintrag „iPhone“ in `connectors-dialog.tsx` mit Codeeingabe und „Trennen“. Screen 08 setzt ihn voraus.
-4. **iPhone:** `Info.plist` braucht `NSLocalNetworkUsageDescription` und `NSBonjourServices`, auf Deutsch und Englisch.
+4. **iPhone:** `Info.plist` braucht `NSLocalNetworkUsageDescription` und `NSBonjourServices`, in allen Sprachen der App.
 5. **Abgleich in beide Richtungen:** Aktivitäten als TCX mit Quelle und ID, dazu Löschungen. Die persönlichen Angaben folgen mit Phase 7a. Haben beide dasselbe Garmin-Konto, erkennt der Kern die gleiche Garmin-ID.
 6. **Regel für Konflikte** festlegen: Titel am Mac geändert, Aktivität am iPhone gelöscht. Vorschlag: Die letzte Änderung gewinnt, Löschen schlägt Ändern.
 
@@ -382,13 +412,138 @@ Voraussetzung: Phase 7. Die Ziele entstehen am Mac (`docs/ui/goals.md`), das iPh
 2. **Berechnung aus dem gemeinsamen Kern:** Stand, Serie, frühere Zeiträume. Nicht in Dart nachbauen.
 3. **Anzeige:** Wochenziele in 12, Monatsziele in 13, alle in 15. Höchstens zwölf frühere Zeiträume als Balken, wie am Desktop.
 4. **Ohne gekoppelten Mac** entfällt der Abschnitt. Ziele auf dem iPhone anzulegen, ist ein späterer Schritt.
-5. **Schrittziel** nur, wenn O5 so entschieden wird. Es wäre auch am Desktop neu.
+5. **Pflegen auf dem iPhone und Ziele für Schritte** kommen mit Phase 10.
 
 **Fertig, wenn** jedes Ziel auf beiden Geräten denselben Stand und dieselbe Serie zeigt.
 
+### Phase 8: Drei Sprachen
+
+Zuerst, weil jede weitere Phase neue Texte bringt.
+
+1. **Texte:** `mobile/lib/texts.dart` kennt heute zwei Sprachen und unterscheidet sie mit `_german`; `_text(english, german)` kommt rund 435-mal vor. Vorschlag: Französisch als drittes Pflichtargument. So lässt sich die App nicht bauen, wenn eine Übersetzung fehlt. `sport_names.dart` genauso.
+2. **Auswahl:** Die App folgt der Sprache des iPhones, sonst Englisch. Die Zeile „Sprache“ in 16 öffnet die Einstellungen von iOS; dort lässt sich die Sprache je App wählen. Kein eigener Umschalter.
+3. **iOS:** `fr` in `CFBundleLocalizations` ergänzen, dazu `fr.lproj` mit den Begründungen für Apple Health, lokales Netzwerk und alle weiteren Freigaben.
+4. **Zahlen, Datum, Mehrzahl** über `intl`, nie von Hand. Im Französischen gehört die Null zur Einzahl („0 activité“), und vor Prozentzeichen und Doppelpunkt steht ein geschütztes Leerzeichen.
+5. **Keine zusammengesetzten Sätze** aus Einzelteilen. Zielnamen wie „3 Läufe pro Woche“ brauchen je Sprache eine eigene Vorlage.
+6. **Erzeugte Namen** von Zielen und Plänen nicht als Text speichern, wenn du keinen eigenen vergibst. Sonst steht auf einem französischen iPhone ein deutscher Name. Prüfen, was der Mac heute überträgt.
+7. **Begriffe** einmal festlegen, in einer Liste mit drei Spalten. Englisch und Deutsch kommen aus `en.json` und `de.json` der Desktop-App. Die französische Spalte prüfst du, bevor übersetzt wird.
+8. **Platz:** Französische Texte sind oft länger. Navileiste, Umschalter und Wertkacheln in allen drei Sprachen prüfen, auch auf dem schmalsten iPhone und mit großer Schrift.
+
+**Tests:** Vergleichsbilder der wichtigsten Screens in allen drei Sprachen, Zahlen und Datum je Sprache, Einzahl und Mehrzahl mit 0, 1 und 2.
+
+**Fertig, wenn** die App in jeder der drei Sprachen vollständig ist und nirgends ein Text in einer anderen Sprache steht.
+
+### Phase 8b: Französisch am Desktop
+
+Unabhängig vom iPhone. Der Desktop ist darauf vorbereitet: Die Einstellung kennt `fr` schon, zeigt aber mangels Übersetzung Englisch.
+
+1. **`fr.json`** neben `de.json`, mit allen rund 970 Texten, und in `i18n/index.ts` eintragen. Die Schlüssel sind die englischen Texte.
+2. **Mehrzahl** nach den Regeln des Französischen, auch für große Zahlen (`_one`, `_many`, `_other`).
+3. **`i18n.test.ts`** prüft heute nur Deutsch. Dieselbe Prüfung für Französisch, sonst fallen fehlende Texte unbemerkt auf Englisch zurück.
+4. **Menü** (`menu.rs`) kennt nur Deutsch und Englisch: dritte Fassung ergänzen.
+5. **KI-Texte:** `ai.rs` kennt Französisch schon. Nur prüfen, ob das Modell brauchbar darin schreibt.
+6. **Einstellung „Sprache“** zeigt Français als vollwertige Wahl; den Hinweis auf Englisch in `docs/ui/settings.md` entfernen.
+7. **Gleiche Begriffe** wie auf dem iPhone, aus der Liste in Phase 8.
+
+**Fertig, wenn** jede Seite, das Menü und alle Meldungen auf Französisch erscheinen und der Test keinen fehlenden Text findet.
+
+### Phase 9: Navileiste und „Mehr“ (Screen 21)
+
+1. **Vier Einträge:** Aktivitäten, Tageswerte, Verbindungen, Mehr.
+2. **„Mehr“** führt zu Zielen, Training, Strecken und Einstellungen. Unter jedem Punkt steht der aktuelle Stand in einer Zeile.
+3. **Einstellungen** ziehen von Verbindungen hierher; das Symbol oben rechts in 06 entfällt.
+4. **Zurück** führt immer dorthin, woher du kamst. Die Entwürfe zeigen nur den Weg über „Mehr“.
+5. Punkte, deren Phase noch fehlt, erscheinen erst mit ihr.
+
+**Fertig, wenn** alle vorhandenen Screens erreichbar sind und jeder Reiter seine Position behält.
+
+### Phase 10: Ziele pflegen und anzeigen (Screens 15, 27, 28)
+
+Ersetzt aus Phase 7b „nur vom Mac zum iPhone“.
+
+1. **Anlegen, ändern, löschen** mit denselben Regeln wie am Desktop (`GoalSpec`, `docs/ui/goals.md`): Distanz, Zeit, Höhenmeter, Anzahl; alle zusammen oder in einer Aktivität; Zeitlimit; Zeitraum; Wiederholen; Start und Ende. Oben steht laufend, wie das Ziel heißt. Vor dem Löschen fragt die App nach.
+   - **Keine Vorgaben:** „Neues Ziel“ (27) beginnt leer. Erst die Zielart, dann Wert und Zeitraum; der Knopf ist aktiv, wenn alles angegeben ist. Kein vorgeschlagener Wert, auch nicht bei Schritten. Tippen auf den Wert öffnet die Tastatur.
+   - **Ohne Ziele** zeigt 15 den Zustand 33. In 01 bis 03 und 11 bis 13 entfällt der Abschnitt.
+2. **Tag als Zeitraum** braucht nichts Neues: Es ist „Anzahl Tage“ mit 1 und Wiederholung.
+3. **Schritte** sind eine neue Zielart auf beiden Geräten. Sie kennt keine Sportart und nur Tag, Woche und Monat. Ein Ziel für Schritte setzt keinen Stern an eine Aktivität. Zum Stand am Mac siehe O6.
+4. **Wo ein Ziel erscheint:**
+
+| Zeitraum des Ziels | Aktivitäten, nur wenn erreicht | Tageswerte, auch unterwegs |
+|---|---|---|
+| Tag | Tag (03) | Tag (11) |
+| Woche | Woche (02) | Woche (12) |
+| Monat | Monat (01) | Monat (13) |
+| Jahr, mehrere Tage, ohne Zeitraum | nur Stern an der Aktivität | nur in 15 |
+
+5. **Stern:** Bei einem Ziel in einer Aktivität bekommt ihn jede, die es erreicht. Bei einer Summe bekommt ihn die Aktivität, mit der sie voll wurde. In 04 steht dazu, welches Ziel es war.
+6. **Abgleich in beide Richtungen:** Jedes Ziel braucht eine Kennung, die auf beiden Geräten gleich ist, und den Zeitpunkt der letzten Änderung. Gelöschte Ziele werden gemerkt. Es gilt dieselbe Regel wie bei Aktivitäten: Die letzte Änderung gewinnt, Löschen schlägt Ändern.
+7. **Ohne Mac** funktionieren Ziele vollständig.
+8. **Ältere Version auf der Gegenseite:** Ein Ziel mit unbekannter Art wird übersprungen und bleibt erhalten. Heute bricht `goals.dart` bei unbekannten Werten ab.
+
+**Tests:** Beispiele aus den Rust-Tests in `db/goals.rs`, Ziel auf beiden Geräten geändert, auf einem gelöscht, Schritte an Tagen mit Zeitumstellung, Ziel ohne passende Aktivität.
+
+**Fertig, wenn** ein auf dem iPhone angelegtes Ziel am Mac denselben Stand zeigt und umgekehrt.
+
+### Phase 11: Training (Screens 22 bis 26, dazu 01 bis 04)
+
+Regeln wie in `docs/ui/training.md`. Pläne gibt es nur fürs Laufen. Der KI-Coach bleibt am Mac.
+
+**11a: Anzeigen und bewerten**
+
+1. **Abgleich** von Plänen und Einheiten, wie bei den Zielen mit gemeinsamer Kennung und Änderungszeit je Einheit. Ein gelöschter Plan nimmt seine Einheiten mit. Welcher Lauf zu welcher Einheit gehört, wird nicht übertragen, sondern auf beiden Geräten gleich berechnet. Nur deine eigene Zuordnung wird übertragen, mit Quelle und ID der Aktivität.
+2. **Zuordnen und bewerten** in Dart nachbauen (`training/matching.rs`): gleicher Tag zuerst, dann ein Tag davor oder danach. Bewertung: wie geplant, teilweise, härter, leichter, verpasst, ausgelassen.
+3. **Kalender (01, 02) und Tagesband (03, 04):** Geplante Einheiten haben einen gestrichelten Ring. Gelaufene tragen ihr Zeichen am Tag des Laufs, verpasste am geplanten Tag. Jede Bewertung hat ein eigenes Zeichen, nicht nur eine Farbe. Tage mit geplanter Einheit lassen sich antippen, auch in der Zukunft.
+4. **Woche (02)** zeigt die Einheiten der Woche, **Tag (03)** die des Tages.
+5. **Aktivität (04):** eigener Abschnitt „Training“. Passt der Lauf, genügt eine Zeile. Weicht er ab, stehen geplante und gelaufene Werte nebeneinander und darunter, woran es lag. Bei Läufen ohne Einheit entfällt der Abschnitt.
+6. **Training (22):** Plan mit Phasen, Stand und Tempi, darunter die Wochen zum Blättern. Bei mehreren Plänen wählt eine Zeile oben den Plan; das ist noch nicht gestaltet.
+7. **Tageswerte** zeigen kein Training.
+
+**11b: Pflegen**
+
+1. **Einheit (25, 26):** Art, Datum, Distanz, Tempo, Aufbau, Notiz; auslassen, löschen, anderen Lauf zuordnen. Geänderte Einheiten bleiben beim Anpassen des Plans, wie sie sind.
+2. **Neuer Plan (24)** in drei Schritten wie am Desktop. Dafür müssen `generator.rs`, `baseline.rs` und `paces.rs` in Dart nachgebaut werden. Das ist der größte Teil dieser Phase.
+3. **Hinweise** des Desktops übernehmen: Plan zu kurz, wenig gelaufen, zu wenige Läufe für Tempi, Zielzeit sehr ehrgeizig. Sie sind noch nicht gestaltet.
+4. **Plan anpassen, umbenennen, archivieren, löschen.** Läufe und Ziele bleiben beim Löschen.
+5. **Auch als Ziel anlegen** nutzt Phase 10 und ist anfangs aus. Auch die Zielzeit ist anfangs leer; die 45:00 im Entwurf sind ein Beispiel.
+
+**Tests:** dieselben Beispiele wie die Rust-Tests von Generator, Tempi und Zuordnung; zwei Läufe an einem Tag, Lauf einen Tag später, Lauf gelöscht, Einheit auf beiden Geräten geändert, Plan über den Jahreswechsel.
+
+**Fertig, wenn** beide Geräte aus denselben Läufen denselben Plan bauen und jede Einheit gleich bewerten.
+
+### Phase 12: Strecken (Screens 29 bis 31, dazu 04 und 05)
+
+Am Desktop heißen Abschnitte „Segmente“. In der App heißt der Bereich „Strecken“, ein einzelner Eintrag „Abschnitt“.
+
+1. **Nur vom Mac zum iPhone:** Abschnitte mit Verlauf, Kennzahlen und allen Versuchen (`route_segments`, `segment_efforts`). Das iPhone sucht nicht selbst nach Durchgängen.
+2. **Neue Läufe** bekommen ihre Abschnitte deshalb erst, nachdem der Mac sie erhalten und durchsucht hat, also spätestens beim nächsten Abgleich. Bis dahin entfällt der Block in 04.
+3. **Aktivität (04):** Die Abschnitte sind auf der Karte farbig und nummeriert. Darunter stehen Name, Zeit und Platz, für die ersten drei ein Pokal. In 05 liegen sie als Schatten unter der Strecke, weil deren Farbe schon Tempo, Puls oder Höhe zeigt.
+4. **Abschnitt (30):** Karte, Höhenprofil, Verlauf der Zeiten und Rangliste. Eine Zeile der Rangliste öffnet die Aktivität. Am Abschnitt selbst lässt sich nichts ändern.
+5. **Ohne Mac** steht in 29 der Hinweis aus 31. Nach dem Trennen bleiben die Abschnitte stehen, mit dem Datum des letzten Abgleichs.
+
+**Tests:** Abschnitt mehrfach in einer Aktivität, Abschnitt am Mac gelöscht oder umbenannt, Aktivität gelöscht, Aktivität nur am Mac vorhanden.
+
+**Fertig, wenn** Zeiten und Plätze auf beiden Geräten gleich sind.
+
+### Phase 13: Schuhe und Räder (Screen 32, dazu 04 und 16)
+
+1. **Pflegen** wie am Desktop: Name, bei Rädern freiwillig das Gewicht, „In Gebrauch“. Was nicht mehr in Gebrauch ist, behält seine Kilometer und wird bei neuen Aktivitäten nicht angeboten.
+2. **Auswählen in 04:** Schuhe bei Laufen und Gehen, Räder beim Radfahren. Neue Aktivitäten haben keine Angabe.
+3. **Kilometer** ergeben sich aus den Aktivitäten und werden nicht übertragen.
+4. **Abgleich in beide Richtungen,** auch der Auswahl je Aktivität. Bisher bleibt die Ausrüstung am Mac; das ändert sich. Wechselt eine Aktivität zwischen Rad und Laufen, entfällt die Auswahl wie bisher.
+5. **Erstes Abgleichen:** Gleicher Name und gleiche Art gelten als derselbe Eintrag, damit nichts doppelt erscheint.
+6. **Gewicht des Rads:** Prüfen, ob die Leistungsberechnung in `splits.dart` es übernehmen soll. Sie rechnet heute mit einem festen Wert.
+
+**Fertig, wenn** ein Wechsel der Schuhe auf dem iPhone am Mac die Kilometer verschiebt und umgekehrt.
+
+### Zu den Phasen 10, 11 und 13: Abgleich
+
+- **ADR-0009 anpassen.** Er legt fest, dass Ziele nur vom Mac kommen, und kennt weder Training noch Abschnitte noch Ausrüstung. Vor dem ersten Code über `/adr` vorschlagen.
+- **Eine gemeinsame Lösung** für Kennung, Änderungszeit und Gelöschtes statt drei verschiedener. Am Desktop sind das neue Migrationen am Ende von `MIGRATIONS`; heute haben Ziele, Pläne, Einheiten, Schuhe und Räder nur laufende Nummern, die auf jedem Gerät anders sind.
+- **Reihenfolge beim Abgleich:** zuerst Aktivitäten, dann Ausrüstung, Ziele, Training, zuletzt Abschnitte.
+
 ## 6. Für alle Phasen
 
-- **Texte** auf Deutsch und Englisch in `texts.dart`. Die Entwürfe zeigen nur Deutsch. Begriffe wie am Desktop (`de.json`): Verbindungen, Synchronisieren, Tempo, Höhenmeter.
+- **Texte** auf Englisch, Französisch und Deutsch in `texts.dart` (Phase 8). Die Entwürfe zeigen nur Deutsch. Begriffe wie am Desktop (`de.json`): Verbindungen, Synchronisieren, Tempo, Höhenmeter.
 - **Bezeichnung:** Die App sagt heute „Trainings“, der Entwurf und der Desktop „Aktivitäten“. Einheitlich auf „Aktivitäten“ umstellen.
 - **Große Schrift und VoiceOver:** Kalendertage und Diagramme brauchen Beschriftungen („24. Dezember, 2 Aktivitäten, neu“). Bei großer Schrift dürfen Wertkacheln umbrechen.
 - **Querformat** ist in `Info.plist` erlaubt, aber nicht gestaltet. Entweder sperren oder die Inhalte mittig begrenzen.
@@ -399,7 +554,10 @@ Voraussetzung: Phase 7. Die Ziele entstehen am Mac (`docs/ui/goals.md`), das iPh
 
 - „Was in Apple Health steht“
 - Tageswerte ohne Daten oder mit zu wenigen Messwerten
-- Ziele auf dem iPhone anlegen, Jahresziele und abgelaufene Ziele
+- Jahresziele, archivierte und abgelaufene Ziele
+- Training: mehrere Pläne, archivierte Pläne, Hinweise bei zu kurzen oder ehrgeizigen Plänen
+- Datumsauswahl für Ziele und Einheiten (die von iOS nehmen)
+- Die Screens auf Englisch und Französisch
 - Verbindungen ohne gekoppelten Mac (der Entwurf stellt ihn nach oben) und ohne Konto
 - Anmeldung bei Garmin, Eingabe der Strava-Zugangsdaten
 - Verbundener Anbieter: Einstellungen, letzter Abgleich, Fehler, Abmelden
@@ -418,5 +576,9 @@ Voraussetzung: Phase 7. Die Ziele entstehen am Mac (`docs/ui/goals.md`), das iPh
 4. **Phase 5b:** Strava, danach weitere Anbieter. Kann neben Phase 6 und 7 laufen.
 5. **Phase 5c und 6:** Einstellungen, danach vollständige Auswertung.
 6. **Phase 7, 7a und 7b:** Abgleich mit dem Mac, danach Angaben und Ziele.
+7. **Phase 8 und 9:** Sprachen, dann Navileiste. Ohne Änderung am Desktop. **Phase 8b** kann jederzeit nebenher laufen.
+8. **Phase 10:** Ziele. Mit ihr entsteht der Abgleich, den die folgenden Phasen nutzen.
+9. **Phase 13 und 12:** Schuhe und Räder, danach Strecken. Beide sind klein und voneinander unabhängig.
+10. **Phase 11a, dann 11b:** Training. Größte Phase, deshalb zuletzt.
 
 Bis Phase 5 zeigt der Tab „Verbindungen“ nur Apple Health und den Weg zu „Was in Apple Health steht“.
