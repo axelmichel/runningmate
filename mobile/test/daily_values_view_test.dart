@@ -145,7 +145,7 @@ void main() {
       expect(texts(tester, card), containsAll(['12,669', 'usual until now']));
       expect(
         spoken(tester),
-        '12,669 Steps, Everyday 640, Training 12,029, Sleep 7 h 23 min, '
+        '12,669 steps, Everyday 640, Training 12,029, Sleep 7 h 23 min, '
         'Running 8:30\u202fAM to 9:30\u202fAM',
       );
       final painter = chart(tester);
@@ -257,7 +257,7 @@ void main() {
       );
       expect(texts(tester, card), contains('12,669'));
       // Not called everyday, as that is not known.
-      expect(spoken(tester), startsWith('12,669 Steps, Sleep'));
+      expect(spoken(tester), startsWith('12,669 steps, Sleep'));
       expect(find.text('Everyday'), findsNothing);
     });
 
@@ -368,13 +368,13 @@ void main() {
       expect(tester.getSize(training).height, closeTo(0.6 * 120, 0.5));
       expect(
         find.bySemanticsLabel(
-          'Monday, May 20, 10,000 Steps, Everyday 4,000, Training 6,000',
+          'Monday, May 20, 10,000 steps, Everyday 4,000, Training 6,000',
         ),
         findsOneWidget,
       );
       expect(
         find.bySemanticsLabel(
-          'Thursday, May 23, today, 1,500 Steps, Everyday 1,500, Training 0',
+          'Thursday, May 23, today, 1,500 steps, Everyday 1,500, Training 0',
         ),
         findsOneWidget,
       );
@@ -400,7 +400,7 @@ void main() {
       expect(color(), AppColors.light.usualSteps);
       expect(find.textContaining('could not be read'), findsOneWidget);
       expect(
-        find.bySemanticsLabel('Monday, May 20, 10,000 Steps'),
+        find.bySemanticsLabel('Monday, May 20, 10,000 steps'),
         findsOneWidget,
       );
       health.stepsError = null;
@@ -427,7 +427,7 @@ void main() {
       await tap(tester, find.byTooltip('Previous week'));
       expect(
         find.bySemanticsLabel(
-          'Tuesday, May 14, 3,000 Steps, Everyday 0, Training 3,000',
+          'Tuesday, May 14, 3,000 steps, Everyday 0, Training 3,000',
         ),
         findsOneWidget,
       );

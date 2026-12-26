@@ -50,7 +50,7 @@ class MonthCalendar extends StatelessWidget {
     final texts = Texts.of(context);
     final theme = Theme.of(context).textTheme;
     return PeriodCard(
-      title: texts.month(month.start),
+      title: texts.monthTitle(month.start),
       previousLabel: texts.previousMonth,
       nextLabel: texts.nextMonth,
       onPrevious: onPrevious,

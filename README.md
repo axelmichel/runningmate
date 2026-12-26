@@ -46,7 +46,7 @@ The documentation can be found [here](https://axelmichel.github.io/runningmate).
   and the figures placed freely.
 - Photos and videos per activity, picked from the Photos library on macOS, dropped onto the app or
   linked from disk; copied photos are scaled down to a size you choose to save space.
-- English and German.
+- English and German; the iPhone app also in French.
 
 ## Installation
 Download the latest release from the

@@ -523,7 +523,7 @@ void main() {
       health.allWorkouts = [workout('a', DateTime(2030, 12, 31, 9))];
       await open(tester, view: 'Day');
       await tap(tester, stripDay(31));
-      expect(inTimeline('Tue, Dec 31 2030'), findsOneWidget);
+      expect(inTimeline('Tue, Dec 31, 2030'), findsOneWidget);
     });
 
     testWidgets('keeps a route when scrolled away and reads it again after '

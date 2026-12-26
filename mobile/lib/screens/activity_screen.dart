@@ -177,7 +177,9 @@ class _ActivityScreenState extends State<ActivityScreen> {
               child: DefaultTextStyle.merge(
                 style: theme.textTheme.titleSmall,
                 child: ScreenTitle(
-                  texts.month(_shownWeek == _weekOf(_day) ? _day : _shownWeek),
+                  texts.monthTitle(
+                    _shownWeek == _weekOf(_day) ? _day : _shownWeek,
+                  ),
                 ),
               ),
             ),

@@ -181,6 +181,12 @@ void main() {
         'Your sign-in details go only to Garmin.',
       ),
       (
+        'French',
+        [const Locale('fr', 'CA')],
+        'Se connecter à Garmin Connect',
+        'Tes identifiants ne sont envoyés qu’à Garmin.',
+      ),
+      (
         'German',
         [const Locale('de', 'DE')],
         'Bei Garmin Connect anmelden',
@@ -188,13 +194,13 @@ void main() {
       ),
       (
         'German as the second language',
-        [const Locale('fr'), const Locale('de')],
+        [const Locale('es'), const Locale('de')],
         'Bei Garmin Connect anmelden',
         'Deine Anmeldedaten gehen nur an Garmin.',
       ),
       (
         'another language',
-        [const Locale('fr')],
+        [const Locale('es')],
         'Sign in to Garmin Connect',
         'Your sign-in details go only to Garmin.',
       ),

@@ -160,7 +160,7 @@ class _Zone extends StatelessWidget {
             SizedBox(
               width: wide(42),
               child: fitted(
-                '${texts.number(share * 100)} %',
+                texts.percent(share),
                 strong,
                 Alignment.centerRight,
               ),

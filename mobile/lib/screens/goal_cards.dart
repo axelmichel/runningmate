@@ -180,7 +180,7 @@ class _Standing extends StatelessWidget {
               LineIcon(icon, size: 20, color: color),
               Expanded(
                 child: Text(
-                  goal.name,
+                  texts.goalName(goal),
                   style: text.titleSmall!.copyWith(
                     fontSize: 15,
                     height: 20 / 15,

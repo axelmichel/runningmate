@@ -97,7 +97,7 @@ class _MonthValuesState extends State<MonthValues> {
       spacing: AppSpacing.betweenCards,
       children: [
         PeriodCard(
-          title: texts.month(month.start),
+          title: texts.monthTitle(month.start),
           previousLabel: texts.previousMonth,
           nextLabel: texts.nextMonth,
           onPrevious: widget.onPrevious,

@@ -419,7 +419,7 @@ void main() {
       final zones = textsOf(tester, ZonesCard);
       expect(zones, startsWith('Heart rate zones|Average 150 bpm|Zone 5|'));
       expect(zones, contains('Zone 5|172–190|'));
-      expect(zones, contains('Zone 1|95–114|0:00|0 %'));
+      expect(zones, contains('Zone 1|95–114|0:00|0%'));
       final effect = textsOf(tester, EffectCard);
       expect(effect, startsWith('Training effect|Aerobic|'));
       expect(effect, contains('|Recovery time|'));
@@ -779,7 +779,7 @@ void main() {
       add();
       await open(tester, size: tall);
       for (final label in [
-        RegExp(r'^Zone 4\n153–171\n\d+:\d\d\n\d+ %$'),
+        RegExp(r'^Zone 4\n153–171\n\d+:\d\d\n\d+%$'),
         RegExp(r'^Aerobic: \d\.\d of 5, [A-Z]'),
         RegExp(r'^Effect score \d+ of 12$'),
         'Fitness and fatigue over 90 days',

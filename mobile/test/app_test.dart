@@ -558,7 +558,7 @@ void main() {
   });
 
   testWidgets('falls back to English for other languages', (tester) async {
-    await open(tester, language: 'fr');
+    await open(tester, language: 'es');
     expect(find.text('No activities found'), findsOneWidget);
   });
 }
