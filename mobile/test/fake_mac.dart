@@ -194,32 +194,106 @@ class FakeMac implements MacFinder, MacKeychain {
       matched: (value: value, changed: null),
   });
 
-  // Goals.
+  // What is kept on both.
 
-  /// All its goals, by their ID, and those that were deleted.
-  final goalEntries = <String, ({int changed, Map<String, dynamic> value})>{};
-  final deletedGoals = <String>{};
-  int _goalIds = 0;
+  /// All its entries, by their ID, and those that were deleted.
+  final _entries = {
+    for (final kind in EntryKind.values)
+      kind: <String, ({int changed, Map<String, dynamic> value})>{},
+  };
+  final _deletedEntries = {
+    for (final kind in EntryKind.values) kind: <String>{},
+  };
+  int _entryIds = 0;
+
+  Map<String, ({int changed, Map<String, dynamic> value})> entriesOf(
+    EntryKind kind,
+  ) => _entries[kind]!;
+  Set<String> deletedOf(EntryKind kind) => _deletedEntries[kind]!;
 
   /// Whether its app is older and only hands over its goals.
   bool knowsEntries = true;
 
-  /// Answers with this status to changes of the goal with the ID.
+  /// Answers with this status to changes of the entry with the ID, or of what an activity was done
+  /// with, by its [Origin.key].
   final refusesEntry = <String, int>{};
 
-  /// Someone sets a goal on the Mac, or changes the one with the [id]. Returns the ID.
-  String setGoal(Map<String, Object?> goal, {String? id, int? changed}) {
+  /// Someone sets an entry on the Mac, or changes the one with the [id]. Returns the ID.
+  String setEntry(
+    EntryKind kind,
+    Map<String, Object?> value, {
+    String? id,
+    int? changed,
+  }) {
     // Not the same as on another Mac.
-    final key = id ?? '${certificate.first}-${++_goalIds}';
-    goalEntries[key] = (changed: changed ?? seconds, value: {...goal});
+    final key = id ?? '${certificate.first}-${++_entryIds}';
+    entriesOf(kind)[key] = (changed: changed ?? seconds, value: {...value});
     return key;
   }
 
-  /// Someone deletes a goal on the Mac.
-  void deleteGoal(String id) {
-    goalEntries.remove(id);
-    deletedGoals.add(id);
+  /// Someone deletes an entry on the Mac. Of shoes and bikes the activities have none then; that is
+  /// no choice, as in the desktop app (`db/gear.rs`).
+  void deleteEntry(EntryKind kind, String id) {
+    entriesOf(kind).remove(id);
+    deletedOf(kind).add(id);
+    for (final MapEntry(:key, value: (:gear, :changed)) in [
+      ...chosen.entries,
+    ]) {
+      if (gear == id) chosen[key] = (gear: null, changed: changed);
+    }
   }
+
+  // Shoes and bikes.
+
+  /// What was chosen for its activities, by the [Origin.key] of the first of their origins.
+  final chosen = <String, ({String? gear, int changed})>{};
+
+  /// Answers with this status when it is asked for [chosen].
+  int? refusesChoices;
+
+  /// Someone adds shoes or a bike on the Mac, or changes those with the [id]. Returns the ID.
+  String setGear(
+    EntryKind kind,
+    String name, {
+    double? weight,
+    bool isInUse = true,
+    String? id,
+    int? changed,
+  }) => setEntry(
+    kind,
+    {'name': name, 'weight': weight, 'inUse': isInUse},
+    id: id,
+    changed: changed,
+  );
+
+  /// Someone chooses on the Mac what the activity was done with.
+  void choose(String activity, String? gear, {int? changed}) =>
+      chosen[activity] = (gear: gear, changed: changed ?? seconds);
+
+  /// The kilometres of the shoes or the bike, counted as the desktop app does.
+  double kilometersOf(String gear) => [
+    0.0,
+    for (final activity in activities)
+      if (chosen[activity.origins.first.key]?.gear == gear)
+        (activity.distanceMeters ?? 0) / 1000,
+  ].reduce((a, b) => a + b);
+
+  /// The kind the activity can have been done with, as `equipment_table` in the desktop app.
+  static EntryKind _gearOf(OnMac activity) =>
+      activity.sport == 'Biking' ? EntryKind.bikes : EntryKind.shoes;
+
+  // Goals.
+
+  Map<String, ({int changed, Map<String, dynamic> value})> get goalEntries =>
+      entriesOf(EntryKind.goals);
+  Set<String> get deletedGoals => deletedOf(EntryKind.goals);
+
+  /// Someone sets a goal on the Mac, or changes the one with the [id]. Returns the ID.
+  String setGoal(Map<String, Object?> goal, {String? id, int? changed}) =>
+      setEntry(EntryKind.goals, goal, id: id, changed: changed);
+
+  /// Someone deletes a goal on the Mac.
+  void deleteGoal(String id) => deleteEntry(EntryKind.goals, id);
 
   /// Those that are not archived, each made by [goalOnMac].
   List<Map<String, Object?>> get goals => [
@@ -323,6 +397,7 @@ class FakeMac implements MacFinder, MacKeychain {
   void remove(String key) {
     final activity = find(key)!;
     activities.remove(activity);
+    chosen.remove(activity.origins.first.key);
     for (final origin in activity.origins) {
       _deleted.add((origin, activity.start, seconds));
     }
@@ -343,7 +418,14 @@ class FakeMac implements MacFinder, MacKeychain {
       }
       known
         ..tcx = tcx
-        ..changed = changed;
+        ..changed = changed
+        ..sport = RegExp('Sport="(.+?)"').firstMatch(tcx)![1]!;
+      // The gear of another sport goes; that is no choice.
+      final (:gear, changed: chosenAt) =
+          chosen[origin.key] ?? (gear: null, changed: 0);
+      if (gear != null && !entriesOf(_gearOf(known)).containsKey(gear)) {
+        chosen[origin.key] = (gear: null, changed: chosenAt);
+      }
       return (answer: MacAnswer.replaced, kept: null);
     }
     String? tag(String name) =>
@@ -532,44 +614,85 @@ class _Link implements MacLink {
     return _mac._goals;
   }
 
-  Future<void> _aboutEntries(String request) async {
-    await _asPaired(request);
+  Future<void> _aboutEntries(
+    String method,
+    EntryKind kind, [
+    String? id,
+  ]) async {
+    await _asPaired(
+      [method, ' entries/', kind.name, if (id != null) '/$id'].join(),
+    );
     if (!_mac.knowsEntries) throw const MacRefusal(404);
-    if (_mac.refusesGoals case final status?) throw MacRefusal(status);
+    if (_mac.refusesGoals case final status? when kind == EntryKind.goals) {
+      throw MacRefusal(status);
+    }
+    if (_mac.refusesEntry[id] case final status?) throw MacRefusal(status);
   }
 
   @override
   Future<MacEntries> entries(EntryKind kind) async {
-    await _aboutEntries('GET entries/${kind.name}');
+    await _aboutEntries('GET', kind);
     return (
       entries: [
         for (final MapEntry(key: id, value: (:changed, :value))
-            in _mac.goalEntries.entries)
+            in _mac.entriesOf(kind).entries)
           (id: id, changed: changed, value: value),
       ],
-      deleted: [..._mac.deletedGoals],
+      deleted: [..._mac.deletedOf(kind)],
     );
   }
 
   @override
   Future<void> sendEntry(EntryKind kind, Entry entry) async {
-    await _aboutEntries('PUT entries/${kind.name}/${entry.id}');
-    if (_mac.refusesEntry[entry.id] case final status?) {
-      throw MacRefusal(status);
-    }
+    await _aboutEntries('PUT', kind, entry.id);
     // As `db/synced.rs` does.
-    final current = _mac.goalEntries[entry.id]?.changed ?? -1;
-    if (_mac.deletedGoals.contains(entry.id) || current >= entry.changed) {
+    final current = _mac.entriesOf(kind)[entry.id]?.changed ?? -1;
+    if (_mac.deletedOf(kind).contains(entry.id) || current >= entry.changed) {
       return;
     }
-    _mac.setGoal(entry.value, id: entry.id, changed: entry.changed);
+    _mac.setEntry(kind, entry.value, id: entry.id, changed: entry.changed);
   }
 
   @override
   Future<void> deleteEntry(EntryKind kind, String id) async {
-    await _aboutEntries('DELETE entries/${kind.name}/$id');
-    if (_mac.refusesEntry[id] case final status?) throw MacRefusal(status);
-    _mac.deleteGoal(id);
+    await _aboutEntries('DELETE', kind, id);
+    _mac.deleteEntry(kind, id);
+  }
+
+  @override
+  Future<List<MacGearChoice>> gearChoices() async {
+    await _asPaired('GET gear');
+    if (!_mac.knowsEntries) throw const MacRefusal(404);
+    if (_mac.refusesChoices case final status?) throw MacRefusal(status);
+    return [
+      for (final MapEntry(:key, value: (:gear, :changed))
+          in _mac.chosen.entries)
+        (origin: Origin.of(key), gear: gear, changed: changed),
+    ];
+  }
+
+  @override
+  Future<void> sendGearChoice(MacGearChoice choice) async {
+    final (:origin, :gear, :changed) = choice;
+    await _asPaired('PUT gear/${origin.source}/${origin.id}');
+    if (_mac.refusesEntry[origin.key] case final status?) {
+      throw MacRefusal(status);
+    }
+    // Not one that only has a copy of it.
+    final key = origin.key;
+    final activity = _mac.find(key);
+    // Nor one that waits for its route.
+    if (activity?.origins.first.key != key ||
+        readTcx(activity!.tcx).route.isEmpty) {
+      throw const MacRefusal(404);
+    }
+    // As `db/gear.rs` does.
+    final kind = FakeMac._gearOf(activity);
+    if ((_mac.chosen[key]?.changed ?? -1) >= changed ||
+        gear != null && !_mac.entriesOf(kind).containsKey(gear)) {
+      return;
+    }
+    _mac.choose(key, gear, changed: changed);
   }
 
   @override

@@ -597,6 +597,9 @@ void main() {
       expect((await sync()).hasGoals, isTrue);
       expect(mac.requests, [
         startsWith('GET since'),
+        'GET entries/shoes',
+        'GET entries/bikes',
+        'GET gear',
         'GET entries/goals',
         'GET goals',
       ]);

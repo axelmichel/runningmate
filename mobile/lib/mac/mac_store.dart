@@ -166,6 +166,15 @@ class MacStore {
         _ => null,
       };
 
+  /// The id of the activity the Mac has under this [Origin.key]; null if there is none here.
+  static Future<String?> activityOf(
+    DatabaseExecutor database,
+    String key,
+  ) async => switch (await _row(database, key)) {
+    final row? => HealthStore.fromRow(row).id,
+    null => null,
+  };
+
   /// The activity the Mac knows as [origin], also if the iPhone has it from another source.
   Future<StoredCopy?> find(Origin origin) async =>
       switch (await _row(await _database, origin.key)) {

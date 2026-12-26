@@ -84,6 +84,10 @@ typedef MacProof = ({List<int> message, List<int> confirmation});
 /// time of its last change when that was asked.
 typedef DetailChange = ({Object? value, int? seen});
 
+/// What an activity on the Mac was done with: the ID of the shoes or the bike, null for none, and when
+/// that was chosen, in Unix seconds.
+typedef MacGearChoice = ({Origin origin, String? gear, int changed});
+
 /// The requests of ADR-0009 and ADR-0015. Each can throw [MacUnreachable] and [MacRefusal].
 abstract interface class MacLink {
   /// The SHA-256 of the Mac's certificate.
@@ -123,6 +127,12 @@ abstract interface class MacLink {
   /// The Mac keeps its own if that changed later, or was deleted.
   Future<void> sendEntry(EntryKind kind, Entry entry);
   Future<void> deleteEntry(EntryKind kind, String id);
+
+  /// What was chosen for the activities, shoes for some and a bike for others.
+  Future<List<MacGearChoice>> gearChoices();
+
+  /// The Mac keeps its own if that was chosen later, or if it cannot use this one.
+  Future<void> sendGearChoice(MacGearChoice choice);
 
   void close();
 }

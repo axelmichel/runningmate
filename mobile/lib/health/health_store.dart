@@ -40,7 +40,8 @@ typedef DayCourse = ({
 });
 
 /// What was read from Apple Health, in a database on the iPhone. `mac/mac_store.dart` keeps there
-/// what the paired Mac has, `mac/entry_store.dart` what is kept on both, `providers/provider_store.dart` what the providers have,
+/// what the paired Mac has, `mac/entry_store.dart` what is kept on both,
+/// `gear/gear_store.dart` what the activities were done with, `providers/provider_store.dart` what the providers have,
 /// `profile/profile_store.dart` what the user entered, `map/map_store.dart` the map.
 ///
 /// Apple Health answers with nothing both when there is nothing and when it may not be read.
@@ -59,7 +60,7 @@ class HealthStore {
         ),
       );
 
-  static const version = 10;
+  static const version = 11;
 
   final Future<Database> Function() _open;
   final DateTime Function() now;
@@ -123,7 +124,20 @@ class HealthStore {
         await _createMap(transaction);
         await _createProviders(transaction);
         await _createEntries(transaction);
+        await _createGear(transaction);
       });
+
+  /// Which shoes or bike an activity was done with, null for none, and when the user said so, see
+  /// `gear/gear_store.dart`.
+  static Future<void> _createGear(DatabaseExecutor database) =>
+      database.execute('''
+      CREATE TABLE activity_gear (
+        source TEXT NOT NULL,
+        id TEXT NOT NULL,
+        gear TEXT,
+        changed_s INTEGER NOT NULL,
+        PRIMARY KEY (source, id)
+      )''');
 
   /// What is kept on iPhone and Mac by the same rules, such as goals, and what was deleted of it,
   /// see `mac/entry_store.dart`. The value is JSON.
@@ -333,7 +347,8 @@ class HealthStore {
   /// Version 2 adds what the exchange with the Mac needs, version 3 the course of a day,
   /// version 4 the profile, version 5 the summaries, version 6 the goals of the Mac,
   /// version 7 the map, version 8 the providers, version 9 what is kept
-  /// on both, version 10 the climb in the summaries, which are made again. sqflite runs this in a transaction.
+  /// on both, version 10 the climb in the summaries, which are made again,
+  /// version 11 what the activities were done with. sqflite runs this in a transaction.
   static Future<void> upgrade(Database database, int from, int to) async {
     if (from < 2) await _addExchange(database);
     if (from < 3) await _createCourses(database);
@@ -344,6 +359,7 @@ class HealthStore {
     if (from < 8) await _createProviders(database);
     if (from < 9) await _createEntries(database);
     if (from >= 5 && from < 10) await database.delete('summaries');
+    if (from < 11) await _createGear(database);
   }
 
   static Future<void> _addExchange(Database database) async {
@@ -481,12 +497,23 @@ class HealthStore {
     null => null,
   };
 
-  /// From now on the activity [to] stands for what [from] did.
-  static void moveCopies(Batch batch, String from, String to) =>
-      batch.rawUpdate(
+  /// From now on the activity [to] stands for what [from] did. It was also done with the same shoes
+  /// or bike; of two choices the later one counts.
+  static void moveCopies(Batch batch, String from, String to) {
+    batch
+      ..rawUpdate(
         'UPDATE OR REPLACE copies SET source = ?, id = ? WHERE $isId',
         [...idArgs(to), ...idArgs(from)],
-      );
+      )
+      ..rawInsert(
+        'INSERT INTO activity_gear (source, id, gear, changed_s) '
+        'SELECT ?, ?, gear, changed_s FROM activity_gear WHERE $isId '
+        'ON CONFLICT (source, id) DO UPDATE SET gear = excluded.gear, '
+        'changed_s = excluded.changed_s WHERE excluded.changed_s > changed_s',
+        [...idArgs(to), ...idArgs(from)],
+      )
+      ..delete('activity_gear', where: isId, whereArgs: idArgs(from));
+  }
 
   /// Notes that the activity [of] is [origin], too, in the place of what was known of that.
   static void addCopy(
@@ -756,14 +783,15 @@ class HealthStore {
             whereArgs: idArgs(activity.id),
           );
         } else {
-          // The values are too different for the Mac to see that it is the same.
-          delete(batch, row, byMac: false);
           if (rewritten != null) {
             replace(activity, rewritten.id);
             takingOver.add(rewritten.id);
           } else {
             removed[activity.id] = null;
           }
+          // Also if it was rewritten: the values are too different for the Mac to see that it is the
+          // same.
+          delete(batch, row, byMac: false);
         }
       }
     }
@@ -957,6 +985,7 @@ class HealthStore {
     final activity = fromRow(row);
     batch
       ..delete('activities', where: isId, whereArgs: idArgs(activity.id))
+      ..delete('activity_gear', where: isId, whereArgs: idArgs(activity.id))
       ..insert('deleted', {
         'source': row['source'],
         'id': row['id'],

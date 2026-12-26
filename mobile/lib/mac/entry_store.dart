@@ -9,6 +9,8 @@ import '../health/health_store.dart';
 /// What is kept on both devices and exchanged by the same rules (ADR-0015), in the order in which
 /// it is exchanged: gear, goals, training. What refers to something else comes after it.
 enum EntryKind {
+  shoes(_isSameGear),
+  bikes(_isSameGear),
   goals(_isSameGoal);
 
   const EntryKind(this.isSame);
@@ -31,6 +33,12 @@ bool _isSameGoal(Map<String, dynamic> one, Map<String, dynamic> other) {
       ].every((field) => one[field] == other[field]) &&
       mapEquals(spec(one), spec(other));
 }
+
+bool _isSameGear(Map<String, dynamic> one, Map<String, dynamic> other) =>
+    switch ((one['name'], other['name'])) {
+      (final String one, final String other) => one.trim() == other.trim(),
+      _ => false,
+    };
 
 /// Something that is kept on both. [value] is what the user set, also if this version of the app
 /// does not know its kind; [changed] the last change in Unix seconds.
@@ -223,6 +231,13 @@ class EntryStore {
         {'id': theirs.id},
         where: _isEntry,
         whereArgs: [kind.name, same.id],
+      );
+      // The activities done with it, if it is a pair of shoes or a bike.
+      batch.update(
+        'activity_gear',
+        {'gear': theirs.id},
+        where: 'gear = ?',
+        whereArgs: [same.id],
       );
     }
 

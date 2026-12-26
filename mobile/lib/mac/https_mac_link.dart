@@ -306,6 +306,28 @@ class HttpsMacLink implements MacLink {
       _successful(_request('DELETE', ['entries', kind.name, id]));
 
   @override
+  Future<List<MacGearChoice>> gearChoices() async => _parsed(
+    await _successful(_request('GET', ['gear'])),
+    (json) => [
+      for (final item in (json['choices'] as List).cast<Map<String, dynamic>>())
+        (
+          origin: _origin(item),
+          gear: item['gear'] as String?,
+          changed: item['changed'] as int,
+        ),
+    ],
+  );
+
+  @override
+  Future<void> sendGearChoice(MacGearChoice choice) => _successful(
+    _request(
+      'PUT',
+      ['gear', choice.origin.source, choice.origin.id],
+      json: {'gear': choice.gear, 'changed': choice.changed},
+    ),
+  );
+
+  @override
   void close() {
     _isClosed = true;
     _client.close(force: true);

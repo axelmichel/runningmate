@@ -3,6 +3,9 @@ import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 
+import '../gear/gear_controller.dart';
+import '../gear/gear_store.dart';
+import '../gear/gear_sync.dart';
 import '../goals/goals_controller.dart';
 import '../health/health_controller.dart';
 import '../health/health_source.dart';
@@ -27,6 +30,7 @@ class SyncDone extends SyncOutcome {
     this.exchanged, {
     this.details = DetailsMatch.off,
     this.hasGoals = true,
+    this.hasGear = true,
   });
 
   final Exchanged exchanged;
@@ -35,6 +39,9 @@ class SyncDone extends SyncOutcome {
   /// Whether the goals are the same on both now, with the numbers of the Mac. Otherwise what is
   /// missing follows with the next exchange.
   final bool hasGoals;
+
+  /// The same for the shoes and bikes, and for what was done with them.
+  final bool hasGear;
 }
 
 /// How the last match of the details went.
@@ -68,7 +75,7 @@ class SyncFailed extends SyncOutcome {
   const SyncFailed();
 }
 
-/// Knows the paired Mac, exchanges activities and goals with it, and matches the details.
+/// Knows the paired Mac, exchanges activities, gear and goals with it, and matches the details.
 class MacController extends ChangeNotifier {
   MacController({
     required this.health,
@@ -80,8 +87,10 @@ class MacController extends ChangeNotifier {
     this._readAll,
   }) : _healthStore = healthStore,
        _store = MacStore(healthStore),
-       _entries = EntryStore(healthStore) {
+       _entries = EntryStore(healthStore),
+       _gear = GearStore(healthStore) {
     goals.addListener(notifyListeners);
+    gear.addListener(notifyListeners);
   }
 
   /// How long the Mac is looked for before it counts as not reached.
@@ -93,6 +102,7 @@ class MacController extends ChangeNotifier {
   final HealthStore _healthStore;
   final MacStore _store;
   final EntryStore _entries;
+  final GearStore _gear;
   final MacAccess access;
   final Background background;
 
@@ -109,6 +119,14 @@ class MacController extends ChangeNotifier {
 
   /// The goals, with or without a paired Mac. A change is exchanged at once, if it is within reach.
   late final goals = GoalsController(
+    health,
+    _healthStore,
+    isPaired: () => isPaired,
+    onEdited: () => unawaited(sync()),
+  );
+
+  /// The shoes and bikes, as [goals].
+  late final gear = GearController(
     health,
     _healthStore,
     isPaired: () => isPaired,
@@ -150,7 +168,7 @@ class MacController extends ChangeNotifier {
   Comparison? get comparison => _comparison;
   Comparison? _comparison;
 
-  /// Reads which Mac is paired, and the goals.
+  /// Reads which Mac is paired, and what is kept on both.
   Future<void> open() => _opening ??= () async {
     try {
       _mac = await access.keychain.read();
@@ -161,6 +179,7 @@ class MacController extends ChangeNotifier {
     }
     try {
       await goals.load();
+      await gear.load();
     } on Exception {
       _opening = null;
     }
@@ -225,10 +244,13 @@ class MacController extends ChangeNotifier {
         now: health.now,
         background: background,
       ).run();
+      // After the activities, as the choices are about them.
+      final hasGear = await _exchangeGear(link);
       // Last, as what was just exchanged counts.
       return SyncDone(
         exchanged,
         details: details,
+        hasGear: hasGear,
         hasGoals: await _exchangeGoals(link),
       );
     } finally {
@@ -238,6 +260,20 @@ class MacController extends ChangeNotifier {
       await health.reload();
     }
   });
+
+  /// Exchanges the shoes and bikes and what was done with them. Returns as [_exchangeGoals].
+  Future<bool> _exchangeGear(MacLink link) async {
+    var worked = false;
+    try {
+      worked = await exchangeGear(_entries, _gear, link);
+    } on MacUnreachable {
+      // What was exchanged until then is shown.
+    } on MacRefusal catch (refusal) {
+      if (refusal.notPaired) rethrow;
+    }
+    await gear.load();
+    return worked;
+  }
 
   /// Exchanges the goals and gets the numbers for them. Returns whether that worked; the activities
   /// are exchanged anyway.
@@ -414,6 +450,7 @@ class MacController extends ChangeNotifier {
   @override
   void dispose() {
     goals.dispose();
+    gear.dispose();
     super.dispose();
   }
 }

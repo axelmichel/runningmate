@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart';
 
+import 'gear/gear.dart';
 import 'goals/goal_draft.dart';
 import 'goals/goals.dart';
 import 'goals/mac_names.dart';
@@ -445,18 +446,25 @@ class Texts {
       exchanged: (sent: 0, received: 0, deleted: 0, failed: 0),
       :final details,
       :final hasGoals,
+      :final hasGear,
     ) =>
-      switch (_left(details, hasGoals: hasGoals)) {
+      switch (_left(details, hasGoals: hasGoals, hasGear: hasGear)) {
         [] => allSynced,
         final left => _capitalized(left.join(', ')),
       },
-    SyncDone(:final exchanged, :final details, :final hasGoals) => [
-      _sent(exchanged.sent),
-      _received(exchanged.received),
-      if (exchanged.deleted > 0) _deleted(exchanged.deleted),
-      if (exchanged.failed > 0) _failed(exchanged.failed),
-      ..._left(details, hasGoals: hasGoals),
-    ].join(', '),
+    SyncDone(
+      :final exchanged,
+      :final details,
+      :final hasGoals,
+      :final hasGear,
+    ) =>
+      [
+        _sent(exchanged.sent),
+        _received(exchanged.received),
+        if (exchanged.deleted > 0) _deleted(exchanged.deleted),
+        if (exchanged.failed > 0) _failed(exchanged.failed),
+        ..._left(details, hasGoals: hasGoals, hasGear: hasGear),
+      ].join(', '),
     MacNotReached() => macNotReached,
     DisconnectedByMac() => '$disconnectedByMac. $pairAgain',
     HealthNotRead() => readFailed,
@@ -522,8 +530,18 @@ class Texts {
   }
 
   /// What did not work beside the activities.
-  List<String> _left(DetailsMatch details, {required bool hasGoals}) => [
+  List<String> _left(
+    DetailsMatch details, {
+    required bool hasGoals,
+    required bool hasGear,
+  }) => [
     ?_detailsLeft(details),
+    if (!hasGear)
+      _text(
+        'your shoes and bikes were not updated',
+        'tes chaussures et vélos n’ont pas été mis à jour',
+        'deine Schuhe und Räder wurden nicht aktualisiert',
+      ),
     if (!hasGoals)
       _text(
         'your goals were not updated',
@@ -2736,6 +2754,147 @@ class Texts {
     'À choisir pour les activités',
     'Für Aktivitäten auswählen',
   );
+  String gearCount(int count) =>
+      count == 0 ? _text('None', 'Aucun', 'Keine') : number(count);
+  String gearKind(GearKind kind) => switch (kind) {
+    GearKind.shoes => _text('Shoes', 'Chaussures', 'Schuhe'),
+    GearKind.bikes => _text('Bikes', 'Vélos', 'Räder'),
+  };
+
+  /// What one activity is done with.
+  String gearOfActivity(GearKind kind) => switch (kind) {
+    GearKind.shoes => gearKind(kind),
+    GearKind.bikes => _text('Bike', 'Vélo', 'Rad'),
+  };
+  String get chooseGear => _text('Choose', 'Choisir', 'Auswählen');
+  String get noGearChosen => sexName(null);
+
+  /// Instead of a list with nothing to choose.
+  String noGearOffered(GearKind kind) => switch (kind) {
+    GearKind.shoes => _text(
+      'You have no shoes in use. You keep them in the settings under “$shoesAndBikes”.',
+      'Tu n’as pas de chaussures en service. Tu les gères dans les réglages, sous '
+          '«\u00a0$shoesAndBikes\u00a0».',
+      'Du hast keine Schuhe in Gebrauch. Du pflegst sie in den Einstellungen unter '
+          '„$shoesAndBikes“.',
+    ),
+    GearKind.bikes => _text(
+      'You have no bike in use. You keep them in the settings under “$shoesAndBikes”.',
+      'Tu n’as pas de vélo en service. Tu les gères dans les réglages, sous '
+          '«\u00a0$shoesAndBikes\u00a0».',
+      'Du hast kein Rad in Gebrauch. Räder pflegst du in den Einstellungen unter '
+          '„$shoesAndBikes“.',
+    ),
+  };
+  String noGear(GearKind kind) => switch (kind) {
+    GearKind.shoes => _text(
+      'No shoes yet',
+      'Pas encore de chaussures',
+      'Noch keine Schuhe',
+    ),
+    GearKind.bikes => _text(
+      'No bikes yet',
+      'Pas encore de vélos',
+      'Noch keine Räder',
+    ),
+  };
+
+  /// `In use · 8.4 kg`.
+  String gearState(Gear gear) => [
+    gear.isInUse
+        ? inUse
+        : _text(
+            'No longer in use',
+            'Plus en service',
+            'Nicht mehr in Gebrauch',
+          ),
+    if (gear.weight case final weight?) '${number(weight, decimals: 1)} kg',
+  ].join(' · ');
+  String get inUse => _text('In use', 'En service', 'In Gebrauch');
+  String get inUseHint => _text(
+    'Offered for new activities',
+    'Proposé pour les nouvelles activités',
+    'Wird bei neuen Aktivitäten angeboten',
+  );
+  String get aboutGear => _text(
+    'You choose them for each activity. The kilometres count along by themselves. What is no longer '
+        'in use keeps its kilometres.',
+    'Tu les choisis pour chaque activité. Les kilomètres s’ajoutent tout seuls. Ce qui n’est plus en '
+        'service garde ses kilomètres.',
+    'Du wählst sie bei jeder Aktivität aus. Die Kilometer zählen von selbst mit. Was nicht mehr in '
+        'Gebrauch ist, behält seine Kilometer.',
+  );
+  String addGear(GearKind kind) => switch (kind) {
+    GearKind.shoes => _text(
+      'Add shoes',
+      'Ajouter des chaussures',
+      'Schuhe hinzufügen',
+    ),
+    GearKind.bikes => _text('Add a bike', 'Ajouter un vélo', 'Rad hinzufügen'),
+  };
+  String newGear(GearKind kind) => switch (kind) {
+    GearKind.shoes => _text('New shoes', 'Nouvelles chaussures', 'Neue Schuhe'),
+    GearKind.bikes => _text('New bike', 'Nouveau vélo', 'Neues Rad'),
+  };
+  String editGear(GearKind kind) => switch (kind) {
+    GearKind.shoes => _text(
+      'Edit shoes',
+      'Modifier les chaussures',
+      'Schuhe bearbeiten',
+    ),
+    GearKind.bikes => _text('Edit bike', 'Modifier le vélo', 'Rad bearbeiten'),
+  };
+  String get gearName => _text('Name', 'Nom', 'Name');
+  String gearNameHint(GearKind kind) => switch (kind) {
+    GearKind.shoes => _text(
+      'For example: blue running shoes',
+      'Par exemple\u00a0: chaussures bleues',
+      'Zum Beispiel: Laufschuh blau',
+    ),
+    GearKind.bikes => _text(
+      'For example: road bike',
+      'Par exemple\u00a0: vélo de route',
+      'Zum Beispiel: Rennrad',
+    ),
+  };
+
+  /// Below the weight of a bike that is too heavy.
+  String weightBelow(double most) => _text(
+    'Less than ${number(most)} kg',
+    'Moins de ${number(most)} kg',
+    'Weniger als ${number(most)} kg',
+  );
+  String deleteGearQuestion(String name) => _text(
+    'Delete “$name”?',
+    'Supprimer «\u00a0$name\u00a0»\u00a0?',
+    '„$name“ löschen?',
+  );
+  String deleteGearHint(GearKind kind, {required bool isShared}) => [
+    switch (kind) {
+      GearKind.shoes => _text(
+        'Your activities with these shoes will have none any more. To keep the kilometres, turn off '
+            '“$inUse” instead.',
+        'Tes activités avec ces chaussures n’en auront plus. Pour garder les kilomètres, désactive '
+            'plutôt «\u00a0$inUse\u00a0».',
+        'Deine Aktivitäten mit diesen Schuhen haben danach keine mehr. Um die Kilometer zu behalten, '
+            'schalte stattdessen „$inUse“ aus.',
+      ),
+      GearKind.bikes => _text(
+        'Your activities with this bike will have none any more. To keep the kilometres, turn off '
+            '“$inUse” instead.',
+        'Tes activités avec ce vélo n’en auront plus. Pour garder les kilomètres, désactive plutôt '
+            '«\u00a0$inUse\u00a0».',
+        'Deine Aktivitäten mit diesem Rad haben danach keines mehr. Um die Kilometer zu behalten, '
+            'schalte stattdessen „$inUse“ aus.',
+      ),
+    },
+    if (isShared)
+      _text(
+        'This applies on the Mac, too.',
+        'Cela vaut aussi sur le Mac.',
+        'Das gilt auch am Mac.',
+      ),
+  ].join(' ');
   String get language => _text('Language', 'Langue', 'Sprache');
 
   /// The name of the [language], in itself.

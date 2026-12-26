@@ -352,6 +352,59 @@ void main() {
     }
   });
 
+  test('exchanges what the activities were done with', () async {
+    final link = paired();
+    // As the tests of the desktop app expect it (`iphone/tests.rs`).
+    answer = (
+      200,
+      {
+        'choices': [
+          {'source': 'healthkit', 'id': 'A1', 'gear': 's1', 'changed': 100},
+          {'source': 'file', 'id': 'a run', 'gear': null, 'changed': 0},
+        ],
+      },
+    );
+    final choices = await link.gearChoices();
+    expect(asked.single.$1, 'GET /v1/gear');
+    expect(asked.single.$2, 'Bearer AQID');
+    expect(
+      [
+        for (final (:origin, :gear, :changed) in choices)
+          (origin.key, gear, changed),
+      ],
+      [('A1', 's1', 100), ('file/a run', null, 0)],
+    );
+
+    answer = (204, null);
+    asked.clear();
+    for (final choice in choices) {
+      await link.sendGearChoice(choice);
+    }
+    expect(
+      [for (final request in asked) request.$1],
+      ['PUT /v1/gear/healthkit/A1', 'PUT /v1/gear/file/a%20run'],
+    );
+    expect(
+      [for (final request in asked) jsonDecode(request.$3)],
+      [
+        {'gear': 's1', 'changed': 100},
+        {'gear': null, 'changed': 0},
+      ],
+    );
+
+    for (final body in [
+      <String, Object?>{},
+      {
+        'choices': [
+          {'source': 'healthkit', 'id': 'A1', 'gear': 's1'},
+        ],
+      },
+    ]) {
+      answer = (200, body);
+      await expectLater(link.gearChoices(), throwsA(isA<MacRefusal>()));
+    }
+  });
+
   test('tells the errors of the Mac apart', () async {
     final link = paired();
     for (final status in [401, 409, 410, 422, 503]) {

@@ -92,6 +92,9 @@ void main() {
       // Since it was paired in the app.
       if (controller.profile.profile.matching.isOn) 'GET details',
       'GET since $last',
+      'GET entries/shoes',
+      'GET entries/bikes',
+      'GET gear',
       'GET entries/goals',
       'GET goals',
     ]);
@@ -398,6 +401,9 @@ void main() {
       await sync();
       expect(mac.requests, [
         startsWith('GET since'),
+        'GET entries/shoes',
+        'GET entries/bikes',
+        'GET gear',
         'GET entries/goals',
         'GET goals',
       ]);
@@ -450,6 +456,9 @@ void main() {
       expect(await sync(), nothing);
       expect(mac.requests, [
         startsWith('GET since'),
+        'GET entries/shoes',
+        'GET entries/bikes',
+        'GET gear',
         'GET entries/goals',
         'GET goals',
       ]);

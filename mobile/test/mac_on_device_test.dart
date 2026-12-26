@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:bonsoir/bonsoir.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:runningmate_companion/gear/gear_store.dart';
 import 'package:runningmate_companion/goals/goals.dart';
 import 'package:runningmate_companion/health/health_store.dart';
 import 'package:runningmate_companion/health/model.dart';
@@ -82,6 +83,8 @@ void main() {
         .firstWhere((entry) => '${entry.value}'.startsWith('['))
         .key;
     await database.update('summaries', {column: '[1.0,60,[]]'});
+    // Nor what the activities were done with.
+    await database.execute('DROP TABLE activity_gear');
     await database.setVersion(9);
     await database.close();
 
@@ -90,6 +93,20 @@ void main() {
     expect(await store.summaries(), isEmpty);
     await store.summarize('a', isFinal: true);
     expect((await store.summaries()).keys, ['a']);
+  });
+
+  test('the version before had no shoes and bikes', () async {
+    final folder = Directory.systemTemp.createTempSync('runningmate');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    databaseFactory = databaseFactoryFfiNoIsolate;
+    await databaseFactory.setDatabasesPath(folder.path);
+    final before = await HealthStore.onDevice().database;
+    await before.execute('DROP TABLE activity_gear');
+    await before.setVersion(10);
+    await before.close();
+    final store = HealthStore.onDevice();
+    addTearDown(() async => (await store.database).close());
+    expect(await GearStore(store).choices(), isEmpty);
   });
 
   test('what an earlier version of the app stored stays', () async {
@@ -213,6 +230,15 @@ void main() {
     ));
     expect(left.changed, isEmpty);
     expect(left.deleted, [id]);
+    // And what an activity was done with.
+    final gear = GearStore(store);
+    final shoes = await entries.add(EntryKind.shoes, {
+      'name': 'Blue',
+      'weight': null,
+      'inUse': true,
+    });
+    await gear.choose('c', shoes);
+    expect((await gear.choices())['c']!.gear, shoes);
     // And the map; a picture goes with its activity.
     final map = MapStore(store);
     expect(await map.loads(), isNull);
