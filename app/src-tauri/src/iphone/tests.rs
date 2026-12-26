@@ -1203,7 +1203,7 @@ async fn goals_this_version_cannot_use_are_kept_and_skipped() {
     let iphone = Iphone::paired(&mac).await;
     let mut unusable = Vec::new();
     for (field, value) in [
-        ("metric", json!("steps")),
+        ("metric", json!("floors")),
         ("period", json!("quarter")),
         ("target", json!(0)),
     ] {

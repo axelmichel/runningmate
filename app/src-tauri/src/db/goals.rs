@@ -40,6 +40,9 @@ pub enum GoalMetric {
     Elevation,
     /// Number of activities.
     Count,
+    /// Steps a day, week or month, without a sport. Only the iPhone knows them, so it alone can say
+    /// how such a goal stands.
+    Steps,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -145,7 +148,8 @@ pub enum GoalStatus {
     Achieved,
     /// A one-time goal whose window is over without reaching it.
     Missed,
-    /// A repeating goal past its end date.
+    /// A repeating goal past its end date, or one for steps that is over: whether that was reached is
+    /// only known on the iPhone.
     Ended,
 }
 
@@ -238,6 +242,19 @@ fn validate(input: &GoalInput) -> AppResult<(NaiveDate, Option<NaiveDate>)> {
     }
     if spec.period == GoalPeriod::Open && spec.repeat {
         return invalid("a goal without a period can't repeat");
+    }
+    if spec.metric == GoalMetric::Steps {
+        if input.view != ViewMode::All || spec.per_activity {
+            return invalid("steps have no sport and no activity");
+        }
+        let is_short = match spec.period {
+            GoalPeriod::Week | GoalPeriod::Month => true,
+            GoalPeriod::Days => spec.days == Some(1),
+            GoalPeriod::Year | GoalPeriod::Open => false,
+        };
+        if !is_short {
+            return invalid("a goal for steps is for a day, a week or a month");
+        }
     }
     let start = parse_date(&input.start)?;
     let end = input.end.as_deref().map(parse_date).transpose()?;
@@ -470,6 +487,7 @@ impl Activity {
             GoalMetric::Duration => self.duration as f64,
             GoalMetric::Elevation => self.elevation,
             GoalMetric::Count => 1.0,
+            GoalMetric::Steps => 0.0,
         }
     }
 }
@@ -589,6 +607,7 @@ fn evaluate<Tz: TimeZone>(
                 .iter()
                 .enumerate()
                 .map(|(i, a)| (from + i, a))
+                .filter(|_| spec.metric != GoalMetric::Steps)
                 .filter(|(_, a)| goal.view == ViewMode::All || a.view == goal.view)
             {
                 window.activities += 1;
@@ -634,10 +653,18 @@ fn progress_of<Tz: TimeZone>(
     now: i64,
 ) -> AppResult<GoalProgress> {
     let Evaluation { mut windows, hits } = evaluate(&goal, activities, tz, today_in(tz, now))?;
+    let is_known = goal.spec.metric != GoalMetric::Steps;
+    if !is_known {
+        // Earlier windows would look like missed ones.
+        windows.drain(..windows.len().saturating_sub(1));
+    }
     let is_over = |window: &GoalWindow| window.end.is_some_and(|end| end <= now);
     let reached = |window: &GoalWindow| window.achieved_at.is_some();
     let achieved = windows.iter().filter(|w| reached(w)).count() as i64;
-    let finished = windows.iter().filter(|w| reached(w) || is_over(w)).count() as i64;
+    let finished = windows
+        .iter()
+        .filter(|w| is_known && (reached(w) || is_over(w)))
+        .count() as i64;
     let skip_running = usize::from(windows.last().is_some_and(|w| !reached(w) && !is_over(w)));
     let streak = windows
         .iter()
@@ -663,7 +690,11 @@ fn progress_of<Tz: TimeZone>(
     } else if now < start {
         GoalStatus::Upcoming
     } else if !goal.spec.repeat && is_over(&current) {
-        GoalStatus::Missed
+        if is_known {
+            GoalStatus::Missed
+        } else {
+            GoalStatus::Ended
+        }
     } else if goal.spec.repeat && end.is_some_and(|end| end <= now) {
         GoalStatus::Ended
     } else {
@@ -718,18 +749,18 @@ fn progress_in<Tz: TimeZone>(
 
 /// What the iPhone calculates the progress from. It gets the numbers of the Mac, as its own of the
 /// same activities can differ. The goals are for iPhone apps from before [`Goals`] were exchanged.
-/// These stop at a kind they don't know, so a new one has to be left out here (ADR-0015).
+/// These stop at a kind they don't know, so those for steps are left out (ADR-0015).
 #[derive(Debug, Serialize)]
 pub struct Basis {
     /// Oldest first, without archived ones.
     goals: Vec<Goal>,
-    /// Oldest first; none without a goal.
+    /// Oldest first; none without one of these goals.
     activities: Vec<Activity>,
 }
 
 pub fn basis(conn: &Connection) -> AppResult<Basis> {
     let mut goals = list(conn)?;
-    goals.retain(|goal| !goal.archived);
+    goals.retain(|goal| !goal.archived && goal.spec.metric != GoalMetric::Steps);
     let activities = if goals.is_empty() {
         Vec::new()
     } else {
@@ -1162,6 +1193,64 @@ mod tests {
             ..total
         };
         refused(GoalInput { spec: open, ..base });
+    }
+
+    #[test]
+    fn steps_are_for_a_day_week_or_month_without_sport() {
+        let db = seeded();
+        let conn = db.conn().unwrap();
+        let steps = |period, days, repeat| GoalSpec {
+            days,
+            repeat,
+            ..spec(GoalMetric::Steps, 10_000.0, false, period)
+        };
+        let all = |spec| input(ViewMode::All, spec, "2025-11-03");
+        for refused in [
+            all(steps(GoalPeriod::Year, None, true)),
+            all(steps(GoalPeriod::Open, None, false)),
+            all(steps(GoalPeriod::Days, Some(2), true)),
+            input(
+                ViewMode::Running,
+                steps(GoalPeriod::Week, None, true),
+                "2025-11-03",
+            ),
+            all(GoalSpec {
+                per_activity: true,
+                ..steps(GoalPeriod::Week, None, true)
+            }),
+        ] {
+            assert!(matches!(
+                create(&conn, &refused, 0),
+                Err(AppError::Invalid(_))
+            ));
+        }
+
+        create(&conn, &all(steps(GoalPeriod::Days, Some(1), true)), 0).unwrap();
+        create(&conn, &all(steps(GoalPeriod::Week, None, false)), 0).unwrap();
+        create(&conn, &all(steps(GoalPeriod::Month, None, true)), 0).unwrap();
+        // Nothing is said that only the iPhone knows, and no activity gets a star.
+        let now = at("2025-11-20", 12);
+        let progress = progress_at(&conn, now);
+        let status: Vec<_> = progress.iter().map(|p| p.status).collect();
+        assert_eq!(
+            status,
+            [GoalStatus::Active, GoalStatus::Ended, GoalStatus::Active]
+        );
+        for progress in progress {
+            assert!(progress.history.is_empty());
+            assert_eq!(
+                (progress.current.activities, progress.current.value),
+                (0, 0.0)
+            );
+            assert_eq!(
+                (progress.windows, progress.streak, progress.hits),
+                (0, 0, 0)
+            );
+        }
+        assert!((1..=5).all(|id| hits(&conn, now, id).is_empty()));
+        // An older iPhone app would stop at them.
+        let basis = basis(&conn).unwrap();
+        assert!(basis.goals.is_empty() && basis.activities.is_empty());
     }
 
     #[test]

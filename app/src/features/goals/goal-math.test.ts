@@ -11,8 +11,11 @@ import {
   goalForm,
   goalHint,
   goalInput,
+  isKnownHere,
+  periodsFor,
   validateGoal,
   windowPercent,
+  withMetric,
   type GoalForm,
 } from "./goal-math";
 
@@ -104,6 +107,23 @@ describe("goal form", () => {
     ).toBe(false);
   });
 
+  it("has steps for a day, a week or a month, without sport or days", () => {
+    expect(periodsFor("steps").map(({ period }) => period)).toEqual(["days", "week", "month"]);
+    const ride = form({ view: "Cycling", perActivity: true, maxDuration: "1:00:00", days: "" });
+    const steps = withMetric({ ...ride, target: "10000", period: "days" }, "steps");
+    expect(validateGoal(steps)).toEqual({});
+    expect(goalInput(steps)).toMatchObject({
+      name: "10,000 steps every day",
+      view: "All",
+      spec: { metric: "steps", target: 10000, perActivity: false, period: "days", days: 1 },
+    });
+    expect(goalInput(steps).spec.maxDuration).toBeUndefined();
+    expect(withMetric(form({ period: "month" }), "steps").period).toBe("month");
+    // Steps have no years, everything else does.
+    expect(withMetric(form({ period: "year" }), "steps").period).toBe("week");
+    expect(withMetric(form({ period: "year" }), "count").period).toBe("year");
+  });
+
   it("round-trips a stored goal", () => {
     const input = goalInput(form({ metric: "duration", target: "5", maxDuration: "" }));
     const back = goalForm({ id: 1, archived: false, created: 0, ...input });
@@ -188,5 +208,11 @@ describe("goal progress", () => {
     };
     expect(goalHint(progress, 5 * 86400)).toBe("60 km to go · 2 days left");
     expect(goalHint({ ...progress, status: "missed" }, 0)).toBe("Missed");
+    // What is left of the steps is only known on the iPhone.
+    const steps = spec({ metric: "steps", target: 10000 });
+    expect([isKnownHere(steps), isKnownHere(spec({}))]).toEqual([false, true]);
+    expect(goalHint({ ...progress, goal: { ...progress.goal, spec: steps } }, 5 * 86400)).toBe(
+      "2 days left",
+    );
   });
 });
