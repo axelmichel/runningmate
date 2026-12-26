@@ -24,6 +24,7 @@ import '../widgets/sport_icon.dart';
 import 'activity_values.dart';
 import 'analysis_screen.dart';
 import 'calendar_strip.dart';
+import 'gear_choice.dart';
 import 'goal_cards.dart';
 import 'goals_screen.dart';
 import 'heart_rate_chart.dart';
@@ -83,7 +84,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
   void initState() {
     super.initState();
     widget.health.addListener(_update);
-    // For its goals.
+    // For its goals and gear.
     widget.mac.addListener(_update);
     unawaited(_readDetails());
   }
@@ -312,6 +313,8 @@ class _ActivityScreenState extends State<ActivityScreen> {
             : _Missing(texts.noRoute)
       else if (reading)
         const Center(child: CircularProgressIndicator()),
+      if (widget.mac.gear.isAskedFor(activity))
+        GearRow(activity, gear: widget.mac.gear),
       SyncedWith(
         activity,
         mac: widget.mac,

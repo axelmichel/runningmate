@@ -5,16 +5,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:runningmate_companion/gear/gear.dart';
 import 'package:runningmate_companion/goals/goal_draft.dart';
 import 'package:runningmate_companion/goals/goals.dart';
 import 'package:runningmate_companion/health/health_source.dart';
 import 'package:runningmate_companion/health/model.dart';
+import 'package:runningmate_companion/mac/entry_store.dart';
 import 'package:runningmate_companion/main.dart';
 import 'package:runningmate_companion/profile/matching.dart';
 import 'package:runningmate_companion/profile/profile.dart';
 import 'package:runningmate_companion/profile/profile_store.dart';
 import 'package:runningmate_companion/profile/zones.dart';
-import 'package:runningmate_companion/screens/settings_parts.dart';
 import 'package:runningmate_companion/texts.dart';
 import 'package:runningmate_companion/widgets/app_back_button.dart';
 import 'package:runningmate_companion/widgets/app_tab_bar.dart';
@@ -104,6 +105,16 @@ void main() {
       );
     }
     final mac = FakeMac(now: () => now);
+    if (isFilled) {
+      // Names that are no word of a language.
+      for (final (kind, name) in [
+        (EntryKind.shoes, '101'),
+        (EntryKind.bikes, '202'),
+      ]) {
+        await EntryStore(testStore)
+            .add(kind, {'name': name, 'weight': null, 'inUse': name == '101'});
+      }
+    }
     if (isPaired) {
       mac
         ..pair()
@@ -195,6 +206,9 @@ void main() {
     await at('day');
     await tap(tester, find.textContaining(texts.kilometers(7000)));
     await at('activity');
+    await tap(tester, text(texts.gearOfActivity(GearKind.shoes)));
+    await at('shoes of an activity');
+    await tap(tester, text(texts.cancel));
     await tap(tester, text(texts.analysis));
     await at('analysis');
     await back(tester);
@@ -264,6 +278,31 @@ void main() {
       await at('sheet of $detail');
       await tap(tester, find.byTooltip(texts.closeUnchanged));
     }
+    await tap(tester, text(texts.shoesAndBikes));
+    await at('shoes and bikes');
+    await tap(tester, text('101'));
+    await at('editing shoes');
+    await tap(tester, text(texts.delete));
+    await at('deleting shoes');
+    await tap(tester, text(texts.cancel));
+    await tap(tester, find.byTooltip(texts.closeUnchanged));
+    await tap(tester, text('202'));
+    await at('editing a bike');
+    await tap(tester, text(texts.delete));
+    await at('deleting a bike');
+    await tap(tester, text(texts.cancel));
+    await tap(tester, find.byTooltip(texts.closeUnchanged));
+    for (final kind in GearKind.values) {
+      await tap(tester, find.bySemanticsLabel(texts.addGear(kind)));
+      await at('new $kind');
+      if (kind == GearKind.bikes) {
+        await tester.enterText(find.byType(TextField).last, '50');
+        await tester.pumpAndSettle();
+        await at('a bike that is too heavy');
+      }
+      await tap(tester, find.byTooltip(texts.closeUnchanged));
+    }
+    await back(tester);
     await tap(tester, text(texts.heartRateZones));
     await at('zones');
     await tap(tester, text(texts.zoneMethod(ZoneMethod.custom)));
@@ -316,21 +355,6 @@ void main() {
         await tap(tester, find.text(texts.settings));
         expect(find.text(name), findsOneWidget);
         expect(settingsOpened, 0);
-        // Its neighbour comes later, and does not say how many there are.
-        final placeholder = find.widgetWithText(
-          SettingsRow,
-          texts.shoesAndBikes,
-        );
-        expect(
-          tester
-              .widgetList<Text>(
-                find.descendant(of: placeholder, matching: find.byType(Text)),
-              )
-              .map((text) => text.data),
-          [texts.shoesAndBikes, texts.chooseForActivities],
-        );
-        await tap(tester, find.text(texts.shoesAndBikes));
-        expect(settingsOpened, 0);
         await tap(tester, find.text(row));
         expect(settingsOpened, 1);
       });
@@ -378,7 +402,14 @@ void main() {
         'en',
         'de',
         const {
-          'Fitness', 'Form', 'Training', 'HRV', 'Start', 'Status', 'Trends', //
+          'Fitness',
+          'Form',
+          'Name',
+          'Training',
+          'HRV',
+          'Start',
+          'Status',
+          'Trends', //
           'Nov', 'April', 'August', 'September', 'November',
         },
       ),
@@ -470,6 +501,13 @@ void main() {
         await tap(tester, find.text(texts.more));
         await tap(tester, find.text(texts.goals));
         await show(tester, find.text(texts.createGoal));
+        await back(tester);
+        await tap(tester, find.text(texts.settings));
+        await tap(tester, find.text(texts.shoesAndBikes));
+        for (final kind in GearKind.values) {
+          await show(tester, find.text(texts.noGear(kind)));
+        }
+        await back(tester);
         await back(tester);
         await tap(tester, find.text(texts.connections));
         await tap(tester, find.text(texts.pair));

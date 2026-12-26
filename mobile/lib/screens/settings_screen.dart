@@ -13,9 +13,9 @@ import '../widgets/app_card.dart';
 import '../widgets/app_switch.dart';
 import '../widgets/line_icon.dart';
 import '../widgets/name_and_detail.dart';
-import '../widgets/without_function.dart';
 import 'about_section.dart';
 import 'detail_sheet.dart';
+import 'gear_screen.dart';
 import 'match_screen.dart';
 import 'pairing_screen.dart';
 import 'settings_parts.dart';
@@ -184,14 +184,12 @@ class SettingsScreen extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Column(
                   children: [
-                    // Without a number: the app does not know any yet.
-                    WithoutFunction(
-                      child: SettingsRow(
-                        texts.shoesAndBikes,
-                        detail: texts.chooseForActivities,
-                        isFirst: true,
-                        leadsOn: true,
-                      ),
+                    SettingsRow(
+                      texts.shoesAndBikes,
+                      detail: texts.chooseForActivities,
+                      value: texts.gearCount(mac.gear.count),
+                      isFirst: true,
+                      onTap: () => GearScreen.open(context, mac.gear),
                     ),
                     SettingsRow(
                       texts.language,

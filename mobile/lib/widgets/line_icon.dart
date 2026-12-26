@@ -3,7 +3,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 /// Line icons on a 24 px grid with 2 px round strokes, as the desktop app draws them.
 ///
-/// `running` and `walking` are the figures of `app/src/components/icons.tsx`, `laptop`, `phone` and `watch`
+/// `running` and `walking` are the figures of `app/src/components/icons.tsx`, `shoe`, `laptop`, `phone` and `watch`
 /// are from the drafts. The others are from Lucide (https://lucide.dev, ISC licence, Copyright (c)
 /// Lucide Icons and Contributors).
 enum LineIcons {
@@ -19,6 +19,10 @@ enum LineIcons {
   bike(
     '<circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/>'
     '<circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/>',
+  ),
+  shoe(
+    '<path d="M3 8v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2c0-2.5-2-3.5-4-4l-3-1-4-5-2 2H5.5C4.5 8 3.5 7 3 6Z'
+    'M3 14h18M11 10l1.5-1M13 12l1.5-1"/>',
   ),
   footprints(
     '<path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5'
