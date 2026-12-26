@@ -1,8 +1,8 @@
 # RunningMate companion
 
 The iPhone app beside [RunningMate](../README.md). It reads Apple Health, where the Apple Watch and
-many other apps write, and [Garmin Connect](#providers), uploads to [Strava](#strava), exchanges activities and your details with
-RunningMate on the Mac, gets your goals from there, and shows in English, French or German:
+many other apps write, and [Garmin Connect](#providers), uploads to [Strava](#strava), exchanges activities, goals and your details
+with RunningMate on the Mac, and shows in English, French or German:
 
 - the activities by day, week or month, each with its totals:
   - **Month**: a calendar with a circle per active day, larger the longer the distance.
@@ -74,7 +74,7 @@ RunningMate on the Mac, gets your goals from there, and shows in English, French
   training, and for the values the range without the lowest and highest tenth. With fewer than 14
   values nothing is called usual. The steps of a day that is not over count in totals, but not in
   averages, the lowest value or changes,
-- the [**Goals**](#goals) of the paired Mac, below the week and the month,
+- the [**Goals**](#goals), with a paired Mac, below the week and the month,
 - the **Trends**, from any value and with **Show trend** in the month: the average of the last 7 days
   for each day, of the last 14 for weight and VO2max, over 1 to 12 months, above the kilometres run and
   walked per week,
@@ -289,11 +289,15 @@ turn it on.
   match details, the activities are exchanged all the same.
 
 ### Goals
-The [goals](../docs/ui/goals.md) you set on the Mac come with every sync, after the activities. The week of the
+Your [goals](../docs/ui/goals.md) are kept on both and synced in both directions, after the activities
+([ADR-0015](../docs/adr/0015-sync-in-both-directions.md)). The week of the
 daily values shows the weekly ones, the month those by calendar month, each for the week or month on the screen;
-**Show all**, like **Goals** under **More**, has every goal with up to twelve earlier periods as bars. Goals are set, changed and archived on the
-Mac only.
+**Show all**, like **Goals** under **More**, has every goal with up to twelve earlier periods as bars. The app has no
+screen yet to set or change one: that is done on the Mac.
 
+- The last change wins, and deleting beats changing. The same goal on both without having been synced is there once.
+- A goal of a kind the app does not know, as the Mac has a newer version, is left out, but kept until the app
+  knows it. The Mac does the same.
 - Progress and streak are calculated on the iPhone, from the activities as the Mac has them. So both show the
   same: a new run counts once it was synced, and one without a route once the route was drawn on the Mac.
 - Without a name of your own the Mac stores what the goal asks for in its language, such as "3 activities every
@@ -301,10 +305,11 @@ Mac only.
   that you named yourself, keeps its name.
 - Without the Mac the goals go on as of the last sync, also into the next week or month.
 - If there are goals, but none for the week or month shown, the section says so and still leads to the others.
-- Without a paired Mac, without a goal there, or if RunningMate there is too old, there is no such section.
-  Disconnecting removes the goals from the iPhone.
+- Without a paired Mac, without a goal, or if RunningMate there is too old to know goals, there is no such section.
+  If it is only too old to sync them, its goals are shown as they are there. Disconnecting keeps the goals on both, but
+  the iPhone shows them only once it has synced with a Mac again. If that is another one, it gets them, too.
 
-**Disconnect** keeps the activities and details on both. The iPhone cannot tell the Mac, so before
+**Disconnect** keeps the activities, details and goals on both. The iPhone cannot tell the Mac, so before
 pairing again it has to be disconnected there, too. If it is disconnected on the Mac, the app says so
 at the next sync.
 
@@ -316,7 +321,7 @@ Local Network.
 - `lib/health/model.dart`: workouts and daily values, free of plugin types.
 - `lib/health/period.dart`: the activities of a day, a week (from Monday) or a month and their
   totals.
-- `lib/goals/goals.dart`: the goals of the Mac and their progress, calculated as `db/goals.rs` of the desktop
+- `lib/goals/goals.dart`: the goals and their progress, calculated as `db/goals.rs` of the desktop
   app does; a change there belongs here, too.
 - `lib/goals/mac_names.dart`: which names of goals the Mac made up, by the words of the desktop app.
 - `lib/health/health_store.dart`: the database, with [sqflite](https://pub.dev/packages/sqflite):
@@ -377,6 +382,8 @@ Local Network.
   the keys as `iphone/pairing.rs` of the desktop app does; a change there belongs here, too.
 - `lib/mac/mac_sync.dart`: one exchange with the Mac. `mac_store.dart`: what it keeps in the database;
   `tcx.dart`: writes and reads TCX files. `details_match.dart`: one match of the details.
+  `entry_store.dart`: what is kept on both, such as goals, by one rule for every kind, and `entry_sync.dart` one
+  exchange of it.
   `mac_controller.dart`: the paired Mac, and how the last exchange and match went.
 - `lib/theme`: colours, type, radii and spacing of the design, in light and dark as the system is
   set. The font is Geist (`assets/fonts`, with its OFL licence). `geist-LICENSE.txt` there, which the app shows,

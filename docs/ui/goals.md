@@ -71,8 +71,12 @@ back. Deleting a goal removes its stars; the activities stay as they are.
 ## On the iPhone
 A paired [iPhone](sync.md#iphone) shows the goals that aren't archived, with the same progress and streak as of the last
 exchange: weekly goals below the week and monthly ones below the month of its daily values, all of them behind
-**Show all**. Goals are set and changed on the Mac only. A goal without a name of its
-own is named in the language of the iPhone.
+**Show all**. A goal without a name of its own is named in the language of the iPhone.
+
+Goals are synced in both directions with every exchange: the last change wins, and a goal deleted on one device is deleted
+on the other, even if it was changed there afterwards. RunningMate on the iPhone has no screen yet to set or change
+them, so that is done here. A goal of a kind only a newer version on the iPhone knows is kept, but not shown here until
+RunningMate is updated.
 
 ## Stars
 An activity that hit a goal shows a star, on the dashboard feed and in the activity panel, with the number of goals
