@@ -231,8 +231,8 @@ void main() {
 
   group('the switch in the settings', () {
     Future<Finder> toSwitch(WidgetTester tester) async {
-      await tapText(tester, 'Connections');
-      await tester.tap(find.byTooltip('Settings'));
+      await tapText(tester, 'More');
+      await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
       final found = find.descendant(
         of: find.ancestor(

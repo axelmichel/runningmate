@@ -1527,15 +1527,15 @@ class Texts {
     'RunningMate would load the maps of your activities from OpenFreeMap, also for the previews. '
         'OpenFreeMap then sees your IP address and which area you look at, often the one around your '
         'home. Your route itself stays on this iPhone. You can change this at any time under '
-        'Connections > Settings.',
+        'More > Settings.',
     'RunningMate chargerait les cartes de tes activités depuis OpenFreeMap, aussi pour '
         'les aperçus. OpenFreeMap voit alors ton adresse IP et la région que tu regardes, '
         'souvent celle autour de chez toi. Ton parcours lui-même reste sur cet iPhone. Tu '
-        'peux changer cela à tout moment sous Connexions > Réglages.',
+        'peux changer cela à tout moment sous Plus > Réglages.',
     'RunningMate würde die Karten zu deinen Aktivitäten von OpenFreeMap laden, auch für die '
         'Vorschaubilder. OpenFreeMap sieht dann deine IP-Adresse und welche Gegend du ansiehst, oft '
         'die um deine Wohnung. Die Strecke selbst bleibt auf diesem iPhone. Du kannst das jederzeit '
-        'unter Verbindungen > Einstellungen ändern.',
+        'unter Mehr > Einstellungen ändern.',
   );
   String get loadMapYes =>
       _text('Load the map', 'Charger la carte', 'Karte laden');
@@ -1874,6 +1874,59 @@ class Texts {
     'Il n’y a pas d’objectifs de ton Mac.',
     'Es gibt keine Ziele von deinem Mac.',
   );
+
+  /// How the goals of the Mac stand, in one line: [count] of them, [reached] in a running period.
+  String goalsState(int count, {required int reached}) {
+    if (count == 0) {
+      return _text(
+        'No goals from your Mac',
+        'Aucun objectif de ton Mac',
+        'Keine Ziele von deinem Mac',
+      );
+    }
+    final n = '$count';
+    final goals = _plural(
+      count,
+      ('$n goal', '$n goals'),
+      ('$n objectif', '$n objectifs'),
+      ('$n Ziel', '$n Ziele'),
+    );
+    final standing = count == 1
+        ? reached == 0
+              ? _text(
+                  'not reached right now',
+                  'pas atteint en ce moment',
+                  'gerade nicht erreicht',
+                )
+              : _text(
+                  'reached right now',
+                  'atteint en ce moment',
+                  'gerade erreicht',
+                )
+        : reached == 0
+        ? _text(
+            'none reached right now',
+            'aucun atteint en ce moment',
+            'keines gerade erreicht',
+          )
+        : _plural(
+            reached,
+            (
+              '$reached of them reached right now',
+              '$reached of them reached right now',
+            ),
+            ('$reached atteint en ce moment', '$reached atteints en ce moment'),
+            (
+              '$reached davon gerade erreicht',
+              '$reached davon gerade erreicht',
+            ),
+          );
+    return '$goals, $standing';
+  }
+
+  /// What the settings have to say under "More".
+  String get settingsState =>
+      _text('Details and zones', 'Données et zones', 'Angaben und Zonen');
 
   /// If there are goals, but none for the [period] on the screen.
   String noGoalIn(GoalPeriod period) => period == GoalPeriod.week

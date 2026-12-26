@@ -21,14 +21,18 @@ import 'day_timeline.dart';
 import 'first_read_card.dart';
 import 'messages.dart';
 import 'month_calendar.dart';
+import 'more_view.dart';
 import 'no_activity.dart';
 import 'route_preview.dart';
 import 'tab_header.dart';
 import 'week_chart.dart';
 import 'workout_tile.dart';
 
-/// Start screen: the activities of a day, a week or a month and, on further tabs, the daily values
-/// and the connections.
+/// The tabs, in the order of the bar.
+enum _Tab { activities, dailyValues, connections, more }
+
+/// Start screen: the activities of a day, a week or a month and, on further tabs, the daily values,
+/// the connections and more.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -50,7 +54,19 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  int _tab = 0;
+  _Tab _tab = _Tab.activities;
+
+  /// The tabs shown so far. They stay, so that each keeps its position.
+  final Set<_Tab> _opened = {_Tab.activities};
+
+  /// Takes the scrolling of the hidden tabs, as a tap on the status bar is for the shown one only.
+  final _hiddenScrolling = ScrollController();
+
+  @override
+  void dispose() {
+    _hiddenScrolling.dispose();
+    super.dispose();
+  }
 
   /// The ids of the activities to mark as new.
   Set<String> get _newIds => widget.health.newIds;
@@ -71,7 +87,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final texts = Texts.of(context);
     final paired = widget.mac.isPaired;
-    final ofValues = _tab == 1;
+    final ofValues = _tab == _Tab.dailyValues;
     final outcome = await widget.mac.readAndSync();
     if (!mounted) return;
     setState(() => _readingAgain = false);
@@ -139,8 +155,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final texts = Texts.of(context);
-    final activitiesTab = _tab == 0;
-    final daysTab = _tab == 1;
+    final scrolling = PrimaryScrollController.of(context);
     return Scaffold(
       // Without an app bar nothing else says how the status bar has to look.
       body: AnnotatedRegion<SystemUiOverlayStyle>(
@@ -156,63 +171,95 @@ class _HomeScreenState extends State<HomeScreen> {
               widget.providers,
             ]),
             builder: (context, _) {
-              // Here, and not with the list: this also runs while the other tab is shown.
+              // Here, and not with the list: this also runs while another tab is shown.
               _dropEmptyDay();
-              return RefreshIndicator(
-                onRefresh: activitiesTab || daysTab
-                    ? widget.health.refresh
-                    : widget.mac.readAndSync,
-                child: ListView(
-                  key: PageStorageKey(_tab),
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  children: activitiesTab
-                      ? _activities(texts)
-                      : !daysTab
-                      ? [
-                          _page(
-                            ConnectionsCards(
-                              health: widget.health,
-                              mac: widget.mac,
-                              profile: widget.profile,
-                              map: widget.map,
-                              providers: widget.providers,
-                            ),
-                            top: AppSpacing.betweenRows,
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  for (final tab in _Tab.values)
+                    if (_opened.contains(tab))
+                      Offstage(
+                        key: ValueKey(tab),
+                        offstage: tab != _tab,
+                        child: TickerMode(
+                          enabled: tab == _tab,
+                          child: PrimaryScrollController(
+                            controller: tab == _tab
+                                ? scrolling
+                                : _hiddenScrolling,
+                            child: _content(texts, tab),
                           ),
-                          const SizedBox(height: 20),
-                        ]
-                      : [
-                          _header(
-                            texts,
-                            texts.dailyValues,
-                            widget.health.history.readAt,
-                            texts.valuesReadAgo,
-                          ),
-                          const SizedBox(height: AppSpacing.betweenCards),
-                          DailyValuesView(
-                            health: widget.health,
-                            mac: widget.mac,
-                            kind: _kind,
-                            onKind: (kind) => setState(() => _kind = kind),
-                          ),
-                        ],
-                ),
+                        ),
+                      ),
+                ],
               );
             },
           ),
         ),
       ),
       bottomNavigationBar: AppTabBar(
-        selected: _tab,
-        onSelected: (tab) => setState(() => _tab = tab),
+        selected: _tab.index,
+        onSelected: (index) => setState(() {
+          _tab = _Tab.values[index];
+          _opened.add(_tab);
+        }),
+        // In the order of [_Tab].
         tabs: [
           (LineIcons.activity, texts.workouts),
           (LineIcons.heartPulse, texts.dailyValues),
           (LineIcons.link, texts.connections),
+          (LineIcons.more, texts.more),
         ],
       ),
     );
   }
+
+  Widget _content(Texts texts, _Tab tab) => RefreshIndicator(
+    onRefresh: switch (tab) {
+      _Tab.activities || _Tab.dailyValues => widget.health.refresh,
+      _Tab.connections || _Tab.more => widget.mac.readAndSync,
+    },
+    child: ListView(
+      key: PageStorageKey(tab.index),
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: switch (tab) {
+        _Tab.activities => _activities(texts),
+        _Tab.dailyValues => [
+          _header(
+            texts,
+            texts.dailyValues,
+            widget.health.history.readAt,
+            texts.valuesReadAgo,
+          ),
+          const SizedBox(height: AppSpacing.betweenCards),
+          DailyValuesView(
+            health: widget.health,
+            mac: widget.mac,
+            kind: _kind,
+            onKind: (kind) => setState(() => _kind = kind),
+          ),
+        ],
+        _Tab.connections => [
+          _page(
+            ConnectionsCards(
+              health: widget.health,
+              mac: widget.mac,
+              providers: widget.providers,
+            ),
+            top: AppSpacing.betweenRows,
+          ),
+          const SizedBox(height: 20),
+        ],
+        _Tab.more => [
+          _page(
+            MoreView(mac: widget.mac, profile: widget.profile, map: widget.map),
+            top: AppSpacing.betweenRows,
+          ),
+          const SizedBox(height: 20),
+        ],
+      },
+    ),
+  );
 
   Widget _page(
     Widget child, {

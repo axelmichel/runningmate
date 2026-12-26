@@ -226,7 +226,9 @@ void main() {
     await tap(tester, text('Garmin Connect'));
     await at('Garmin');
     await back(tester);
-    await tap(tester, find.byTooltip(texts.settings));
+    await tap(tester, text(texts.more));
+    await at('more');
+    await tap(tester, text(texts.settings));
     await at('settings');
     for (final detail in [Detail.birthday, Detail.sex, Detail.weight]) {
       await tap(tester, text(texts.detailName(detail)));
@@ -281,8 +283,8 @@ void main() {
         settingsOpened = 0;
         await openApp(tester, [Locale(language)]);
         final texts = Texts(Locale(language));
-        await tap(tester, find.text(texts.connections));
-        await tap(tester, find.byTooltip(texts.settings));
+        await tap(tester, find.text(texts.more));
+        await tap(tester, find.text(texts.settings));
         expect(find.text(name), findsOneWidget);
         expect(settingsOpened, 0);
         // Its neighbour comes later, and does not say how many there are.
@@ -435,6 +437,7 @@ void main() {
         await show(tester, find.text(texts.noWorkouts));
         await tap(tester, find.text(texts.dailyValues));
         await show(tester, find.text(texts.noDailyValues));
+        await tap(tester, find.text(texts.more));
         await tap(tester, find.text(texts.connections));
         await tap(tester, find.text(texts.pair));
         await tester.pump(const Duration(seconds: 20));
@@ -455,7 +458,7 @@ void main() {
         await walk(tester, language, (screen) async {
           if (!const {
             'month', 'activity', 'values week', 'goals', 'connections', //
-            'settings',
+            'settings', 'more',
           }.contains(screen)) {
             return;
           }

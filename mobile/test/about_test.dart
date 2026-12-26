@@ -75,12 +75,10 @@ void main() {
             ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.text(language == 'de' ? 'Verbindungen' : 'Connections'),
-    );
+    await tester.tap(find.text(language == 'de' ? 'Mehr' : 'More'));
     await tester.pumpAndSettle();
     await tester.tap(
-      find.byTooltip(language == 'de' ? 'Einstellungen' : 'Settings'),
+      find.text(language == 'de' ? 'Einstellungen' : 'Settings'),
     );
     await tester.pumpAndSettle();
   }

@@ -4,11 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../health/health_controller.dart';
 import '../mac/mac_controller.dart';
-import '../map/map_controller.dart';
 import '../open_link.dart';
 import '../providers.dart';
 import '../providers/provider_controller.dart';
-import '../profile/profile_controller.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
@@ -20,7 +18,7 @@ import '../widgets/without_function.dart';
 import 'match_screen.dart';
 import 'pairing_screen.dart';
 import 'provider_screen.dart';
-import 'settings_screen.dart';
+import 'tab_header.dart';
 
 /// The connections: the Mac, and the providers of activities. Files come later.
 class ConnectionsCards extends StatefulWidget {
@@ -28,15 +26,11 @@ class ConnectionsCards extends StatefulWidget {
     super.key,
     required this.health,
     required this.mac,
-    required this.profile,
-    required this.map,
     required this.providers,
   });
 
   final HealthController health;
   final MacController mac;
-  final ProfileController profile;
-  final MapController map;
   final ProviderController providers;
 
   @override
@@ -66,7 +60,6 @@ class _ConnectionsCardsState extends State<ConnectionsCards> {
   Widget build(BuildContext context) {
     final texts = Texts.of(context);
     final theme = Theme.of(context);
-    final colors = theme.extension<AppColors>()!;
     final all = widget.providers.providers;
     final connected = [
       for (final provider in all)
@@ -85,47 +78,7 @@ class _ConnectionsCardsState extends State<ConnectionsCards> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.betweenCards,
       children: [
-        Row(
-          spacing: 12,
-          children: [
-            Expanded(
-              child: FittedBox(
-                alignment: Alignment.centerLeft,
-                fit: BoxFit.scaleDown,
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    texts.connections,
-                    style: theme.textTheme.headlineMedium,
-                  ),
-                ),
-              ),
-            ),
-            IconButton(
-              tooltip: texts.settings,
-              onPressed: () => SettingsScreen.open(
-                context,
-                profile: widget.profile,
-                mac: widget.mac,
-                map: widget.map,
-              ),
-              style: IconButton.styleFrom(
-                fixedSize: const Size.square(AppSpacing.tapTarget),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                backgroundColor: colors.card,
-                side: BorderSide(color: colors.border),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.button),
-                ),
-              ),
-              icon: LineIcon(
-                LineIcons.settings,
-                size: 20,
-                color: colors.primary,
-              ),
-            ),
-          ],
-        ),
+        TabTitle(texts.connections),
         _MacCard(mac: widget.mac, now: widget.health.now()),
         if (connected.isNotEmpty) ...[
           section(texts.connected),
@@ -428,7 +381,8 @@ class _MacCard extends StatelessWidget {
             )
           else
             FilledButton(
-              onPressed: () => PairingScreen.open(context, mac),
+              onPressed: () =>
+                  PairingScreen.open(context, mac, from: texts.connections),
               style: filled,
               child: Text(texts.pair),
             ),

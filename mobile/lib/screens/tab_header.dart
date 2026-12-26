@@ -5,6 +5,31 @@ import 'package:flutter/material.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
 
+/// The title of a tab, as a heading.
+class TabTitle extends StatelessWidget {
+  const TabTitle(this.title, {super.key});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    // As high as with a button beside it.
+    constraints: const BoxConstraints(minHeight: AppSpacing.tapTarget),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      heightFactor: 1,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Semantics(
+          container: true,
+          header: true,
+          child: Text(title, style: Theme.of(context).textTheme.headlineMedium),
+        ),
+      ),
+    ),
+  );
+}
+
 /// The title of a tab, how long ago its content was read, and a button beside them.
 class TabHeader extends StatefulWidget {
   const TabHeader({

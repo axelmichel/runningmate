@@ -16,16 +16,28 @@ import 'match_screen.dart';
 
 /// Shows a code to enter on the Mac, and how the pairing goes.
 class PairingScreen extends StatefulWidget {
-  const PairingScreen(this.mac, {super.key, this.newCode = randomCode});
+  const PairingScreen(
+    this.mac, {
+    super.key,
+    required this.from,
+    this.newCode = randomCode,
+  });
 
   final MacController mac;
+
+  /// What the screen before is called, which back leads to.
+  final String from;
 
   /// Makes up the code to show.
   final String Function() newCode;
 
-  static Future<void> open(BuildContext context, MacController mac) =>
-      Navigator.of(context)
-          .push(MaterialPageRoute<void>(builder: (_) => PairingScreen(mac)));
+  static Future<void> open(
+    BuildContext context,
+    MacController mac, {
+    required String from,
+  }) => Navigator.of(context).push(
+    MaterialPageRoute<void>(builder: (_) => PairingScreen(mac, from: from)),
+  );
 
   @override
   State<PairingScreen> createState() => _PairingScreenState();
@@ -52,12 +64,7 @@ class _PairingScreenState extends State<PairingScreen> {
     if (widget.mac.comparison == null) return;
     if (ModalRoute.of(context)?.isCurrent != true) return;
     unawaited(
-      MatchScreen.open(
-        context,
-        widget.mac,
-        from: Texts.of(context).connections,
-        replaces: true,
-      ),
+      MatchScreen.open(context, widget.mac, from: widget.from, replaces: true),
     );
   }
 

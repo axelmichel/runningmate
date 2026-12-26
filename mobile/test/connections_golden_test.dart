@@ -204,7 +204,11 @@ void main() {
             ...GlobalMaterialLocalizations.delegates,
           ],
           supportedLocales: Texts.supportedLocales,
-          home: PairingScreen(mac, newCode: () => '482913'),
+          home: PairingScreen(
+            mac,
+            from: 'Verbindungen',
+            newCode: () => '482913',
+          ),
         ),
       );
       await tester.pump(const Duration(seconds: 2));

@@ -31,12 +31,12 @@ class AppTabBar extends StatelessWidget {
         top: false,
         minimum: const EdgeInsets.only(bottom: 8),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
           // As iOS does, the labels grow only a little with the text size.
           child: MediaQuery.withClampedTextScaling(
             maxScaleFactor: 1.3,
             child: Row(
-              spacing: 4,
+              spacing: 2,
               children: [
                 for (final (index, (icon, label)) in tabs.indexed)
                   Expanded(

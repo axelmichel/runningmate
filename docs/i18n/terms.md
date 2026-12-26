@@ -84,6 +84,7 @@ and of the desktop app says it alike. English and German come from the desktop a
 |---|---|---|
 | Daily values | Valeurs du jour | Tageswerte |
 | Connections | Connexions | Verbindungen |
+| More | Plus | Mehr |
 | Analysis | Analyse | Auswertung |
 | Curves | Courbes | Verlauf |
 | Speed | Vitesse | Geschwindigkeit |

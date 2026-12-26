@@ -109,7 +109,7 @@ class SyncedWith extends StatelessWidget {
       child: Semantics(
         button: true,
         child: InkWell(
-          onTap: () => PairingScreen.open(context, mac),
+          onTap: () => PairingScreen.open(context, mac, from: texts.workouts),
           child: _Row(
             icon: LineIcons.laptop,
             name: name,

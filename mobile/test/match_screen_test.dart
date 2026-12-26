@@ -9,7 +9,9 @@ import 'package:runningmate_companion/profile/matching.dart';
 import 'package:runningmate_companion/profile/profile.dart';
 import 'package:runningmate_companion/profile/profile_store.dart';
 import 'package:runningmate_companion/profile/zones.dart';
+import 'package:runningmate_companion/screens/activity_screen.dart';
 import 'package:runningmate_companion/screens/match_screen.dart';
+import 'package:runningmate_companion/screens/workout_tile.dart';
 import 'package:runningmate_companion/screens/pairing_screen.dart';
 import 'package:runningmate_companion/screens/settings_screen.dart';
 import 'package:runningmate_companion/widgets/app_back_button.dart';
@@ -85,10 +87,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     final english = language == 'en';
-    await tester.tap(find.text(english ? 'Connections' : 'Verbindungen'));
+    final tab = toSettings
+        ? (english ? 'More' : 'Mehr')
+        : (english ? 'Connections' : 'Verbindungen');
+    await tester.tap(find.text(tab));
     await tester.pumpAndSettle();
     if (!toSettings) return;
-    await tester.tap(find.byTooltip(english ? 'Settings' : 'Einstellungen'));
+    await tester.tap(find.text(english ? 'Settings' : 'Einstellungen'));
     await tester.pumpAndSettle();
   }
 
@@ -713,12 +718,21 @@ void main() {
   });
 
   group('pairing', () {
-    Future<void> pair(WidgetTester tester, {bool settle = true}) async {
+    Future<void> pair(
+      WidgetTester tester, {
+      bool settle = true,
+      bool toSettings = false,
+      Future<void> Function()? from,
+    }) async {
       mac
         ..token = null
         ..stored = null;
-      await open(tester, toSettings: false);
-      await tester.tap(find.text('Pair'));
+      await open(tester, toSettings: toSettings);
+      await from?.call();
+      final button = find.text(from == null ? 'Pair' : 'Connect');
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 1));
       final digits = tester
@@ -753,6 +767,41 @@ void main() {
       expect(mac.details, {Matched.weight: 70.0});
       await tester.pump(const Duration(seconds: 2));
     });
+
+    for (final (screenBefore, title) in [
+      ('the settings', 'Settings'),
+      ('an activity', 'Activities'),
+    ]) {
+      testWidgets('from $screenBefore names it beside the way back there', (
+        tester,
+      ) async {
+        await differ(tester);
+        health.allWorkouts = [workout('a', DateTime(2030, 5, 20, 8))];
+        await pair(
+          tester,
+          toSettings: title == 'Settings',
+          from: title == 'Settings'
+              ? null
+              : () async {
+                  await tapText(tester, 'Activities');
+                  await tester.tap(find.byType(WorkoutTile));
+                  await tester.pumpAndSettle();
+                },
+        );
+        expect(
+          find.descendant(of: screen, matching: find.text(title)),
+          findsOneWidget,
+        );
+        await tester.tap(find.byType(AppBackButton).last);
+        await tester.pumpAndSettle();
+        expect(
+          find.byType(title == 'Settings' ? SettingsScreen : ActivityScreen),
+          findsOneWidget,
+        );
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 2));
+      });
+    }
 
     testWidgets('does not open what differs over other screens', (
       tester,

@@ -83,9 +83,9 @@ void main() {
     if (settle) await tester.pumpAndSettle();
     if (!toSettings) return;
     final english = language == 'en';
-    await tester.tap(find.text(english ? 'Connections' : 'Verbindungen'));
+    await tester.tap(find.text(english ? 'More' : 'Mehr'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip(english ? 'Settings' : 'Einstellungen'));
+    await tester.tap(find.text(english ? 'Settings' : 'Einstellungen'));
     await tester.pumpAndSettle();
   }
 
@@ -412,9 +412,9 @@ void main() {
     }
 
     await pump();
-    await tester.tap(find.text('Connections'));
+    await tester.tap(find.text('More'));
     await pump();
-    await tester.tap(find.byTooltip('Settings'));
+    await tester.tap(find.text('Settings'));
     await pump();
     expectRow('Maximum heart rate', ['185 bpm']);
     expectRow('Weight', ['Enter']);

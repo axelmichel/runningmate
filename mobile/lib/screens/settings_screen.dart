@@ -257,7 +257,11 @@ class SettingsScreen extends StatelessWidget {
                       child: NameAndDetail(texts.noMac, texts.detailsStayHere),
                     ),
                     FilledButton(
-                      onPressed: () => PairingScreen.open(context, mac),
+                      onPressed: () => PairingScreen.open(
+                        context,
+                        mac,
+                        from: texts.settings,
+                      ),
                       style: FilledButton.styleFrom(
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         textStyle: theme.textTheme.labelLarge!.copyWith(

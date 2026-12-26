@@ -104,9 +104,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     now = now.add(const Duration(minutes: 4));
-    await tester.tap(find.text('Verbindungen'));
+    await tester.tap(find.text('Mehr'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Einstellungen'));
+    await tester.tap(find.text('Einstellungen'));
     await tester.pumpAndSettle();
   }
 

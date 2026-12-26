@@ -85,8 +85,12 @@ RunningMate on the Mac, gets your goals from there, and shows in English, French
   says that access is or may be missing, and opens the settings of iOS instead, when Apple Health
   reports it, when everything was read and there was nothing, or when what was read before is not
   found any more (no activity of the last 30 days, or a whole kind of daily value),
-- the [**Settings**](#settings), at the top right of the connections: what you can say about yourself,
-  your heart rate zones, whether the map may be loaded, and [about the app](#about-the-app).
+- **More**: your [goals](#goals), with how many are reached right now, and the
+  [**Settings**](#settings): what you can say about yourself, your heart rate zones, whether the map may
+  be loaded, and [about the app](#about-the-app).
+
+The bar at the bottom leads to **Activities**, **Daily values**, **Connections** and **More**. Each keeps
+its position when you switch, and back leads to where you came from.
 
 It stores what it has read in a database on the iPhone and shows that at once when it starts. Turning
 to another day, week or month shows what is stored; only one that began after the last read is read
@@ -237,7 +241,7 @@ boxes ticked there: one is for uploading, the other for seeing what is there alr
 - An upload Strava has not read after about 20 seconds is looked for, or tried again, with the next sync.
 
 ## With the Mac
-**Connections > Pair** shows a code to enter on the Mac;
+**Pair** under **Connections** shows a code to enter on the Mac;
 [Sync](../docs/ui/sync.md#iphone) describes both sides. From then on both exchange activities
 directly in the local Wi-Fi ([ADR-0009](../docs/adr/0009-local-network-connection.md)): when the
 app opens or comes back from the background, with the button beside the title, and with **Sync now**
@@ -287,7 +291,7 @@ turn it on.
 ### Goals
 The [goals](../docs/ui/goals.md) you set on the Mac come with every sync, after the activities. The week of the
 daily values shows the weekly ones, the month those by calendar month, each for the week or month on the screen;
-**Show all** has every goal with up to twelve earlier periods as bars. Goals are set, changed and archived on the
+**Show all**, like **Goals** under **More**, has every goal with up to twelve earlier periods as bars. Goals are set, changed and archived on the
 Mac only.
 
 - Progress and streak are calculated on the iPhone, from the activities as the Mac has them. So both show the
