@@ -2,11 +2,11 @@
 
 The user settings hold your profile, your heart-rate zones and your shoes and bikes. Open them with **User** at the
 bottom of the sidebar or with **RunningMate → User Profile…**. Pick a page on the left. **Heart rate zones**, **Shoes**
-and **Bikes** become available once you have saved a profile.
+and **Bikes** become available once you have saved a profile or your iPhone has sent your details.
 
 
 ## Profile
-Fill in the fields and click **Save**.
+Fill in what you like and click **Save**. Every field is optional; emptying one removes what was there.
 
 - **Name**
 - **Birthday**, as DD.MM.YYYY. Your age is calculated from it, for the suggested heart-rate zones and for rating your
@@ -16,9 +16,13 @@ Fill in the fields and click **Save**.
 - **Resting heart rate (bpm)**, between 30 and 120. Used for the heart-rate zones with the Karvonen method.
 - **Maximum heart rate (bpm)**, between 100 and 230 and above the resting heart rate. Used for the suggested
   heart-rate zones and the zones worked out from it.
-- **Sex**, optional. Only used to compare your cardio fitness (VO2max) with people of your age and sex.
+- **Sex**. Only used to compare your cardio fitness (VO2max) with people of your age and sex. **Not specified**
+  removes it.
 
 A changed weight applies to activities imported or recomputed afterwards.
+
+With a paired [iPhone](sync.md#iphone), birthday, weight, both heart rates, sex and the heart-rate zones can be matched
+with the details there. What arrives from the iPhone shows up here at once, except in a field you are just changing.
 
 ## Heart rate zones
 ![User settings: heart-rate zones](../images/screens/user_01.png)
@@ -29,7 +33,7 @@ First pick how the five zones are set under **Method**:
   starts at half the upper bound of zone 5, every other zone one beat above the previous one. Each bound must be a
   whole number between 40 and 240 and above the previous one. As long as you haven't saved bounds, the page suggests
   some: 60, 70, 80, 90 and 100 % of your maximum heart rate, or of 220 minus your age if you haven't entered one.
-  Adjust them and click **Save**.
+  Without a birthday either, they are those for 180 bpm. Adjust them and click **Save**.
 - **Percent of maximum heart rate**: the zones end at 60, 70, 80, 90 and 100 % of the maximum heart rate from your
   profile; zone 1 starts at 50 %.
 - **Karvonen (heart-rate reserve)**: the same shares, but of the range between your resting and maximum heart rate,
@@ -62,3 +66,11 @@ Shoes are for runs and walks, bikes for rides. Each page lists your items with t
   activities.
 - Deleting an item removes it from every activity it was assigned to. To keep the history, switch **In use** off
   instead.
+
+### On the iPhone
+RunningMate on the [iPhone](sync.md#iphone) keeps shoes and bikes by the same rules, with a Mac or without. Both are
+synced in both directions, and so is what you picked for an activity: of two changes the later one counts, and what
+you delete on one device is gone on the other. Shoes or a bike of the same name on both become one item.
+
+The kilometres aren't synced; each device counts them from its activities. The iPhone also counts activities that only it
+has, such as one that waits here for its route, so the two numbers can differ.

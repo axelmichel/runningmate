@@ -79,7 +79,7 @@ impl Accumulator {
             0.0
         };
         let avg_gap = (view != ViewMode::Cycling && avg_pace > 0.0 && self.flat_distance > 0.0)
-            .then(|| avg_pace * self.distance / self.flat_distance);
+            .then_some(avg_pace * self.distance / self.flat_distance);
         let steps = average(&self.steps).filter(|s| *s != 0.0);
         Some(Segment {
             latitude,

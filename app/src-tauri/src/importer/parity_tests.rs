@@ -636,6 +636,134 @@ fn gpx_import_matches_the_same_run_as_tcx() {
     );
 }
 
+/// The file `name` inside an archive.
+fn archived_file(archive: &Path, name: &str) -> Vec<u8> {
+    use std::io::Read;
+
+    let file = std::fs::File::open(archive).unwrap();
+    let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(file));
+    let mut entry = tar
+        .entries()
+        .unwrap()
+        .map(Result::unwrap)
+        .find(|entry| entry.path().unwrap().to_str() == Some(name))
+        .unwrap_or_else(|| panic!("no {name}"));
+    let mut bytes = Vec::new();
+    entry.read_to_end(&mut bytes).unwrap();
+    bytes
+}
+
+#[test]
+fn fit_import_matches_the_same_run_as_tcx() {
+    use crate::db::{Db, activities};
+
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("synthetic_run.FIT");
+    std::fs::copy(fixtures.join("synthetic_run.fit"), &source).unwrap();
+    let imports = dir.path().join("imports");
+    let db = Db::open_in_memory().unwrap();
+    let mut conn = db.conn().unwrap();
+
+    assert_eq!(
+        file_start(&source).unwrap().to_rfc3339(),
+        "2025-03-01T07:30:01+00:00"
+    );
+    let (outcome, _) = import_file(&mut conn, &source, &imports, "en").unwrap();
+    let ImportOutcome::Imported { activity_id } = outcome else {
+        panic!("expected an import, got {outcome:?}");
+    };
+    let detail = activities::get(&conn, activity_id).unwrap();
+    assert_eq!(detail.view_mode, ViewMode::Running);
+    assert_eq!(detail.distance, Some(3.21));
+    assert_eq!(detail.avg_pace.as_deref(), Some("05:44"));
+    assert_eq!(detail.total_steps, Some(2928));
+
+    // Archived as TCX, with the original beside it.
+    let archive = archive::archive_path(&imports, "synthetic_run");
+    let xml = archive::read(&archive).unwrap();
+    assert_eq!(tcx::parse(&xml).unwrap().points.len(), 1100);
+    assert_eq!(
+        archived_file(&archive, "synthetic_run.fit"),
+        std::fs::read(&source).unwrap()
+    );
+    reimport(&mut conn, activity_id, &imports, "en").unwrap();
+
+    // The same run in another format is the same file.
+    let tcx = dir.path().join("synthetic_run.tcx");
+    std::fs::copy(fixtures.join("synthetic_run.tcx"), &tcx).unwrap();
+    assert_eq!(
+        import_file(&mut conn, &tcx, &imports, "en").unwrap().0,
+        ImportOutcome::Duplicate { activity_id }
+    );
+}
+
+#[test]
+fn a_fit_file_without_gps_waits_with_its_original() {
+    use crate::db::Db;
+    use repair::FixEdit;
+
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("treadmill.fit");
+    let bytes = fit::tests::indoor(1, &[(0, 120), (300, 130), (600, 140)]);
+    std::fs::write(&source, &bytes).unwrap();
+    let imports = dir.path().join("imports");
+    let db = Db::open_in_memory().unwrap();
+    let mut conn = db.conn().unwrap();
+
+    let (outcome, _) = import_file(&mut conn, &source, &imports, "en").unwrap();
+    let file_id = "treadmill".to_string();
+    assert_eq!(outcome, ImportOutcome::NeedsRoute { file_id });
+    assert_eq!(pending::list(&imports).unwrap()[0].distance, Some(1.8));
+
+    let found = pending::source(&conn, &imports, "treadmill").unwrap();
+    let edit = FixEdit {
+        from: found.samples[0].time,
+        to: found.samples[2].time,
+        path: vec![(48.0, 2.0), (48.0 + 1800.0 / 111_200.0, 2.0)],
+    };
+    let (outcome, _) = pending::import(&mut conn, "treadmill", &[edit], &imports, "en").unwrap();
+    assert!(matches!(outcome, ImportOutcome::Imported { .. }));
+    assert_eq!(
+        archived_file(
+            &archive::original_path(&imports, "treadmill"),
+            "treadmill.fit"
+        ),
+        bytes
+    );
+}
+
+#[test]
+fn a_fit_file_that_cannot_be_read_stores_nothing() {
+    use crate::db::Db;
+
+    let dir = tempfile::tempdir().unwrap();
+    let imports = dir.path().join("imports");
+    let db = Db::open_in_memory().unwrap();
+    let mut conn = db.conn().unwrap();
+    let run = fit::tests::indoor(1, &[(0, 120), (300, 130)]);
+    // Sports without a view don't wait for a route either, which would not help them.
+    let swim = fit::tests::indoor(5, &[(0, 120), (300, 130)]);
+    let strength = fit::tests::indoor(10, &[(0, 120), (300, 130), (600, 140)]);
+    let short = fit::tests::indoor(10, &[(0, 120)]);
+    for (name, bytes, reason) in [
+        ("cut.fit", &run[..40], "damaged"),
+        ("swim.fit", &swim, "unsupported sport \"FIT sport 5\""),
+        (
+            "strength.fit",
+            &strength,
+            "unsupported sport \"FIT sport 10\"",
+        ),
+        ("short.fit", &short, "unsupported sport \"FIT sport 10\""),
+    ] {
+        let source = dir.path().join(name);
+        std::fs::write(&source, bytes).unwrap();
+        let error = import_file(&mut conn, &source, &imports, "en").unwrap_err();
+        assert!(error.to_string().contains(reason), "{name}: {error}");
+        assert!(!imports.exists(), "{name}");
+    }
+}
+
 #[test]
 fn fixing_a_route_recomputes_the_activity_and_reverts() {
     use crate::db::{Db, activities};
@@ -800,6 +928,7 @@ fn a_file_without_gps_waits_for_its_drawn_route() {
         &imports,
         "treadmill",
         &std::fs::read_to_string(&source).unwrap(),
+        &[],
     )
     .unwrap();
     let edit = FixEdit {
@@ -1004,4 +1133,33 @@ fn a_deleted_file_is_known_by_its_own_start_not_the_date() {
         );
         conn.execute("DELETE FROM deleted_sources", []).unwrap();
     }
+}
+
+#[test]
+fn correcting_only_the_heart_rate_counts_as_a_change() {
+    use crate::db::{Db, activities};
+    use repair::{SampleChannel, SampleEdit, SampleOp};
+
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open_in_memory().unwrap();
+    let mut conn = db.conn().unwrap();
+    let source = fixtures.join("synthetic_run.tcx");
+    let (outcome, _) = import_file(&mut conn, &source, dir.path(), "en").unwrap();
+    let ImportOutcome::Imported { activity_id } = outcome else {
+        panic!("expected an import, got {outcome:?}");
+    };
+    let samples = fix_source(&conn, activity_id, dir.path()).unwrap().samples;
+    let edit = SampleEdit {
+        channel: SampleChannel::HeartRate,
+        from: samples[0].time,
+        to: samples[9].time,
+        op: SampleOp::Set { value: 120.0 },
+    };
+    activities::set_changed_at(&conn, activity_id, 7).unwrap();
+    fix_samples(&mut conn, activity_id, &[edit], dir.path(), "en").unwrap();
+    assert!(activities::changed_at(&conn, activity_id).unwrap() > 7);
+    activities::set_changed_at(&conn, activity_id, 7).unwrap();
+    revert_fix(&mut conn, activity_id, dir.path(), "en").unwrap();
+    assert!(activities::changed_at(&conn, activity_id).unwrap() > 7);
 }

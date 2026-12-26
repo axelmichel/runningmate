@@ -1,0 +1,187 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Unplug } from "lucide-react";
+import { useState } from "react";
+
+import type { IphoneRequest } from "@/bindings/IphoneRequest";
+import type { IphoneStatus } from "@/bindings/IphoneStatus";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { t } from "@/i18n";
+import { api } from "@/lib/api";
+import { formatDate } from "@/lib/format";
+
+import { CODE_LENGTH, codeDigits, needsPolling } from "./iphone-code";
+
+const QUERY_KEY = ["iphone"];
+/** An iPhone asks and confirms on its own, so the panel looks again this often (ms). */
+const POLL = 1500;
+
+function CodeForm({ request }: { request: IphoneRequest }) {
+  const queryClient = useQueryClient();
+  const [code, setCode] = useState("");
+  const enter = useMutation({
+    mutationFn: () => api.iphoneEnterCode(request.id, code),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: QUERY_KEY }),
+    onSuccess: () => setCode(""),
+  });
+  const checking = request.checking || enter.isPending;
+
+  return (
+    <form
+      className="grid max-w-sm gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        enter.mutate();
+      }}
+    >
+      <p className="text-sm">
+        {t("“{{name}}” wants to connect. Enter the code it shows.", { name: request.name })}
+      </p>
+      <div className="grid gap-1.5">
+        <Label htmlFor="iphone-code">{t("Code")}</Label>
+        <Input
+          id="iphone-code"
+          className="w-40 text-center font-mono text-lg tracking-[0.3em]"
+          inputMode="numeric"
+          autoComplete="off"
+          autoFocus
+          disabled={checking}
+          value={code}
+          onChange={(e) => setCode(codeDigits(e.target.value))}
+        />
+      </div>
+      {!checking && request.wrongCode && (
+        <p role="alert" className="text-xs text-destructive">
+          {t("Wrong code. {{count}} tries left.", { count: request.triesLeft })}
+        </p>
+      )}
+      {enter.error && (
+        <p role="alert" className="text-xs break-words text-destructive">
+          {String(enter.error)}
+        </p>
+      )}
+      <div>
+        <Button type="submit" disabled={checking || code.length !== CODE_LENGTH}>
+          {checking ? t("Checking the code…") : t("Connect")}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function Failure({ failure }: { failure: NonNullable<IphoneStatus["failure"]> }) {
+  return (
+    <p role="alert" className="text-sm text-destructive">
+      {failure === "expired"
+        ? t("The code has expired. Create a new one on the iPhone.")
+        : t("The code was wrong too often. Create a new one on the iPhone.")}
+    </p>
+  );
+}
+
+/** The switch, then the paired iPhone or the way to pair one. */
+export function IphonePanelView({
+  status,
+  busy,
+  error,
+  onSwitch,
+  onDisconnect,
+}: {
+  status: IphoneStatus;
+  busy: boolean;
+  error: unknown;
+  onSwitch: (on: boolean) => void;
+  onDisconnect: () => void;
+}) {
+  const { on, paired, request, failure } = status;
+  return (
+    <div className="grid gap-4">
+      <div className="grid gap-2">
+        <div className="flex items-center gap-2">
+          <Checkbox
+            id="iphone-on"
+            checked={on}
+            disabled={busy}
+            onCheckedChange={(checked) => onSwitch(checked === true)}
+          />
+          <Label htmlFor="iphone-on">{t("Allow the connection with an iPhone")}</Label>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {t(
+            "While this is on and RunningMate is open, your iPhone finds this Mac in the same Wi-Fi. The connection is encrypted, and only the iPhone paired here gets data.",
+          )}
+        </p>
+      </div>
+
+      {paired ? (
+        <div className="flex items-center justify-between gap-3 border-t pt-4 text-sm">
+          <div className="grid gap-0.5">
+            <span className="font-medium">{paired.name}</span>
+            <span className="text-muted-foreground">
+              {t("Paired since {{date}}", { date: formatDate(paired.pairedAt) })}
+              {!on && ` · ${t("not reachable while switched off")}`}
+            </span>
+          </div>
+          <Button variant="ghost" size="sm" disabled={busy} onClick={onDisconnect}>
+            <Unplug />
+            {t("Disconnect")}
+          </Button>
+        </div>
+      ) : (
+        on && (
+          <div className="grid gap-3 border-t pt-4">
+            {request ? (
+              <CodeForm key={request.id} request={request} />
+            ) : (
+              <>
+                {failure && <Failure failure={failure} />}
+                <p className="text-sm text-muted-foreground">
+                  {t(
+                    "Waiting for an iPhone. Choose to connect a Mac in RunningMate on the iPhone; the code it shows is entered here.",
+                  )}
+                </p>
+              </>
+            )}
+          </div>
+        )
+      )}
+      {error != null && (
+        <p role="alert" className="text-xs break-words text-destructive">
+          {String(error)}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The iPhone app: pair it with the code it shows, and disconnect it. */
+export function IphonePanel() {
+  const queryClient = useQueryClient();
+  const status = useQuery({
+    queryKey: QUERY_KEY,
+    queryFn: api.iphoneStatus,
+    refetchInterval: ({ state }) => (needsPolling(state.data) ? POLL : false),
+  });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+  const turn = useMutation({ mutationFn: api.iphoneSwitch, onSettled: refresh });
+  const disconnect = useMutation({ mutationFn: api.iphoneDisconnect, onSettled: refresh });
+
+  if (!status.data) {
+    return status.error ? (
+      <p role="alert" className="text-xs break-words text-destructive">
+        {String(status.error)}
+      </p>
+    ) : null;
+  }
+  return (
+    <IphonePanelView
+      status={status.data}
+      busy={turn.isPending || disconnect.isPending}
+      error={turn.error ?? disconnect.error}
+      onSwitch={(on) => turn.mutate(on)}
+      onDisconnect={() => disconnect.mutate()}
+    />
+  );
+}

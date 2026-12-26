@@ -28,6 +28,8 @@ describe("activity details", () => {
   it("name the source of the activity", () => {
     expect(panel("garmin", "99")).toContain('title="99">Source: Garmin Connect<');
     expect(panel("apple_health", "A1")).toContain("Source: Apple Health<");
+    // As the iPhone app names it.
+    expect(panel("healthkit", "A1")).toContain("Source: Apple Health<");
     expect(panel("file", "a_run")).toContain("Source: File import<");
   });
 

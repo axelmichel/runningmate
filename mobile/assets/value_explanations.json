@@ -1,0 +1,181 @@
+{
+  "references": {
+    "sleep": "https://www.cdc.gov/sleep/data-and-statistics/Adults.html",
+    "restingHeartRate": "https://www.mayoclinic.org/healthy-lifestyle/fitness/expert-answers/heart-rate/faq-20057979",
+    "vo2max": "https://support.apple.com/en-gb/108790"
+  },
+  "en": {
+    "meaningTitle": "What the value stands for",
+    "calendarTitle": "How to read the calendar",
+    "low": "low",
+    "medium": "medium",
+    "monthHigh": "month’s high",
+    "noValue": "no value",
+    "numbersTitle": "The numbers below",
+    "highest": "highest value of the month and its day",
+    "lowest": "lowest value of the month and its day",
+    "change": "average of this month against the month before",
+    "sourceTitle": "Where it comes from",
+    "disclaimer": "RunningMate does not replace medical advice.",
+    "values": {
+      "steps": {
+        "summary": "Steps of the whole day, everyday and during training.",
+        "meaning": "How much you moved over the day. A run brings many steps in a short time, a bike ride almost none. So compare weeks rather than single days.",
+        "calendar": "The column begins at zero. Twice as high means twice as many steps.",
+        "source": "iPhone and Apple Watch both count. If you carry both, Apple Health counts the steps only once.",
+        "note": "Average, lowest and change leave today out until it is over."
+      },
+      "sleep": {
+        "summary": "The time you slept. Lying awake does not count, as far as your watch or app notices it.",
+        "meaning": "How much rest you got. For adults from 18 to 60 the US health agency CDC recommends at least 7 hours. How it looks over weeks matters more than a single night.",
+        "calendar": "The column begins just below your shortest sleep of the month. So you see small differences, too.",
+        "source": "Your watch notices sleep if you wear it at night. Other sleep apps can write it to Apple Health, too.",
+        "note": "A night belongs to the day you wake up on."
+      },
+      "restingHeartRate": {
+        "summary": "Heartbeats per minute while you are calm and awake.",
+        "meaning": "How hard your heart has to work at rest. In adults 60 to 100 are usual, in well-trained people also around 40. With endurance training it often falls over months. After hard training, little sleep or with an infection it can be higher for a few days.",
+        "calendar": "The column begins just below your lowest value of the month. Here a low column is usually the calmer one.",
+        "source": "Apple Watch calculates it from measurements over the day. Without a watch there is usually no value.",
+        "note": "RunningMate shows the last value of the day."
+      },
+      "hrv": {
+        "summary": "Heart rate variability: how much the gaps between your heartbeats vary, in milliseconds.",
+        "meaning": "A hint at how rested you are. More variation at rest often speaks for good recovery, less for strain. Values differ a lot from person to person: compare yourself only with yourself.",
+        "calendar": "The column begins just below your lowest value of the month.",
+        "source": "Apple Watch measures now and then and at night. RunningMate shows the average of the day.",
+        "note": "Single days vary a lot. The trend tells more."
+      },
+      "weight": {
+        "summary": "Your last measured value of the day.",
+        "meaning": "Your body weight. RunningMate uses a weight to assess your activities; which one it takes is shown in the settings. It varies from day to day, mostly because of water.",
+        "calendar": "The column begins just below your lowest value of the month. Days without a measurement stay empty.",
+        "source": "From a connected scale, or entered by you in Apple Health.",
+        "note": "It is best to weigh yourself at the same time each day, for example in the morning."
+      },
+      "vo2max": {
+        "summary": "How much oxygen your body can take in at full effort, in ml per kg of body weight and minute.",
+        "meaning": "A measure of your endurance. The higher, the fitter. The value changes slowly, over weeks and months. It also depends on age, sex and predisposition.",
+        "calendar": "The column begins just below your lowest value of the month. Days without a new value stay empty.",
+        "source": "Apple Watch estimates it during outdoor runs, walks and hikes from heart rate and movement. Bike rides and treadmills do not count. RunningMate shows the last value of the day.",
+        "note": "It is an estimate, not a lab measurement. The value RunningMate calculates from your runs (“Fitness” in the desktop app) is calculated differently and can differ."
+      }
+    }
+  },
+  "fr": {
+    "meaningTitle": "Ce que la valeur indique",
+    "calendarTitle": "Comment lire le calendrier",
+    "low": "basse",
+    "medium": "moyenne",
+    "monthHigh": "record du mois",
+    "noValue": "aucune valeur",
+    "numbersTitle": "Les chiffres en dessous",
+    "highest": "valeur la plus haute du mois et son jour",
+    "lowest": "valeur la plus basse du mois et son jour",
+    "change": "moyenne de ce mois par rapport au mois précédent",
+    "sourceTitle": "D’où elle vient",
+    "disclaimer": "RunningMate ne remplace pas un avis médical.",
+    "values": {
+      "steps": {
+        "summary": "Les pas de toute la journée, au quotidien et à l’entraînement.",
+        "meaning": "Combien tu as bougé dans la journée. Une course apporte beaucoup de pas en peu de temps, une sortie à vélo presque aucun. Compare donc plutôt des semaines que des jours isolés.",
+        "calendar": "La colonne commence à zéro. Deux fois plus haute veut dire deux fois plus de pas.",
+        "source": "L’iPhone et l’Apple Watch comptent tous les deux. Si tu portes les deux, Apple Health ne compte les pas qu’une fois.",
+        "note": "La moyenne, le minimum et l’évolution laissent aujourd’hui de côté tant que la journée n’est pas finie."
+      },
+      "sleep": {
+        "summary": "Le temps que tu as dormi. Le temps éveillé au lit ne compte pas, pour autant que ta montre ou ton app le remarque.",
+        "meaning": "Combien tu as récupéré. Pour les adultes de 18 à 60 ans, l’agence de santé américaine CDC recommande au moins 7 heures. Ce qui se voit sur des semaines compte plus qu’une seule nuit.",
+        "calendar": "La colonne commence juste en dessous de ton sommeil le plus court du mois. Tu vois ainsi aussi les petites différences.",
+        "source": "Ta montre reconnaît le sommeil si tu la portes la nuit. D’autres apps de sommeil peuvent aussi l’inscrire dans Apple Health.",
+        "note": "Une nuit appartient au jour où tu te réveilles."
+      },
+      "restingHeartRate": {
+        "summary": "Le nombre de battements par minute quand tu es au calme et éveillé.",
+        "meaning": "Combien ton cœur doit travailler au repos. Chez l’adulte, 60 à 100 sont habituels, chez les personnes bien entraînées aussi autour de 40. Avec l’entraînement d’endurance, elle baisse souvent au fil des mois. Après un entraînement dur, peu de sommeil ou lors d’une infection, elle peut être plus haute quelques jours.",
+        "calendar": "La colonne commence juste en dessous de ta valeur la plus basse du mois. Ici, une colonne basse est en général la plus calme.",
+        "source": "L’Apple Watch la calcule à partir de mesures au cours de la journée. Sans montre, il n’y a en général pas de valeur.",
+        "note": "RunningMate affiche la dernière valeur de la journée."
+      },
+      "hrv": {
+        "summary": "La variabilité de la fréquence cardiaque : combien les intervalles entre tes battements varient, en millisecondes.",
+        "meaning": "Un indice de ton état de récupération. Plus de variation au repos parle souvent pour une bonne récupération, moins pour une charge. Les valeurs diffèrent beaucoup d’une personne à l’autre : compare-toi seulement avec toi-même.",
+        "calendar": "La colonne commence juste en dessous de ta valeur la plus basse du mois.",
+        "source": "L’Apple Watch mesure de temps en temps et la nuit. RunningMate affiche la moyenne de la journée.",
+        "note": "Les jours isolés varient beaucoup. C’est la tendance qui en dit le plus."
+      },
+      "weight": {
+        "summary": "Ta dernière valeur mesurée de la journée.",
+        "meaning": "Ton poids. RunningMate utilise un poids pour analyser tes activités ; les réglages indiquent lequel. Il varie d’un jour à l’autre, surtout à cause de l’eau.",
+        "calendar": "La colonne commence juste en dessous de ta valeur la plus basse du mois. Les jours sans mesure restent vides.",
+        "source": "D’une balance connectée, ou saisi par toi dans Apple Health.",
+        "note": "Pèse-toi de préférence toujours à la même heure, par exemple le matin."
+      },
+      "vo2max": {
+        "summary": "La quantité d’oxygène que ton corps peut absorber à l’effort maximal, en ml par kg de poids et par minute.",
+        "meaning": "Une mesure de ton endurance. Plus elle est haute, plus tu es en forme. La valeur change lentement, au fil des semaines et des mois. Elle dépend aussi de l’âge, du sexe et de la prédisposition.",
+        "calendar": "La colonne commence juste en dessous de ta valeur la plus basse du mois. Les jours sans nouvelle valeur restent vides.",
+        "source": "L’Apple Watch l’estime pendant la course, la marche et la randonnée en plein air, à partir du pouls et des mouvements. Le vélo et le tapis de course ne comptent pas. RunningMate affiche la dernière valeur de la journée.",
+        "note": "C’est une estimation, pas une mesure en laboratoire. La valeur que RunningMate calcule à partir de tes courses (sous « Condition » dans l’app de bureau) est obtenue autrement et peut différer."
+      }
+    }
+  },
+  "de": {
+    "meaningTitle": "Wofür der Wert steht",
+    "calendarTitle": "So liest du den Kalender",
+    "low": "niedrig",
+    "medium": "mittel",
+    "monthHigh": "Monatshoch",
+    "noValue": "kein Wert",
+    "numbersTitle": "Die Zahlen darunter",
+    "highest": "höchster Wert des Monats und sein Tag",
+    "lowest": "niedrigster Wert des Monats und sein Tag",
+    "change": "Schnitt dieses Monats gegen den Vormonat",
+    "sourceTitle": "Woher er kommt",
+    "disclaimer": "RunningMate ersetzt keinen ärztlichen Rat.",
+    "values": {
+      "steps": {
+        "summary": "Schritte des ganzen Tages, im Alltag und beim Training.",
+        "meaning": "Wie viel du dich über den Tag bewegt hast. Ein Lauf bringt viele Schritte in kurzer Zeit, eine Radfahrt fast keine. Vergleiche deshalb eher Wochen als einzelne Tage.",
+        "calendar": "Die Säule beginnt bei null. Doppelt so hoch heißt doppelt so viele Schritte.",
+        "source": "iPhone und Apple Watch zählen mit. Trägst du beide, zählt Apple Health die Schritte nur einmal.",
+        "note": "Schnitt, Niedrigster und Veränderung lassen den heutigen Tag weg, bis er vorbei ist."
+      },
+      "sleep": {
+        "summary": "Die Zeit, die du geschlafen hast. Wach liegen zählt nicht mit, soweit deine Uhr oder App es erkennt.",
+        "meaning": "Wie viel Erholung du bekommen hast. Für Erwachsene von 18 bis 60 Jahren empfiehlt die US-Gesundheitsbehörde CDC mindestens 7 Stunden. Wichtiger als eine einzelne Nacht ist, wie es über Wochen aussieht.",
+        "calendar": "Die Säule beginnt knapp unter deinem kürzesten Schlaf des Monats. So siehst du auch kleine Unterschiede.",
+        "source": "Deine Uhr erkennt den Schlaf, wenn du sie nachts trägst. Auch andere Schlaf-Apps können ihn in Apple Health eintragen.",
+        "note": "Eine Nacht gehört zu dem Tag, an dem du aufwachst."
+      },
+      "restingHeartRate": {
+        "summary": "Herzschläge pro Minute, wenn du ruhig und wach bist.",
+        "meaning": "Wie viel dein Herz in Ruhe arbeiten muss. Bei Erwachsenen sind 60 bis 100 üblich, bei gut Trainierten auch um 40. Durch Ausdauertraining sinkt er oft über Monate. Nach hartem Training, wenig Schlaf oder bei einem Infekt kann er ein paar Tage höher liegen.",
+        "calendar": "Die Säule beginnt knapp unter deinem niedrigsten Wert des Monats. Hier ist eine niedrige Säule meist die ruhigere.",
+        "source": "Die Apple Watch berechnet ihn aus Messungen über den Tag. Ohne Uhr gibt es meist keinen Wert.",
+        "note": "RunningMate zeigt den letzten Wert des Tages."
+      },
+      "hrv": {
+        "summary": "Herzfrequenzvariabilität: wie stark die Abstände zwischen deinen Herzschlägen schwanken, in Millisekunden.",
+        "meaning": "Ein Hinweis darauf, wie erholt du bist. Mehr Schwankung in Ruhe spricht oft für gute Erholung, weniger für Belastung. Die Werte unterscheiden sich stark von Mensch zu Mensch: Vergleiche dich nur mit dir selbst.",
+        "calendar": "Die Säule beginnt knapp unter deinem niedrigsten Wert des Monats.",
+        "source": "Die Apple Watch misst zwischendurch und nachts. RunningMate zeigt den Schnitt des Tages.",
+        "note": "Einzelne Tage schwanken stark. Aussagekräftig ist der Trend."
+      },
+      "weight": {
+        "summary": "Dein letzter gemessener Wert des Tages.",
+        "meaning": "Dein Körpergewicht. RunningMate rechnet mit einem Gewicht, wenn es deine Aktivitäten auswertet; welches es nimmt, steht in den Einstellungen. Von Tag zu Tag schwankt es, vor allem durch Wasser.",
+        "calendar": "Die Säule beginnt knapp unter deinem niedrigsten Wert des Monats. Tage ohne Messung bleiben leer.",
+        "source": "Von einer vernetzten Waage oder von dir in Apple Health eingetragen.",
+        "note": "Miss am besten immer zur gleichen Zeit, zum Beispiel morgens."
+      },
+      "vo2max": {
+        "summary": "Wie viel Sauerstoff dein Körper bei voller Belastung aufnehmen kann, in ml pro kg Körpergewicht und Minute.",
+        "meaning": "Ein Maß für deine Ausdauer. Je höher, desto fitter. Der Wert ändert sich langsam, über Wochen und Monate. Er hängt auch von Alter, Geschlecht und Veranlagung ab.",
+        "calendar": "Die Säule beginnt knapp unter deinem niedrigsten Wert des Monats. Tage ohne neuen Wert bleiben leer.",
+        "source": "Die Apple Watch schätzt ihn beim Laufen, Gehen und Wandern im Freien aus Puls und Bewegung. Radfahren und Laufband zählen nicht. RunningMate zeigt den letzten Wert des Tages.",
+        "note": "Es ist eine Schätzung, keine Messung im Labor. Der Wert, den RunningMate aus deinen Läufen berechnet (am Desktop unter „Fitness“), wird anders ermittelt und kann abweichen."
+      }
+    }
+  }
+}

@@ -30,7 +30,8 @@ Before you save bounds, the form suggests some at **60, 70, 80, 90 and 100 %** o
 down:
 
 - the maximum heart rate from your profile, if you have entered one;
-- otherwise the age-predicted maximum \( HR_{max} = 220 - \text{age} \), with your age taken from your birthday.
+- otherwise the age-predicted maximum \( HR_{max} = 220 - \text{age} \), with your age taken from your birthday;
+- without a birthday either, 180 bpm.
 
 **Example:** with a maximum heart rate of 185 bpm the suggestion is 111, 129, 148, 166 and 185 bpm. Zone 1 then runs
 from 92 (half of 185, rounded down) to 111 bpm, zone 2 from 112 to 129 bpm, and so on. Without a maximum heart rate,

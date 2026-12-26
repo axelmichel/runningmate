@@ -217,7 +217,12 @@ fn known_activity(
             |row| row.get(0),
         )
         .optional()?;
-    if let Some(activity_id) = by_file {
+    // The iPhone may have sent it, named after the day at its place of recording.
+    let known = match by_file {
+        None => sources::by_origin(conn, &origin)?,
+        known => known,
+    };
+    if let Some(activity_id) = known {
         return Ok(Some(ImportOutcome::Duplicate { activity_id }));
     }
     let start = activity.start().unwrap_or(0);
@@ -423,6 +428,24 @@ mod tests {
             distance: Some(5000.0),
             start_time_gmt: None,
         }
+    }
+
+    #[test]
+    fn sync_knows_what_the_iphone_sent_from_the_same_account() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        // Named after another day, as the iPhone was in another time zone.
+        insert_activity(&conn, 1, "Running", 1_746_576_000, 9.0, "x");
+        conn.execute(
+            "UPDATE activities SET file_id = 'garmin_activity_2025-05-07_99', source = 'garmin',
+                source_id = '99'",
+            [],
+        )
+        .unwrap();
+        assert_eq!(
+            known_activity(&conn, &synced(99, "2025-05-06 23:30:00")).unwrap(),
+            Some(ImportOutcome::Duplicate { activity_id: 1 })
+        );
     }
 
     #[test]

@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { formatBytes, isBirthday, validateProfile, validateZones } from "./validation";
+import {
+  formatBytes,
+  isBirthday,
+  profileInput,
+  validateProfile,
+  validateZones,
+} from "./validation";
 
 const valid = {
-  name: "Axel",
+  name: "Me",
   weight: "68",
   height: "168",
   birthday: "31.10.1968",
@@ -17,9 +23,37 @@ describe("settings validation", () => {
   });
 
   it("flags each invalid field", () => {
-    const errors = validateProfile({ ...valid, name: " ", weight: "abc", hrMin: "190" });
-    expect(Object.keys(errors).sort()).toEqual(["hrMin", "name", "weight"]);
+    const errors = validateProfile({
+      name: "",
+      weight: "abc",
+      height: "99",
+      birthday: "1968",
+      hrMin: "190",
+      hrMax: "99",
+    });
+    expect(Object.keys(errors).sort()).toEqual(["birthday", "height", "hrMax", "hrMin", "weight"]);
     expect(validateProfile({ ...valid, hrMin: "120", hrMax: "110" }).hrMax).toBeDefined();
+  });
+
+  it("lets every field be empty, alone and all together", () => {
+    for (const key of Object.keys(valid)) {
+      expect(validateProfile({ ...valid, [key]: " " }), key).toEqual({});
+    }
+    const empty = { name: "", weight: "", height: "", birthday: "", hrMin: "", hrMax: "" };
+    expect(validateProfile(empty)).toEqual({});
+    // Not as 0, which would be a value.
+    expect(Object.values(profileInput(empty, null))).toEqual(Array(7).fill(undefined));
+  });
+
+  it("saves what was entered", () => {
+    expect(profileInput({ ...valid, name: " Me ", hrMin: "" }, "male")).toEqual({
+      name: "Me",
+      weight: 68,
+      height: 168,
+      birthday: "31.10.1968",
+      hrMax: 185,
+      gender: "male",
+    });
   });
 
   it("checks birthdays as real past dates", () => {

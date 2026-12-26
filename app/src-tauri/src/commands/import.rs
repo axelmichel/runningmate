@@ -189,6 +189,15 @@ pub(crate) fn apply_data_fixes(app: &AppHandle) {
     }
 }
 
+/// Looks up what a newly imported activity still needs, in the background.
+pub(crate) fn imported(app: &AppHandle, activity_id: i64, weather: Option<WeatherPoint>) {
+    if let Some(point) = weather {
+        fetch_weather_later(app, point);
+    }
+    ai::summarize_later(app, activity_id);
+    locations::locate_later(app);
+}
+
 /// Imports one file and starts its weather lookup; failures become a `Failed` outcome.
 pub(crate) fn import_one(app: &AppHandle, file: &Path) -> AppResult<ImportOutcome> {
     let imports_dir = paths::imports_dir()?;
@@ -200,12 +209,8 @@ pub(crate) fn import_one(app: &AppHandle, file: &Path) -> AppResult<ImportOutcom
     };
     Ok(match result {
         Ok((outcome, weather_point)) => {
-            if let Some(point) = weather_point {
-                fetch_weather_later(app, point);
-            }
             if let ImportOutcome::Imported { activity_id } = outcome {
-                ai::summarize_later(app, activity_id);
-                locations::locate_later(app);
+                imported(app, activity_id, weather_point);
             }
             outcome
         }

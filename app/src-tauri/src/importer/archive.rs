@@ -26,12 +26,12 @@ pub fn write(imports_dir: &Path, file_id: &str, xml: &str) -> AppResult<PathBuf>
     write_with(imports_dir, file_id, xml, &[])
 }
 
-/// [`write`] with further files in the archive, such as the GPX file a TCX was converted from.
+/// [`write`] with further files in the archive, such as the GPX or FIT file a TCX was converted from.
 pub fn write_with(
     imports_dir: &Path,
     file_id: &str,
     xml: &str,
-    extra: &[(String, String)],
+    extra: &[(String, Vec<u8>)],
 ) -> AppResult<PathBuf> {
     std::fs::create_dir_all(imports_dir)?;
     let path = archive_path(imports_dir, file_id);
@@ -40,15 +40,15 @@ pub fn write_with(
         let encoder = GzEncoder::new(File::create(&partial)?, Compression::default());
         let mut tar = tar::Builder::new(encoder);
         let tcx = (format!("{file_id}.tcx"), xml);
-        let files = std::iter::once((&tcx.0, tcx.1))
-            .chain(extra.iter().map(|(name, text)| (name, text.as_str())));
-        for (name, text) in files {
+        let files = std::iter::once((&tcx.0, tcx.1.as_bytes()))
+            .chain(extra.iter().map(|(name, bytes)| (name, bytes.as_slice())));
+        for (name, bytes) in files {
             let mut header = tar::Header::new_gnu();
-            header.set_size(text.len() as u64);
+            header.set_size(bytes.len() as u64);
             header.set_mode(0o644);
             header.set_mtime(chrono::Utc::now().timestamp().max(0) as u64);
             header.set_cksum();
-            tar.append_data(&mut header, name, text.as_bytes())?;
+            tar.append_data(&mut header, name, bytes)?;
         }
         tar.into_inner()?.finish()?;
     }
@@ -92,7 +92,7 @@ mod tests {
     #[test]
     fn reads_the_tcx_next_to_other_files() {
         let dir = tempfile::tempdir().unwrap();
-        let extra = [("run.gpx".to_string(), "<gpx/>".to_string())];
+        let extra = [("run.gpx".to_string(), b"<gpx/>".to_vec())];
         let path = write_with(dir.path(), "run", "<tcx/>", &extra).unwrap();
         assert_eq!(read(&path).unwrap(), "<tcx/>");
     }

@@ -30,8 +30,9 @@ import { api } from "@/lib/api";
 
 import {
   METRICS,
-  PERIODS,
+  allowsDays,
   allowsPerActivity,
+  allowsSport,
   allowsTimeLimit,
   describeGoal,
   emptyGoalForm,
@@ -39,7 +40,10 @@ import {
   goalInput,
   goalSpec,
   invalidateGoals,
+  isKnownHere,
+  periodsFor,
   validateGoal,
+  withMetric,
   type GoalForm,
 } from "./goal-math";
 
@@ -128,20 +132,22 @@ function GoalFormView({ goal, onDone }: { goal: Goal | null; onDone: () => void 
       }}
     >
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field id="goal-view" label={t("Sport")}>
-          <Choice<ViewMode>
-            id="goal-view"
-            value={form.view}
-            options={VIEW_MODES.map(({ mode, label }) => ({ value: mode, label }))}
-            onChange={(view) => set({ view })}
-          />
-        </Field>
+        {allowsSport(form) && (
+          <Field id="goal-view" label={t("Sport")}>
+            <Choice<ViewMode>
+              id="goal-view"
+              value={form.view}
+              options={VIEW_MODES.map(({ mode, label }) => ({ value: mode, label }))}
+              onChange={(view) => set({ view })}
+            />
+          </Field>
+        )}
         <Field id="goal-metric" label={t("Goal for")}>
           <Choice<GoalMetric>
             id="goal-metric"
             value={form.metric}
             options={METRICS.map(({ metric, label }) => ({ value: metric, label }))}
-            onChange={(metric) => set({ metric })}
+            onChange={(metric) => setForm((current) => withMetric(current, metric))}
           />
         </Field>
         <Field
@@ -159,19 +165,22 @@ function GoalFormView({ goal, onDone }: { goal: Goal | null; onDone: () => void 
             onChange={(event) => set({ target: event.target.value })}
           />
         </Field>
-        <Field id="goal-scope" label={t("Counted")}>
-          <Choice<"total" | "activity">
-            id="goal-scope"
-            value={form.perActivity && allowsPerActivity(form) ? "activity" : "total"}
-            options={[
-              { value: "total", label: tk("All activities together") },
-              ...(allowsPerActivity(form)
-                ? [{ value: "activity" as const, label: tk("In one activity") }]
-                : []),
-            ]}
-            onChange={(scope) => set({ perActivity: scope === "activity" })}
-          />
-        </Field>
+        {/* Steps belong to no activity. */}
+        {isKnownHere(form) && (
+          <Field id="goal-scope" label={t("Counted")}>
+            <Choice<"total" | "activity">
+              id="goal-scope"
+              value={form.perActivity && allowsPerActivity(form) ? "activity" : "total"}
+              options={[
+                { value: "total", label: tk("All activities together") },
+                ...(allowsPerActivity(form)
+                  ? [{ value: "activity" as const, label: tk("In one activity") }]
+                  : []),
+              ]}
+              onChange={(scope) => set({ perActivity: scope === "activity" })}
+            />
+          </Field>
+        )}
         {allowsTimeLimit(form) && (
           <Field
             id="goal-limit"
@@ -192,11 +201,11 @@ function GoalFormView({ goal, onDone }: { goal: Goal | null; onDone: () => void 
           <Choice<GoalPeriod>
             id="goal-period"
             value={form.period}
-            options={PERIODS.map(({ period, label }) => ({ value: period, label }))}
+            options={periodsFor(form.metric).map(({ period, label }) => ({ value: period, label }))}
             onChange={(period) => set({ period })}
           />
         </Field>
-        {form.period === "days" && (
+        {allowsDays(form) && (
           <Field id="goal-days" label={t("Days")} error={show("days")}>
             <Input
               id="goal-days"
@@ -217,7 +226,7 @@ function GoalFormView({ goal, onDone }: { goal: Goal | null; onDone: () => void 
             onCheckedChange={(checked) => set({ repeat: checked === true })}
           />
           <Label htmlFor="goal-repeat" className="font-normal">
-            {form.period === "days"
+            {allowsDays(form)
               ? t("Repeat: start over after each window of days")
               : t("Repeat: start over every period")}
           </Label>
@@ -306,7 +315,7 @@ export function GoalFormDialog({
           <DialogTitle>{goal ? t("Edit goal") : t("New goal")}</DialogTitle>
           <DialogDescription>
             {t(
-              "A distance, time, climb or number of activities, in one activity or in total, once or repeating.",
+              "A distance, time, climb, number of activities or steps, in one activity or in total, once or repeating.",
             )}
           </DialogDescription>
         </DialogHeader>

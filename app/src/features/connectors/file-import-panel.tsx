@@ -11,7 +11,7 @@ import { api } from "@/lib/api";
 import { OPEN_RANGE, toDateRange, type RangeInput } from "./range";
 import { RangeFields } from "./range-fields";
 
-/** Imports TCX files picked by hand (the former File → Import TCX). */
+/** Imports activity files picked by hand (the former File → Import TCX). */
 export function FileImportPanel({
   onRunningChange,
 }: {
@@ -26,7 +26,7 @@ export function FileImportPanel({
   const choose = async () => {
     const files = await pickFiles({
       multiple: true,
-      filters: [{ name: t("TCX / GPX files"), extensions: ["tcx", "gpx"] }],
+      filters: [{ name: t("TCX / GPX / FIT files"), extensions: ["tcx", "gpx", "fit"] }],
     });
     if (files && files.length > 0) await start(() => api.importFiles(files, toDateRange(range)));
   };
@@ -43,7 +43,7 @@ export function FileImportPanel({
       <div>
         <Button disabled={run.running} onClick={() => void choose()}>
           <FileUp />
-          {run.running ? t("Importing…") : t("Choose TCX or GPX files…")}
+          {run.running ? t("Importing…") : t("Choose TCX, GPX or FIT files…")}
         </Button>
       </div>
       {started && <ImportProgressView run={run} onCancel={cancel} />}

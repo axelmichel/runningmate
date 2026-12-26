@@ -130,7 +130,7 @@ pub fn load_runs<Tz: TimeZone>(
             day: local_day.format("%Y-%m-%d").to_string(),
             distance,
             moving,
-            pace: (distance > 0.0 && moving > 0.0).then(|| moving / distance),
+            pace: (distance > 0.0 && moving > 0.0).then_some(moving / distance),
             heart_rate: opt_f64(row, "avg_heart_rate")?.filter(|hr| *hr > 0.0),
             local_day,
         };
@@ -246,7 +246,7 @@ pub fn check(
             above_zone_two: false,
         };
     };
-    let ratio = (session.distance > 0.0).then(|| run.distance / session.distance);
+    let ratio = (session.distance > 0.0).then_some(run.distance / session.distance);
     let above_zone_two = zone_two
         .zip(run.heart_rate)
         .is_some_and(|(bound, hr)| hr > bound as f64);

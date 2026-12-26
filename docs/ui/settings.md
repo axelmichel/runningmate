@@ -82,7 +82,7 @@ The same setting turns on the AI notes on the [Training](training.md) page.
 ![Settings: Storage and photo size](../images/screens/settings_04.png)
 
 Shows the **Data folder** (`RunningData` in your home directory), how many **Photos and videos** are copied there and
-how much space they take, the **Activity files (TCX, GPX)**, the archived file of each activity (with the GPX file it was
+how much space they take, the **Activity files (TCX, GPX, FIT)**, the archived file of each activity (with the GPX or FIT file it was
 converted from, if any) and how much space they take together with the originals kept when you fixed an activity and the
 files waiting for a route, and the **Total size** of the folder. All data stays on this computer. The folder is shared
 with the earlier Python version of RunningMate. See [Sync](sync.md#where-things-are-kept) for what is kept where.

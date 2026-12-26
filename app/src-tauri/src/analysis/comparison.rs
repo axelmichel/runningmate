@@ -205,7 +205,7 @@ fn round1(value: f64) -> f64 {
 
 fn mean(values: impl Iterator<Item = f64>) -> Option<f64> {
     let (sum, count) = values.fold((0.0, 0), |(s, c), v| (s + v, c + 1));
-    (count > 0).then(|| sum / count as f64)
+    (count > 0).then_some(sum / count as f64)
 }
 
 /// "2 of 11 (1 = fastest)": the activity's place among the group plus itself.

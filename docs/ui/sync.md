@@ -6,19 +6,21 @@ sidebar, with **File → Sync…** or with ⌘O. It opens on the source you used
 On the left you pick the source:
 
 - **Garmin Connect**: imports new Garmin activities and uploads activities from elsewhere.
-- **Folder sync**: imports new TCX and GPX files from a folder.
-- **TCX / GPX files**: imports files you pick.
+- **Folder sync**: imports new TCX, GPX and FIT files from a folder.
+- **TCX / GPX / FIT files**: imports files you pick.
+- **iPhone**: exchanges activities, goals, shoes and bikes, and your details with RunningMate on your iPhone, in both directions,
+  and shows your segments there.
 
-Strava and other services aren't supported yet.
+Strava and other services aren't supported yet; RunningMate on the iPhone can upload to Strava.
 
-## TCX / GPX files
-Click **Choose TCX or GPX files…** and pick one or more `.tcx` or `.gpx` files. The files are copied into
+## TCX / GPX / FIT files
+Click **Choose TCX, GPX or FIT files…** and pick one or more `.tcx`, `.gpx` or `.fit` files. The files are copied into
 RunningMate's archive; the originals stay where they are.
 
 ## Folder sync
 Use this for a folder that another app exports to, for example an iCloud folder of RunGap or HealthFit. Click
-**Choose…** to pick the folder. Below it you see **Last sync** and how many new files are in the folder: TCX and GPX
-files changed since the last sync (on the first sync, all of them). Only the folder itself is read, not its subfolders.
+**Choose…** to pick the folder. Below it you see **Last sync** and how many new files are in the folder: TCX, GPX
+and FIT files changed since the last sync (on the first sync, all of them). Only the folder itself is read, not its subfolders.
 Click **Sync** (the button shows the number of files) to import them.
 
 Files in iCloud Drive may have to be downloaded first. While that happens the progress line shows
@@ -39,8 +41,44 @@ app. Set **Activities since** (30 days ago at first) and click **Upload**. The b
 activities will go up: those since that date that weren't imported from Garmin and weren't uploaded before. Garmin skips activities it
 already has.
 
+## iPhone
+RunningMate on the iPhone and on the Mac exchange activities, deletions, goals, shoes and bikes, and your details directly in
+the local Wi-Fi, without a server in between. Tick **Allow the connection with an iPhone**; until then RunningMate can't be found in the
+network. The setting stays on when you open RunningMate the next time.
+
+To pair, tap **Connections > Pair** in RunningMate on the iPhone. It shows a six-digit code, and the Sync dialog asks for
+it. Enter the code and click **Connect**. The code is valid for five minutes and can be used once. After three wrong
+entries it no longer counts and the iPhone has to create a new one. Both devices must be in the same Wi-Fi, and macOS
+and iOS may ask whether RunningMate may find devices in the local network.
+
+The iPhone starts every exchange: when its app is opened, and with **Sync now** there.
+
+The paired iPhone is listed with the date it was paired. **Disconnect** locks it out at once; activities,
+goals, shoes, bikes and details exchanged before stay on both, and the iPhone keeps the segments as of the last sync. Only one iPhone can be paired at a time. The connection is encrypted, and the
+keys are kept in the system keychain. **Disconnect** on the iPhone only ends it there: disconnect it on the Mac, too,
+before you pair again.
+
+- An activity from the iPhone is imported like a file: the same duplicate check applies, and one without GPS waits
+  under [Waiting for a route](#files-without-gps).
+- If an activity was changed on both, the later change wins. Title and comment on the Mac stay, and so do its shoes or bike;
+  only when the sport changes between a ride and a run or walk, the shoe or bike is removed. Activities edited or
+  corrected before the update that brought this connection count as changed at the update.
+- An activity deleted on one device is deleted on the other, even if it was changed there afterwards. If Apple Health
+  has the same run twice, it stays until both are deleted. What was deleted in Apple Health before pairing isn't deleted
+  on the Mac.
+- Your birthday, sex, weight, maximum and resting heart rate, and how your heart-rate zones are set are matched, too,
+  unless you turn off **Match with your Mac** in the settings on the iPhone. If you paired before that was possible, it
+  is off until you turn it on. The first time each side gets what only the other one has; where both differ, you choose
+  on the iPhone, and until then nothing changes. After that a change or removal on one side applies to both with the
+  next exchange, and of two changes the later one. Name, height and VO2max stay on the Mac.
+- Your [goals](goals.md#on-the-iphone) are synced in both directions, by the same rule as activities. A
+  change on the iPhone is sent right away if the Mac is within reach.
+- Your [shoes and bikes](user-settings.md#on-the-iphone) are synced in both directions, too, and which of them you
+  used for an activity.
+- Your [segments](segments.md#on-the-iphone) go from the Mac to the iPhone.
+
 ## Limiting the period
-Every source has optional **From** and **To** dates. With dates set, only activities in that period are imported;
+Folder sync, Garmin Connect and TCX / GPX / FIT files have optional **From** and **To** dates. With dates set, only activities in that period are imported;
 **Any time** clears them. Without dates:
 
 - Folder sync imports every new file, except those of [deleted](main-window.md#deleting) activities.
@@ -57,8 +95,8 @@ In all cases the newest activities are imported first, so you see this week's ru
 A bar and a list show each file as it is done:
 
 - imported
-- **Already imported**: a file with the same name was imported before. A run exported as both TCX and GPX counts as
-  the same file.
+- **Already imported**: a file with the same name was imported before. A run exported in several formats, such as TCX and
+  GPX, counts as the same file.
 - **Already there (same day and distance)**: an activity on the same day with about the same distance (within 1 %,
   at least 50 m) exists, for example the same run recorded by your watch and your phone. The file is not imported.
 - **Deleted before, not imported again**: the file or Garmin activity belongs to an activity you
@@ -98,11 +136,11 @@ Everything lives in the `RunningData` folder in your home directory:
 | Path | What it holds |
 |---|---|
 | `running_data.db` | The database with all activities and computed values. |
-| `imports/` | One archive per activity, `{name}.tcx.tar.gz`, holding the TCX file. A GPX file is converted to TCX for this; the original GPX is kept in the same archive. |
+| `imports/` | One archive per activity, `{name}.tcx.tar.gz`, holding the TCX file. A GPX or FIT file is converted to TCX for this; the original is kept in the same archive. |
 | `imports/{name}.orig.tcx.tar.gz` | The original file of an activity you fixed in the detail window, kept so you can reset to it. |
 | `imports/pending/` | Files waiting for a route. |
 | `media/` | Photos and videos copied into RunningMate, photos scaled down to the [photo size](settings.md#photo-size). |
 | `appdata/settings.json` | The [settings](settings.md). |
-| `appdata/sync.json` | The sync folder and the last folder and Garmin sync. |
+| `appdata/sync.json` | The sync folder, the last folder and Garmin sync, and whether an iPhone may connect. |
 
 The archives are what RunningMate goes back to when an activity is recomputed, so don't delete the `imports` folder.

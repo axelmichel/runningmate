@@ -17,7 +17,7 @@ archived activity files (`imports`) and your photos and videos (`media`).
 The documentation can be found [here](https://axelmichel.github.io/runningmate).
 
 ## Features
-- **Sync** activities in from TCX and GPX files, a watched folder (e.g. an iCloud export of RunGap
+- **Sync** activities in from TCX, GPX and FIT files, a watched folder (e.g. an iCloud export of RunGap
   or HealthFit) or **Garmin Connect**. Garmin works both ways: new Garmin activities are imported,
   activities recorded elsewhere can be uploaded. Duplicates are recognised; files without GPS wait
   for their route to be drawn.
@@ -35,7 +35,7 @@ The documentation can be found [here](https://axelmichel.github.io/runningmate).
   heart rate and steps corrected per stretch or per split, with missing and implausible values
   found for you and a missing stretch estimated from your pace; the original file is kept.
 - **Segments**: mark a stretch once, and every pass over it in past and new activities is ranked.
-- **Goals** for distance, time, climb or number of activities, once or repeating, and **training
+- **Goals** for distance, time, climb, number of activities or steps, once or repeating, and **training
   plans** for a race or for fitness, built from your recent runs.
 - **Health data**: fitness, fatigue and form, a cardio-fitness (VO2max) estimate, heart rate and
   time in zones over a period.
@@ -46,7 +46,7 @@ The documentation can be found [here](https://axelmichel.github.io/runningmate).
   and the figures placed freely.
 - Photos and videos per activity, picked from the Photos library on macOS, dropped onto the app or
   linked from disk; copied photos are scaled down to a size you choose to save space.
-- English and German.
+- English and German; the iPhone app also in French.
 
 ## Installation
 Download the latest release from the

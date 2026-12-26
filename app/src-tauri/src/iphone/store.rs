@@ -1,0 +1,130 @@
+//! What has to survive a restart: the Mac's certificate with its key and the paired iPhone, in
+//! the system keychain, and whether pairing is switched on, in `sync.json`.
+
+use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
+use keyring::Entry;
+use serde::{Deserialize, Serialize};
+
+use super::pairing;
+use crate::{
+    error::{AppError, AppResult},
+    sync,
+};
+
+const SERVICE: &str = "runningmate";
+const ENTRY: &str = "iphone_pairing";
+/// Key in `sync.json`: "on" or "off".
+const SWITCH_KEY: &str = "iphone_pairing";
+
+/// The Mac's certificate and private key, made once. The iPhone recognises the Mac by it.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Identity {
+    /// DER, Base64.
+    certificate: String,
+    /// PKCS #8 DER, Base64.
+    key: String,
+}
+
+impl Identity {
+    pub fn create() -> AppResult<Self> {
+        let made = rcgen::generate_simple_self_signed(["runningmate.local".to_string()])
+            .map_err(|e| AppError::Invalid(format!("certificate: {e}")))?;
+        Ok(Self {
+            certificate: BASE64.encode(made.cert.der()),
+            key: BASE64.encode(made.signing_key.serialized_der()),
+        })
+    }
+
+    pub fn certificate(&self) -> AppResult<Vec<u8>> {
+        decode(&self.certificate)
+    }
+
+    pub fn key(&self) -> AppResult<Vec<u8>> {
+        decode(&self.key)
+    }
+
+    pub fn fingerprint(&self) -> AppResult<[u8; 32]> {
+        Ok(pairing::fingerprint(&self.certificate()?))
+    }
+}
+
+fn decode(text: &str) -> AppResult<Vec<u8>> {
+    BASE64
+        .decode(text)
+        .map_err(|e| AppError::Invalid(format!("stored certificate: {e}")))
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Device {
+    pub name: String,
+    /// Unix seconds.
+    pub paired_at: i64,
+    /// SHA-256 of its token, Base64; the token itself only the iPhone has.
+    pub token_hash: String,
+}
+
+impl Device {
+    pub fn new(name: String, token: &[u8]) -> Self {
+        Self {
+            name,
+            paired_at: chrono::Utc::now().timestamp(),
+            token_hash: BASE64.encode(pairing::fingerprint(token)),
+        }
+    }
+
+    pub fn has_token(&self, token: &[u8]) -> bool {
+        aws_lc_rs::constant_time::verify_slices_are_equal(
+            BASE64.encode(pairing::fingerprint(token)).as_bytes(),
+            self.token_hash.as_bytes(),
+        )
+        .is_ok()
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Secrets {
+    pub identity: Identity,
+    pub device: Option<Device>,
+}
+
+pub trait Store: Send + Sync {
+    fn switched_on(&self) -> AppResult<bool>;
+    fn switch(&self, on: bool) -> AppResult<()>;
+    fn secrets(&self) -> AppResult<Option<Secrets>>;
+    fn save(&self, secrets: &Secrets) -> AppResult<()>;
+}
+
+/// The real one.
+pub struct System;
+
+fn keychain(error: keyring::Error) -> AppError {
+    AppError::Invalid(format!("keychain: {error}"))
+}
+
+fn entry() -> AppResult<Entry> {
+    Entry::new(SERVICE, ENTRY).map_err(keychain)
+}
+
+impl Store for System {
+    fn switched_on(&self) -> AppResult<bool> {
+        Ok(sync::value(SWITCH_KEY)?.as_deref() == Some("on"))
+    }
+
+    fn switch(&self, on: bool) -> AppResult<()> {
+        sync::set_value(SWITCH_KEY, if on { "on" } else { "off" })
+    }
+
+    fn secrets(&self) -> AppResult<Option<Secrets>> {
+        match entry()?.get_password() {
+            Ok(json) => Ok(serde_json::from_str(&json).ok()),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(e) => Err(keychain(e)),
+        }
+    }
+
+    fn save(&self, secrets: &Secrets) -> AppResult<()> {
+        entry()?
+            .set_password(&serde_json::to_string(secrets)?)
+            .map_err(keychain)
+    }
+}

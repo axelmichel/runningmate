@@ -36,6 +36,7 @@ import {
   formatGoalValue,
   goalHint,
   invalidateGoals,
+  isKnownHere,
   windowLabel,
   windowPercent,
 } from "./goal-math";
@@ -167,49 +168,57 @@ function GoalCard({
           <span>{windowLabel(spec, current)}</span>
           {hint && <span className="truncate">{hint}</span>}
         </div>
-        <div className="text-lg font-semibold tabular-nums">
-          {spec.perActivity && current.achievedAt === null && current.value > 0 && (
-            <span className="mr-1 text-sm font-normal text-muted-foreground">
-              {t("Best so far")}
-            </span>
-          )}
-          {formatGoalValue(spec.metric, current.value)}
-          <span className="text-sm font-normal text-muted-foreground">
-            {" "}
-            / {formatGoalValue(spec.metric, spec.target)}
-          </span>
-        </div>
-        <Progress
-          value={windowPercent(spec, current)}
-          className="h-2 **:data-[slot=progress-indicator]:bg-(--goal-color)"
-        />
+        {isKnownHere(spec) ? (
+          <>
+            <div className="text-lg font-semibold tabular-nums">
+              {spec.perActivity && current.achievedAt === null && current.value > 0 && (
+                <span className="mr-1 text-sm font-normal text-muted-foreground">
+                  {t("Best so far")}
+                </span>
+              )}
+              {formatGoalValue(spec.metric, current.value)}
+              <span className="text-sm font-normal text-muted-foreground">
+                {" "}
+                / {formatGoalValue(spec.metric, spec.target)}
+              </span>
+            </div>
+            <Progress
+              value={windowPercent(spec, current)}
+              className="h-2 **:data-[slot=progress-indicator]:bg-(--goal-color)"
+            />
+          </>
+        ) : (
+          <div className="text-sm text-muted-foreground">{t("State on the iPhone")}</div>
+        )}
       </div>
       <History progress={progress} />
-      <div className="flex flex-wrap items-end gap-x-8 gap-y-2">
-        {spec.repeat && (
-          <>
-            <Stat
-              label={t("Periods reached")}
-              value={`${formatNumber(progress.achieved)} / ${formatNumber(progress.windows)}`}
-            />
-            <Stat label={t("In a row")} value={formatNumber(progress.streak)} />
-          </>
-        )}
-        <Stat label={t("Activities with a star")} value={formatNumber(progress.hits)} />
-        {progress.lastHit && (
-          <button
-            type="button"
-            title={t("Open details")}
-            className="ml-auto flex min-w-0 items-center gap-1.5 rounded-md text-left text-xs text-muted-foreground hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-            onClick={() => onOpenActivity(progress.lastHit!.id)}
-          >
-            <Star className="size-3.5 shrink-0 fill-current text-primary" />
-            <span data-private className="truncate">
-              {progress.lastHit.title || t("Activity")} · {formatDate(progress.lastHit.date)}
-            </span>
-          </button>
-        )}
-      </div>
+      {isKnownHere(spec) && (
+        <div className="flex flex-wrap items-end gap-x-8 gap-y-2">
+          {spec.repeat && (
+            <>
+              <Stat
+                label={t("Periods reached")}
+                value={`${formatNumber(progress.achieved)} / ${formatNumber(progress.windows)}`}
+              />
+              <Stat label={t("In a row")} value={formatNumber(progress.streak)} />
+            </>
+          )}
+          <Stat label={t("Activities with a star")} value={formatNumber(progress.hits)} />
+          {progress.lastHit && (
+            <button
+              type="button"
+              title={t("Open details")}
+              className="ml-auto flex min-w-0 items-center gap-1.5 rounded-md text-left text-xs text-muted-foreground hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+              onClick={() => onOpenActivity(progress.lastHit!.id)}
+            >
+              <Star className="size-3.5 shrink-0 fill-current text-primary" />
+              <span data-private className="truncate">
+                {progress.lastHit.title || t("Activity")} · {formatDate(progress.lastHit.date)}
+              </span>
+            </button>
+          )}
+        </div>
+      )}
     </Card>
   );
 }
@@ -278,7 +287,7 @@ export function GoalsPage({ dataDir }: { dataDir?: string }) {
         ) : shown.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-16 text-center text-sm text-muted-foreground">
             <Target className="size-8" />
-            {t("No goals yet. Set one for a distance, a time or a number of activities.")}
+            {t("No goals yet. Set one for a distance, a time, a climb, activities or steps.")}
           </div>
         ) : (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(min(24rem,100%),1fr))] gap-4">

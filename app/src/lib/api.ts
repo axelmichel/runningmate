@@ -33,6 +33,7 @@ import type { HealthReport } from "@/bindings/HealthReport";
 import type { HeartRateTrend } from "@/bindings/HeartRateTrend";
 import type { ImportOutcome } from "@/bindings/ImportOutcome";
 import type { ImportSummary } from "@/bindings/ImportSummary";
+import type { IphoneStatus } from "@/bindings/IphoneStatus";
 import type { LibraryAsset } from "@/bindings/LibraryAsset";
 import type { MatchedRun } from "@/bindings/MatchedRun";
 import type { Media } from "@/bindings/Media";
@@ -162,6 +163,12 @@ export const api = {
     invoke<ExportCandidate[]>("garmin_export_candidates", { since }),
   /** Uploads activities; progress arrives as `import://progress` events. */
   garminUpload: (ids: number[]) => invoke<ImportSummary>("garmin_upload", { ids }),
+  iphoneStatus: () => invoke<IphoneStatus>("iphone_status"),
+  iphoneSwitch: (on: boolean) => invoke<void>("iphone_switch", { on }),
+  /** The code the iPhone shows, for its pairing request `request`. */
+  iphoneEnterCode: (request: string, code: string) =>
+    invoke<void>("iphone_enter_code", { request, code }),
+  iphoneDisconnect: () => invoke<void>("iphone_disconnect"),
   activityLinks: (id: number) => invoke<ConnectorLink[]>("activity_links", { id }),
 
   // Media, weather, best performances

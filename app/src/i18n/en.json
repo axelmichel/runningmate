@@ -11,6 +11,8 @@
   "Top 3 on {{count}} segments_other": "Top 3 on {{count}} segments",
   "Upload {{count}} activity_one": "Upload {{count}} activity",
   "Upload {{count}} activity_other": "Upload {{count}} activities",
+  "Wrong code. {{count}} tries left._one": "Wrong code. {{count}} try left.",
+  "Wrong code. {{count}} tries left._other": "Wrong code. {{count}} tries left.",
   "every {{count}} days_one": "every day",
   "every {{count}} days_other": "every {{count}} days",
   "in {{count}} days_one": "in {{count}} day",

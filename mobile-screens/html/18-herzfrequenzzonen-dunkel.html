@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RunningMate – Herzfrequenzzonen (dunkel)</title>
+<style>
+@font-face{font-family:Geist;src:url(geist.woff2) format("woff2");font-weight:100 900}
+body{margin:0;min-height:100vh;display:flex;align-items:flex-start;justify-content:center;background:#0a0a0a}
+a{color:inherit;text-decoration:none}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<template id="vorlage">
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; background: #0a0a0a; color: #fafafa; font-family: Geist, Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 56px 16px 34px">
+<header style="display: flex; align-items: center; gap: 12px"><a href="16-einstellungen-dunkel.html" aria-label="Zurück zu Einstellungen" style="flex: none; width: 44px; height: 44px; border-radius: 14px; background: #171717; border: 1px solid #2e2e2e; box-sizing: border-box; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></a><h1 style="margin: 0; font-size: 20px; line-height: 25px; font-weight: 600; letter-spacing: -0.01em">Herzfrequenzzonen</h1></header>
+<sc-if value="{{ ready }}"><section aria-label="Deine Zonen" style="background: #171717; border: 1px solid #2e2e2e; border-radius: 18px; padding: 18px 16px 6px; display: flex; flex-direction: column; gap: 10px"><div aria-hidden="true" style="display: flex; gap: 3px"><sc-for list="{{ zones }}" as="z" hint-placeholder-count="5"><span style="flex: {{ z.span }} 1 0; height: 12px; border-radius: 4px; background: {{ z.c }}"></span></sc-for></div>
+<div><sc-for list="{{ zones }}" as="z" hint-placeholder-count="5"><div style="min-height: 52px; border-top: 1px solid {{ z.line }}; display: flex; align-items: center; gap: 10px"><span style="flex: none; width: 12px; height: 12px; border-radius: 4px; background: {{ z.c }}"></span><span style="flex: 1; font-size: 16px; font-weight: 500">{{ z.name }}</span><span style="font-size: 16px; font-weight: 600">{{ z.range }}<span style="font-size: 12px; font-weight: 500"> S/min</span></span><sc-if value="{{ own }}"><span style="flex: none; display: flex; gap: 4px; margin-left: 4px"><button aria-label="{{ z.downL }}" onClick="{{ z.down }}" style="width: 44px; height: 44px; border: 0; border-radius: 12px; background: #262626; color: #fafafa; font: inherit; font-size: 20px; padding: 0">−</button><button aria-label="{{ z.upL }}" onClick="{{ z.up }}" style="width: 44px; height: 44px; border: 0; border-radius: 12px; background: #262626; color: #fafafa; font: inherit; font-size: 20px; padding: 0">+</button></span></sc-if></div></sc-for></div></section></sc-if>
+<sc-if value="{{ missing }}"><section aria-label="Es fehlt etwas" style="background: #171717; border: 1px solid #2e2e2e; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 14px"><div style="display: flex; gap: 12px"><span style="flex: none; width: 36px; height: 36px; border-radius: 11px; background: #262626; display: flex; align-items: center; justify-content: center"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.500-1.500 3-3.200 3-5.500A5.500 5.500 0 0 0 16.500 3c-1.800 0-3 .5-4.500 2-1.500-1.500-2.700-2-4.500-2A5.500 5.500 0 0 0 2 8.500c0 2.300 1.500 4 3 5.500l7 7Z"></path></svg></span><div><h2 style="margin: 0; font-size: 16px; line-height: 21px; font-weight: 600">{{ missTitle }}</h2><p style="margin: 2px 0 0; font-size: 14px; line-height: 20px; color: #a1a1a1">{{ missText }}</p></div></div><a href="17-einstellungen-leer-dunkel.html" style="height: 48px; border-radius: 14px; background: #f37651; color: #35193e; font-size: 15px; font-weight: 600; display: flex; align-items: center; justify-content: center">{{ missBtn }}</a></section></sc-if>
+<h2 id="meth" style="margin: 4px 0 -6px; font-size: 17px; font-weight: 600">Methode</h2>
+<div role="radiogroup" aria-labelledby="meth" style="background: #171717; border: 1px solid #2e2e2e; border-radius: 18px; padding: 0 16px"><sc-for list="{{ methods }}" as="m" hint-placeholder-count="3"><button role="radio" aria-checked="{{ m.on }}" onClick="{{ m.pick }}" style="width: 100%; min-height: 68px; border: 0; border-top: 1px solid {{ m.line }}; background: none; color: #fafafa; font: inherit; padding: 10px 0; display: flex; align-items: center; gap: 12px; text-align: left"><span style="flex: 1; display: flex; flex-direction: column; gap: 1px"><span style="font-size: 16px; line-height: 21px; font-weight: 500">{{ m.t }}</span><span style="font-size: 13px; line-height: 18px; color: #a1a1a1">{{ m.s }}</span></span><span style="flex: none; width: 24px; height: 24px; border-radius: 50%; box-sizing: border-box; border: {{ m.ring }}"></span></button></sc-for></div>
+<p style="margin: 0; font-size: 13px; line-height: 19px; color: #a1a1a1">{{ note }}</p>
+</div>
+</div>
+</template>
+<script src="vorschau.js"></script>
+<script>
+const ZC = ["#ad1759", "#e13342", "#f37651", "#f6b48f", "#fde3d3"];
+const share = (base, max) => { const at = (p) => base + Math.floor((max - base) * p / 100); return { floor: at(50), upper: [60, 70, 80, 90, 100].map(at) }; };
+const bounds = (m, custom, rest, max) => m === 'own' ? { floor: Math.floor(custom[4] / 2), upper: custom } : (m === 'pct' ? (max ? share(0, max) : null) : (max && rest ? share(rest, max) : null));
+const list = (b) => b ? b.upper.map((u, i) => { const lo = i ? b.upper[i - 1] + 1 : b.floor; return { c: ZC[i], name: 'Zone ' + (i + 1), lo, hi: u, range: lo + '–' + u, span: u - lo + 1 }; }) : [];
+const M = [['pct', 'Prozent vom Maximalpuls', '60, 70, 80, 90 und 100 %'], ['kar', 'Karvonen', 'Rechnet deinen Ruhepuls mit ein'], ['own', 'Eigene Grenzen', 'Zum Beispiel aus einem Leistungstest']];
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { m: 'pct', max: 185, rest: 51, own: [111, 129, 148, 166, 185] }; }
+  renderVals() {
+    const { m, max, rest, own } = this.state, b = bounds(m, own, rest, max);
+    const move = (i, n) => () => { const u = [...this.state.own], x = u[i] + n; if (x < 40 || x > 240 || (i && x <= u[i - 1]) || (i < 4 && x >= u[i + 1])) return; u[i] = x; this.setState({ own: u }); };
+    return { ready: !!b, own: m === 'own', missing: !b,
+      zones: list(b).map((z, i) => ({ ...z, line: i ? '#2e2e2e' : 'transparent', downL: z.name + ': Obergrenze senken', upL: z.name + ': Obergrenze erhöhen', down: move(i, -1), up: move(i, 1) })),
+      missTitle: m === 'pct' ? 'Maximalpuls fehlt' : 'Maximal- und Ruhepuls fehlen', missText: 'Ohne diese Angabe zeigt die Auswertung keine Zeit in Zonen. Alles andere funktioniert.', missBtn: 'In den Einstellungen angeben',
+      methods: M.map((x, i) => ({ t: x[1], s: x[2], on: m === x[0], line: i ? '#2e2e2e' : 'transparent', ring: m === x[0] ? '7px solid #f37651' : '2px solid #4a4a4a', pick: () => this.setState({ m: x[0] }) })),
+      note: m === 'own' ? 'Deine Grenzen bleiben gespeichert, auch wenn du die Methode wechselst.' : (b ? 'Berechnet aus Maximalpuls ' + max + (m === 'kar' ? ' und Ruhepuls ' + rest : '') + '. Änderst du die Angaben, ändern sich die Zonen mit.' : 'Eigene Grenzen kannst du ohne weitere Angaben festlegen.') };
+  }
+}
+starte(Component);
+</script>
+</body>
+</html>

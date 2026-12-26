@@ -19,7 +19,7 @@ pub struct StorageInfo {
     /// Bytes.
     #[ts(type = "number")]
     pub media_size: u64,
-    /// Archived activity files (`{file_id}.tcx.tar.gz`, with a GPX file they were converted from).
+    /// Archived activity files (`{file_id}.tcx.tar.gz`, with a GPX or FIT file they were converted from).
     #[ts(type = "number")]
     pub activity_files: u64,
     /// Bytes of the archives, the originals kept by fixes and files waiting for a route.

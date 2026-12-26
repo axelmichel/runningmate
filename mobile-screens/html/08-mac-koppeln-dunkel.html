@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RunningMate – Mac koppeln (dunkel)</title>
+<style>
+@font-face{font-family:Geist;src:url(geist.woff2) format("woff2");font-weight:100 900}
+body{margin:0;min-height:100vh;display:flex;align-items:flex-start;justify-content:center;background:#0a0a0a}
+a{color:inherit;text-decoration:none}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<template id="vorlage">
+<div style="position: relative; width: 390px; height: 844px; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; background: #0a0a0a; color: #fafafa; font-family: Geist, Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 18px; padding: 56px 16px 34px">
+<header style="display: flex; align-items: center; gap: 12px"><a href="06-verbindungen-dunkel.html" aria-label="Zurück zu Verbindungen" style="flex: none; width: 44px; height: 44px; border-radius: 14px; background: #171717; border: 1px solid #2e2e2e; box-sizing: border-box; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></a><span style="font-size: 16px; font-weight: 600">Verbindungen</span></header>
+<div style="display: flex; justify-content: center; padding: 14px 0 0"><svg viewBox="72 58 256 134" width="268" height="140" aria-hidden="true" style="display: block; flex: none"><defs><linearGradient id="lp" gradientUnits="userSpaceOnUse" x1="80" y1="125" x2="320" y2="125"><stop offset="0%" stop-color="#ad1759"></stop><stop offset="20%" stop-color="#ad1759"></stop><stop offset="40%" stop-color="#e13342"></stop><stop offset="60%" stop-color="#f37651"></stop><stop offset="80%" stop-color="#f37651"></stop><stop offset="100%" stop-color="#f6b48f"></stop></linearGradient></defs><g fill="none" stroke="url(#lp)" stroke-width="2" stroke-linecap="round"><path d="M100,125 Q150,40 200,125 Q250,210 300,125 Q250,40 200,125 Q150,210 100,125"></path><path d="M95,130 Q145,45 205,125 Q255,205 305,130 Q255,45 205,125 Q145,205 95,130"></path><path d="M105,120 Q155,35 195,125 Q245,215 295,120 Q245,35 195,125 Q155,215 105,120"></path><path d="M90,135 Q140,50 210,125 Q260,200 310,135 Q260,50 210,125 Q140,200 90,135"></path><path d="M110,115 Q160,30 190,125 Q240,220 290,115 Q240,30 190,125 Q160,220 110,115"></path><path d="M85,140 Q135,55 215,125 Q265,195 315,140 Q265,55 215,125 Q135,195 85,140"></path><path d="M115,110 Q165,25 185,125 Q235,225 285,110 Q235,25 185,125 Q165,225 115,110"></path><path d="M80,145 Q130,60 220,125 Q270,190 320,145 Q270,60 220,125 Q130,190 80,145"></path><path d="M120,105 Q170,20 180,125 Q230,230 280,105 Q230,20 180,125 Q170,230 120,105"></path></g></svg></div>
+<div style="text-align: center; display: flex; flex-direction: column; gap: 6px"><h1 style="margin: 0; font-size: 26px; line-height: 32px; font-weight: 600; letter-spacing: -0.02em">Mit dem Mac koppeln</h1><p style="margin: 0; font-size: 15px; line-height: 21px; color: #a1a1a1">Gib diesen Code in RunningMate am Mac ein.</p></div>
+<div role="img" aria-label="Code 4 8 2 9 1 3" style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px"><span style="height: 62px; border-radius: 15px; background: #171717; border: 1px solid #2e2e2e; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 600">4</span><span style="height: 62px; border-radius: 15px; background: #171717; border: 1px solid #2e2e2e; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 600">8</span><span style="height: 62px; border-radius: 15px; background: #171717; border: 1px solid #2e2e2e; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 600">2</span><span style="height: 62px; border-radius: 15px; background: #171717; border: 1px solid #2e2e2e; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 600">9</span><span style="height: 62px; border-radius: 15px; background: #171717; border: 1px solid #2e2e2e; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 600">1</span><span style="height: 62px; border-radius: 15px; background: #171717; border: 1px solid #2e2e2e; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 600">3</span></div>
+<ol style="list-style: none; margin: 0; background: #171717; border: 1px solid #2e2e2e; border-radius: 18px; padding: 2px 16px"><li style="display: flex; gap: 12px; align-items: center; min-height: 52px; border-bottom: 1px solid #2e2e2e"><span style="flex: none; width: 26px; height: 26px; border-radius: 50%; background: #262626; color: #b4b4b4; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center">1</span><span style="font-size: 15px; line-height: 20px">Öffne RunningMate am Mac.</span></li><li style="display: flex; gap: 12px; align-items: center; min-height: 52px; border-bottom: 1px solid #2e2e2e"><span style="flex: none; width: 26px; height: 26px; border-radius: 50%; background: #262626; color: #b4b4b4; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center">2</span><span style="font-size: 15px; line-height: 20px">Klicke auf Synchronisieren, dann auf iPhone.</span></li><li style="display: flex; gap: 12px; align-items: center; min-height: 52px"><span style="flex: none; width: 26px; height: 26px; border-radius: 50%; background: #262626; color: #b4b4b4; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center">3</span><span style="font-size: 15px; line-height: 20px">Gib den Code ein.</span></li></ol>
+<p style="margin: 0; text-align: center; font-size: 13px; line-height: 19px; color: #a1a1a1">Beide Geräte müssen im selben WLAN sein. Deine Daten gehen direkt vom iPhone zum Mac.</p>
+<div style="margin-top: auto; display: flex; flex-direction: column; gap: 8px"><p style="margin: 0; height: 54px; border-radius: 16px; background: #262626; color: #b4b4b4; display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 500">Warte auf deinen Mac…</p><button onClick="{{ fresh }}" style="height: 44px; border: 0; background: none; font: inherit; font-size: 15px; font-weight: 500; color: #f37651">Neuer Code</button></div>
+</div>
+</div>
+</template>
+<script src="vorschau.js"></script>
+<script>
+class Component extends DCLogic {
+  renderVals() { return { fresh: () => {} }; }
+}
+starte(Component);
+</script>
+</body>
+</html>

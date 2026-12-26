@@ -1,3 +1,5 @@
+import type { Gender } from "@/bindings/Gender";
+import type { UserInput } from "@/bindings/UserInput";
 import { tk } from "@/i18n";
 import { formatNumber } from "@/lib/format";
 
@@ -33,27 +35,45 @@ export function isBirthday(value: string, today = new Date()): boolean {
   );
 }
 
+/** Every field can be empty; what is entered has to be right. */
 export function validateProfile(form: ProfileForm): Errors<ProfileForm> {
   const errors: Errors<ProfileForm> = {};
   const weight = number(form.weight);
   const height = number(form.height);
   const hrMin = number(form.hrMin);
   const hrMax = number(form.hrMax);
-  if (!form.name.trim()) errors.name = tk("Enter a name.");
-  if (!(weight >= 20 && weight <= 300)) errors.weight = tk("Weight in kg, between 20 and 300.");
-  if (!(Number.isInteger(height) && height >= 100 && height <= 250)) {
+  const entered = (key: keyof ProfileForm) => form[key].trim() !== "";
+  if (entered("weight") && !(weight >= 20 && weight <= 300)) {
+    errors.weight = tk("Weight in kg, between 20 and 300.");
+  }
+  if (entered("height") && !(Number.isInteger(height) && height >= 100 && height <= 250)) {
     errors.height = tk("Height in cm, between 100 and 250.");
   }
-  if (!isBirthday(form.birthday)) errors.birthday = tk("Use DD.MM.YYYY.");
-  if (!(Number.isInteger(hrMin) && hrMin >= 30 && hrMin <= 120)) {
+  if (entered("birthday") && !isBirthday(form.birthday)) errors.birthday = tk("Use DD.MM.YYYY.");
+  if (entered("hrMin") && !(Number.isInteger(hrMin) && hrMin >= 30 && hrMin <= 120)) {
     errors.hrMin = tk("Resting heart rate between 30 and 120 bpm.");
   }
-  if (!(Number.isInteger(hrMax) && hrMax >= 100 && hrMax <= 230)) {
+  if (entered("hrMax") && !(Number.isInteger(hrMax) && hrMax >= 100 && hrMax <= 230)) {
     errors.hrMax = tk("Maximum heart rate between 100 and 230 bpm.");
   } else if (!errors.hrMin && hrMin >= hrMax) {
     errors.hrMax = tk("Must be above the resting heart rate.");
   }
   return errors;
+}
+
+/** What is saved of a valid form: empty fields are left out, which empties them. */
+export function profileInput(form: ProfileForm, gender: Gender | null): UserInput {
+  const text = (value: string) => value.trim() || undefined;
+  const numeric = (value: string) => (value.trim() === "" ? undefined : Number(value));
+  return {
+    name: text(form.name),
+    weight: numeric(form.weight),
+    height: numeric(form.height),
+    birthday: text(form.birthday),
+    hrMin: numeric(form.hrMin),
+    hrMax: numeric(form.hrMax),
+    gender: gender ?? undefined,
+  };
 }
 
 /** Zone upper bounds must be whole bpm values and strictly ascending. */

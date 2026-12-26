@@ -1,0 +1,3 @@
+"NSHealthShareUsageDescription" = "RunningMate affiche tes activités avec leur parcours et leur fréquence cardiaque, ainsi que ta FC au repos, ta VFC, ton sommeil, ton poids, ta VO2max et tes pas. Ta date de naissance et ton sexe ne sont lus que si tu l’actives dans ses réglages.";
+"NSHealthUpdateUsageDescription" = "RunningMate lit seulement Apple Health et n’y écrit rien.";
+"NSLocalNetworkUsageDescription" = "RunningMate se connecte à ton Mac sur le réseau local pour échanger tes activités et tes données.";

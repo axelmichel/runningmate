@@ -8,7 +8,7 @@ import { t } from "@/i18n";
 import { formatDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-import { formatGoalValue, goalHint, windowPercent } from "./goal-math";
+import { formatGoalValue, goalHint, isKnownHere, windowPercent } from "./goal-math";
 
 /** Small card with a goal's name, the current window's progress and its state. */
 export function GoalChip({
@@ -56,7 +56,9 @@ export function GoalChip({
           />
         )}
       </div>
-      {counted ? (
+      {!isKnownHere(spec) ? (
+        <div className="text-sm text-muted-foreground">{t("State on the iPhone")}</div>
+      ) : counted ? (
         <>
           <div className="flex items-baseline gap-1.5">
             <span className="text-2xl leading-none font-semibold tabular-nums">

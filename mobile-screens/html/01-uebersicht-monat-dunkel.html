@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RunningMate – Übersicht Monat (dunkel)</title>
+<style>
+@font-face{font-family:Geist;src:url(geist.woff2) format("woff2");font-weight:100 900}
+body{margin:0;min-height:100vh;display:flex;align-items:flex-start;justify-content:center;background:#0a0a0a}
+a{color:inherit;text-decoration:none}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<template id="vorlage">
+<div style="width: 390px; height: 1130px; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; background: #0a0a0a; color: #fafafa; font-family: Geist, Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums">
+<div style="flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 14px; padding: 56px 16px 20px">
+
+<header style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 3px">
+<h1 style="margin: 0; font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.02em">Aktivitäten</h1>
+<p style="margin: 0; font-size: 13px; line-height: 18px; color: #a1a1a1">Abgeglichen vor 4 Min.</p>
+</div>
+<a href="06-verbindungen-dunkel.html" aria-label="Verbindungen und Abgleich" style="width: 44px; height: 44px; border-radius: 14px; background: #171717; border: 1px solid #2e2e2e; box-sizing: border-box; display: flex; align-items: center; justify-content: center; color: #f37651">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5"></path></svg>
+</a>
+</header>
+<nav aria-label="Zeitraum" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 16px; background: #262626; flex: none">
+<a href="03-uebersicht-tag-dunkel.html" style="height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 500; color: #b4b4b4">Tag</a>
+<a href="02-uebersicht-woche-dunkel.html" style="height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 500; color: #b4b4b4">Woche</a>
+<a href="01-uebersicht-monat-dunkel.html" aria-current="page" style="height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; background: #f37651; color: #35193e">Monat</a>
+</nav>
+
+<section aria-label="Kalender" style="flex: none; background: #171717; border: 1px solid #2e2e2e; border-radius: 18px; padding: 6px 10px 14px; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<button aria-label="Voriger Monat" style="width: 44px; height: 44px; border: 0; background: none; color: #fafafa; padding: 0; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg></button>
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">Dezember 2026</h2>
+<button aria-label="Nächster Monat" disabled style="width: 44px; height: 44px; border: 0; background: none; color: #fafafa; opacity: 0.35; padding: 0; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></button>
+</div>
+<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0; text-align: center; font-size: 12px; line-height: 18px; color: #a1a1a1"><span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span></div>
+<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0">
+<sc-for list="{{ days }}" as="d" hint-placeholder-count="35">
+<button onClick="{{ d.pick }}" disabled="{{ d.off }}" aria-label="{{ d.label }}" aria-pressed="{{ d.on }}" style="position: relative; height: 44px; border: 0; padding: 0; background: none; font: inherit; display: flex; align-items: center; justify-content: center">
+<span style="width: {{ d.size }}px; height: {{ d.size }}px; box-sizing: border-box; border: {{ d.dash }}; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: {{ d.weight }}; background: {{ d.bg }}; color: {{ d.fg }}; opacity: {{ d.alpha }}; box-shadow: {{ d.ring }}">{{ d.n }}</span>
+<sc-if value="{{ d.isNew }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; top: 2px; right: 5px; width: 9px; height: 9px; border-radius: 50%; background: #e13342; border: 2px solid #171717"></span></sc-if><sc-if value="{{ d.mark }}" hint-placeholder-val="{{ false }}"><span style="position: absolute; bottom: 0; right: 3px; border-radius: 50%; border: 2px solid #171717"><span role="img" aria-label="{{ d.v.t }}" style="flex: none; width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; border: {{ d.v.b }}; background: {{ d.v.c }}; display: flex; align-items: center; justify-content: center"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#171718" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ d.v.i }}"></path></svg></span></span></sc-if>
+</button>
+</sc-for>
+</div>
+<div style="display: flex; justify-content: center; gap: 16px; margin-top: 4px; font-size: 12px; line-height: 16px; color: #a1a1a1"><span style="display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; border: 1.500px dashed #f37651"></span>Training geplant</span><span style="display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 14px; height: 14px; border-radius: 50%; background: #34d39a; display: flex; align-items: center; justify-content: center"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#171718" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></span>Training bewertet</span></div>
+<div style="display: flex; justify-content: space-between; gap: 8px; margin: 8px 6px 0; padding-top: 12px; border-top: 1px solid #2e2e2e; font-size: 13px; color: #a1a1a1">
+<span><strong style="font-size: 15px; font-weight: 600; color: #fafafa">{{ sumKm }}</strong> km</span>
+<span><strong style="font-size: 15px; font-weight: 600; color: #fafafa">{{ sumTime }}</strong> Std.</span>
+<span><strong style="font-size: 15px; font-weight: 600; color: #fafafa">{{ sumDays }}</strong> aktive Tage</span>
+</div>
+</section>
+
+<sc-if value="{{ hasGoals }}" hint-placeholder-val="{{ true }}"><section aria-label="Erreichte Ziele" style="flex: none; background: #171717; border: 1px solid #2e2e2e; border-radius: 16px; padding: 0 14px"><sc-for list="{{ goals }}" as="g" hint-placeholder-count="1"><a href="15-werte-ziele-dunkel.html" style="min-height: 56px; border-top: 1px solid {{ g.line }}; display: flex; align-items: center; gap: 12px"><svg width="20" height="20" viewBox="0 0 24 24" fill="#f37651" role="img" aria-label="Ziel erreicht" style="flex: none; display: block"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.310 4.679a2.123 2.123 0 0 0 1.595 1.160l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.140a.53.53 0 0 1-.771.560l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.010a.53.53 0 0 1-.770-.560l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.160 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.160z"></path></svg><span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 15px; line-height: 20px; font-weight: 600">{{ g.n }}</span><span style="font-size: 13px; line-height: 18px; color: #a1a1a1">{{ g.s }}</span></span><span style="font-size: 15px; font-weight: 600; white-space: nowrap">{{ g.v }}</span></a></sc-for></section></sc-if><sc-if value="{{ hasSessions }}" hint-placeholder-val="{{ true }}"><section aria-label="Training" style="flex: none; display: flex; flex-direction: column; gap: 8px"><div style="display: flex; align-items: center; justify-content: space-between; min-height: 28px"><h2 style="margin: 0; font-size: 17px; font-weight: 600">Training</h2><a href="22-training-dunkel.html" style="font-size: 14px; font-weight: 500; color: #f37651; padding: 12px 0; margin: -10px 0">Plan zeigen</a></div><div style="background: #171717; border: 1px solid #2e2e2e; border-radius: 16px; padding: 0 14px"><sc-for list="{{ sessions }}" as="u" hint-placeholder-count="1"><a href="{{ u.href }}" style="min-height: 64px; border-top: 1px solid {{ u.line }}; display: flex; align-items: center; gap: 12px"><span role="img" aria-label="{{ u.v.t }}" style="flex: none; width: 24px; height: 24px; box-sizing: border-box; border-radius: 50%; border: {{ u.v.b }}; background: {{ u.v.c }}; display: flex; align-items: center; justify-content: center"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#171718" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ u.v.i }}"></path></svg></span><span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 15px; line-height: 20px; font-weight: 600">{{ u.name }}</span><span style="font-size: 13px; line-height: 18px; color: #a1a1a1">{{ u.sub }}</span></span><span style="flex: none; text-align: right; display: flex; flex-direction: column"><span style="font-size: 15px; line-height: 20px; font-weight: 600">{{ u.km }}</span><span style="font-size: 13px; line-height: 18px; color: {{ u.fg }}">{{ u.res }}</span></span></a></sc-for></div></section></sc-if>
+<section aria-label="Aktivitäten" style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; justify-content: space-between; min-height: 28px">
+<h2 style="margin: 0; font-size: 17px; font-weight: 600">{{ listTitle }}</h2>
+<sc-if value="{{ picked }}" hint-placeholder-val="{{ false }}"><button onClick="{{ clear }}" style="border: 0; background: none; font: inherit; font-size: 14px; font-weight: 500; color: #f37651; padding: 12px 0; margin: -10px 0">Alle zeigen</button></sc-if>
+<sc-if value="{{ showNew }}" hint-placeholder-val="{{ true }}"><span style="font-size: 14px; font-weight: 500; color: #f6b48f">{{ newCount }} neu</span></sc-if>
+</div>
+<sc-for list="{{ items }}" as="a" hint-placeholder-count="4">
+<a href="04-aktivitaet-dunkel.html" style="display: flex; align-items: center; gap: 12px; padding: 11px 14px 11px 11px; border-radius: 16px; background: #171717; border: 1px solid #2e2e2e">
+<span style="flex: none; width: 42px; height: 42px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: {{ a.tint }}; color: {{ a.color }}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ a.icon }}"></path></svg></span>
+<span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="display: flex; align-items: center; gap: 8px; font-size: 16px; line-height: 21px; font-weight: 600">{{ a.name }}<sc-if value="{{ a.isNew }}" hint-placeholder-val="{{ false }}"><span style="font-size: 11px; line-height: 18px; font-weight: 600; padding: 0 7px; border-radius: 9px; background: #f6b48f; color: #35193e">Neu</span></sc-if><sc-if value="{{ a.star }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="#f37651" role="img" aria-label="Ziel erreicht" style="flex: none; display: block"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.310 4.679a2.123 2.123 0 0 0 1.595 1.160l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.140a.53.53 0 0 1-.771.560l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.010a.53.53 0 0 1-.770-.560l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.160 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.160z"></path></svg></sc-if><sc-if value="{{ a.ses }}" hint-placeholder-val="{{ false }}"><span role="img" aria-label="{{ a.v.t }}" style="flex: none; width: 17px; height: 17px; box-sizing: border-box; border-radius: 50%; border: {{ a.v.b }}; background: {{ a.v.c }}; display: flex; align-items: center; justify-content: center"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#171718" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ a.v.i }}"></path></svg></span></sc-if></span>
+<span style="font-size: 13px; line-height: 18px; color: #a1a1a1">{{ a.when }}</span>
+</span>
+<span style="display: flex; flex-direction: column; align-items: flex-end; gap: 2px">
+<span style="font-size: 16px; line-height: 21px; font-weight: 600">{{ a.km }} km</span>
+<span style="font-size: 13px; line-height: 18px; color: #a1a1a1">{{ a.time }}</span>
+</span>
+</a>
+</sc-for>
+</section>
+</div>
+
+<nav aria-label="Hauptnavigation" style="flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 8px 8px 26px; background: #35193e; border-top: 1px solid #4a2c54; font-size: 12px; font-weight: 500">
+<a href="01-uebersicht-monat-dunkel.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; gap: 3px; color: #ffffff"><span style="width: 60px; height: 32px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: #701f57"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-2.5a2 2 0 0 0-1.9 1.5l-2.4 8.3a.25.25 0 0 1-.4 0L9.2 2.2a.25.25 0 0 0-.4 0l-2.4 8.3A2 2 0 0 1 4.500 12H2"></path></svg></span>Aktivitäten</a>
+<a href="11-werte-tag-dunkel.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; color: #d3c8d7"><span style="width: 60px; height: 32px; border-radius: 12px; display: flex; align-items: center; justify-content: center"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.500-1.500 3-3.200 3-5.500A5.500 5.500 0 0 0 16.500 3c-1.800 0-3 .5-4.500 2-1.500-1.500-2.700-2-4.500-2A5.500 5.500 0 0 0 2 8.500c0 2.300 1.500 4 3 5.500l7 7ZM3.200 12H9.500l.5-1 2 4.500 2-7 1.500 3.500h5.300"></path></svg></span>Tageswerte</a>
+<a href="06-verbindungen-dunkel.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; color: #d3c8d7"><span style="width: 60px; height: 32px; border-radius: 12px; display: flex; align-items: center; justify-content: center"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8"></path></svg></span>Verbindungen</a>
+<a href="21-mehr-dunkel.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; color: #d3c8d7"><span style="width: 60px; height: 32px; border-radius: 12px; display: flex; align-items: center; justify-content: center"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0M18 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0M4 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0"></path></svg></span>Mehr</a>
+</nav>
+</div>
+</template>
+<script src="vorschau.js"></script>
+<script>
+const SPORT = {
+  r: { name: 'Laufen', color: '#e13342', tint: '#35191c', icon: 'M14 4a1 1 0 1 0 2 0a1 1 0 1 0-2 0M14 7.5 11 13M8.500 10.500l2-3H14l2.500 3H19M11 13l3.500 2.500-.5 5M11 13l-2.500 4H4.500' },
+  b: { name: 'Radfahren', color: '#9b6cf0', tint: '#271d38', icon: 'M15 17.500a3.500 3.500 0 1 0 7 0a3.500 3.500 0 1 0-7 0M2 17.500a3.500 3.500 0 1 0 7 0a3.500 3.500 0 1 0-7 0M14 5a1 1 0 1 0 2 0a1 1 0 1 0-2 0M12 17.500V14l-3-3 4-3 2 3h2' },
+  w: { name: 'Gehen', color: '#d4762a', tint: '#302217', icon: 'M12 4a1 1 0 1 0 2 0a1 1 0 1 0-2 0M12.500 7.500l-2 6M8 11l4.500-3.500 2.500 3.500M6.500 21l2-3.500 2-4M10.500 13.500l2.500 3.500 1 4' },
+};
+const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const ACTS = [
+  [24, 'w', '08:31', 3.10, 2194, 1], [24, 'r', '07:12', 8.42, 2778, 1], [23, 'b', '14:05', 31.6, 5045, 1],
+  [21, 'r', '07:20', 6.05, 2042, 0], [20, 'r', '09:48', 14.3, 4968, 0], [18, 'r', '07:15', 5.20, 1706, 0],
+  [16, 'b', '13:40', 24.8, 4110, 0], [15, 'r', '07:10', 7.00, 2331, 0], [13, 'r', '10:02', 12.6, 4435, 0],
+  [12, 'w', '15:20', 5.40, 3812, 0], [10, 'r', '07:18', 6.40, 2125, 0], [8, 'r', '07:14', 5.80, 1938, 0],
+  [6, 'b', '11:30', 38.2, 6240, 0], [3, 'r', '07:22', 6.10, 2050, 0], [1, 'r', '07:11', 5.00, 1690, 0],
+];
+const num = (v, d) => v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+const clock = (s) => { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0'); return h ? h + ':' + String(m).padStart(2, '0') + ':' + x : m + ':' + x; };
+const dayName = (n) => WD[(n + 1) % 7] + ', ' + n + '. Dez.';
+const row = (a) => ({ ...SPORT[a[1]], when: dayName(a[0]) + ' · ' + a[2], km: num(a[3], 2), time: clock(a[4]), isNew: !!a[5], day: a[0], star: !!STAR[a[0] + a[1]], ses: a[1] === 'r' && sesOn(a[0]).length > 0, v: (sesOn(a[0]).map((s) => VD[s[5]])[0]) || VD.o });
+const sum = (list) => { const s = list.reduce((t, a) => t + a[4], 0); return { km: num(list.reduce((t, a) => t + a[3], 0), 1), time: Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0'), days: new Set(list.map((a) => a[0])).size }; };
+const VD = {
+  d: { t: 'Wie geplant', c: '#34d39a', i: 'M20 6 9 17l-5-5', b: '0' }, p: { t: 'Teilweise', c: '#fbbf25', i: 'M5 12h14', b: '0' },
+  h: { t: 'Härter als geplant', c: '#fb923d', i: 'M12 20V5M5 12l7-7 7 7', b: '0' }, m: { t: 'Verpasst', c: '#a1a1a1', i: 'M18 6 6 18M6 6l12 12', b: '0' },
+  o: { t: 'Geplant', c: 'transparent', i: '', b: '2px dashed #f37651' } };
+const SES = [
+  [1, 'Di, 1. Dez.', 'Lockerer Lauf', 5.5, '5:35–6:10 /km', 'd', 5.0, 1], [1, 'Do, 3. Dez.', 'Tempolauf', 7, '2 × 8 min, 4:38–4:46', 'd', 6.1, 3], [1, 'So, 6. Dez.', 'Langer Lauf', 8.5, '5:35–6:10 /km', 'm', 0, 6],
+  [2, 'Di, 8. Dez.', 'Lockerer Lauf', 6, '5:35–6:10 /km', 'd', 5.8, 8], [2, 'Do, 10. Dez.', 'Tempolauf', 7, '2 × 9 min, 4:38–4:46', 'd', 6.4, 10], [2, 'So, 13. Dez.', 'Langer Lauf', 10, '5:35–6:10 /km', 'd', 12.6, 13],
+  [3, 'Di, 15. Dez.', 'Lockerer Lauf', 7, '5:35–6:10 /km', 'd', 7.0, 15], [3, 'Do, 17. Dez.', 'Tempolauf', 8, '3 × 10 min, 4:38–4:46', 'p', 5.2, 18], [3, 'So, 20. Dez.', 'Langer Lauf', 10, '5:35–6:10 /km', 'd', 14.3, 20],
+  [4, 'Di, 22. Dez.', 'Lockerer Lauf', 5, '5:35–6:10 /km', 'd', 6.05, 21], [4, 'Do, 24. Dez.', 'Lockerer Lauf', 6.5, '5:35–6:10 /km', 'h', 8.42, 24], [4, 'So, 27. Dez.', 'Langer Lauf', 7.5, '5:35–6:10 /km', 'o', 0, 27],
+  [5, 'Di, 29. Dez.', 'Lockerer Lauf', 7, '5:35–6:10 /km', 'o', 0, 29], [5, 'Do, 31. Dez.', 'Tempolauf', 9, '3 × 10 min, 4:38–4:46', 'o', 0, 31], [5, 'So, 3. Jan.', 'Langer Lauf', 11, '5:35–6:10 /km', 'o', 0, 0],
+  [6, 'Di, 5. Jan.', 'Lockerer Lauf', 7.5, '5:35–6:10 /km', 'o', 0, 0], [6, 'Do, 7. Jan.', 'Tempolauf', 9.5, '4 × 10 min, 4:38–4:46', 'o', 0, 0], [6, 'So, 10. Jan.', 'Langer Lauf', 12.5, '5:35–6:10 /km', 'o', 0, 0],
+  [7, 'Di, 12. Jan.', 'Lockerer Lauf', 8, '5:35–6:10 /km', 'o', 0, 0], [7, 'Do, 14. Jan.', 'Intervalle', 10, '4 × 1600 m, 4:27–4:33', 'o', 0, 0], [7, 'So, 17. Jan.', 'Langer Lauf', 14, '5:35–6:10 /km', 'o', 0, 0],
+  [8, 'Di, 19. Jan.', 'Regenerationslauf', 4, '6:00–6:30 /km', 'o', 0, 0], [8, 'Do, 21. Jan.', 'Regenerationslauf', 3, '6:00–6:30 /km', 'o', 0, 0], [8, 'So, 24. Jan.', 'Wettkampf', 10, 'Ziel 45:00', 'o', 0, 0],
+];
+const kmT = (v) => v.toLocaleString('de-DE', { maximumFractionDigits: 2 });
+const sesRow = (s, i) => ({ name: s[2], sub: s[1] + ' · ' + s[4], km: kmT(s[3]) + ' km', res: s[5] === 'o' || s[5] === 'm' ? VD[s[5]].t.toLowerCase() : kmT(s[6]) + ' gelaufen', fg: '#a1a1a1', v: VD[s[5]], line: i ? '#2e2e2e' : 'transparent', href: s[5] === 'o' ? 'Einheit.dc.html' : 'EinheitGelaufen.dc.html' });
+const sesOn = (n) => SES.filter((s) => s[7] === n);
+const STAR = { '24r': 1, '23b': 1, '20r': 1, '6b': 1 };
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { sel: null }; }
+  renderVals() {
+    const sel = this.state.sel;
+    const days = [];
+    for (let i = 0; i < 35; i++) {
+      const n = i, inMonth = n >= 1 && n <= 31;
+      const own = ACTS.filter((a) => a[0] === n), ses = inMonth ? sesOn(n)[0] : null;
+      const active = own.length > 0;
+      const km = own.reduce((t, a) => t + a[3], 0);
+      const today = n === 24, on = sel === n;
+      days.push({
+        n: inMonth ? n : (n < 1 ? 30 : n - 31),
+        off: !active && !ses, on, label: inMonth ? dayName(n) + (active ? ', aktiv' : '') + (ses ? ', Training: ' + VD[ses[5]].t : '') : '',
+        dash: ses && ses[5] === 'o' ? '1.5px dashed #f37651' : '0', mark: !!ses && ses[5] !== 'o', v: ses ? VD[ses[5]] : VD.o,
+        size: active ? Math.round(29 + Math.min(1, km / 32) * 9) : 32,
+        bg: active ? '#f37651' : 'transparent',
+        fg: active ? '#35193e' : (inMonth && n <= 24 ? '#fafafa' : '#a1a1a1'),
+        weight: active ? 600 : 400,
+        alpha: active ? (sel && !on ? 0.45 : 1) : (inMonth ? 1 : 0.5),
+        ring: today || on ? '0 0 0 2px #171717, 0 0 0 4px #f37651' : 'none',
+        isNew: own.some((a) => a[5]),
+        pick: () => this.setState({ sel: on ? null : n }),
+      });
+    }
+    const list = sel ? ACTS.filter((a) => a[0] === sel) : ACTS;
+    const s = sum(ACTS), plan = sel ? sesOn(sel).filter((x) => x[5] === 'o') : [];
+    return {
+      days, items: list.map(row), picked: !!sel, showNew: !sel, clear: () => this.setState({ sel: null }),
+      hasGoals: !sel, goals: [{ n: '150 km im Monat', s: 'Erreicht am Mi, 23. Dez.', v: '180,0 km', line: 'transparent' }], hasSessions: plan.length > 0, sessions: plan.map((x) => sesRow(x, 0)),
+      listTitle: sel ? (list.length ? dayName(sel) : 'Noch keine Aktivität') : ACTS.length + ' Aktivitäten', newCount: ACTS.filter((a) => a[5]).length,
+      sumKm: s.km, sumTime: s.time, sumDays: s.days,
+    };
+  }
+}
+starte(Component);
+</script>
+</body>
+</html>

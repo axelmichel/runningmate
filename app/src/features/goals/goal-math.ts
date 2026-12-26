@@ -22,6 +22,7 @@ export const METRICS: { metric: GoalMetric; label: string; unit: string }[] = [
   { metric: "duration", label: tk("Time"), unit: "h" },
   { metric: "elevation", label: tk("Elevation"), unit: "m" },
   { metric: "count", label: tk("Activities"), unit: "" },
+  { metric: "steps", label: tk("Steps"), unit: "" },
 ];
 
 export const PERIODS: { period: GoalPeriod; label: string }[] = [
@@ -32,7 +33,16 @@ export const PERIODS: { period: GoalPeriod; label: string }[] = [
   { period: "open", label: tk("No period") },
 ];
 
-/** The goal form as typed; `target` is in km, hours, m or activities. */
+/** Steps are for a day, a week or a month; a day is one of the "days" goals. */
+const STEP_PERIODS: typeof PERIODS = [
+  { period: "days", label: tk("Day") },
+  { period: "week", label: tk("Week") },
+  { period: "month", label: tk("Month") },
+];
+
+export const periodsFor = (metric: GoalMetric) => (metric === "steps" ? STEP_PERIODS : PERIODS);
+
+/** The goal form as typed; `target` is in km, hours, m, activities or steps. */
 export type GoalForm = {
   name: string;
   view: ViewMode;
@@ -90,8 +100,19 @@ const number = (value: string) => (value.trim() === "" ? Number.NaN : Number(val
 /** "YYYY-MM-DD" with a four-digit year; a date field gives "0026-…" for a year typed as 26. */
 const isDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && value >= "1900";
 
+/** The form with another metric; a period steps don't have becomes a week. */
+export function withMetric(form: GoalForm, metric: GoalMetric): GoalForm {
+  const isAllowed = periodsFor(metric).some(({ period }) => period === form.period);
+  return { ...form, metric, period: isAllowed ? form.period : "week" };
+}
+
+/** Whether the goal is for a sport: steps are counted all day. */
+export const allowsSport = (form: GoalForm) => form.metric !== "steps";
+/** Whether the number of days is asked for: steps are for a single one. */
+export const allowsDays = (form: GoalForm) => form.period === "days" && form.metric !== "steps";
 /** Whether the form allows one activity to reach the goal, and a time limit for it. */
-export const allowsPerActivity = (form: GoalForm) => form.metric !== "count";
+export const allowsPerActivity = (form: GoalForm) =>
+  form.metric !== "count" && form.metric !== "steps";
 export const allowsTimeLimit = (form: GoalForm) =>
   form.perActivity && allowsPerActivity(form) && form.metric !== "duration";
 
@@ -103,7 +124,7 @@ export function validateGoal(form: GoalForm): Errors<GoalForm> {
   if (allowsTimeLimit(form) && form.maxDuration.trim() && !parseDuration(form.maxDuration))
     errors.maxDuration = tk("Use H:MM:SS");
   const days = number(form.days);
-  if (form.period === "days" && !(Number.isInteger(days) && days >= 1 && days <= MAX_DAYS))
+  if (allowsDays(form) && !(Number.isInteger(days) && days >= 1 && days <= MAX_DAYS))
     errors.days = tk("Enter 1 to 3650 days");
   if (!isDate(form.start)) errors.start = tk("Pick a start date");
   if (!form.endless) {
@@ -124,7 +145,7 @@ export function goalSpec(form: GoalForm): GoalSpec {
     perActivity,
     ...(maxDuration ? { maxDuration } : {}),
     period: form.period,
-    ...(form.period === "days" ? { days: number(form.days) } : {}),
+    ...(form.period === "days" ? { days: allowsDays(form) ? number(form.days) : 1 } : {}),
     repeat: form.repeat && form.period !== "open",
   };
 }
@@ -134,7 +155,7 @@ export function goalInput(form: GoalForm): GoalInput {
   const spec = goalSpec(form);
   return {
     name: form.name.trim() || describeGoal(spec),
-    view: form.view,
+    view: allowsSport(form) ? form.view : "All",
     spec,
     start: form.start,
     end: form.endless ? null : form.end,
@@ -163,6 +184,7 @@ export function formatGoalValue(metric: GoalMetric, value: number): string {
     case "elevation":
       return `${formatNumber(value)} m`;
     case "count":
+    case "steps":
       return formatNumber(value);
   }
 }
@@ -174,7 +196,9 @@ export function describeGoal(spec: GoalSpec): string {
       ? t("{{count}} activities", { count: spec.target })
       : spec.metric === "elevation"
         ? t("{{value}} climbed", { value: formatGoalValue("elevation", spec.target) })
-        : formatGoalValue(spec.metric, spec.target);
+        : spec.metric === "steps"
+          ? t("{{value}} steps", { value: formatGoalValue("steps", spec.target) })
+          : formatGoalValue(spec.metric, spec.target);
   const parts = [amount];
   if (spec.perActivity) {
     if (spec.maxDuration)
@@ -200,6 +224,9 @@ export function describeGoal(spec: GoalSpec): string {
   parts.push(period[spec.period]);
   return parts.filter(Boolean).join(" ");
 }
+
+/** Whether the Mac can say how the goal stands: only the iPhone knows the steps. */
+export const isKnownHere = (spec: Pick<GoalSpec, "metric">) => spec.metric !== "steps";
 
 /** Share of the target reached in the window, 0–100. */
 export function windowPercent(spec: GoalSpec, window: GoalWindow): number {
@@ -238,7 +265,8 @@ export function goalHint(progress: GoalProgress, now: number): string | null {
         return t("Reached {{date}}", { date: formatDate(current.achievedAt) });
       const days = daysLeft(current, now);
       if (days === null) return null;
-      const missing = goal.spec.perActivity ? null : goal.spec.target - current.value;
+      const missing =
+        goal.spec.perActivity || !isKnownHere(goal.spec) ? null : goal.spec.target - current.value;
       const left = t("{{count}} days left", { count: days });
       return missing && missing > 0
         ? `${t("{{value}} to go", { value: formatGoalValue(goal.spec.metric, missing) })} · ${left}`

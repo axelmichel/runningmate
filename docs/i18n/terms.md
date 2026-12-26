@@ -1,0 +1,128 @@
+# Terms in English, French and German
+
+The words the apps use for the same thing, so that every screen of the [iPhone app](https://github.com/axelmichel/runningmate/tree/main/mobile)
+and of the desktop app says it alike. English and German come from the desktop app (`app/src/i18n/en.json` and
+`de.json`); French was added for the iPhone app. A new term goes here first, then into the texts.
+
+## How French is written
+
+- The app says **tu**, as it says **du** in German.
+- A protected space (`U+00A0`) stands before `:`, `%`, `?`, `!` and within « ». The apostrophe is `’`.
+- 0 is singular: 0 activité, 1 activité, 2 activités. `intl` decides this, as it writes numbers and dates.
+- Heart rate is **FC** where the full words are too long: FC au repos, FC maximale.
+- Names stay as they are: RunningMate, Apple Health, Garmin Connect, Strava, VO2max, EPOC, GAP, Karvonen. The Apple app
+  is **Santé**, and its paths in iOS are named as iOS names them.
+
+## In both apps
+
+| English | French | German |
+|---|---|---|
+| Activity, activities | Activité, activités | Aktivität, Aktivitäten |
+| Goals | Objectifs | Ziele |
+| Target (of a goal) | Valeur cible | Zielwert |
+| Period (of a goal) | Période | Zeitraum |
+| Repeat | Répéter | Wiederholen |
+| Time limit | Temps limite | Zeitlimit |
+| Training | Entraînement | Training |
+| Settings | Réglages | Einstellungen |
+| Language | Langue | Sprache |
+| Sync | Synchroniser | Synchronisieren |
+| Import | Import | Import |
+| Export | Export | Export |
+| Connect | Connecter | Verbinden |
+| Disconnect | Déconnecter | Trennen |
+| Sign in | Se connecter | Anmelden |
+| Sign out | Se déconnecter | Abmelden |
+| Cancel | Annuler | Abbrechen |
+| Delete | Supprimer | Löschen |
+| Done | Terminé | Fertig |
+| Distance | Distance | Distanz |
+| Duration | Durée | Dauer |
+| Pace | Allure | Tempo |
+| GAP | GAP | GAP |
+| Heart rate | Fréquence cardiaque | Herzfrequenz |
+| Elevation gain | Dénivelé positif | Höhenmeter |
+| Route | Parcours | Strecke |
+| Map | Carte | Karte |
+| Steps | Pas | Schritte |
+| Calories | Calories | Kalorien |
+| Heart rate zones | Zones de fréquence cardiaque | Herzfrequenzzonen |
+| Training effect | Effet d’entraînement | Trainingseffekt |
+| Aerobic | Aérobie | Aerob |
+| Anaerobic | Anaérobie | Anaerob |
+| Recovery time | Temps de récupération | Erholungszeit |
+| Peak EPOC | Pic d’EPOC | EPOC-Spitze |
+| Effect score | Score d’effet | Effekt-Score |
+| Base | Base | Grundlage |
+| Threshold | Seuil | Schwelle |
+| Fitness | Condition | Fitness |
+| Fatigue | Fatigue | Ermüdung |
+| Form | Forme | Form |
+| High risk | Risque élevé | Hohes Risiko |
+| Optimal | Optimale | Optimal |
+| Grey zone | Zone grise | Graue Zone |
+| Fresh | Reposé | Frisch |
+| Transition | Transition | Übergang |
+| Trend | Tendance | Trend |
+| Week | Semaine | Woche |
+| Month | Mois | Monat |
+| Year | Année | Jahr |
+| Period | Période | Zeitraum |
+| Reached | Atteint | Erreicht |
+| Missed | Manqué | Verpasst |
+| Ended | Terminé | Beendet |
+| In a row | D’affilée | In Folge |
+| Half marathon | Semi-marathon | Halbmarathon |
+| Marathon | Marathon | Marathon |
+| Get in shape | Retrouver la forme | In Form kommen |
+| More fitness | Améliorer sa condition | Mehr Fitness |
+| Method | Méthode | Methode |
+| Birthday | Date de naissance | Geburtstag |
+| Sex | Sexe | Geschlecht |
+| Female | Féminin | Weiblich |
+| Male | Masculin | Männlich |
+
+## Only on the iPhone, or worded differently there
+
+| English | French | German |
+|---|---|---|
+| Daily values | Valeurs du jour | Tageswerte |
+| Connections | Connexions | Verbindungen |
+| More | Plus | Mehr |
+| Analysis | Analyse | Auswertung |
+| Curves | Courbes | Verlauf |
+| Speed | Vitesse | Geschwindigkeit |
+| Heart rate (short) | FC | Puls |
+| Resting heart rate | FC au repos | Ruhepuls |
+| Maximum heart rate | FC maximale | Maximalpuls |
+| HRV | VFC | HRV |
+| Sleep | Sommeil | Schlaf |
+| Weight | Poids | Gewicht |
+| Elevation | Altitude | Höhe |
+| Climb | Montée | Aufstieg |
+| Everyday | Quotidien | Alltag |
+| usual | habituel | üblich |
+| Average | Moyenne | Schnitt |
+| Measurements | Mesures | Messwerte |
+| Fitness trend | Tendance de la condition | Fitness-Trend |
+| Details (birthday, weight and so on) | Données | Angaben |
+| Own limits | Limites personnelles | Eigene Grenzen |
+| Matching | Mise en commun | Abgleich |
+| Pair | Jumeler | Koppeln |
+| Shoes and bikes | Chaussures et vélos | Schuhe und Räder |
+| Bike | Vélo | Rad |
+| In use | En service | In Gebrauch |
+| Equipment | Équipement | Ausrüstung |
+| Routes (the segments of the Mac) | Parcours | Strecken |
+| Segment | Segment | Abschnitt |
+| Try, tries (passes over a segment) | Essai, essais | Versuch, Versuche |
+| Best (time) | Record | Bestzeit |
+| Place, 2 of 7 | Place, 2e sur 7 | Platz, 2. von 7 |
+| Podium place | Place sur le podium | Podestplatz |
+| Grade | Pente | Steigung |
+| Ranking | Classement | Rangliste |
+| Run, runs | Course, courses | Lauf, Läufe |
+| Ride, rides | Sortie à vélo, sorties à vélo | Radfahrt, Radfahrten |
+| Walk, walks | Marche, marches | Spaziergang, Spaziergänge |
+
+The names of the sports are in `mobile/lib/sport_names.dart`.

@@ -1,7 +1,7 @@
 import type { Query, QueryClient } from "@tanstack/react-query";
 import { listen } from "@tauri-apps/api/event";
 
-/** Sent by the backend after activities were added, changed or deleted. */
+/** Sent by the backend after activities, goals, gear or the user's details changed. */
 const DATA_CHANGED_EVENT = "data://changed";
 
 /**

@@ -66,3 +66,8 @@ An activity that is among the three fastest passes on a segment shows a trophy w
 dashboard feed and in the activity panel (e.g. "2 × Top 3"). On the activity's **Segments** page and in the rankings,
 a gold, silver or bronze trophy marks the place. Ranks are always current: when a faster pass is imported, or an
 activity is deleted, the places move.
+
+## On the iPhone
+RunningMate on the [iPhone](sync.md#iphone) shows your segments with the same times and places, under **More > Routes** and on the
+screen of an activity. They only go from the Mac to the iPhone: you mark, rename and delete them here, and the iPhone has
+that after the next sync. A new run shows its segments once the Mac has received and searched it, usually with the same sync.

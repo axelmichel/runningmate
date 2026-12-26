@@ -1,4 +1,4 @@
-import { FileUp, FolderSync, Watch } from "lucide-react";
+import { FileUp, FolderSync, Smartphone, Watch } from "lucide-react";
 import { useCallback, useState, type ReactNode } from "react";
 
 import { NavTabs, type NavItem } from "@/components/nav-tabs";
@@ -17,6 +17,7 @@ import { LAST_CONNECTOR_KEY, type Connector } from "./connector";
 import { FileImportPanel } from "./file-import-panel";
 import { FolderSyncPanel } from "./folder-sync-panel";
 import { GarminPanel } from "./garmin-panel";
+import { IphonePanel } from "./iphone-panel";
 import { PendingRoutes } from "./pending-routes";
 
 type ConnectorInfo = NavItem & {
@@ -44,19 +45,29 @@ const CONNECTORS: ConnectorInfo[] = [
     title: tk("Folder sync"),
     icon: FolderSync,
     description: tk(
-      "Imports new TCX and GPX files from a folder, e.g. an iCloud export of RunGap or HealthFit.",
+      "Imports new TCX, GPX and FIT files from a folder, e.g. an iCloud export of RunGap or HealthFit.",
     ),
     capabilities: [tk("Import")],
   },
   {
     value: "files",
-    label: tk("TCX / GPX files"),
-    title: tk("TCX / GPX files"),
+    label: tk("TCX / GPX / FIT files"),
+    title: tk("TCX / GPX / FIT files"),
     icon: FileUp,
     description: tk(
-      "Imports TCX and GPX files you pick. They are archived in the imports folder; the originals stay where they are.",
+      "Imports TCX, GPX and FIT files you pick. They are archived in the imports folder; the originals stay where they are.",
     ),
     capabilities: [tk("Import")],
+  },
+  {
+    value: "iphone",
+    label: tk("iPhone"),
+    title: tk("iPhone"),
+    icon: Smartphone,
+    description: tk(
+      "Two-way: activities, deletions and your details are exchanged with RunningMate on your iPhone, directly in the local Wi-Fi.",
+    ),
+    capabilities: [tk("Import"), tk("Export")],
   },
 ];
 
@@ -75,6 +86,7 @@ export function ConnectorsDialog({ connector, onConnectorChange }: ConnectorsDia
     garmin: <GarminPanel onRunningChange={onRunningChange} />,
     folder: <FolderSyncPanel onRunningChange={onRunningChange} />,
     files: <FileImportPanel onRunningChange={onRunningChange} />,
+    iphone: <IphonePanel />,
   };
 
   return (

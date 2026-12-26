@@ -6,6 +6,7 @@ mod db;
 mod error;
 mod garmin;
 mod importer;
+mod iphone;
 mod media_files;
 mod menu;
 mod nominatim;
@@ -27,7 +28,8 @@ use tauri::{Emitter, Manager, Runtime};
 
 use crate::{db::Db, error::AppResult};
 
-/// Tells the frontend that activities were added, changed or deleted.
+/// Tells the frontend that activities or goals were added, changed or deleted, or the user's
+/// details changed.
 const DATA_CHANGED_EVENT: &str = "data://changed";
 /// Changes closer together than this are reported as one; longer than the pause between two
 /// place name lookups, so catching those up doesn't reload every second.
@@ -66,6 +68,16 @@ pub fn run() {
             app.manage(commands::garmin::PendingGarminSignIn::default());
             app.manage(commands::import::ImportCancel::default());
             app.manage(ai::AiQueue::default());
+            app.manage(iphone::Service::new(commands::iphone::AppHost {
+                app: app.handle().clone(),
+                data_dir,
+            }));
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = handle.state::<iphone::Service>().resume() {
+                    eprintln!("starting the service for the iPhone failed: {e}");
+                }
+            });
             menu::install(app)?;
             // Lets the webview load track images and media from the data folder.
             app.asset_protocol_scope()
@@ -129,6 +141,10 @@ pub fn run() {
             commands::garmin::garmin_export_candidates,
             commands::garmin::garmin_upload,
             commands::garmin::activity_links,
+            commands::iphone::iphone_status,
+            commands::iphone::iphone_switch,
+            commands::iphone::iphone_enter_code,
+            commands::iphone::iphone_disconnect,
             commands::import::import_files,
             commands::import::cancel_import,
             commands::import::reimport_activity,
