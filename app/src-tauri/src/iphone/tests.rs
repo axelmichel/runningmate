@@ -18,7 +18,7 @@ use crate::{
         connectors::{self, Direction},
         goals::{self, GoalInput},
         sources::{self, Origin},
-        users,
+        users::{self, EquipmentKind},
     },
     importer::{self, archive},
 };
@@ -418,6 +418,8 @@ async fn devices_without_the_code_are_rejected() {
             (Method::GET, "/v1/entries/goals".into()),
             (Method::PUT, "/v1/entries/goals/a1".into()),
             (Method::DELETE, "/v1/entries/goals/a1".into()),
+            (Method::GET, "/v1/gear".into()),
+            (Method::PUT, "/v1/gear/healthkit/A1".into()),
         ] {
             let response = stranger.send(method, &path).body(RUN).send().await.unwrap();
             assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{path}");
@@ -1252,6 +1254,256 @@ async fn entries_that_are_not_as_agreed_are_refused() {
         StatusCode::PAYLOAD_TOO_LARGE
     );
     // A kind this version doesn't sync.
-    let response = iphone.get("/v1/entries/shoes").await;
+    let response = iphone.get("/v1/entries/plans").await;
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
+}
+
+fn shoes(name: &str) -> Value {
+    json!({ "name": name, "weight": null, "inUse": true })
+}
+
+impl Iphone {
+    async fn gear(&self, kind: &str) -> Value {
+        let response = self.get(&format!("/v1/entries/{kind}")).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        response.json().await.unwrap()
+    }
+
+    async fn put_gear(&self, path: &str, changed: i64, value: &Value) -> StatusCode {
+        self.send(Method::PUT, &format!("/v1/entries/{path}"))
+            .json(&json!({ "changed": changed, "value": value }))
+            .send()
+            .await
+            .unwrap()
+            .status()
+    }
+
+    async fn choices(&self) -> Value {
+        let response = self.get("/v1/gear").await;
+        assert_eq!(response.status(), StatusCode::OK);
+        response.json::<Value>().await.unwrap()["choices"].take()
+    }
+
+    async fn choose(&self, activity: &str, gear: Option<&str>, changed: i64) -> StatusCode {
+        self.send(Method::PUT, &format!("/v1/gear/{activity}"))
+            .json(&json!({ "gear": gear, "changed": changed }))
+            .send()
+            .await
+            .unwrap()
+            .status()
+    }
+}
+
+/// The activity A1 of the iPhone, the shoes `s1` and the bike `b1`, all known to the Mac.
+async fn with_gear(mac: &Mac) -> (Iphone, i64) {
+    let iphone = Iphone::paired(mac).await;
+    iphone.put_status("healthkit/A1", run_start(), RUN).await;
+    for (path, name) in [("shoes/s1", "Racer"), ("bikes/b1", "Road")] {
+        let sent = iphone.put_gear(path, 5, &shoes(name)).await;
+        assert_eq!(sent, StatusCode::NO_CONTENT);
+    }
+    (iphone, mac.seen()[0].1)
+}
+
+#[tokio::test]
+async fn shoes_and_bikes_are_exchanged_without_their_distance() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+    let conn = || mac.host.db().conn().unwrap();
+    users::add_equipment(&conn(), EquipmentKind::Shoe, "Racer", None, true).unwrap();
+    let id = users::add_equipment(&conn(), EquipmentKind::Bike, "Road", Some(8.4), true).unwrap();
+    users::set_equipment_in_use(&conn(), EquipmentKind::Bike, id, false).unwrap();
+    // One without a name says nothing the iPhone could use.
+    conn()
+        .execute("INSERT INTO shoes (name) VALUES (' ')", [])
+        .unwrap();
+    let listed = iphone.gear("shoes").await;
+    assert_eq!(listed["entries"].as_array().unwrap().len(), 1);
+    assert_eq!(listed["entries"][0]["value"], shoes("Racer"));
+    let bike = iphone.gear("bikes").await["entries"][0].clone();
+    assert_eq!(
+        bike["value"],
+        json!({ "name": "Road", "weight": 8.4, "inUse": false })
+    );
+
+    // Changed on the iPhone: the distance stays.
+    conn()
+        .execute("UPDATE bikes SET distance = 100", [])
+        .unwrap();
+    let path = format!("bikes/{}", bike["id"].as_str().unwrap());
+    let later = bike["changed"].as_i64().unwrap() + 1;
+    let value = json!({ "name": "Gravel", "weight": null, "inUse": true });
+    let ok = StatusCode::NO_CONTENT;
+    assert_eq!(iphone.put_gear(&path, later, &value).await, ok);
+    let bikes = users::list_equipment(&conn(), EquipmentKind::Bike).unwrap();
+    let bike = &bikes[0];
+    assert_eq!((bikes.len(), bike.id, bike.in_use), (1, id, true));
+    assert_eq!((bike.weight, bike.distance), (None, 100.0));
+    assert_eq!(iphone.gear("bikes").await["entries"][0]["value"], value);
+
+    // A weight of 0 is none.
+    let weightless = json!({ "name": "Gravel", "weight": 0.0, "inUse": true });
+    assert_eq!(iphone.put_gear(&path, later + 1, &weightless).await, ok);
+    assert_eq!(iphone.gear("bikes").await["entries"][0]["value"], value);
+    let later = now() + 60;
+
+    // Nothing of a later version gets lost.
+    let refused = StatusCode::UNPROCESSABLE_ENTITY;
+    for value in [
+        json!({ "name": "Gravel", "weight": null, "inUse": true, "color": "red" }),
+        json!({ "name": " ", "weight": null, "inUse": true }),
+        json!({ "name": "Gravel" }),
+    ] {
+        assert_eq!(iphone.put_gear(&path, later + 1, &value).await, refused);
+        assert_eq!(iphone.put_gear("bikes/new", 1, &value).await, refused);
+    }
+    assert_eq!(count(&conn(), "bikes"), 1);
+}
+
+#[tokio::test]
+async fn the_last_choice_of_shoes_wins_and_moves_the_distance() {
+    let mac = Mac::switched_on();
+    let (iphone, activity) = with_gear(&mac).await;
+    let conn = || mac.host.db().conn().unwrap();
+    let ok = StatusCode::NO_CONTENT;
+    iphone.put_gear("shoes/s2", 5, &shoes("Trail")).await;
+    // None was ever chosen.
+    assert_eq!(iphone.choices().await, json!([]));
+    let long = activities::get(&conn(), activity)
+        .unwrap()
+        .distance
+        .unwrap();
+    let km = || -> Vec<f64> {
+        let gear = users::list_equipment(&conn(), EquipmentKind::Shoe).unwrap();
+        let of = |name: &str| gear.iter().find(|g| g.name == name).unwrap();
+        vec![of("Racer").distance, of("Trail").distance]
+    };
+    let chosen = |gear: Option<&str>, changed: i64| json!([{ "source": "healthkit", "id": "A1", "gear": gear, "changed": changed }]);
+
+    assert_eq!(iphone.choose("healthkit/A1", Some("s1"), 100).await, ok);
+    assert_eq!(iphone.choices().await, chosen(Some("s1"), 100));
+    assert_eq!(km(), [long, 0.0]);
+    for (gear, changed, kept) in [
+        (Some("s2"), 99, (Some("s1"), 100)),
+        (Some("s2"), 100, (Some("s1"), 100)),
+        (Some("s2"), 101, (Some("s2"), 101)),
+        // Neither for this sport nor known: the Mac keeps its own.
+        (Some("b1"), 102, (Some("s2"), 101)),
+        (Some("s3"), 102, (Some("s2"), 101)),
+        (None, 102, (None, 102)),
+        (Some("s2"), 103, (Some("s2"), 103)),
+    ] {
+        assert_eq!(iphone.choose("healthkit/A1", gear, changed).await, ok);
+        assert_eq!(iphone.choices().await, chosen(kept.0, kept.1));
+    }
+    assert_eq!(km(), [0.0, long]);
+
+    // Chosen on the Mac: later, whatever its clock says.
+    let shoe = |name: &str| -> i64 {
+        let sql = "SELECT id FROM shoes WHERE name = ?1";
+        conn().query_row(sql, [name], |r| r.get(0)).unwrap()
+    };
+    let racer = shoe("Racer");
+    activities::set_equipment(&mut conn(), activity, Some(racer)).unwrap();
+    let mine = iphone.choices().await[0].clone();
+    assert_eq!(mine["gear"], "s1");
+    assert!((mine["changed"].as_i64().unwrap() - now()).abs() < 60);
+    let ahead = now() + 1000;
+    iphone.choose("healthkit/A1", Some("s2"), ahead).await;
+    activities::set_equipment(&mut conn(), activity, None).unwrap();
+    assert_eq!(iphone.choices().await, chosen(None, ahead + 1));
+
+    let invalid = StatusCode::UNPROCESSABLE_ENTITY;
+    assert_eq!(iphone.choose("healthkit/A1", None, -1).await, invalid);
+    assert_eq!(
+        iphone.choose("healthkit/A2", Some("s1"), 1).await,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn what_is_chosen_on_the_mac_is_known_for_every_sport() {
+    let mac = Mac::switched_on();
+    let (iphone, activity) = with_gear(&mac).await;
+    let conn = || mac.host.db().conn().unwrap();
+    for (second, sport, kind, uid) in [
+        (1, "Running", EquipmentKind::Shoe, "s1"),
+        (2, "Walking", EquipmentKind::Shoe, "s1"),
+        (3, "Biking", EquipmentKind::Bike, "b1"),
+    ] {
+        let tcx = RUN.replace("Sport=\"Running\"", &format!("Sport=\"{sport}\""));
+        iphone
+            .put_status("healthkit/A1", run_start() + second, &tcx)
+            .await;
+        let gear = users::list_equipment(&conn(), kind).unwrap()[0].id;
+        let mut before = iphone.choices().await[0]["changed"].as_i64();
+        for (chosen, uid) in [(Some(gear), Some(uid)), (None, None)] {
+            activities::set_equipment(&mut conn(), activity, chosen).unwrap();
+            let choice = iphone.choices().await[0].clone();
+            assert_eq!(choice["gear"], json!(uid), "{sport}");
+            let changed = choice["changed"].as_i64();
+            assert!(changed > before, "{sport}: {changed:?} after {before:?}");
+            before = changed;
+        }
+    }
+}
+
+#[tokio::test]
+async fn deleted_shoes_and_another_sport_are_no_choice() {
+    let mac = Mac::switched_on();
+    let (iphone, activity) = with_gear(&mac).await;
+    let conn = || mac.host.db().conn().unwrap();
+    let sport = |name: &str| RUN.replace("Sport=\"Running\"", &format!("Sport=\"{name}\""));
+    let choice = async || {
+        let choice = iphone.choices().await[0].clone();
+        (choice["gear"].clone(), choice["changed"].as_i64().unwrap())
+    };
+    let put = async |second: i64, name: &str| {
+        let sent = iphone
+            .put_status("healthkit/A1", run_start() + second, &sport(name))
+            .await;
+        assert_eq!(sent, json!({ "status": "replaced" }));
+    };
+
+    // The shoes go along from a run to a walk, but not to a ride.
+    iphone.choose("healthkit/A1", Some("s1"), 100).await;
+    put(1, "Walking").await;
+    assert_eq!(choice().await, (json!("s1"), 100));
+    put(2, "Biking").await;
+    assert_eq!(choice().await, (Value::Null, 100));
+    iphone.choose("healthkit/A1", Some("b1"), 101).await;
+    assert_eq!(choice().await, (json!("b1"), 101));
+    put(3, "Running").await;
+    assert_eq!(choice().await, (Value::Null, 101));
+
+    // Deleted on the iPhone, then on the Mac.
+    for (gear, changed) in [("s1", 102), ("s2", 103)] {
+        iphone
+            .put_gear(&format!("shoes/{gear}"), 5, &shoes("Racer"))
+            .await;
+        iphone.choose("healthkit/A1", Some(gear), changed).await;
+        assert_eq!(choice().await, (json!(gear), changed));
+        if gear == "s1" {
+            let path = "/v1/entries/shoes/s1";
+            let gone = iphone.send(Method::DELETE, path).send().await.unwrap();
+            assert_eq!(gone.status(), StatusCode::NO_CONTENT);
+        } else {
+            let id = users::list_equipment(&conn(), EquipmentKind::Shoe).unwrap()[0].id;
+            users::delete_equipment(&mut conn(), EquipmentKind::Shoe, id).unwrap();
+        }
+        assert_eq!(choice().await, (Value::Null, changed));
+        assert!(
+            activities::get(&conn(), activity)
+                .unwrap()
+                .equipment
+                .is_none()
+        );
+    }
+
+    // With the activity its choice goes. One without a file is nothing the iPhone could know.
+    activities::delete(&mut conn(), activity).unwrap();
+    insert_activity(&conn(), 99, "Running", run_start(), 5.0, "By hand");
+    let shoe = users::add_equipment(&conn(), EquipmentKind::Shoe, "Racer", None, true).unwrap();
+    activities::set_equipment(&mut conn(), 99, Some(shoe)).unwrap();
+    assert_eq!(iphone.choices().await, json!([]));
 }

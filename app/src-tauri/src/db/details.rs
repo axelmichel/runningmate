@@ -1,7 +1,7 @@
 //! The user's details as the iPhone matches them (`iphone::server`): birthday, sex, weight, heart
 //! rates and how the zones are set, each with the time of its last change. Which side counts is
 //! decided on the iPhone (`mobile/lib/profile/matching.dart`); here it is only read and stored.
-//! Name, height, own VO2max, shoes and bikes stay on the Mac.
+//! Name, height and own VO2max stay on the Mac.
 
 use chrono::NaiveDate;
 use rusqlite::{Connection, OptionalExtension, params};

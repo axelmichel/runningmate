@@ -478,7 +478,7 @@ pub struct AssignedEquipment {
 }
 
 /// Shoe or bike column and table for a view, `None` for `All`.
-fn equipment_table(view: ViewMode) -> Option<(&'static str, &'static str)> {
+pub(crate) fn equipment_table(view: ViewMode) -> Option<(&'static str, &'static str)> {
     match view {
         ViewMode::Running | ViewMode::Walking => Some(("shoe_id", "shoes")),
         ViewMode::Cycling => Some(("bike_id", "bikes")),
@@ -557,7 +557,7 @@ pub(crate) fn distance_of(conn: &Connection, id: i64) -> AppResult<f64> {
         .unwrap_or(0.0))
 }
 
-fn activity_type_of(conn: &Connection, id: i64) -> AppResult<String> {
+pub(crate) fn activity_type_of(conn: &Connection, id: i64) -> AppResult<String> {
     conn.query_row(
         "SELECT activity_type FROM activities WHERE id = ?1",
         [id],
@@ -729,14 +729,25 @@ pub fn set_equipment(
     activity_id: i64,
     equipment_id: Option<i64>,
 ) -> AppResult<()> {
-    let view = ViewMode::from_activity_type(&activity_type_of(conn, activity_id)?);
+    let tx = conn.transaction()?;
+    assign_equipment(&tx, activity_id, equipment_id)?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// [`set_equipment`] within a transaction.
+pub(crate) fn assign_equipment(
+    tx: &Connection,
+    activity_id: i64,
+    equipment_id: Option<i64>,
+) -> AppResult<()> {
+    let view = ViewMode::from_activity_type(&activity_type_of(tx, activity_id)?);
     let (Some(table), Some((column, equipment))) = (view.table(), equipment_table(view)) else {
         return Err(AppError::Invalid(
             "this activity type has no shoes or bikes".into(),
         ));
     };
 
-    let tx = conn.transaction()?;
     let distance: f64 = tx
         .query_row(
             "SELECT distance FROM activities WHERE id = ?1",
@@ -779,7 +790,6 @@ pub fn set_equipment(
             params![equipment_id, activity_id],
         )?;
     }
-    tx.commit()?;
     Ok(())
 }
 
@@ -810,6 +820,21 @@ pub struct ActivityStamp {
     pub changed: i64,
 }
 
+/// Source and ID by which the iPhone knows the activity of a row with `source`, `source_id` and
+/// `file_id`.
+pub(crate) fn origin_of(row: &Row) -> rusqlite::Result<(String, String)> {
+    Ok(
+        match (opt_string(row, "source")?, opt_string(row, "source_id")?) {
+            (Some(source), Some(id)) => (source, id),
+            // Rows of the Python app, see `sources::origin`.
+            _ => {
+                let origin = sources::Origin::of_file(&row.get::<_, String>("file_id")?);
+                (origin.source, origin.id.unwrap_or_default())
+            }
+        },
+    )
+}
+
 /// Every activity with an archived file that changed at or after `since` (Unix seconds).
 /// Without a file there is no ID to name it by and nothing to fetch.
 pub fn changed_since(conn: &Connection, since: i64) -> AppResult<Vec<ActivityStamp>> {
@@ -821,17 +846,10 @@ pub fn changed_since(conn: &Connection, since: i64) -> AppResult<Vec<ActivitySta
          ORDER BY changed, id",
     )?;
     let rows = stmt.query_map([since], |row| {
-        let origin = match (opt_string(row, "source")?, opt_string(row, "source_id")?) {
-            (Some(source), Some(id)) => (source, id),
-            // Rows of the Python app, see `sources::origin`.
-            _ => {
-                let origin = sources::Origin::of_file(&row.get::<_, String>("file_id")?);
-                (origin.source, origin.id.unwrap_or_default())
-            }
-        };
+        let (source, id) = origin_of(row)?;
         Ok(ActivityStamp {
-            source: origin.0,
-            id: origin.1,
+            source,
+            id,
             start: opt_i64(row, "date")?.unwrap_or(0),
             sport: opt_string(row, "activity_type")?.unwrap_or_default(),
             distance: opt_f64(row, "distance")?.unwrap_or(0.0),

@@ -1,6 +1,6 @@
-//! Notices committed changes to activities, goals and the user's details through SQLite's hooks, so
-//! every writer (imports, syncs, background lookups, edits) is covered without reporting on its
-//! own.
+//! Notices committed changes to activities, goals, shoes, bikes and the user's details through SQLite's
+//! hooks, so every writer (imports, syncs, background lookups, edits) is covered without reporting
+//! on its own.
 
 use std::{
     sync::{
@@ -16,8 +16,8 @@ use rusqlite::Connection;
 
 use crate::error::AppResult;
 
-/// Tables holding activities and what belongs to them, and the user's details and goals, which the
-/// iPhone can change (`iphone`). A table of daily values belongs here too. Derived caches (e.g.
+/// Tables holding activities and what belongs to them, and the user's details, goals, shoes and bikes,
+/// which the iPhone can change (`iphone`). A table of daily values belongs here too. Derived caches (e.g.
 /// `activity_tracks`, written while reading) must stay out, or the reload would trigger the next
 /// one.
 const TABLES: &[&str] = &[
@@ -30,6 +30,8 @@ const TABLES: &[&str] = &[
     "media",
     "users",
     "goals",
+    "shoes",
+    "bikes",
 ];
 
 /// Calls `changed` whenever a transaction touching [`TABLES`] is committed. It runs while the
@@ -93,7 +95,7 @@ mod tests {
     }
 
     #[test]
-    fn reports_committed_changes_to_activities_details_and_goals_only() {
+    fn reports_committed_changes_to_what_the_iphone_can_change_only() {
         let db = Db::open_in_memory().unwrap();
         let mut conn = db.conn().unwrap();
         let (count, changed) = counting();
@@ -132,6 +134,14 @@ mod tests {
         .unwrap();
         let added = added + 1;
         assert_eq!(seen(), added + 3);
+
+        for table in ["shoes", "bikes"] {
+            let before = seen();
+            conn.execute(&format!("INSERT INTO {table} (name) VALUES ('x')"), [])
+                .unwrap();
+            assert_eq!(seen(), before + 1, "{table}");
+        }
+        let added = added + 2;
 
         // Nor does a change to other tables report, right after one or after a rollback.
         let other = |conn: &Connection| {

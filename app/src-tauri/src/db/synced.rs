@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    db::goals::Goals,
+    db::{goals::Goals, users::EquipmentKind},
     error::{AppError, AppResult},
 };
 
@@ -25,7 +25,7 @@ pub trait Synced: Sync {
     fn value(&self, row: &Row) -> AppResult<Option<Value>>;
 
     /// Stores `value` as the entry `id`, or as a new one, and returns its ID. What this version
-    /// doesn't know has to be kept as it is.
+    /// doesn't know has to be kept as it is, or refused.
     fn store(&self, conn: &Connection, id: Option<i64>, value: Value) -> AppResult<i64>;
 
     /// Deletes an entry as the user would.
@@ -36,6 +36,8 @@ pub trait Synced: Sync {
 pub fn kind(name: &str) -> AppResult<&'static dyn Synced> {
     match name {
         "goals" => Ok(&Goals),
+        "shoes" => Ok(&EquipmentKind::Shoe),
+        "bikes" => Ok(&EquipmentKind::Bike),
         _ => Err(AppError::NotFound(format!("kind {name}"))),
     }
 }
@@ -85,6 +87,14 @@ pub struct Received {
     pub value: Value,
 }
 
+/// A time the iPhone sent.
+pub fn checked_time(changed: i64) -> AppResult<()> {
+    if !(0..=LAST_TIME).contains(&changed) {
+        return Err(AppError::Invalid("not a time".into()));
+    }
+    Ok(())
+}
+
 fn checked(uid: &str) -> AppResult<()> {
     let known = |c: char| c.is_ascii_alphanumeric() || c == '-';
     if uid.is_empty() || uid.len() > 64 || !uid.chars().all(known) {
@@ -112,9 +122,7 @@ pub fn receive(
     received: Received,
 ) -> AppResult<()> {
     checked(uid)?;
-    if !(0..=LAST_TIME).contains(&received.changed) {
-        return Err(AppError::Invalid("not a time".into()));
-    }
+    checked_time(received.changed)?;
     let table = kind.table();
     let deleted: bool = conn.query_row(
         "SELECT EXISTS (SELECT 1 FROM deleted_entries WHERE kind = ?1 AND uid = ?2)",

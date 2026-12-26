@@ -24,6 +24,7 @@ use crate::{
     db::{
         activities::{self, ActivityStamp},
         details::{self, Changes as DetailChanges, Details},
+        gear::{self, Choice, Chosen},
         goals::{self, Basis},
         sources::{self, Deletion, Origin},
         synced::{self, Entries, Received as ReceivedEntry},
@@ -54,6 +55,10 @@ pub(super) fn router(shared: App) -> Router {
             put(receive_entry).delete(delete_entry),
         )
         .layer(DefaultBodyLimit::max(ENTRY_BODY));
+    let gear = Router::new()
+        .route("/v1/gear", get(list_gear))
+        .route("/v1/gear/{source}/{id}", put(receive_gear))
+        .layer(DefaultBodyLimit::max(ENTRY_BODY));
     let paired = Router::new()
         .route("/v1/activities", get(list))
         .route("/v1/goals", get(list_goals))
@@ -64,6 +69,7 @@ pub(super) fn router(shared: App) -> Router {
         .layer(DefaultBodyLimit::max(TCX_BODY))
         .merge(details)
         .merge(entries)
+        .merge(gear)
         .route_layer(middleware::from_fn_with_state(shared.clone(), authorize));
     let pairing = Router::new()
         .route("/v1/pairing", post(begin))
@@ -480,6 +486,34 @@ async fn delete_entry(
     blocking(shared, move |shared| {
         let kind = synced::kind(&kind)?;
         synced::delete(&*shared.host.db().conn()?, kind, &id)?;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
+#[derive(Serialize)]
+struct Choices {
+    choices: Vec<Choice>,
+}
+
+/// Which shoe or bike was chosen for which activity (ADR-0015).
+async fn list_gear(State(shared): State<App>) -> ApiResult<Json<Choices>> {
+    blocking(shared, move |shared| {
+        let choices = gear::choices(&*shared.host.db().conn()?)?;
+        Ok(Json(Choices { choices }))
+    })
+    .await
+}
+
+/// Takes the choice made on the iPhone for an activity.
+async fn receive_gear(
+    State(shared): State<App>,
+    Path((source, id)): Path<(String, String)>,
+    Json(chosen): Json<Chosen>,
+) -> ApiResult<StatusCode> {
+    blocking(shared, move |shared| {
+        let origin = Origin::from_iphone(&source, &id);
+        gear::receive(&*shared.host.db().conn()?, &origin, &chosen)?;
         Ok(StatusCode::NO_CONTENT)
     })
     .await

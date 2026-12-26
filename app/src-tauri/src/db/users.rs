@@ -399,7 +399,7 @@ pub enum EquipmentKind {
 }
 
 impl EquipmentKind {
-    fn table(self) -> &'static str {
+    pub(crate) fn table(self) -> &'static str {
         match self {
             Self::Shoe => "shoes",
             Self::Bike => "bikes",
@@ -481,14 +481,25 @@ pub fn set_equipment_in_use(
 /// shared database, so `ON DELETE SET NULL` never ran in the Python app.
 pub fn delete_equipment(conn: &mut Connection, kind: EquipmentKind, id: i64) -> AppResult<()> {
     let tx = conn.transaction()?;
+    delete_and_unassign(&tx, kind, id)?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// [`delete_equipment`] within a transaction.
+pub(crate) fn delete_and_unassign(
+    conn: &Connection,
+    kind: EquipmentKind,
+    id: i64,
+) -> AppResult<()> {
+    // First, so that the activities don't count as given another choice (migration 71).
+    conn.execute(&format!("DELETE FROM {} WHERE id = ?1", kind.table()), [id])?;
     for (table, column) in kind.references() {
-        tx.execute(
+        conn.execute(
             &format!("UPDATE {table} SET {column} = NULL WHERE {column} = ?1"),
             [id],
         )?;
     }
-    tx.execute(&format!("DELETE FROM {} WHERE id = ?1", kind.table()), [id])?;
-    tx.commit()?;
     Ok(())
 }
 

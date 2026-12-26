@@ -35,6 +35,39 @@ END;"
     };
 }
 
+/// Notes when the `$column` of an activity in `$table` is chosen. It is no choice if it goes because
+/// its row in `$gear` is gone.
+macro_rules! gear_chosen {
+    ($table:literal, $column:literal, $gear:literal) => {
+        concat!(
+            "CREATE TRIGGER ",
+            $table,
+            "_gear_chosen AFTER UPDATE OF ",
+            $column,
+            " ON ",
+            $table,
+            "
+WHEN OLD.",
+            $column,
+            " IS NOT NEW.",
+            $column,
+            " AND (NEW.",
+            $column,
+            " IS NOT NULL
+    OR EXISTS (SELECT 1 FROM ",
+            $gear,
+            " WHERE id = OLD.",
+            $column,
+            "))
+BEGIN
+    UPDATE activities SET gear_changed =
+        MAX(CAST(strftime('%s', 'now') AS INTEGER), COALESCE(gear_changed, 0) + 1)
+    WHERE id = NEW.activity_id;
+END"
+        )
+    };
+}
+
 /// `(version, statements)`, applied in order for every version above the current one.
 pub const MIGRATIONS: &[(i64, &[&str])] = &[
     (
@@ -852,6 +885,22 @@ END"#,
             ),
             synced!("shoes", "0", "name", "status"),
             synced!("bikes", "0", "name", "weight", "status"),
+        ],
+    ),
+    // When the shoe or bike of each activity was last chosen or taken off (Unix seconds), so that
+    // the last choice wins between Mac and iPhone (`db::gear`). NULL: never; those from before
+    // count as chosen at 0. A deleted shoe or bike, and one another sport can't use, is no choice.
+    (
+        71,
+        &[
+            "ALTER TABLE activities ADD COLUMN gear_changed INTEGER",
+            "UPDATE activities SET gear_changed = 0 WHERE id IN (
+    SELECT activity_id FROM runs WHERE shoe_id IS NOT NULL
+    UNION SELECT activity_id FROM walking WHERE shoe_id IS NOT NULL
+    UNION SELECT activity_id FROM cycling WHERE bike_id IS NOT NULL)",
+            gear_chosen!("runs", "shoe_id", "shoes"),
+            gear_chosen!("walking", "shoe_id", "shoes"),
+            gear_chosen!("cycling", "bike_id", "bikes"),
         ],
     ),
 ];
