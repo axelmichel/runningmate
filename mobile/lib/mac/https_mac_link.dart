@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import '../goals/goals.dart';
 import '../health/model.dart';
 import '../profile/matching.dart';
+import '../segments/segment.dart';
 import 'entry_store.dart';
 import 'mac_link.dart';
 import 'pairing_keys.dart';
@@ -325,6 +326,29 @@ class HttpsMacLink implements MacLink {
       ['gear', choice.origin.source, choice.origin.id],
       json: {'gear': choice.gear, 'changed': choice.changed},
     ),
+  );
+
+  @override
+  Future<List<Segment>> segments() async => _parsed(
+    await _successful(_request('GET', ['segments'])),
+    (json) => [
+      for (final item
+          in (json['segments'] as List).cast<Map<String, dynamic>>())
+        Segment(item['id'] as int, {...item}..remove('efforts'), [
+          for (final effort
+              in (item['efforts'] as List).cast<Map<String, dynamic>>())
+            Effort(
+              // Without a file on the Mac it has none.
+              activity: effort['id'] == null ? null : _origin(effort).key,
+              start: _time(effort['date']),
+              seconds: (effort['elapsed'] as num).toDouble(),
+              bpm: (effort['avgHeartRate'] as num?)?.toDouble(),
+              startKm: (effort['startKm'] as num).toDouble(),
+              endKm: (effort['endKm'] as num).toDouble(),
+              rank: effort['rank'] as int,
+            ),
+        ]),
+    ],
   );
 
   @override

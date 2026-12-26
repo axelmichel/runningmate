@@ -44,6 +44,10 @@ class MacStore {
   static const _until = 'mac_until';
   static const _syncedAt = 'mac_synced_at';
 
+  /// In the state: there if the paired Mac handed over its segments, see
+  /// `segments/segment_store.dart`.
+  static const hasSegments = 'mac_segments';
+
   static const _columns = [
     ...HealthStore.listed,
     'recorded_ms',
@@ -95,15 +99,15 @@ class MacStore {
     await batch.commit(noResult: true);
   }
 
-  /// Forgets what the Mac has: the next one to be paired can be another. The activities and entries
-  /// stay, and so does what was deleted.
+  /// Forgets what the Mac has: the next one to be paired can be another. The activities, entries
+  /// and segments stay, and so does what was deleted.
   Future<void> forget() async {
     final batch = (await _database).batch()
       ..delete('mac_goals')
       ..delete(
         'state',
-        where: 'name IN (?, ?)',
-        whereArgs: const [_until, _syncedAt],
+        where: 'name IN (?, ?, ?)',
+        whereArgs: const [_until, _syncedAt, hasSegments],
       )
       ..update('activities', const {
         'mac_changed_s': null,
@@ -174,6 +178,46 @@ class MacStore {
     final row? => HealthStore.fromRow(row).id,
     null => null,
   };
+
+  /// Under which [Origin.key] the Mac has each activity, by its id; null if it does not.
+  static Future<Map<String, String?>> keysOnMac(
+    DatabaseExecutor database,
+  ) async => {
+    for (final row in await database.query(
+      'activities',
+      columns: const ['source', 'id', 'mac_key', 'mac_state'],
+    ))
+      Origin(
+        row['source']! as String,
+        row['id']! as String,
+      ).key: row['mac_state'] == MacState.there.name
+          ? row['mac_key'] as String? ??
+                Origin(row['source']! as String, row['id']! as String).key
+          : null,
+  };
+
+  /// The ids of the activities the Mac has under these [keys]. It can have two of what is one here:
+  /// then not that of the copy. Those that are not here are left out.
+  static Future<Map<String, String>> activitiesOf(
+    DatabaseExecutor database,
+    Iterable<String> keys,
+  ) async {
+    final onMac = await keysOnMac(database);
+    final keyOf = <String, String>{};
+    for (final key in keys) {
+      final activity = onMac.containsKey(key)
+          ? key
+          : await activityOf(database, key);
+      if (activity == null) continue;
+      if (key == onMac[activity] || !keyOf.containsKey(activity)) {
+        keyOf[activity] = key;
+      }
+    }
+    return {
+      for (final MapEntry(key: activity, value: key) in keyOf.entries)
+        key: activity,
+    };
+  }
 
   /// The activity the Mac knows as [origin], also if the iPhone has it from another source.
   Future<StoredCopy?> find(Origin origin) async =>

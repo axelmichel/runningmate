@@ -41,7 +41,8 @@ typedef DayCourse = ({
 
 /// What was read from Apple Health, in a database on the iPhone. `mac/mac_store.dart` keeps there
 /// what the paired Mac has, `mac/entry_store.dart` what is kept on both,
-/// `gear/gear_store.dart` what the activities were done with, `providers/provider_store.dart` what the providers have,
+/// `gear/gear_store.dart` what the activities were done with, `segments/segment_store.dart` the segments of the Mac,
+/// `providers/provider_store.dart` what the providers have,
 /// `profile/profile_store.dart` what the user entered, `map/map_store.dart` the map.
 ///
 /// Apple Health answers with nothing both when there is nothing and when it may not be read.
@@ -60,7 +61,7 @@ class HealthStore {
         ),
       );
 
-  static const version = 11;
+  static const version = 12;
 
   final Future<Database> Function() _open;
   final DateTime Function() now;
@@ -125,7 +126,33 @@ class HealthStore {
         await _createProviders(transaction);
         await _createEntries(transaction);
         await _createGear(transaction);
+        await _createSegments(transaction);
       });
+
+  /// The segments of the Mac under the IDs they have there, the value as JSON, and the passes over
+  /// them, numbered from the fastest on. `source` and `id` are the activity, also if it is not
+  /// here; null if the iPhone cannot know it. See `segments/segment_store.dart`.
+  static Future<void> _createSegments(DatabaseExecutor database) async {
+    await database.execute('''
+      CREATE TABLE segments (
+        id INTEGER PRIMARY KEY,
+        place INTEGER NOT NULL,
+        value TEXT NOT NULL
+      )''');
+    await database.execute('''
+      CREATE TABLE segment_efforts (
+        number INTEGER PRIMARY KEY,
+        segment INTEGER NOT NULL,
+        source TEXT,
+        id TEXT,
+        start_ms INTEGER NOT NULL,
+        seconds REAL NOT NULL,
+        bpm REAL,
+        start_km REAL NOT NULL,
+        end_km REAL NOT NULL,
+        rank INTEGER NOT NULL
+      )''');
+  }
 
   /// Which shoes or bike an activity was done with, null for none, and when the user said so, see
   /// `gear/gear_store.dart`.
@@ -348,7 +375,7 @@ class HealthStore {
   /// version 4 the profile, version 5 the summaries, version 6 the goals of the Mac,
   /// version 7 the map, version 8 the providers, version 9 what is kept
   /// on both, version 10 the climb in the summaries, which are made again,
-  /// version 11 what the activities were done with. sqflite runs this in a transaction.
+  /// version 11 what the activities were done with, version 12 the segments. sqflite runs this in a transaction.
   static Future<void> upgrade(Database database, int from, int to) async {
     if (from < 2) await _addExchange(database);
     if (from < 3) await _createCourses(database);
@@ -360,6 +387,7 @@ class HealthStore {
     if (from < 9) await _createEntries(database);
     if (from >= 5 && from < 10) await database.delete('summaries');
     if (from < 11) await _createGear(database);
+    if (from < 12) await _createSegments(database);
   }
 
   static Future<void> _addExchange(Database database) async {
@@ -498,7 +526,7 @@ class HealthStore {
   };
 
   /// From now on the activity [to] stands for what [from] did. It was also done with the same shoes
-  /// or bike; of two choices the later one counts.
+  /// or bike; of two choices the later one counts. The passes over segments become its own.
   static void moveCopies(Batch batch, String from, String to) {
     batch
       ..rawUpdate(
@@ -512,7 +540,11 @@ class HealthStore {
         'changed_s = excluded.changed_s WHERE excluded.changed_s > changed_s',
         [...idArgs(to), ...idArgs(from)],
       )
-      ..delete('activity_gear', where: isId, whereArgs: idArgs(from));
+      ..delete('activity_gear', where: isId, whereArgs: idArgs(from))
+      ..rawUpdate('UPDATE segment_efforts SET source = ?, id = ? WHERE $isId', [
+        ...idArgs(to),
+        ...idArgs(from),
+      ]);
   }
 
   /// Notes that the activity [of] is [origin], too, in the place of what was known of that.

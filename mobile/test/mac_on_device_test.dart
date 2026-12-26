@@ -16,6 +16,7 @@ import 'package:runningmate_companion/map/map_store.dart';
 import 'package:runningmate_companion/profile/profile.dart';
 import 'package:runningmate_companion/profile/profile_store.dart';
 import 'package:runningmate_companion/providers/provider_store.dart';
+import 'package:runningmate_companion/segments/segment_store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'fake_health.dart';
@@ -83,8 +84,10 @@ void main() {
         .firstWhere((entry) => '${entry.value}'.startsWith('['))
         .key;
     await database.update('summaries', {column: '[1.0,60,[]]'});
-    // Nor what the activities were done with.
-    await database.execute('DROP TABLE activity_gear');
+    // Nor what the activities were done with, nor segments.
+    for (final table in ['activity_gear', 'segments', 'segment_efforts']) {
+      await database.execute('DROP TABLE $table');
+    }
     await database.setVersion(9);
     await database.close();
 
@@ -101,12 +104,41 @@ void main() {
     databaseFactory = databaseFactoryFfiNoIsolate;
     await databaseFactory.setDatabasesPath(folder.path);
     final before = await HealthStore.onDevice().database;
-    await before.execute('DROP TABLE activity_gear');
+    for (final table in ['activity_gear', 'segments', 'segment_efforts']) {
+      await before.execute('DROP TABLE $table');
+    }
     await before.setVersion(10);
     await before.close();
     final store = HealthStore.onDevice();
     addTearDown(() async => (await store.database).close());
     expect(await GearStore(store).choices(), isEmpty);
+  });
+
+  test('the version before had no segments', () async {
+    final folder = Directory.systemTemp.createTempSync('runningmate');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    databaseFactory = databaseFactoryFfiNoIsolate;
+    await databaseFactory.setDatabasesPath(folder.path);
+    final before = await HealthStore.onDevice().database;
+    for (final table in ['segments', 'segment_efforts']) {
+      await before.execute('DROP TABLE $table');
+    }
+    await before.setVersion(11);
+    await before.close();
+    final store = HealthStore.onDevice();
+    addTearDown(() async => (await store.database).close());
+    final segments = SegmentStore(store);
+    expect((await segments.read()).at, isNull);
+    expect((await segments.read()).all, isEmpty);
+    final start = DateTime(2030, 5, 20, 8);
+    await segments.replace([
+      SegmentOnMac(1, 'Hill', []).handedOver([
+        (activity: 'a', start: start, seconds: 300.5, startKm: 1, endKm: 2.05),
+      ]),
+    ], at: start);
+    final (:all, :at, :isOfMac) = await segments.read();
+    expect((all.single.title, at, isOfMac), ('Hill', start, true));
+    expect(all.single.efforts.single.seconds, 300.5);
   });
 
   test('what an earlier version of the app stored stays', () async {

@@ -22,6 +22,7 @@ import 'profile/training.dart';
 import 'profile/zones.dart';
 import 'providers.dart';
 import 'providers/provider_controller.dart';
+import 'segments/segment.dart';
 import 'sport_names.dart';
 
 /// Every text of the app in English, French and German, and how it writes values. The terms are in
@@ -447,8 +448,14 @@ class Texts {
       :final details,
       :final hasGoals,
       :final hasGear,
+      :final hasSegments,
     ) =>
-      switch (_left(details, hasGoals: hasGoals, hasGear: hasGear)) {
+      switch (_left(
+        details,
+        hasGoals: hasGoals,
+        hasGear: hasGear,
+        hasSegments: hasSegments,
+      )) {
         [] => allSynced,
         final left => _capitalized(left.join(', ')),
       },
@@ -457,13 +464,19 @@ class Texts {
       :final details,
       :final hasGoals,
       :final hasGear,
+      :final hasSegments,
     ) =>
       [
         _sent(exchanged.sent),
         _received(exchanged.received),
         if (exchanged.deleted > 0) _deleted(exchanged.deleted),
         if (exchanged.failed > 0) _failed(exchanged.failed),
-        ..._left(details, hasGoals: hasGoals, hasGear: hasGear),
+        ..._left(
+          details,
+          hasGoals: hasGoals,
+          hasGear: hasGear,
+          hasSegments: hasSegments,
+        ),
       ].join(', '),
     MacNotReached() => macNotReached,
     DisconnectedByMac() => '$disconnectedByMac. $pairAgain',
@@ -534,6 +547,7 @@ class Texts {
     DetailsMatch details, {
     required bool hasGoals,
     required bool hasGear,
+    required bool hasSegments,
   }) => [
     ?_detailsLeft(details),
     if (!hasGear)
@@ -547,6 +561,12 @@ class Texts {
         'your goals were not updated',
         'tes objectifs n’ont pas été mis à jour',
         'deine Ziele wurden nicht aktualisiert',
+      ),
+    if (!hasSegments)
+      _text(
+        'your segments were not updated',
+        'tes segments n’ont pas été mis à jour',
+        'deine Abschnitte wurden nicht aktualisiert',
       ),
   ];
 
@@ -1595,7 +1615,23 @@ class Texts {
   );
 
   /// The drawing of a route for VoiceOver.
-  String routeShape(int points, int parts) => points == 1
+  /// [passes] are the segments marked on it.
+  String routeShape(int points, int parts, {List<Passed> passes = const []}) {
+    final marked = {
+      for (final (:number, :segment, effort: _) in passes)
+        '$number ${segment.title}',
+    };
+    final shape = _routeShape(points, parts);
+    if (marked.isEmpty) return shape;
+    final names = marked.join(', ');
+    return _text(
+      '$shape, segments: $names',
+      '$shape, segments\u00a0: $names',
+      '$shape, Abschnitte: $names',
+    );
+  }
+
+  String _routeShape(int points, int parts) => points == 1
       ? _text(
           'Route with a single point',
           'Parcours avec un seul point',
@@ -2743,6 +2779,227 @@ class Texts {
     'Use $value from Apple Health',
     'Reprendre $value d’Apple Health',
     '$value aus Apple Health übernehmen',
+  );
+
+  String get routes => _text('Routes', 'Parcours', 'Strecken');
+  String get segments => _text('Segments', 'Segments', 'Abschnitte');
+  String _segmentCount(int count) {
+    final n = number(count);
+    return _plural(
+      count,
+      ('$n segment', '$n segments'),
+      ('$n segment', '$n segments'),
+      ('$n Abschnitt', '$n Abschnitte'),
+    );
+  }
+
+  /// How the segments stand, in one line. [trophies] of the new passes are among the fastest three.
+  String segmentsState(int count, {required int trophies}) => count == 0
+      ? noSegments
+      : [
+          _segmentCount(count),
+          if (trophies > 0)
+            _plural(
+              trophies,
+              ('$trophies new podium place', '$trophies new podium places'),
+              (
+                '$trophies nouvelle place sur le podium',
+                '$trophies nouvelles places sur le podium',
+              ),
+              ('$trophies neuer Podestplatz', '$trophies neue Podestplätze'),
+            ),
+        ].join(', ');
+  String segmentsOfMac(int count) {
+    final segments = _segmentCount(count);
+    return _text(
+      '$segments from your Mac',
+      '$segments de ton Mac',
+      '$segments von deinem Mac',
+    );
+  }
+
+  /// `4 segments, as of Dec 24`.
+  String segmentsAsOf(int count, DateTime at, DateTime now) {
+    final segments = _segmentCount(count);
+    final day = _dayAndYear(at, now);
+    return _text(
+      '$segments, as of $day',
+      '$segments, état du $day',
+      '$segments, Stand $day',
+    );
+  }
+
+  String get allSports => _text('All', 'Tous', 'Alle');
+  String get aboutSegments => _text(
+    'You mark new segments in RunningMate on the Mac, where you also rename and delete them.',
+    'Tu marques les nouveaux segments dans RunningMate sur le Mac, où tu peux aussi les renommer '
+        'et les supprimer.',
+    'Neue Abschnitte markierst du in RunningMate am Mac, dort benennst und löschst du sie auch.',
+  );
+
+  /// After disconnecting.
+  String get segmentsStay => _text(
+    'They stay as they are. Pair your Mac to update them.',
+    'Ils restent tels quels. Jumelle ton Mac pour les mettre à jour.',
+    'Sie bleiben auf diesem Stand. Kopple deinen Mac, um sie zu aktualisieren.',
+  );
+
+  /// Until the paired Mac hands over its own.
+  String get segmentsOfEarlierMac => _text(
+    'After the next sync you see the segments of your Mac here. RunningMate has to be up to date '
+        'there.',
+    'Après la prochaine synchronisation, tu verras ici les segments de ton Mac. RunningMate doit y '
+        'être à jour.',
+    'Nach dem nächsten Abgleich stehen hier die Abschnitte deines Macs. RunningMate muss dort '
+        'aktuell sein.',
+  );
+  String get noSegments => _text(
+    'No segments yet',
+    'Pas encore de segments',
+    'Noch keine Abschnitte',
+  );
+  String get noSegmentsWithoutMac => _text(
+    'You mark segments on the map in RunningMate on the Mac. Pair your Mac, and they appear here '
+        'and in your activities.',
+    'Tu marques les segments sur la carte dans RunningMate sur le Mac. Jumelle ton Mac et ils '
+        'apparaîtront ici et dans tes activités.',
+    'Abschnitte markierst du in RunningMate am Mac auf der Karte. Kopple deinen Mac, dann '
+        'erscheinen sie hier und in deinen Aktivitäten.',
+  );
+  String get noSegmentsOnMac => _text(
+    'You mark segments on the map in RunningMate on the Mac. After the next sync they appear here '
+        'and in your activities. RunningMate has to be up to date there.',
+    'Tu marques les segments sur la carte dans RunningMate sur le Mac. Après la prochaine '
+        'synchronisation, ils apparaîtront ici et dans tes activités. RunningMate doit y être à jour.',
+    'Abschnitte markierst du in RunningMate am Mac auf der Karte. Nach dem nächsten Abgleich '
+        'erscheinen sie hier und in deinen Aktivitäten. RunningMate muss dort aktuell sein.',
+  );
+  String get pairMac => _text('Pair Mac', 'Jumeler le Mac', 'Mac koppeln');
+  String get segmentGone => _text(
+    'This segment is no longer on your Mac.',
+    'Ce segment n’est plus sur ton Mac.',
+    'Diesen Abschnitt gibt es auf deinem Mac nicht mehr.',
+  );
+
+  String get segmentLength => _text('Length', 'Longueur', 'Länge');
+  String get grade => _text('Grade', 'Pente', 'Steigung');
+
+  /// The average in percent: `3.9`, downhill `−1.1`.
+  String gradeValue(double percent) {
+    final size = number(percent.abs(), decimals: 1);
+    return percent < 0 && size != number(0, decimals: 1) ? '−$size' : size;
+  }
+
+  String _percents(String value) =>
+      _text('$value%', '$value\u00a0%', '$value\u00a0%');
+
+  /// `1.05 km · +3.9%`.
+  String lengthAndGrade(Segment segment) {
+    final size = gradeValue(segment.grade);
+    final isUp = segment.grade > 0 && size != number(0, decimals: 1);
+    return '${kilometers(segment.meters.round())} · '
+        '${_percents(isUp ? '+$size' : size)}';
+  }
+
+  String tries(int count) {
+    final n = number(count);
+    return _plural(count, ('$n try', '$n tries'), ('$n essai', '$n essais'), (
+      '$n Versuch',
+      '$n Versuche',
+    ));
+  }
+
+  /// `7 tries since October`, with the year if it is not that of [now].
+  String triesSince(int count, DateTime first, DateTime now) {
+    final month = first.year == now.year
+        ? DateFormat.MMMM(_locale).format(first)
+        : this.month(first);
+    final tries = this.tries(count);
+    return count == 1
+        ? _text('$tries in $month', '$tries en $month', '$tries im $month')
+        : _text(
+            '$tries since $month',
+            '$tries depuis $month',
+            '$tries seit $month',
+          );
+  }
+
+  String get noTries => _text(
+    'There are no tries on this segment yet.',
+    'Il n’y a pas encore d’essai sur ce segment.',
+    'Auf diesem Abschnitt gibt es noch keine Versuche.',
+  );
+  String get bestTime => _text('Best', 'Record', 'Bestzeit');
+  String get latest => _text('latest', 'dernier', 'zuletzt');
+
+  /// The [place] among [all] tries: `2 of 7`.
+  String placeOf(int place, int all) => _text(
+    '$place of $all',
+    '${_frenchPlace(place)} sur $all',
+    '$place. von $all',
+  );
+  String placeSpoken(int place) =>
+      _text('Place $place', '${_frenchPlace(place)} place', '$place. Platz');
+  String _frenchPlace(int place) => place == 1 ? '1re' : '${place}e';
+
+  String get elevationProfile =>
+      _text('Elevation profile', 'Profil altimétrique', 'Höhenprofil');
+
+  /// `13–54 m, steepest part 8%`; without the latter if it does not climb.
+  String profileRange(Segment segment) {
+    final range = curveRange(
+      CourseCurve.elevation,
+      segment.lowest,
+      segment.highest,
+    );
+    final steepest = segment.steepest.round();
+    if (steepest <= 0) return range;
+    final percent = _percents('$steepest');
+    return _text(
+      '$range, steepest part $percent',
+      '$range, pente max. $percent',
+      '$range, steilste Stelle $percent',
+    );
+  }
+
+  String get progress => _text('Progress', 'Progression', 'Verlauf');
+
+  /// The chart of the [passes], oldest first, for VoiceOver.
+  String progressSpoken(List<Effort> passes, DateTime now) {
+    String time(Effort effort) =>
+        '${clock(effort.time)} (${_dayAndYear(effort.start, now)})';
+    final first = time(passes.first);
+    return passes.length == 1
+        ? first
+        : '${tries(passes.length)}: ${_fromTo(first, time(passes.last))}';
+  }
+
+  /// Below the start, the middle and the end of a chart from [first] to [last]: months, or days
+  /// within one. None twice.
+  List<String> progressLabels(DateTime first, DateTime last) {
+    final format = first.year != last.year
+        ? DateFormat.yMMM(_locale)
+        : first.month != last.month
+        ? DateFormat.MMM(_locale)
+        : DateFormat.MMMd(_locale);
+    final (from, to) = (format.format(first), format.format(last));
+    final middle = format.format(
+      first.add(Duration(seconds: last.difference(first).inSeconds ~/ 2)),
+    );
+    return [
+      from,
+      if (middle != from && middle != to) middle,
+      if (to != from) to,
+    ];
+  }
+
+  String get ranking => _text('Ranking', 'Classement', 'Rangliste');
+
+  /// Below a try whose activity only the Mac has.
+  String get notOnIphone => _text(
+    'Not on this iPhone',
+    'Pas sur cet iPhone',
+    'Nicht auf diesem iPhone',
   );
 
   String get equipmentAndApp =>

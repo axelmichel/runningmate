@@ -3,6 +3,7 @@ import 'dart:async';
 import '../goals/goals.dart';
 import '../health/model.dart';
 import '../profile/matching.dart';
+import '../segments/segment.dart';
 import 'entry_store.dart';
 
 /// Where a Mac was found in the local network. [id] tells it from others: the first 16 hex digits
@@ -133,6 +134,9 @@ abstract interface class MacLink {
 
   /// The Mac keeps its own if that was chosen later, or if it cannot use this one.
   Future<void> sendGearChoice(MacGearChoice choice);
+
+  /// All its segments by title, with the activities under the [Origin.key]s the Mac knows them by.
+  Future<List<Segment>> segments();
 
   void close();
 }

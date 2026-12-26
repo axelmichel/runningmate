@@ -92,7 +92,12 @@ void main() {
       distanceMeters: 7000,
     );
     expect((await sync()).hasGoals, isTrue);
-    expect(mac.requests.last, 'GET goals');
+    expect(
+      mac.requests.indexOf('GET goals'),
+      greaterThan(mac.requests.lastIndexOf('PUT healthkit/a')),
+    );
+    // Only what the Mac finds by itself comes later.
+    expect(mac.requests.last, 'GET segments');
     await expectStored({'Goal': 2});
   });
 
@@ -602,6 +607,7 @@ void main() {
         'GET gear',
         'GET entries/goals',
         'GET goals',
+        'GET segments',
       ]);
       expect(await onBoth(), names);
     }

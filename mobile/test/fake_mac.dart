@@ -11,6 +11,7 @@ import 'package:runningmate_companion/mac/mac_sync.dart';
 import 'package:runningmate_companion/mac/pairing_keys.dart';
 import 'package:runningmate_companion/mac/tcx.dart';
 import 'package:runningmate_companion/profile/matching.dart';
+import 'package:runningmate_companion/segments/segment.dart';
 
 /// An activity on the [FakeMac], under each of its sources.
 class OnMac {
@@ -33,6 +34,82 @@ class OnMac {
   String sport;
   int? distanceMeters;
   Duration duration;
+}
+
+/// A pass over a [SegmentOnMac]; [activity] is the [Origin.key] on the Mac, null without a file.
+typedef EffortOnMac = ({
+  String? activity,
+  DateTime start,
+  double seconds,
+  double startKm,
+  double endKm,
+});
+
+/// A segment on the [FakeMac], which can be renamed there: 41 m up to the east along the equator, if
+/// nothing else is said.
+class SegmentOnMac {
+  SegmentOnMac(
+    this.id,
+    this.title,
+    this.efforts, {
+    this.view = 'Running',
+    this.meters = 1050,
+    this.grade = 3.9,
+    this.steepest = 8,
+    this.points,
+  });
+
+  final int id;
+  String title;
+  final List<EffortOnMac> efforts;
+  final String view;
+  final double meters;
+  final double grade;
+  final double steepest;
+
+  /// Latitude, longitude, elevation and metres from the start.
+  final List<List<double>>? points;
+
+  Segment handedOver(List<EffortOnMac> efforts) {
+    final points =
+        this.points ??
+        [
+          for (var i = 0; i <= 10; i++)
+            [0.0, i / 10 * meters / 111195, 13 + 4.1 * i, i / 10 * meters],
+        ];
+    final heights = [for (final point in points) point[2]];
+    int rankOf(EffortOnMac effort) =>
+        1 + efforts.where((other) => other.seconds < effort.seconds).length;
+    return Segment(
+      id,
+      {
+        'id': id,
+        'title': title,
+        'view': view,
+        'distance': meters,
+        'elevationGain': 41,
+        'avgGrade': grade,
+        'maxGrade': steepest,
+        'minElevation': heights.reduce(min),
+        'maxElevation': heights.reduce(max),
+        'points': points,
+      },
+      [
+        for (final effort in [
+          ...efforts,
+        ]..sort((a, b) => rankOf(a) - rankOf(b)))
+          Effort(
+            activity: effort.activity,
+            start: effort.start,
+            seconds: effort.seconds,
+            bpm: 150,
+            startKm: effort.startKm,
+            endKm: effort.endKm,
+            rank: rankOf(effort),
+          ),
+      ],
+    );
+  }
 }
 
 /// The desktop app as ADR-0009 and ADR-0015 describe it, in memory: it can be found, paired, and
@@ -281,6 +358,14 @@ class FakeMac implements MacFinder, MacKeychain {
   /// The kind the activity can have been done with, as `equipment_table` in the desktop app.
   static EntryKind _gearOf(OnMac activity) =>
       activity.sport == 'Biking' ? EntryKind.bikes : EntryKind.shoes;
+
+  // Segments.
+
+  /// The real one finds the efforts itself; here each is said. The places are counted from them.
+  final segments = <SegmentOnMac>[];
+
+  /// Answers with this status when it is asked for them; 404 as its app is older.
+  int? refusesSegments;
 
   // Goals.
 
@@ -693,6 +778,23 @@ class _Link implements MacLink {
       return;
     }
     _mac.choose(key, gear, changed: changed);
+  }
+
+  @override
+  Future<List<Segment>> segments() async {
+    await _asPaired('GET segments');
+    if (_mac.refusesSegments case final status?) throw MacRefusal(status);
+    return [
+      for (final segment in [
+        ..._mac.segments,
+      ]..sort((a, b) => a.title.compareTo(b.title)))
+        segment.handedOver([
+          for (final effort in segment.efforts)
+            // Deleting an activity deletes its efforts.
+            if (effort.activity == null || _mac.find(effort.activity!) != null)
+              effort,
+        ]),
+    ];
   }
 
   @override

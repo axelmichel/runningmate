@@ -352,6 +352,84 @@ void main() {
     }
   });
 
+  test('gets the segments', () async {
+    final link = paired();
+    // As the tests of the desktop app expect it (`iphone/tests.rs`).
+    Map<String, Object?> segment() => {
+      'id': 3,
+      'title': 'Hill',
+      'view': 'Cycling',
+      'created': 100,
+      'distance': 1050,
+      'elevationGain': 41.5,
+      'elevationLoss': 0,
+      'avgGrade': 3.9,
+      'maxGrade': 8,
+      'minElevation': 13,
+      'maxElevation': 54.5,
+      'points': [
+        [0, 0.001, 13, 0],
+        [0, 0.01, 54.5, 1050],
+      ],
+      'efforts': [
+        {
+          'source': 'file',
+          'id': 'a run',
+          'date': 1905512640,
+          'elapsed': 372.4,
+          'avgHeartRate': 151,
+          'startKm': 2,
+          'endKm': 3.05,
+          'rank': 1,
+        },
+        {
+          'source': 'file',
+          'id': null,
+          'date': 1905512640,
+          'elapsed': 380,
+          'avgHeartRate': null,
+          'startKm': 4,
+          'endKm': 5.05,
+          'rank': 2,
+        },
+      ],
+    };
+    answer = (
+      200,
+      {
+        'segments': [segment()],
+      },
+    );
+    final found = (await link.segments()).single;
+    expect(asked.single.$1, 'GET /v1/segments');
+    expect(asked.single.$2, 'Bearer AQID');
+    expect((found.id, found.title, found.sport), (3, 'Hill', 'biking'));
+    expect((found.meters, found.climbed), (1050, 41.5));
+    expect((found.grade, found.steepest), (3.9, 8));
+    expect((found.lowest, found.highest), (13, 54.5));
+    expect(
+      (found.points.last.longitude, found.points.last.altitude),
+      (0.01, 54.5),
+    );
+    expect(found.metersAt, [0, 1050]);
+    final [first, second] = found.efforts;
+    expect((first.activity, second.activity), ('file/a run', null));
+    expect(first.start, DateTime.fromMillisecondsSinceEpoch(1905512640 * 1000));
+    expect((first.seconds, first.bpm, first.rank), (372.4, 151, 1));
+    expect((first.startKm, first.endKm), (2, 3.05));
+    expect((second.bpm, second.rank), (null, 2));
+
+    for (final missing in ['title', 'points', 'distance', 'efforts']) {
+      answer = (
+        200,
+        {
+          'segments': [segment()..remove(missing)],
+        },
+      );
+      await expectLater(link.segments(), throwsA(isA<MacRefusal>()));
+    }
+  });
+
   test('exchanges what the activities were done with', () async {
     final link = paired();
     // As the tests of the desktop app expect it (`iphone/tests.rs`).

@@ -97,6 +97,7 @@ void main() {
       'GET gear',
       'GET entries/goals',
       'GET goals',
+      'GET segments',
     ]);
     expect(await ids(), before);
   }
@@ -406,6 +407,7 @@ void main() {
         'GET gear',
         'GET entries/goals',
         'GET goals',
+        'GET segments',
       ]);
       expect(await ids(), isEmpty);
       expect(mac.activities, isEmpty);
@@ -461,6 +463,7 @@ void main() {
         'GET gear',
         'GET entries/goals',
         'GET goals',
+        'GET segments',
       ]);
     });
 

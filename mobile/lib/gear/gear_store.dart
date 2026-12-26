@@ -93,28 +93,11 @@ class GearStore {
     List<MacGearChoice> mac,
   ) async => (await _database).transaction((transaction) async {
     final own = await _choices(transaction);
-    // Under which key the Mac has each activity, null if it does not.
-    final onMac = <String, String?>{
-      for (final row in await transaction.query(
-        'activities',
-        columns: const ['source', 'id', 'mac_key', 'mac_state'],
-      ))
-        _keyOf(row): row['mac_state'] == MacState.there.name
-            ? row['mac_key'] as String? ?? _keyOf(row)
-            : null,
-    };
-    final onBoth = <String, MacGearChoice>{};
-    for (final theirs in mac) {
-      final key = theirs.origin.key;
-      final activity = onMac.containsKey(key)
-          ? key
-          : await MacStore.activityOf(transaction, key);
-      if (activity == null) continue;
-      // The Mac can have two of what is one here: then not that of the copy.
-      if (key == onMac[activity] || !onBoth.containsKey(activity)) {
-        onBoth[activity] = theirs;
-      }
-    }
+    final onMac = await MacStore.keysOnMac(transaction);
+    final here = await MacStore.activitiesOf(transaction, [
+      for (final theirs in mac) theirs.origin.key,
+    ]);
+    final onBoth = {for (final theirs in mac) ?here[theirs.origin.key]: theirs};
     final toTell = <MacGearChoice>[];
     for (final MapEntry(key: activity, value: theirs) in onBoth.entries) {
       final mine = own[activity];
