@@ -13,6 +13,7 @@ pub mod migrations;
 pub mod performances;
 pub mod route_segments;
 pub mod sources;
+pub mod synced;
 pub mod tracks;
 pub mod training;
 pub mod users;
@@ -121,7 +122,7 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         let conn = db.conn().unwrap();
 
-        assert_eq!(current_version(&conn).unwrap(), 69);
+        assert_eq!(current_version(&conn).unwrap(), 70);
         assert_eq!(
             columns(&conn, "activities"),
             [
@@ -180,7 +181,9 @@ mod tests {
                 "activity_types",
                 "parameters",
                 "archived",
-                "created"
+                "created",
+                "uid",
+                "changed_at"
             ]
         );
         assert_eq!(
@@ -200,7 +203,9 @@ mod tests {
                 "edited",
                 "skipped",
                 "activity_id",
-                "unlinked"
+                "unlinked",
+                "uid",
+                "changed_at"
             ]
         );
         assert!(columns(&conn, "training_plans").contains(&"baseline".to_string()));
@@ -229,7 +234,19 @@ mod tests {
              UPDATE activities SET edited = 1 WHERE id = 3;
              UPDATE activities SET edited = NULL WHERE id = 4;
              INSERT INTO connector_links VALUES (1, 'garmin', '555', 'export', 0);
-             INSERT INTO users (name, weight) VALUES ('Me', 70);",
+             INSERT INTO users (name, weight) VALUES ('Me', 70);
+             INSERT INTO goals (name, goal_type, activity_types, parameters, archived, created)
+             VALUES
+                ('Weekly', 'total', 'Running', '{\"metric\":\"count\",\"target\":3.0,
+                    \"perActivity\":false,\"period\":\"week\",\"repeat\":true,
+                    \"start\":\"2025-01-06\",\"end\":null}', 1, 1700000000),
+                ('Odd', 'distance', 'run', '{}', 0, NULL);
+             INSERT INTO training_plans (id, name, target, start_date, weeks, days, long_day,
+                baseline, created) VALUES (4, 'Plan', 'race', '2025-01-06', 8, '[]', 6, '{}', 1700000001);
+             INSERT INTO training_sessions (plan_id, date, week, phase, kind, distance)
+             VALUES (4, '2025-01-06', 0, 'base', 'easy', 5);
+             INSERT INTO shoes (name) VALUES ('Racer');
+             INSERT INTO bikes (name) VALUES ('Road');",
         )
         .unwrap();
 
@@ -265,6 +282,31 @@ mod tests {
         // When the details were entered isn't known.
         let weight = details::read(&conn).unwrap().weight;
         assert_eq!((weight.value, weight.changed), (Some(70.0), None));
+
+        // Goals, training and gear are as before, each with an ID of its own.
+        let goal = &goals::list(&conn).unwrap()[0];
+        assert_eq!((goal.name.as_str(), goal.archived), ("Weekly", true));
+        let mut ids = std::collections::HashSet::new();
+        for (table, changed) in [
+            ("goals", vec![1_700_000_000, 0]),
+            ("training_plans", vec![1_700_000_001]),
+            ("training_sessions", vec![1_700_000_001]),
+            ("shoes", vec![0]),
+            ("bikes", vec![0]),
+        ] {
+            let rows: Vec<(String, i64)> = conn
+                .prepare(&format!("SELECT uid, changed_at FROM {table} ORDER BY id"))
+                .unwrap()
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap();
+            assert_eq!(rows.iter().map(|r| r.1).collect::<Vec<_>>(), changed);
+            for (uid, _) in rows {
+                assert_eq!(uid.len(), 32);
+                assert!(ids.insert(uid), "{table}");
+            }
+        }
     }
 
     #[test]

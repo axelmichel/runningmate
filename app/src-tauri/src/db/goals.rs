@@ -9,11 +9,15 @@
 use chrono::{DateTime, Datelike, Days, Local, Months, NaiveDate, TimeZone};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use ts_rs::TS;
 
 use crate::{
     activity_type::ViewMode,
-    db::route_segments::{parse_view, view_name},
+    db::{
+        route_segments::{parse_view, view_name},
+        synced::Synced,
+    },
     error::{AppError, AppResult},
 };
 
@@ -243,22 +247,38 @@ fn validate(input: &GoalInput) -> AppResult<(NaiveDate, Option<NaiveDate>)> {
     Ok((start, end))
 }
 
+/// The sport as it is stored, also one this version doesn't know.
+fn view_of(row: &Row) -> rusqlite::Result<String> {
+    let view: Option<String> = row.get("activity_types")?;
+    Ok(view.unwrap_or_else(|| view_name(ViewMode::All)))
+}
+
+/// The goal of a row; `None` for one this version can't use: written by the Python app, or of a kind
+/// only a newer iPhone app knows. Those stay as they are and are left out everywhere.
 fn goal_from_row(row: &Row) -> rusqlite::Result<Option<Goal>> {
     let parameters: String = row.get("parameters")?;
-    // Rows written by anything else than this module are left out.
     let Ok(parameters) = serde_json::from_str::<Parameters>(&parameters) else {
         return Ok(None);
     };
-    Ok(Some(Goal {
-        id: row.get("id")?,
+    let name = view_of(row)?;
+    let view = parse_view(&name);
+    let input = GoalInput {
         name: row.get("name")?,
-        view: parse_view(
-            &row.get::<_, Option<String>>("activity_types")?
-                .unwrap_or_default(),
-        ),
+        view,
         spec: parameters.spec,
         start: parameters.start,
         end: parameters.end,
+    };
+    if view_name(view) != name || validate(&input).is_err() {
+        return Ok(None);
+    }
+    Ok(Some(Goal {
+        id: row.get("id")?,
+        name: input.name,
+        view,
+        spec: input.spec,
+        start: input.start,
+        end: input.end,
         archived: row.get::<_, Option<bool>>("archived")?.unwrap_or(false),
         created: row.get::<_, Option<i64>>("created")?.unwrap_or(0),
     }))
@@ -286,13 +306,14 @@ pub fn get(conn: &Connection, id: i64) -> AppResult<Goal> {
     .ok_or_else(|| AppError::NotFound(format!("goal {id}")))
 }
 
+/// What `goals.goal_type` holds.
+fn goal_type(per_activity: bool) -> &'static str {
+    if per_activity { "activity" } else { "total" }
+}
+
 fn stored(input: &GoalInput) -> AppResult<(&'static str, String, String)> {
     validate(input)?;
-    let goal_type = if input.spec.per_activity {
-        "activity"
-    } else {
-        "total"
-    };
+    let goal_type = goal_type(input.spec.per_activity);
     let parameters = serde_json::to_string(&Parameters {
         spec: input.spec.clone(),
         start: input.start.clone(),
@@ -335,6 +356,93 @@ pub fn set_archived(conn: &Connection, id: i64, archived: bool) -> AppResult<Goa
 pub fn delete(conn: &Connection, id: i64) -> AppResult<()> {
     conn.execute("DELETE FROM goals WHERE id = ?1", [id])?;
     Ok(())
+}
+
+/// A goal as the iPhone and the Mac exchange it. Sport and spec are not read here, so that a kind
+/// only the iPhone knows is kept.
+#[derive(Serialize, Deserialize)]
+struct Exchanged {
+    name: String,
+    view: String,
+    spec: Map<String, Value>,
+    start: String,
+    end: Option<String>,
+    archived: bool,
+    created: i64,
+}
+
+pub struct Goals;
+
+impl Synced for Goals {
+    fn table(&self) -> &'static str {
+        "goals"
+    }
+
+    fn value(&self, row: &Row) -> AppResult<Option<Value>> {
+        // As `Parameters`, for any kind. Rows of the Python app have no start.
+        let parameters: String = row.get("parameters")?;
+        let Ok(mut spec) = serde_json::from_str::<Map<String, Value>>(&parameters) else {
+            return Ok(None);
+        };
+        let Some(Value::String(start)) = spec.remove("start") else {
+            return Ok(None);
+        };
+        let end = match spec.remove("end") {
+            Some(Value::String(end)) => Some(end),
+            _ => None,
+        };
+        Ok(Some(serde_json::to_value(Exchanged {
+            name: row.get("name")?,
+            view: view_of(row)?,
+            spec,
+            start,
+            end,
+            archived: row.get::<_, Option<bool>>("archived")?.unwrap_or(false),
+            created: row.get::<_, Option<i64>>("created")?.unwrap_or(0),
+        })?))
+    }
+
+    fn store(&self, conn: &Connection, id: Option<i64>, value: Value) -> AppResult<i64> {
+        let goal: Exchanged = serde_json::from_value(value)
+            .map_err(|e| AppError::Invalid(format!("not a goal: {e}")))?;
+        let goal_type = goal_type(goal.spec.get("perActivity") == Some(&Value::Bool(true)));
+        let mut parameters = goal.spec;
+        parameters.insert("start".into(), goal.start.into());
+        parameters.insert("end".into(), goal.end.into());
+        let parameters = Value::Object(parameters).to_string();
+        let Some(id) = id else {
+            conn.execute(
+                "INSERT INTO goals (name, goal_type, activity_types, parameters, archived, created)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    goal.name,
+                    goal_type,
+                    goal.view,
+                    parameters,
+                    goal.archived,
+                    goal.created
+                ],
+            )?;
+            return Ok(conn.last_insert_rowid());
+        };
+        conn.execute(
+            "UPDATE goals SET name = ?2, goal_type = ?3, activity_types = ?4, parameters = ?5,
+                archived = ?6 WHERE id = ?1",
+            params![
+                id,
+                goal.name,
+                goal_type,
+                goal.view,
+                parameters,
+                goal.archived
+            ],
+        )?;
+        Ok(id)
+    }
+
+    fn delete(&self, conn: &Connection, id: i64) -> AppResult<()> {
+        delete(conn, id)
+    }
 }
 
 /// The activity fields goals look at.
@@ -609,7 +717,8 @@ fn progress_in<Tz: TimeZone>(
 }
 
 /// What the iPhone calculates the progress from. It gets the numbers of the Mac, as its own of the
-/// same activities can differ.
+/// same activities can differ. The goals are for iPhone apps from before [`Goals`] were exchanged.
+/// These stop at a kind they don't know, so a new one has to be left out here (ADR-0015).
 #[derive(Debug, Serialize)]
 pub struct Basis {
     /// Oldest first, without archived ones.

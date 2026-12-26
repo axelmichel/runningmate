@@ -5,6 +5,36 @@
 //! Applied versions are recorded in `schema_version`, exactly as the Python app does. New
 //! migrations go at the end with a higher version number and must only add to the schema.
 
+/// Gives a table what its entries need to be synced with the iPhone (`db::synced`): `uid`, the same
+/// on both devices, and `changed_at`, Unix seconds. `$made` is when an entry from before was made.
+/// Triggers keep both, so every writer is covered, the Python app too. A change is always later
+/// than the one before it, even if the clock was set back. `$column`s are what counts as one.
+macro_rules! synced {
+    ($table:literal, $made:literal, $($column:literal),+) => {
+        concat!(
+            "ALTER TABLE ", $table, " ADD COLUMN uid TEXT;
+ALTER TABLE ", $table, " ADD COLUMN changed_at INTEGER;
+UPDATE ", $table, " SET uid = lower(hex(randomblob(16))), changed_at = COALESCE(", $made, ", 0);
+CREATE UNIQUE INDEX ", $table, "_uid ON ", $table, " (uid);
+CREATE TRIGGER ", $table, "_added AFTER INSERT ON ", $table, "
+BEGIN
+    UPDATE ", $table, " SET uid = lower(hex(randomblob(16))),
+        changed_at = CAST(strftime('%s', 'now') AS INTEGER) WHERE id = NEW.id;
+END;
+CREATE TRIGGER ", $table, "_changed AFTER UPDATE ON ", $table, "
+WHEN 0", $(" OR OLD.", $column, " IS NOT NEW.", $column),+, "
+BEGIN
+    UPDATE ", $table, " SET changed_at =
+        MAX(CAST(strftime('%s', 'now') AS INTEGER), OLD.changed_at + 1) WHERE id = NEW.id;
+END;
+CREATE TRIGGER ", $table, "_deleted AFTER DELETE ON ", $table, "
+BEGIN
+    INSERT OR IGNORE INTO deleted_entries (kind, uid) VALUES ('", $table, "', OLD.uid);
+END;"
+        )
+    };
+}
+
 /// `(version, statements)`, applied in order for every version above the current one.
 pub const MIGRATIONS: &[(i64, &[&str])] = &[
     (
@@ -767,6 +797,61 @@ BEGIN
             THEN CAST(strftime('%s', 'now') AS INTEGER) ELSE zones_changed END
     WHERE id = NEW.id;
 END"#,
+        ],
+    ),
+    // An ID that is the same on Mac and iPhone, the last change and the deletions of everything
+    // that is kept on both (ADR-0015). The km of shoes and bikes come from the activities.
+    (
+        70,
+        &[
+            r#"CREATE TABLE deleted_entries (
+    kind TEXT NOT NULL, -- the table it was in
+    uid TEXT NOT NULL,
+    PRIMARY KEY (kind, uid)
+)"#,
+            synced!(
+                "goals",
+                "created",
+                "name",
+                "activity_types",
+                "parameters",
+                "archived"
+            ),
+            synced!(
+                "training_plans",
+                "created",
+                "name",
+                "target",
+                "distance",
+                "target_time",
+                "start_date",
+                "weeks",
+                "days",
+                "long_day",
+                "baseline",
+                "goal_id",
+                "archived"
+            ),
+            synced!(
+                "training_sessions",
+                "(SELECT created FROM training_plans WHERE id = plan_id)",
+                "plan_id",
+                "date",
+                "week",
+                "phase",
+                "kind",
+                "distance",
+                "pace_fast",
+                "pace_slow",
+                "structure",
+                "note",
+                "edited",
+                "skipped",
+                "activity_id",
+                "unlinked"
+            ),
+            synced!("shoes", "0", "name", "status"),
+            synced!("bikes", "0", "name", "weight", "status"),
         ],
     ),
 ];
