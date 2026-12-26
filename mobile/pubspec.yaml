@@ -81,6 +81,8 @@ flutter:
     - assets/fonts/OFL.txt
     # What the app shows about it, a copy of `mobile-screens/html/geist-LICENSE.txt`.
     - assets/fonts/geist-LICENSE.txt
+    # What each daily value means, in all languages; the desktop app can read the same file.
+    - assets/value_explanations.json
 
   fonts:
     - family: Geist
