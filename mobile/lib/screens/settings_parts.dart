@@ -19,17 +19,26 @@ class SettingsPage extends StatelessWidget {
     super.key,
     required this.title,
     this.subtitle,
+    this.action,
+    this.bottom,
     required this.children,
   });
 
   final String title;
   final String? subtitle;
+
+  /// At the right of the header.
+  final Widget? action;
+
+  /// Below [children], at the end of the screen if these leave room.
+  final Widget? bottom;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final subtitle = this.subtitle;
+    final bottom = this.bottom;
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
@@ -38,9 +47,10 @@ class SettingsPage extends StatelessWidget {
           spacing: 12,
           children: [
             const AppBackButton(),
-            Flexible(
+            Expanded(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -61,6 +71,7 @@ class SettingsPage extends StatelessWidget {
                 ),
               ),
             ),
+            ?action,
           ],
         ),
       ),
@@ -68,18 +79,39 @@ class SettingsPage extends StatelessWidget {
         top: false,
         // What is scrolled goes on below the home indicator.
         bottom: false,
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            AppSpacing.page,
-            8,
-            AppSpacing.page,
-            max(16, MediaQuery.viewPaddingOf(context).bottom),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: AppSpacing.betweenCards,
-            children: children,
-          ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final padding = EdgeInsets.fromLTRB(
+              AppSpacing.page,
+              8,
+              AppSpacing.page,
+              max(16, MediaQuery.viewPaddingOf(context).bottom),
+            );
+            final content = Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: AppSpacing.betweenCards,
+              children: children,
+            );
+            return SingleChildScrollView(
+              padding: padding,
+              child: bottom == null
+                  ? content
+                  : ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: max(
+                          0,
+                          constraints.maxHeight - padding.vertical,
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        spacing: AppSpacing.betweenCards,
+                        children: [content, bottom],
+                      ),
+                    ),
+            );
+          },
         ),
       ),
     );
@@ -88,9 +120,17 @@ class SettingsPage extends StatelessWidget {
 
 /// A card below its title.
 class Section extends StatelessWidget {
-  const Section(this.title, {super.key, required this.child});
+  const Section(
+    this.title, {
+    super.key,
+    this.isField = false,
+    required this.child,
+  });
 
   final String title;
+
+  /// Smaller, for one thing to enter.
+  final bool isField;
   final Widget child;
 
   @override
@@ -102,7 +142,11 @@ class Section extends StatelessWidget {
       children: [
         Semantics(
           header: true,
-          child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+          child: Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium!
+                .copyWith(fontSize: isField ? 15 : null),
+          ),
         ),
         child,
       ],
@@ -232,3 +276,12 @@ Future<bool> saying(BuildContext context, Future<void> change) async {
     return false;
   }
 }
+
+/// The button at the end of a screen or sheet.
+final largeButton = FilledButton.styleFrom(
+  minimumSize: const Size(0, 52),
+  padding: const EdgeInsets.symmetric(horizontal: 18),
+  shape: RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(AppRadius.row),
+  ),
+);
