@@ -6,7 +6,7 @@ Ziel: Wer die iPhone-App kennt, findet sich am Desktop sofort zurecht, und umgek
 
 ## 1. Was in diesem Ordner liegt
 
-`png/hell` und `png/dunkel`: alle Screens als Bild, 1440 px breit. `html`: dieselben Screens zum Anklicken, Einstieg `html/01-aktivitaeten-monat-hell.html`. Alle Werte sind Beispieldaten, die Fotos sind Platzhalter.
+`png/hell` und `png/dunkel`: alle Screens als Bild, 1440 px breit, 32 bis 36 schmaler. `html`: dieselben Screens zum Anklicken, Einstieg `html/01-aktivitaeten-monat-hell.html`. Alle Werte sind Beispieldaten, die Fotos sind Platzhalter.
 
 | Nr. | Screen | Heute |
 |---|---|---|
@@ -26,6 +26,19 @@ Ziel: Wer die iPhone-App kennt, findet sich am Desktop sofort zurecht, und umgek
 | 16 | Einstellungen | Dialoge User und Settings |
 | 17 bis 19 | Heatmap, Galerie, Vergleichen | gleichnamige Seiten |
 | 20 | Tageswerte ohne iPhone | Zustand von 08 |
+| 21 | Aktivität, Karte | Detail: Map. `21b` nach Tempo gefärbt |
+| 22 | Aktivität, Kilometer | Detail: Splits. `22b` beim Korrigieren |
+| 23 | Aktivität, Abschnitte | Detail: Segments. `23b` markiert einen neuen |
+| 24 | Aktivität, Teilen | Detail: Social share |
+| 25 | Aktivität, Bearbeiten | Detail: Edit |
+| 26 | Aktivität, Korrigieren | Detail: Fix data. `26b` Herzfrequenz |
+| 27 | Dialog Filter | Filter activities |
+| 28 | Dialog Neuer Trainingsplan | New training plan, Schritte `28`, `28b`, `28c` |
+| 29 | Dialog Neuer Trainingsplan, Hinweise | Hinweise über der Vorschau |
+| 30 | Dialog Zusammenfassungen (KI) | Settings: AI summary |
+| 31 | Dialog Speicher und Fotogröße | Settings: Storage |
+| 32 | Eingeklappte Seitenleiste, 1280 px | wie heute mit ⌘B |
+| 33 bis 36 | Schmales Fenster, 960 px: Monat, Liste, Aktivität, Tageswerte | – |
 
 ## 2. Analyse: Warum die beiden Apps heute nicht wie eine wirken
 
@@ -53,6 +66,19 @@ Farben, Schrift und Symbole sind schon weitgehend gleich. Der Unterschied liegt 
 6. **Startseite** ist Aktivitäten Monat, wie auf dem iPhone.
 
 **Navigation:** Aktivitäten, Tageswerte, Verbindungen · Planen: Ziele, Training, Strecken · Auswerten: Fitness, Heatmap, Galerie, Vergleichen · unten: Suchen, Einstellungen, Stand des Abgleichs.
+
+**Fenstergrößen** (heute: Start mit 1280 × 800, mindestens 960 × 600; das bleibt):
+
+| Breite des Inhalts neben der Leiste | Aufbau | Beispiel |
+|---|---|---|
+| ab 1200 px | drei Spalten | Fenster 1440 mit offener oder 1280 mit eingeklappter Leiste (32) |
+| darunter | zwei Spalten | Fenster 960 mit eingeklappter Leiste (33 bis 36) |
+
+- **Dritte Spalte:** Bei zwei Spalten rutscht sie unter die linke (33, 35), beim Monat der Tageswerte unter die mittlere (36), damit die Erklärung beim Trend bleibt.
+- **Seitenleiste:** offen 232 px, eingeklappt 72 px mit Symbolen und Beschriftung beim Darüberfahren. Unter 1200 px Fensterbreite klappt sie von selbst ein. Öffnest du sie dort, liegt sie über dem Inhalt. Deine Wahl bei breitem Fenster bleibt gespeichert. Im Startfenster von 1280 px ist sie beim ersten Start eingeklappt.
+- **Liste (34):** Die Detailleiste ist bei zwei Spalten verborgen. Der Knopf rechts neben „Filter“ legt sie über die Tabelle.
+- **Reiter der Aktivität** passen auch bei 960 px in eine Zeile. Auf Englisch und Französisch prüfen; wird es zu eng, scrollt die Zeile.
+- **Spalten mit eigener Bedienung** (24, 25, 26) stehen bei zwei Spalten so: Vorschau, Formular oder Karte links, alles andere rechts.
 
 ## 4. Wo jede vorhandene Funktion bleibt
 
@@ -95,12 +121,12 @@ Ein Klick öffnet die Aktivität im selben Fenster, ein Doppelklick im eigenen. 
 | General | Überblick (06), in der Reihenfolge des iPhones |
 | Fotos, Videos, Zusammenfassung, Kommentar | 06 Mitte |
 | Statistics, Effect, Heart rate zones | **ein** Reiter „Auswertung“ (07) mit gemeinsamer Achse; weitere Kurven wie Leistung und Schrittfrequenz darunter |
-| Map mit Färbung | Reiter „Karte“ |
-| Splits mit Korrektur | Reiter „Kilometer“ |
-| Segments, neuen Abschnitt markieren | Reiter „Abschnitte“ |
-| Social share | Reiter „Teilen“ |
-| Edit | Reiter „Bearbeiten“ |
-| Fix data | Reiter „Korrigieren“, unverändert |
+| Map mit Färbung, Marken, Liste der Kilometer, Diagrammen | 21. **Neu:** auch nach Höhe gefärbt, wie auf dem iPhone. Die gewählten Knöpfe bleiben gespeichert |
+| Splits mit Korrektur | 22. Die Spalte Geschwindigkeit (km/h) ist nicht gezeichnet; sie bleibt beim Radfahren statt des Tempos |
+| Segments, neuen Abschnitt markieren | 23, 23b. Mindestlänge 100 m bleibt; darunter ist „Speichern“ aus, mit Begründung |
+| Social share | 24, alle Einstellungen in zwei Spalten neben der Vorschau. Das Bild sieht in Hell und Dunkel gleich aus |
+| Edit | 25. **Neu:** neu einlesen, zu Garmin hochladen und löschen auch hier, nicht nur in der Liste |
+| Fix data | 26, 26b. Ablauf und Berechnung unverändert. Schritte sehen aus wie 26b |
 
 ### Übrige Seiten
 
@@ -108,7 +134,7 @@ Ein Klick öffnet die Aktivität im selben Fenster, ein Doppelklick im eigenen. 
 |---|---|
 | Health data: Zeitraum, Kennzahlen, VO2max, Form, Verlauf, Puls je Aktivität, Zeit in Zonen | 14 „Fitness“. „Zeit in Zonen“ ist nicht gezeichnet und steht unter „Durchschnittspuls je Aktivität“ |
 | Goals mit Archiv | 11, „Archivierte zeigen“ |
-| Training: mehrere Pläne, Anpassen, Archiv, Erklärung durch die KI, Notizen je Einheit | 12. Mehrere Pläne: Auswahl über dem Plan. Klick auf eine Einheit öffnet sie als Dialog wie auf dem iPhone (Screen 25 und 26) |
+| Training: mehrere Pläne, Anpassen, Archiv, Erklärung durch die KI, Notizen je Einheit | 12. Mehrere Pläne: Zeile über dem Plan. Neuer Plan: 28, mit Hinweisen 29. Klick auf eine Einheit öffnet sie als Dialog wie auf dem iPhone (Screen 25 und 26) |
 | Segments: Liste, Rangliste, umbenennen, vergleichen, löschen | 13, Liste und Abschnitt nebeneinander |
 | Heat map, Gallery, Compare | 17 bis 19, nur neuer Rahmen. Inhalt und Filter bleiben, auch die nicht gezeichneten Teile (Kilometer, Effekt und Zonen im Vergleich; Vollbild und Diashow in der Galerie) |
 | Sync: Garmin, Ordner, Dateien, iPhone, Warten auf eine Strecke | 15 |
@@ -136,7 +162,9 @@ Jeder nummerierte Schritt ist ein eigener Commit im Sinn von `scope-lock`.
 2. Seitenkopf, Umschalter und Auswahlknöpfe als Bausteine in `components`.
 3. Karten: Radien, Abstände und Schriftgrößen aus Abschnitt 4 des iPhone-Plans.
 4. Menü (`menu.rs`) und Tastenkürzel anpassen.
-5. Texte in Deutsch, dazu Französisch, wenn Phase 8b schon da ist.
+5. Eingeklappte Leiste (32) und die zwei Fensterbreiten als Regel im Rahmen, damit jede Seite sie bekommt.
+6. Dialog als Baustein: Titel, Schließen, Inhalt, Knöpfe. Escape schließt, der Fokus bleibt im Dialog.
+7. Texte in Deutsch, dazu Französisch, wenn Phase 8b schon da ist.
 
 **Fertig, wenn** jede heutige Seite über die neue Leiste und über ihr Kürzel erreichbar ist.
 
@@ -145,7 +173,7 @@ Jeder nummerierte Schritt ist ein eigener Commit im Sinn von `scope-lock`.
 1. Kalender, Tagesband und Wochenbalken als Bausteine. Sie zählen wie auf dem iPhone: Woche ab Montag, Kreis nach Distanz.
 2. Monat, danach Woche und Tag. Das Dashboard bleibt so lange daneben erreichbar.
 3. Jahr: 52-Wochen-Kalender, Umfang und Summen umziehen.
-4. Liste: vorhandene Tabelle, Suche, Filter und Detailleiste im neuen Rahmen. Danach entfallen die Einträge je Sportart.
+4. Liste: vorhandene Tabelle, Suche, Filter (27) und Detailleiste im neuen Rahmen. Im Filter neu: vier Zeiträume zum Anklicken und die Zahl der Treffer im Knopf. Danach entfallen die Einträge je Sportart.
 5. „Neu“ wie auf dem iPhone: seit dem letzten Öffnen dazugekommen.
 6. Dashboard entfernen, wenn jede Zeile der Tabelle in Abschnitt 4 abgehakt ist.
 
@@ -173,7 +201,10 @@ Kann vor D2 beginnen. Braucht am iPhone Phase 14.
 
 1. Aktivität als Seite im Hauptfenster; das eigene Fenster nutzt dieselbe Ansicht. Danach Überblick umordnen, „Synchronisiert mit“ ergänzen.
 2. Auswertung: drei Reiter zusammenlegen, gemeinsame Achse mit verschiebbarer Linie.
-3. Übrige Reiter umbenennen, Inhalt unverändert.
+3. Karte (21) und Kilometer (22).
+4. Abschnitte (23) mit dem Ablauf zum Markieren.
+5. Bearbeiten (25), danach Korrigieren (26).
+6. Teilen (24).
 
 **Fertig, wenn** jede Zahl aus den zehn alten Reitern noch zu finden ist.
 
@@ -184,7 +215,7 @@ Je Seite ein Schritt. Bewertungen im Training mit denselben Zeichen wie auf dem 
 ### Phase D6: Verbindungen und Einstellungen (15 und 16)
 
 1. Dialog „Sync“ wird zur Seite. Ein laufender Abgleich darf nicht abbrechen, wenn man die Seite wechselt.
-2. „User“ und „Settings“ werden eine Seite. Lange Teile bleiben Dialoge: eigene Zonengrenzen, KI, Speicher.
+2. „User“ und „Settings“ werden eine Seite. Lange Teile bleiben Dialoge: eigene Zonengrenzen, KI (30), Speicher (31).
 
 ### Phase D7: Heatmap, Galerie, Vergleichen (17 bis 19)
 
@@ -198,11 +229,11 @@ Nur Rahmen, Knöpfe und Karten angleichen.
 
 ## 7. Noch nicht gestaltet
 
-- Reiter Karte, Kilometer, Abschnitte, Teilen, Bearbeiten, Korrigieren
-- Schmale Fenster: Vorschlag, unter 1200 px die rechte Spalte unter die mittlere, unter 900 px eine Spalte
-- Eingeklappte Seitenleiste
 - Leere Zustände außer den Tageswerten, erster Start
-- Dialoge für Filter, neuen Trainingsplan, KI und Speicher
+- Kleinere Dialoge: Einheit bearbeiten (Inhalt wie iPhone 25 und 26), eigene Zonengrenzen, Fotos beim Hinzufügen kopieren oder verknüpfen
+- Aktivität ohne GPS: ganze Strecke zeichnen
+- Radfahren in den Reitern: Abschnitte von 5 km, km/h statt Tempo
+- Bestätigungen und Fehlermeldungen
 - Englisch und Französisch
 
 ## 8. Entschieden (26.12.2026)
