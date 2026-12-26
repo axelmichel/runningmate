@@ -96,17 +96,19 @@ List<List<Offset>> routeLines(List<List<RoutePoint>> parts, MapCamera camera) =>
       for (final part in parts) [for (final point in part) camera.at(point)],
     ];
 
-/// The route in one colour, with a circle where it starts; [casing] sets it off from the roads.
+/// The route in one colour, as wide as [width], with a circle where it starts; [casing] sets it off
+/// from the roads.
 void paintRoute(
   Canvas canvas,
   List<List<Offset>> lines, {
   required Color line,
   required Color start,
   Color? casing,
+  double width = routeWidth,
 }) {
   final stroke = Paint()
     ..color = line
-    ..strokeWidth = 4
+    ..strokeWidth = width
     ..strokeCap = StrokeCap.round
     ..strokeJoin = StrokeJoin.round
     ..style = PaintingStyle.stroke;
@@ -116,14 +118,34 @@ void paintRoute(
       lines,
       Paint.from(stroke)
         ..color = casing
-        ..strokeWidth = 8,
+        ..strokeWidth = 2 * width,
     );
   }
   paintLines(canvas, lines, stroke);
-  final first = lines.first.first;
+  paintStart(canvas, lines.first.first, line: line, fill: start, width: width);
+}
+
+/// How wide the route of a preview is.
+const routeWidth = 4.0;
+
+/// The circle where the route of a preview starts.
+void paintStart(
+  Canvas canvas,
+  Offset at, {
+  required Color line,
+  required Color fill,
+  double width = routeWidth,
+}) {
   canvas
-    ..drawCircle(first, 6, Paint()..color = start)
-    ..drawCircle(first, 6, stroke);
+    ..drawCircle(at, 1.5 * width, Paint()..color = fill)
+    ..drawCircle(
+      at,
+      1.5 * width,
+      Paint()
+        ..color = line
+        ..strokeWidth = width
+        ..style = PaintingStyle.stroke,
+    );
 }
 
 /// The parts of a route; one of a single point is a dot.

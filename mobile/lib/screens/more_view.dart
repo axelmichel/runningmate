@@ -3,12 +3,14 @@ import 'package:flutter/material.dart';
 import '../mac/mac_controller.dart';
 import '../map/map_controller.dart';
 import '../profile/profile_controller.dart';
+import '../providers/provider_controller.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
 import '../widgets/app_card.dart';
 import '../widgets/line_icon.dart';
 import 'goals_screen.dart';
+import 'routes_screen.dart';
 import 'settings_screen.dart';
 import 'tab_header.dart';
 
@@ -17,11 +19,13 @@ class MoreView extends StatelessWidget {
   const MoreView({
     super.key,
     required this.mac,
+    required this.providers,
     required this.profile,
     required this.map,
   });
 
   final MacController mac;
+  final ProviderController providers;
   final ProfileController profile;
   final MapController map;
 
@@ -29,7 +33,7 @@ class MoreView extends StatelessWidget {
   Widget build(BuildContext context) {
     final texts = Texts.of(context);
     final goals = mac.goals.progress(mac.health.now());
-    // Training and routes get their rows together with their screens.
+    // Training gets its row together with its screen.
     final entries = [
       (
         LineIcons.flag,
@@ -39,6 +43,21 @@ class MoreView extends StatelessWidget {
           reached: goals.where((goal) => goal.reachedNow).length,
         ),
         () => GoalsScreen.open(context, mac),
+      ),
+      (
+        LineIcons.route,
+        texts.routes,
+        texts.segmentsState(
+          mac.segments.all.length,
+          trophies: mac.segments.newTrophies,
+        ),
+        () => RoutesScreen.open(
+          context,
+          mac: mac,
+          providers: providers,
+          profile: profile,
+          map: map,
+        ),
       ),
       (
         LineIcons.settings,

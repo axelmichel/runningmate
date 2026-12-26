@@ -174,18 +174,20 @@ class MapController extends ChangeNotifier {
   int previewsDrawn = 0;
 
   /// A picture of [route] on the map; null without any tile. It is drawn once and stored, unless
-  /// tiles were missing: then it is drawn anew the next time.
+  /// tiles were missing: then it is drawn anew the next time. Without an [activity] it is not stored.
   Future<Uint8List?> preview(
-    String activity,
+    String? activity,
     List<RoutePoint> route,
     PreviewLook look,
   ) async {
-    try {
-      if (await _store.preview(activity, look.key) case final stored?) {
-        return stored;
+    if (activity != null) {
+      try {
+        if (await _store.preview(activity, look.key) case final stored?) {
+          return stored;
+        }
+      } on Exception {
+        // Drawn instead.
       }
-    } on Exception {
-      // Drawn instead.
     }
     final camera = previewCamera(route, look.size, look.coveredBelow);
     final shown = camera.tilesIn(look.size);
@@ -208,7 +210,7 @@ class MapController extends ChangeNotifier {
         casing: colors.mapRoad,
       );
     });
-    if (found.every((tile) => tile?.coarser == 0)) {
+    if (activity != null && found.every((tile) => tile?.coarser == 0)) {
       try {
         await _store.savePreview(activity, look.key, png, route: route);
       } on Exception {

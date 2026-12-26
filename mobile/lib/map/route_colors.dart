@@ -119,6 +119,31 @@ class PlacedRoute {
     return result;
   }
 
+  /// The line from [from] to [to], both in metres along the route, in its parts; empty if the route
+  /// does not get there.
+  List<List<Offset>> between(double from, double to) {
+    final result = <List<Offset>>[];
+    for (final (part, points) in lines.indexed) {
+      final meters = _meters[part];
+      Offset at(int i, double place) => Offset.lerp(
+        points[i - 1],
+        points[i],
+        (place - meters[i - 1]) / (meters[i] - meters[i - 1]),
+      )!;
+      final inside = <Offset>[];
+      for (var i = 0; i < points.length; i++) {
+        final (before, here) = (i == 0 ? null : meters[i - 1], meters[i]);
+        if (before != null && before < from && here > from) {
+          inside.add(at(i, from));
+        }
+        if (here >= from && here <= to) inside.add(points[i]);
+        if (before != null && before < to && here > to) inside.add(at(i, to));
+      }
+      if (inside.length > 1) result.add(inside);
+    }
+    return result;
+  }
+
   /// The most marks on a route.
   static const _mostMarks = 5;
 

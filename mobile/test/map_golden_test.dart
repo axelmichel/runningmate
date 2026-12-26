@@ -18,39 +18,39 @@ import 'fake_store.dart';
 import 'fake_tiles.dart';
 import 'geist.dart';
 
+final start = DateTime(2026, 12, 24, 7, 12);
+const length = Duration(minutes: 46, seconds: 18);
+const count = 1389;
+
+/// A loop of 8.4 km in the middle of the made-up map. It is run faster and slower.
+HealthRoute madeUpLoop() {
+  var run = 0.0;
+  final points = <RoutePoint>[];
+  for (var i = 0; i <= count; i++) {
+    final angle = 2 * pi * run / count;
+    final far = 1 + 0.12 * sin(5 * angle) + 0.05 * cos(9 * angle);
+    points.add(
+      RoutePoint(
+        time: start.add(length * (i / count)),
+        latitude: 0.0107 * far * sin(angle),
+        longitude: -0.0105 * far * cos(angle),
+        altitude: 35 + 20 * sin(3 * angle) + 3 * sin(11 * angle),
+      ),
+    );
+    run += 1 + 0.18 * sin(12 * pi * i / count);
+  }
+  return HealthRoute(
+    start: start,
+    end: start.add(length),
+    sourceId: watch,
+    sourceName: 'Watch',
+    points: points,
+  );
+}
+
 /// Screen 05 to compare with the drafts, and the previews on the map in screens 03 and 04. Map and
 /// route are made up.
 void main() {
-  final start = DateTime(2026, 12, 24, 7, 12);
-  const length = Duration(minutes: 46, seconds: 18);
-  const count = 1389;
-
-  /// A loop of 8.4 km in the middle of the made-up map. It is run faster and slower.
-  HealthRoute loop() {
-    var run = 0.0;
-    final points = <RoutePoint>[];
-    for (var i = 0; i <= count; i++) {
-      final angle = 2 * pi * run / count;
-      final far = 1 + 0.12 * sin(5 * angle) + 0.05 * cos(9 * angle);
-      points.add(
-        RoutePoint(
-          time: start.add(length * (i / count)),
-          latitude: 0.0107 * far * sin(angle),
-          longitude: -0.0105 * far * cos(angle),
-          altitude: 35 + 20 * sin(3 * angle) + 3 * sin(11 * angle),
-        ),
-      );
-      run += 1 + 0.18 * sin(12 * pi * i / count);
-    }
-    return HealthRoute(
-      start: start,
-      end: start.add(length),
-      sourceId: watch,
-      sourceName: 'Watch',
-      points: points,
-    );
-  }
-
   for (final brightness in Brightness.values) {
     testWidgets('screen 05 and the previews in ${brightness.name}', (
       tester,
@@ -80,7 +80,7 @@ void main() {
                 sourceName: 'Apple Watch',
               ),
             ]
-            ..allRoutes = [loop()]
+            ..allRoutes = [madeUpLoop()]
             ..allSamples = {
               HealthKind.heartRate: [
                 for (var i = 0; i < 300; i++)

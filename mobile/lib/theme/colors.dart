@@ -41,6 +41,11 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.mapGreen,
     required this.mapWater,
     required this.mapRoad,
+    required this.segment,
+    required this.onSegment,
+    required this.gold,
+    required this.silver,
+    required this.bronze,
     required this.routeGradient,
   });
 
@@ -83,6 +88,11 @@ class AppColors extends ThemeExtension<AppColors> {
     mapGreen: Color(0xFFDFEADD),
     mapWater: Color(0xFFDFE8F0),
     mapRoad: Color(0xFFFDFCFD),
+    segment: Color(0xFFF37651),
+    onSegment: Color(0xFF35193E),
+    gold: Color(0xFFB8860B),
+    silver: Color(0xFF8A8F98),
+    bronze: Color(0xFFA9683A),
     routeGradient: [
       Color(0xFF35193E),
       Color(0xFF701F57),
@@ -131,6 +141,11 @@ class AppColors extends ThemeExtension<AppColors> {
     mapGreen: Color(0xFF1C2922),
     mapWater: Color(0xFF16232E),
     mapRoad: Color(0xFF0E0C0F),
+    segment: Color(0xFFFDE3D3),
+    onSegment: Color(0xFF35193E),
+    gold: Color(0xFFB8860B),
+    silver: Color(0xFF8A8F98),
+    bronze: Color(0xFFA9683A),
     routeGradient: [
       Color(0xFFAD1759),
       Color(0xFFE13342),
@@ -255,6 +270,17 @@ class AppColors extends ThemeExtension<AppColors> {
   /// Map: roads.
   final Color mapRoad;
 
+  /// Map: a segment on the route of an activity, and behind its number; from the drafts.
+  final Color segment;
+
+  /// The number on [segment]; from the drafts.
+  final Color onSegment;
+
+  /// The trophies of the first three places; from the drafts.
+  final Color gold;
+  final Color silver;
+  final Color bronze;
+
   /// Colour of a route from low to high; heart rate zones 1 to 5 use the same.
   final List<Color> routeGradient;
 
@@ -305,6 +331,11 @@ class AppColors extends ThemeExtension<AppColors> {
       mapGreen: mix(mapGreen, other.mapGreen),
       mapWater: mix(mapWater, other.mapWater),
       mapRoad: mix(mapRoad, other.mapRoad),
+      segment: mix(segment, other.segment),
+      onSegment: mix(onSegment, other.onSegment),
+      gold: mix(gold, other.gold),
+      silver: mix(silver, other.silver),
+      bronze: mix(bronze, other.bronze),
       routeGradient: [
         for (var i = 0; i < routeGradient.length; i++)
           mix(routeGradient[i], other.routeGradient[i]),

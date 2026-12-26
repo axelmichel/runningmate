@@ -58,6 +58,13 @@ void main() {
     ),
   );
 
+  Future<void> tapText(WidgetTester tester, String text) async {
+    await tester.ensureVisible(find.text(text));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(text));
+    await tester.pumpAndSettle();
+  }
+
   Future<void> open(
     WidgetTester tester, {
     String language = 'en',
@@ -93,15 +100,7 @@ void main() {
     await tester.tap(find.text(tab));
     await tester.pumpAndSettle();
     if (!toSettings) return;
-    await tester.tap(find.text(english ? 'Settings' : 'Einstellungen'));
-    await tester.pumpAndSettle();
-  }
-
-  Future<void> tapText(WidgetTester tester, String text) async {
-    await tester.ensureVisible(find.text(text));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(text));
-    await tester.pumpAndSettle();
+    await tapText(tester, english ? 'Settings' : 'Einstellungen');
   }
 
   /// The search of a Mac that is not there takes a while.

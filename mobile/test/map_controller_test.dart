@@ -196,6 +196,16 @@ void main() {
       expect(await store.route('a'), isNotNull);
     });
 
+    test('of a segment is not stored', () async {
+      await map.setLoads(true);
+      final route = (await store.route('a'))!;
+      expect(await map.preview(null, route, look()), isNotNull);
+      final database = await store.database;
+      expect(await database.query('map_previews'), isEmpty);
+      expect(await map.preview(null, route, look()), isNotNull);
+      expect(map.previewsDrawn, 2);
+    });
+
     test('is drawn once for each look, also after a start', () async {
       await map.setLoads(true);
       final first = await draw();

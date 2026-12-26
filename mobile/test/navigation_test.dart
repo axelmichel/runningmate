@@ -199,6 +199,8 @@ void main() {
         'More',
         'Goals',
         'No goals yet',
+        'Routes',
+        'No segments yet',
         'Settings',
         'Details and zones',
       ]);

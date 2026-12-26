@@ -9,6 +9,8 @@ import '../map/map_camera.dart';
 import '../map/map_controller.dart';
 import '../map/map_painting.dart';
 import '../map/route_colors.dart';
+import '../map/route_passes.dart';
+import '../segments/segment.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import 'map_credits.dart';
@@ -21,6 +23,7 @@ class MapView extends StatefulWidget {
     required this.map,
     required this.scale,
     required this.covered,
+    this.passes = const [],
   });
 
   /// At least one point.
@@ -32,6 +35,9 @@ class MapView extends StatefulWidget {
 
   /// What lies on the map at its edges; the route begins between it.
   final EdgeInsets covered;
+
+  /// The passes over segments, marked on the route.
+  final List<Passed> passes;
 
   @override
   State<MapView> createState() => _MapViewState();
@@ -53,6 +59,7 @@ class _MapViewState extends State<MapView> {
 
   /// The route as [_fitting] sees it.
   late PlacedRoute _placed;
+  late List<PlacedPass> _passes;
   late Rect _bounds;
 
   /// The camera when the fingers were put down.
@@ -97,6 +104,11 @@ class _MapViewState extends State<MapView> {
       padding: widget.covered + _margin,
     );
     _placed = PlacedRoute(_parts, routeLines(_parts, _fitting));
+    _passes = placePasses(
+      _placed,
+      widget.passes,
+      within: widget.covered.deflateRect(Offset.zero & size),
+    );
     final points = _placed.lines.expand((line) => line);
     _bounds = Rect.fromLTRB(
       points.map((point) => point.dx).reduce(min),
@@ -178,8 +190,11 @@ class _MapViewState extends State<MapView> {
             Semantics(
               container: true,
               image: true,
-              label: Texts.of(context)
-                  .routeShape(widget.route.length, _parts.length),
+              label: Texts.of(context).routeShape(
+                widget.route.length,
+                _parts.length,
+                passes: widget.passes,
+              ),
               child: GestureDetector(
                 excludeFromSemantics: true,
                 onScaleStart: (fingers) {
@@ -193,6 +208,7 @@ class _MapViewState extends State<MapView> {
                     fitting: _fitting,
                     tiles: tiles,
                     route: _placed,
+                    passes: _passes,
                     stretches: scale == null ? null : _placed.stretches(scale),
                     colors: theme.extension<AppColors>()!,
                     mark: theme.textTheme.labelMedium!.copyWith(
@@ -215,13 +231,14 @@ class _MapViewState extends State<MapView> {
   }
 }
 
-/// The map, the route in its colours, its kilometres and its start.
+/// The map, the route in its colours, its kilometres and its start, and the segments on it.
 class MapPainter extends CustomPainter {
   const MapPainter({
     required this.camera,
     required this.fitting,
     required this.tiles,
     required this.route,
+    this.passes = const [],
     required this.stretches,
     required this.colors,
     required this.mark,
@@ -233,6 +250,9 @@ class MapPainter extends CustomPainter {
   final MapCamera fitting;
   final List<PlacedTile> tiles;
   final PlacedRoute route;
+
+  /// A shadow below the route, seen as [route], and a number.
+  final List<PlacedPass> passes;
 
   /// Null for a route in one colour.
   final List<Stretch>? stretches;
@@ -257,6 +277,17 @@ class MapPainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round
       ..color = color;
     paintLines(canvas, route.lines, stroke(13, colors.mapRoad));
+    if (passes.isNotEmpty) {
+      final shadow = Path();
+      for (final line in passes.expand((pass) => pass.lines)) {
+        shadow.addPolygon(line, false);
+      }
+      // All at once, so that it is not darker where two are on the same way.
+      canvas.drawPath(
+        shadow,
+        stroke(18, colors.primary.withValues(alpha: 0.28)),
+      );
+    }
     if (stretches case final stretches?) {
       for (final (:points, :step) in stretches) {
         paintLines(
@@ -303,6 +334,9 @@ class MapPainter extends CustomPainter {
     canvas
       ..drawCircle(start, 11, Paint()..color = colors.card)
       ..drawCircle(start, 7, Paint()..color = colors.text);
+    for (final pass in passes) {
+      pass.paintNumber(canvas, colors, mark, zoom: zoom, offset: offset);
+    }
   }
 
   /// Made anew with every build, which only happens when something changed.

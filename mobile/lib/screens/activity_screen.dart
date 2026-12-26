@@ -32,6 +32,8 @@ import 'map_preview.dart';
 import 'map_screen.dart';
 import 'messages.dart';
 import 'no_activity.dart';
+import 'segment_screen.dart';
+import 'segments_card.dart';
 import 'synced_with.dart';
 
 /// The details of an activity, and of those of any other day picked in the calendar strip. Route
@@ -46,6 +48,26 @@ class ActivityScreen extends StatefulWidget {
     required this.profile,
     required this.map,
   });
+
+  static Future<void> open(
+    BuildContext context,
+    Workout activity, {
+    required MacController mac,
+    required ProviderController providers,
+    required ProfileController profile,
+    required MapController map,
+  }) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => ActivityScreen(
+        activity,
+        health: mac.health,
+        mac: mac,
+        providers: providers,
+        profile: profile,
+        map: map,
+      ),
+    ),
+  );
 
   /// Shown first; without route and heart rate.
   final Workout activity;
@@ -84,7 +106,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
   void initState() {
     super.initState();
     widget.health.addListener(_update);
-    // For its goals and gear.
+    // For its goals, gear and segments.
     widget.mac.addListener(_update);
     unawaited(_readDetails());
   }
@@ -252,7 +274,12 @@ class _ActivityScreenState extends State<ActivityScreen> {
 
   void _openMap(Workout details) => Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => MapScreen(details, _analysis?.course, map: widget.map),
+      builder: (_) => MapScreen(
+        details,
+        _analysis?.course,
+        map: widget.map,
+        passes: widget.mac.segments.passesIn(details),
+      ),
     ),
   );
 
@@ -263,6 +290,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
   }) {
     final texts = Texts.of(context);
     final details = _details.value;
+    final passes = widget.mac.segments.passesIn(activity);
     return [
       _Title(activity),
       ActivityValues(details ?? activity),
@@ -306,6 +334,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
                     details.route,
                     key: ValueKey(details.id),
                     map: widget.map,
+                    passes: passes,
                     button: _OpenMap(() => _openMap(details)),
                   ),
                 ),
@@ -313,6 +342,18 @@ class _ActivityScreenState extends State<ActivityScreen> {
             : _Missing(texts.noRoute)
       else if (reading)
         const Center(child: CircularProgressIndicator()),
+      if (passes.isNotEmpty)
+        SegmentsCard(
+          passes,
+          onOpen: (segment) => SegmentScreen.open(
+            context,
+            segment,
+            mac: widget.mac,
+            providers: widget.providers,
+            profile: widget.profile,
+            map: widget.map,
+          ),
+        ),
       if (widget.mac.gear.isAskedFor(activity))
         GearRow(activity, gear: widget.mac.gear),
       SyncedWith(

@@ -139,6 +139,19 @@ void main() {
           ),
           reachedInDrafts.last,
         ]
+        ..segments.addAll([
+          SegmentOnMac(1, '#1', [
+            for (final (index, activity) in ['run0', 'run0', null].indexed)
+              (
+                activity: activity,
+                start: start.subtract(Duration(days: 40 * index)),
+                seconds: 372.0 + 11 * index,
+                startKm: 1.0 + index,
+                endKm: 2.05 + index,
+              ),
+          ]),
+          SegmentOnMac(2, '#2', [], view: 'Cycling', grade: -1.1),
+        ])
         ..counted = [
           for (final day in [1, 3, 8, 21, 24])
             countedOnMac(DateTime(2026, 12, day, 8)),
@@ -217,6 +230,9 @@ void main() {
     await tap(tester, text(texts.loadMapNo));
     await at('map');
     await back(tester);
+    await tap(tester, text('#1'));
+    await at('segment of an activity');
+    await back(tester);
     await back(tester);
 
     await tap(tester, text(texts.dailyValues));
@@ -271,6 +287,12 @@ void main() {
     await back(tester);
     await tap(tester, text(texts.more));
     await at('more');
+    await tap(tester, text(texts.routes));
+    await at('routes');
+    await tap(tester, text('#2'));
+    await at('segment without a try');
+    await back(tester);
+    await back(tester);
     await tap(tester, text(texts.settings));
     await at('settings');
     for (final detail in [Detail.birthday, Detail.sex, Detail.weight]) {
@@ -387,6 +409,7 @@ void main() {
       'Watch', //
       'Apple Watch', 'Geist · SIL Open Font License', 'VO2max', 'GAP',
       'Karvonen', 'Import', 'Version', 'Distance', 'Source', 'Pause',
+      'Segments', '2 segments',
     };
     final onlyValues = RegExp(
       r'^([\d\s.,:·/+−–()%]|km|kg|kcal|ml|ms|min|bpm|max|Max|Zone|h|m|k)*$',

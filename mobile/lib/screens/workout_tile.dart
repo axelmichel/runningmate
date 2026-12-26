@@ -66,17 +66,13 @@ class WorkoutTile extends StatelessWidget {
     return AppCard(
       radius: preview == null ? AppRadius.row : AppRadius.card,
       padding: EdgeInsets.zero,
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => ActivityScreen(
-            workout,
-            health: health,
-            mac: mac,
-            providers: providers,
-            profile: profile,
-            map: map,
-          ),
-        ),
+      onTap: () => ActivityScreen.open(
+        context,
+        workout,
+        mac: mac,
+        providers: providers,
+        profile: profile,
+        map: map,
       ),
       child: preview == null
           ? values

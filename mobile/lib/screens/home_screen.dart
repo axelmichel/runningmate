@@ -258,7 +258,12 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
         _Tab.more => [
           _page(
-            MoreView(mac: widget.mac, profile: widget.profile, map: widget.map),
+            MoreView(
+              mac: widget.mac,
+              providers: widget.providers,
+              profile: widget.profile,
+              map: widget.map,
+            ),
             top: AppSpacing.betweenRows,
           ),
           const SizedBox(height: 20),

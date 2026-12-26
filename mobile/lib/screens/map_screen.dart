@@ -9,6 +9,7 @@ import '../health/model.dart';
 import '../health/values.dart';
 import '../map/map_controller.dart';
 import '../map/route_colors.dart';
+import '../segments/segment.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
@@ -21,7 +22,13 @@ import 'settings_parts.dart';
 /// The route of an activity on the map, coloured by pace, heart rate or elevation. The first time it
 /// asks whether the map may be loaded.
 class MapScreen extends StatefulWidget {
-  const MapScreen(this.activity, this.course, {super.key, required this.map});
+  const MapScreen(
+    this.activity,
+    this.course, {
+    super.key,
+    required this.map,
+    this.passes = const [],
+  });
 
   /// With its route and heart rate; the route has at least one point.
   final Workout activity;
@@ -29,6 +36,9 @@ class MapScreen extends StatefulWidget {
   /// Its curves; null without any.
   final Course? course;
   final MapController map;
+
+  /// Its passes over segments.
+  final List<Passed> passes;
 
   @override
   State<MapScreen> createState() => _MapScreenState();
@@ -113,6 +123,7 @@ class _MapScreenState extends State<MapScreen> {
                           child: MapView(
                             widget.activity.route,
                             map: widget.map,
+                            passes: widget.passes,
                             scale: _scales[_shown],
                             covered: EdgeInsets.fromLTRB(
                               safe.left,
