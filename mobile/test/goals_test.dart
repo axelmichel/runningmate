@@ -310,4 +310,46 @@ void main() {
       expect(sunday.current.end, DateTime(2025, 10, 27));
     });
   });
+
+  group('reached right now', () {
+    // Thursday, May 23; its week is May 20 to 26.
+    final now = DateTime(2030, 5, 23, 15);
+    final ran = [countedOnMac(DateTime(2030, 5, 20, 8))];
+    bool reachedNow(Map<String, Object?> goal) =>
+        progressOf(goal, now, activities: ran).reachedNow;
+
+    test('is a target reached in the running period', () {
+      expect(reachedNow(goalOnMac(target: 1)), isTrue);
+      expect(reachedNow(goalOnMac(target: 2)), isFalse);
+      expect(
+        reachedNow(
+          goalOnMac(
+            target: 1,
+            period: 'open',
+            repeats: false,
+            start: '2030-05-01',
+          ),
+        ),
+        isTrue,
+      );
+    });
+
+    test('is not one reached in a period that is over', () {
+      final goal = goalOnMac(
+        target: 1,
+        period: 'open',
+        repeats: false,
+        start: '2030-05-01',
+        end: '2030-05-21',
+      );
+      expect(progressOf(goal, now, activities: ran).current.reached, isTrue);
+      expect(reachedNow(goal), isFalse);
+    });
+
+    test('is not one of a goal that ended, though its week goes on', () {
+      final goal = goalOnMac(target: 1, end: '2030-05-21');
+      expect(progressOf(goal, now, activities: ran).current.reached, isTrue);
+      expect(reachedNow(goal), isFalse);
+    });
+  });
 }

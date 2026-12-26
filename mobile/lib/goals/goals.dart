@@ -322,6 +322,10 @@ class GoalProgress {
   /// The running period, or the last one once the goal is over.
   GoalWindow get current => _windows.last;
 
+  /// Whether the target is reached in a period that is still running.
+  bool get reachedNow =>
+      current.reached && !current._isOver(now) && status != GoalStatus.ended;
+
   /// The periods before [current], oldest first: the last twelve.
   List<GoalWindow> get history => _windows.sublist(
     max(0, _windows.length - 1 - _shown),
