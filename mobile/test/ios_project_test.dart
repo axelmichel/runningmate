@@ -143,30 +143,43 @@ void main() {
     expect(delegate, contains('UIApplication.shared.open(url'));
   });
 
-  test(
-    'says in English and German why it reads health data and looks for the Mac',
-    () {
-      final project = read('Runner.xcodeproj/project.pbxproj');
-      // The app only reads, but App Store Connect can ask for the second one: the plugin can write.
-      for (final key in [
-        'NSHealthShareUsageDescription',
-        'NSHealthUpdateUsageDescription',
-        'NSLocalNetworkUsageDescription',
-      ]) {
-        String? localized(String language) =>
-            RegExp('"$key" = "(.+)";')
-                .firstMatch(read('Runner/$language.lproj/InfoPlist.strings'))
-                ?.group(1);
-        final fallback = RegExp('<key>$key</key>\\s*<string>(.+)</string>')
-            .firstMatch(read('Runner/Info.plist'))
-            ?.group(1);
-        expect(fallback, isNotNull, reason: key);
-        expect(localized('en'), fallback, reason: key);
-        expect(localized('de'), allOf(isNotNull, isNot(fallback)), reason: key);
-      }
-      for (final language in ['en', 'de']) {
-        expect(project, contains('path = $language.lproj/InfoPlist.strings;'));
-      }
-    },
-  );
+  test('says in English, French and German why it reads health data and looks for the Mac', () {
+    final project = read('Runner.xcodeproj/project.pbxproj');
+    // The app only reads, but App Store Connect can ask for the second one: the plugin can write.
+    for (final key in [
+      'NSHealthShareUsageDescription',
+      'NSHealthUpdateUsageDescription',
+      'NSLocalNetworkUsageDescription',
+    ]) {
+      String? localized(String language) =>
+          RegExp('"$key" = "(.+)";')
+              .firstMatch(read('Runner/$language.lproj/InfoPlist.strings'))
+              ?.group(1);
+      final fallback = RegExp('<key>$key</key>\\s*<string>(.+)</string>')
+          .firstMatch(read('Runner/Info.plist'))
+          ?.group(1);
+      expect(fallback, isNotNull, reason: key);
+      expect(localized('en'), fallback, reason: key);
+      final others = [localized('fr'), localized('de')];
+      expect(others, everyElement(isNotNull), reason: key);
+      expect({fallback, ...others}, hasLength(3), reason: key);
+    }
+    for (final language in ['en', 'fr', 'de']) {
+      // The file, its place in the group of the languages, and that the project knows it.
+      final file = RegExp(
+        '(\\w+) /\\* $language \\*/ = .*path = $language.lproj/InfoPlist.strings;',
+      ).firstMatch(project)?.group(1);
+      expect(file, isNotNull, reason: language);
+      expect('$file /* '.allMatches(project), hasLength(2), reason: language);
+      expect(project, matches(RegExp('knownRegions = [^)]*\\b$language,')));
+      expect(
+        read('Runner/Info.plist'),
+        matches(
+          RegExp(
+            '<key>CFBundleLocalizations</key>\\s*<array>[^/]*(/string>[^/]*)*<string>$language<',
+          ),
+        ),
+      );
+    }
+  });
 }
