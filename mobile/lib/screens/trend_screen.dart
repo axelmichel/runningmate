@@ -151,6 +151,7 @@ class _TrendScreenState extends State<TrendScreen> {
                       (
                         label: label,
                         value: texts.measure(_kind, value),
+                        unit: null,
                         note: null,
                       ),
                   ]),

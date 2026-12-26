@@ -8,6 +8,7 @@ import '../theme/theme.dart';
 import '../widgets/app_card.dart';
 import '../widgets/app_switch.dart';
 import '../widgets/line_icon.dart';
+import 'empty_card.dart';
 import 'first_read_card.dart';
 import 'goal_cards.dart';
 import 'goal_form_screen.dart';
@@ -58,7 +59,13 @@ class _GoalsScreenState extends State<GoalsScreen> {
             if (mac.goals.climbsRead.value case (:final from, :final share)
                 when hasClimbs)
               FirstReadCard(texts.readingTraining(from), share),
-            if (goals.isEmpty) _NoGoals(onCreate: _open),
+            if (goals.isEmpty)
+              EmptyCard(
+                LineIcons.flag,
+                title: texts.noGoals,
+                hint: texts.noGoalsHint,
+                button: (texts.createGoal, _open),
+              ),
             for (final progress in goals)
               GoalCard(
                 progress,
@@ -125,71 +132,6 @@ class _NewGoalButton extends StatelessWidget {
         ),
       ),
       icon: LineIcon(LineIcons.plus, size: 20, color: colors.onPrimary),
-    );
-  }
-}
-
-/// Instead of the goals as long as there are none.
-class _NoGoals extends StatelessWidget {
-  const _NoGoals({required this.onCreate});
-
-  final VoidCallback onCreate;
-
-  @override
-  Widget build(BuildContext context) {
-    final texts = Texts.of(context);
-    final theme = Theme.of(context);
-    final colors = theme.extension<AppColors>()!;
-    return AppCard(
-      padding: const EdgeInsets.fromLTRB(20, 32, 20, 20),
-      child: Column(
-        spacing: 8,
-        children: [
-          Container(
-            width: 56,
-            height: 56,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: colors.surface,
-              borderRadius: BorderRadius.circular(17),
-            ),
-            child: LineIcon(LineIcons.flag, size: 27, color: colors.primary),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Semantics(
-              header: true,
-              child: Text(
-                texts.noGoals,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleMedium!.copyWith(
-                  fontSize: 18,
-                  height: 24 / 18,
-                ),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              texts.noGoalsHint,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall!.copyWith(
-                fontSize: 14,
-                height: 20 / 14,
-              ),
-            ),
-          ),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: onCreate,
-              style: largeButton,
-              child: Text(texts.createGoal, textAlign: TextAlign.center),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

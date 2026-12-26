@@ -190,15 +190,22 @@ class _MonthValuesState extends State<MonthValues> {
         ),
         if (values.isNotEmpty)
           SmallTiles([
-            (label: texts.highest, value: value(highest), note: date(highest)),
+            (
+              label: texts.highest,
+              value: value(highest),
+              unit: null,
+              note: date(highest),
+            ),
             (
               label: texts.lowest,
               value: value(lowestOver),
+              unit: null,
               note: date(lowestOver),
             ),
             (
               label: texts.changeLabel,
               value: change == null ? '–' : texts.change(kind, change),
+              unit: null,
               note: texts.toMonthBefore,
             ),
           ]),

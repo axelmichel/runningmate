@@ -7,21 +7,37 @@ import 'app_card.dart';
 class SmallTiles extends StatelessWidget {
   const SmallTiles(this.tiles, {super.key});
 
-  final List<({String label, String value, String? note})> tiles;
+  /// The unit is smaller behind the value.
+  final List<({String label, String value, String? unit, String? note})> tiles;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    Widget fitting(String value, TextStyle style) => FittedBox(
+    Widget fitting(String value, TextStyle style, [String? unit]) => FittedBox(
       fit: BoxFit.scaleDown,
-      child: Text(value, style: style),
+      child: Text.rich(
+        TextSpan(
+          text: value,
+          children: [
+            if (unit != null)
+              TextSpan(
+                text: ' $unit',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+          ],
+        ),
+        style: style,
+      ),
     );
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: AppSpacing.betweenRows,
         children: [
-          for (final (:label, :value, :note) in tiles)
+          for (final (:label, :value, :unit, :note) in tiles)
             Expanded(
               child: MergeSemantics(
                 child: AppCard(
@@ -38,6 +54,7 @@ class SmallTiles extends StatelessWidget {
                           fontSize: 18,
                           height: 23 / 18,
                         ),
+                        unit,
                       ),
                       if (note != null)
                         fitting(
