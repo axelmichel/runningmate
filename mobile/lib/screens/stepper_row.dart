@@ -79,7 +79,9 @@ class StepperRow extends StatefulWidget {
     this.detail,
     required this.value,
     required this.step,
+    this.first,
     this.most,
+    this.isInCard = false,
     this.unit = '',
     this.empty = '–',
     required this.format,
@@ -92,6 +94,12 @@ class StepperRow extends StatefulWidget {
 
   /// How much a tap on a button adds or takes away.
   final double step;
+
+  /// Where the button for more begins without a value, instead of a [step].
+  final double? first;
+
+  /// Whether it stands in a card with others, and does not make its own.
+  final bool isInCard;
 
   /// From there on the button for more is off.
   final double? most;
@@ -157,7 +165,10 @@ class _StepperRowState extends State<StepperRow> {
   }
 
   void _step(double by) {
-    _change((widget.value ?? 0) + by);
+    _change(switch ((widget.value, widget.first)) {
+      (null, final first?) => first,
+      (final value, _) => (value ?? 0) + by,
+    });
     // Also in a field that is typed in.
     _typed = null;
   }
@@ -194,76 +205,75 @@ class _StepperRowState extends State<StepperRow> {
           ),
         );
     final style = theme.textTheme.titleMedium!;
-    return AppCard(
-      padding: const EdgeInsets.fromLTRB(16, 8, 14, 8),
-      child: Row(
-        spacing: 8,
-        children: [
-          Expanded(child: NameAndDetail(name, widget.detail)),
-          button('−', texts.lessOf(name), -widget.step, value != null),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: _focus.requestFocus,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                minWidth: 78,
-                maxWidth: 110,
-                minHeight: AppSpacing.tapTarget,
-              ),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    IntrinsicWidth(
-                      child: Semantics(
-                        label: name,
-                        child: TextField(
-                          controller: _text,
-                          focusNode: _focus,
-                          onChanged: (text) =>
-                              _change(widget.format.parse(text)),
-                          onTapOutside: (_) => _focus.unfocus(),
-                          keyboardType: widget.format.keyboard,
-                          inputFormatters: [
-                            TextInputFormatter.withFunction(
-                              (old, next) =>
-                                  widget.format.allowed.hasMatch(next.text)
-                                  ? next
-                                  : old,
-                            ),
-                          ],
-                          textAlign: TextAlign.center,
-                          decoration: InputDecoration.collapsed(
-                            hintText: widget.empty,
-                            hintStyle: style,
+    final row = Row(
+      spacing: 8,
+      children: [
+        Expanded(child: NameAndDetail(name, widget.detail)),
+        button('−', texts.lessOf(name), -widget.step, value != null),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _focus.requestFocus,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minWidth: 78,
+              maxWidth: 110,
+              minHeight: AppSpacing.tapTarget,
+            ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  IntrinsicWidth(
+                    child: Semantics(
+                      label: name,
+                      child: TextField(
+                        controller: _text,
+                        focusNode: _focus,
+                        onChanged: (text) => _change(widget.format.parse(text)),
+                        onTapOutside: (_) => _focus.unfocus(),
+                        keyboardType: widget.format.keyboard,
+                        inputFormatters: [
+                          TextInputFormatter.withFunction(
+                            (old, next) =>
+                                widget.format.allowed.hasMatch(next.text)
+                                ? next
+                                : old,
                           ),
-                          style: style,
+                        ],
+                        textAlign: TextAlign.center,
+                        decoration: InputDecoration.collapsed(
+                          hintText: widget.empty,
+                          hintStyle: style,
                         ),
+                        style: style,
                       ),
                     ),
-                    if (unit.isNotEmpty && value != null)
-                      Text(
-                        ' $unit',
-                        style: theme.textTheme.bodySmall!.copyWith(
-                          fontWeight: FontWeight.w500,
-                          color: colors.text,
-                        ),
+                  ),
+                  if (unit.isNotEmpty && value != null)
+                    Text(
+                      ' $unit',
+                      style: theme.textTheme.bodySmall!.copyWith(
+                        fontWeight: FontWeight.w500,
+                        color: colors.text,
                       ),
-                  ],
-                ),
+                    ),
+                ],
               ),
             ),
           ),
-          button(
-            '+',
-            texts.moreOf(name),
-            widget.step,
-            most == null || (value ?? 0) < most,
-          ),
-        ],
-      ),
+        ),
+        button(
+          '+',
+          texts.moreOf(name),
+          widget.step,
+          most == null || (value ?? 0) < most,
+        ),
+      ],
     );
+    return widget.isInCard
+        ? Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: row)
+        : AppCard(padding: const EdgeInsets.fromLTRB(16, 8, 14, 8), child: row);
   }
 }

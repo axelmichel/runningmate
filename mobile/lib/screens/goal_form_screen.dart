@@ -13,6 +13,7 @@ import '../widgets/app_sheet.dart';
 import '../widgets/app_switch.dart';
 import '../widgets/choice_chips.dart';
 import '../widgets/name_and_detail.dart';
+import 'delete_sheet.dart';
 import 'settings_parts.dart';
 import 'stepper_row.dart';
 
@@ -66,17 +67,15 @@ class _GoalFormScreenState extends State<GoalFormScreen> {
 
   Future<void> _delete(Goal goal) async {
     final texts = Texts.of(context);
-    final isSure = await showAppSheet<bool>(
+    final isSure = await DeleteSheet.isSure(
       context,
-      barrierLabel: texts.cancel,
-      builder: (_) => _DeleteSheet(
-        texts.deleteGoalHint(
-          hasStars: goal.metric != GoalMetric.steps,
-          isShared: widget.mac.goals.isShared,
-        ),
+      title: texts.deleteGoalQuestion,
+      hint: texts.deleteGoalHint(
+        hasStars: goal.metric != GoalMetric.steps,
+        isShared: widget.mac.goals.isShared,
       ),
     );
-    if (isSure != true || !mounted) return;
+    if (!isSure || !mounted) return;
     await _store(() => widget.mac.goals.delete(goal));
   }
 
@@ -365,66 +364,6 @@ EdgeInsets _inSheet(BuildContext context) => EdgeInsets.fromLTRB(
   AppSpacing.page,
   MediaQuery.viewPaddingOf(context).bottom + 16,
 );
-
-/// Asks before a goal is deleted.
-class _DeleteSheet extends StatelessWidget {
-  const _DeleteSheet(this.hint);
-
-  final String hint;
-
-  @override
-  Widget build(BuildContext context) {
-    final texts = Texts.of(context);
-    final theme = Theme.of(context);
-    final colors = theme.extension<AppColors>()!;
-    return SingleChildScrollView(
-      padding: _inSheet(context),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpacing.betweenRows,
-        children: [
-          Semantics(
-            header: true,
-            child: Text(
-              texts.deleteGoalQuestion,
-              style: theme.textTheme.titleMedium!.copyWith(
-                fontSize: 20,
-                height: 1.3,
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Text(
-              hint,
-              style: theme.textTheme.bodySmall!.copyWith(
-                fontSize: 14,
-                height: 20 / 14,
-              ),
-            ),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: largeButton.copyWith(
-              backgroundColor: WidgetStatePropertyAll(colors.newLabel),
-              foregroundColor: WidgetStatePropertyAll(colors.onNewLabel),
-            ),
-            child: Text(texts.delete),
-          ),
-          OutlinedButton(
-            onPressed: () => Navigator.of(context).pop(),
-            style: largeButton.copyWith(
-              backgroundColor: WidgetStatePropertyAll(colors.card),
-              foregroundColor: WidgetStatePropertyAll(colors.text),
-              side: WidgetStatePropertyAll(BorderSide(color: colors.border)),
-            ),
-            child: Text(texts.cancel),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 /// The day that was picked; null for none.
 typedef _PickedDay = ({DateTime? day});

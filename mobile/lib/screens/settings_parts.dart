@@ -124,6 +124,7 @@ class Section extends StatelessWidget {
     this.title, {
     super.key,
     this.isField = false,
+    this.action,
     required this.child,
   });
 
@@ -131,6 +132,9 @@ class Section extends StatelessWidget {
 
   /// Smaller, for one thing to enter.
   final bool isField;
+
+  /// At the right of the title.
+  final Widget? action;
   final Widget child;
 
   @override
@@ -140,13 +144,20 @@ class Section extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.betweenRows,
       children: [
-        Semantics(
-          header: true,
-          child: Text(
-            title,
-            style: Theme.of(context).textTheme.titleMedium!
-                .copyWith(fontSize: isField ? 15 : null),
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleMedium!
+                      .copyWith(fontSize: isField ? 15 : null),
+                ),
+              ),
+            ),
+            ?action,
+          ],
         ),
         child,
       ],
@@ -162,6 +173,7 @@ class SettingsRow extends StatelessWidget {
     super.key,
     this.detail,
     this.value,
+    this.unit,
     this.valueStyle,
     this.isFirst = false,
     this.onTap,
@@ -171,6 +183,9 @@ class SettingsRow extends StatelessWidget {
   final String name;
   final String? detail;
   final String? value;
+
+  /// Smaller behind [value].
+  final String? unit;
 
   /// Of [value], instead of the usual one.
   final TextStyle? valueStyle;
@@ -208,8 +223,20 @@ class SettingsRow extends StatelessWidget {
                     constraints: const BoxConstraints(maxWidth: 150),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text(
-                        value,
+                      child: Text.rich(
+                        TextSpan(
+                          text: value,
+                          children: [
+                            if (unit case final unit?)
+                              TextSpan(
+                                text: ' $unit',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                          ],
+                        ),
                         style:
                             valueStyle ??
                             theme.textTheme.bodyMedium!.copyWith(
