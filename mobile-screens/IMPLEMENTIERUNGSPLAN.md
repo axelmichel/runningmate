@@ -45,6 +45,9 @@ Stand: 26.12.2026. Arbeitsbranch: `feature/mobile-app-design`. Geprüft gegen `m
 | 32 | Schuhe und Räder | neu; Einstieg über 16. `32b` zeigt das Eingabeblatt |
 | 33 | Ziele ohne Ziel | Zustand von 15 |
 | 34 | Werte erklärt | neu; Einstieg über „Was der Wert bedeutet“ in 13. `34b` bis `34f` zeigen Schlaf, Ruhepuls, HRV, Gewicht und VO2max |
+| 35 | Training mit mehreren Plänen | Zustand von 22. `35b` zeigt einen geplanten, `35c` einen beendeten Plan |
+| 36 | Neuer Plan: kurz und ehrgeizig | Zustand von 24, Schritt 3, mit Hinweisen |
+| 37 | Neuer Plan: wenig gelaufen, keine Tempi | Zustand von 24, Schritt 3, mit Hinweisen |
 
 Am 26.12.2026 geändert: 01 bis 06, 11 bis 13, 15, 16 und 17. `04b` zeigt die Auswahl der Schuhe.
 
@@ -510,7 +513,7 @@ Ersetzt aus Phase 7b „nur vom Mac zum iPhone“.
 
 **Fertig, wenn** ein auf dem iPhone angelegtes Ziel am Mac denselben Stand zeigt und umgekehrt.
 
-### Phase 11: Training (Screens 22 bis 26, dazu 01 bis 04)
+### Phase 11: Training (Screens 22 bis 26 und 35 bis 37, dazu 01 bis 04)
 
 Regeln wie in `docs/ui/training.md`. Pläne gibt es nur fürs Laufen. Der KI-Coach bleibt am Mac.
 
@@ -521,14 +524,26 @@ Regeln wie in `docs/ui/training.md`. Pläne gibt es nur fürs Laufen. Der KI-Coa
 3. **Kalender (01, 02) und Tagesband (03, 04):** Geplante Einheiten haben einen gestrichelten Ring. Gelaufene tragen ihr Zeichen am Tag des Laufs, verpasste am geplanten Tag. Jede Bewertung hat ein eigenes Zeichen, nicht nur eine Farbe. Tage mit geplanter Einheit lassen sich antippen, auch in der Zukunft.
 4. **Woche (02)** zeigt die Einheiten der Woche, **Tag (03)** die des Tages.
 5. **Aktivität (04):** eigener Abschnitt „Training“. Passt der Lauf, genügt eine Zeile. Weicht er ab, stehen geplante und gelaufene Werte nebeneinander und darunter, woran es lag. Bei Läufen ohne Einheit entfällt der Abschnitt.
-6. **Training (22):** Plan mit Phasen, Stand und Tempi, darunter die Wochen zum Blättern. Bei mehreren Plänen wählt eine Zeile oben den Plan; das ist noch nicht gestaltet.
+6. **Training (22):** Plan mit Phasen, Stand und Tempi, darunter die Wochen zum Blättern. 
+   - **Mehrere Pläne (35):** Ab zwei Plänen steht oben eine Zeile zum Wischen, je Plan mit Name und Stand: aktiv, geplant oder beendet. Mit nur einem Plan entfällt sie (22). Beim Öffnen ist der aktive gewählt, sonst der nächste geplante, sonst der neueste, wie am Desktop.
+   - **Geplanter Plan (35b):** Start, Phasen, Umfang und die erste Woche. **Beendeter Plan (35c):** Ergebnis, kein „Plan anpassen“.
+   - **Archivierte zeigen** ist ein Schalter ganz unten. Archivierte Pläne stehen dann am Ende der Zeile, mit „Wiederherstellen“ statt „Archivieren“. Der Schalter erscheint nur, wenn es archivierte Pläne gibt.
 7. **Tageswerte** zeigen kein Training.
 
 **11b: Pflegen**
 
 1. **Einheit (25, 26):** Art, Datum, Distanz, Tempo, Aufbau, Notiz; auslassen, löschen, anderen Lauf zuordnen. Geänderte Einheiten bleiben beim Anpassen des Plans, wie sie sind.
 2. **Neuer Plan (24)** in drei Schritten wie am Desktop. Dafür müssen `generator.rs`, `baseline.rs` und `paces.rs` in Dart nachgebaut werden. Das ist der größte Teil dieser Phase.
-3. **Hinweise** des Desktops übernehmen: Plan zu kurz, wenig gelaufen, zu wenige Läufe für Tempi, Zielzeit sehr ehrgeizig. Sie sind noch nicht gestaltet.
+3. **Hinweise (36, 37)** stehen in Schritt 3 über der Vorschau. Sie warnen nur: „Plan erstellen“ bleibt immer möglich. Regeln und Werte wie am Desktop (`generator.rs`):
+
+| Hinweis | Wann | Knopf führt zu |
+|---|---|---|
+| Kurzer Plan | weniger Wochen als üblich: 4 Wochen für Distanzen bis 6 km, 6 bis 12 km, 8 bis 25 km, 12 darüber | Schritt 2, Wochen |
+| Wenig gelaufen | weniger als die Hälfte von 10, 15, 20 oder 30 km pro Woche, je nach Distanz | – |
+| Noch keine Tempi | weder VO2max noch Zielzeit; die Einheiten haben dann nur Distanzen | Schritt 1, Zielzeit |
+| Ehrgeizige Zielzeit | sie verlangt eine VO2max mehr als 5 über der jetzigen | Schritt 1, Zielzeit |
+
+   Mehrere Hinweise stehen in dieser Reihenfolge untereinander in einer Karte. „Noch keine Tempi“ und „Ehrgeizige Zielzeit“ kommen nie zusammen vor. Ändert man etwas, wird die Vorschau neu gerechnet.
 4. **Plan anpassen, umbenennen, archivieren, löschen.** Läufe und Ziele bleiben beim Löschen.
 5. **Auch als Ziel anlegen** nutzt Phase 10 und ist anfangs aus. Auch die Zielzeit ist anfangs leer; die 45:00 im Entwurf sind ein Beispiel.
 
@@ -595,7 +610,7 @@ Gegenstück zu Phase D3 in `desktop-screens/IMPLEMENTIERUNGSPLAN.md`. Dort stehe
 - „Was in Apple Health steht“
 - Tageswerte ohne Daten oder mit zu wenigen Messwerten
 - Jahresziele, archivierte und abgelaufene Ziele
-- Training: mehrere Pläne, archivierte Pläne, Hinweise bei zu kurzen oder ehrgeizigen Plänen
+- Training: ein geöffneter archivierter Plan
 - Datumsauswahl für Ziele und Einheiten (die von iOS nehmen)
 - Die Screens auf Englisch und Französisch
 - Verbindungen ohne gekoppelten Mac (der Entwurf stellt ihn nach oben) und ohne Konto
