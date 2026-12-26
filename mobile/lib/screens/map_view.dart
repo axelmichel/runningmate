@@ -204,7 +204,7 @@ class _MapViewState extends State<MapView> {
             ),
             if (tiles.isNotEmpty)
               Positioned(
-                right: widget.covered.right,
+                left: widget.covered.left,
                 bottom: widget.covered.bottom,
                 child: const MapCreditsButton(),
               ),

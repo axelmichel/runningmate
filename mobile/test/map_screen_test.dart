@@ -328,7 +328,7 @@ void main() {
   });
 
   testWidgets(
-    'the button of the credits is at the bottom right, above the sheet',
+    'the button of the credits is at the bottom left, above the sheet',
     (tester) async {
       await toMap(tester);
       final found = find.descendant(of: find.byType(MapScreen), matching: note);
@@ -340,7 +340,7 @@ void main() {
         find.descendant(of: found, matching: find.byType(Container)),
       );
       expect(rect.size, const Size.square(MapCreditsButton.size));
-      expect(rect.right, closeTo(382, 1));
+      expect(rect.left, closeTo(8, 1));
       final sheet = tester.getRect(find.byType(SegmentedSwitch<CourseCurve>));
       expect(rect.bottom, inInclusiveRange(sheet.top - 60, sheet.top - 18));
       await tester.tap(found);
@@ -589,6 +589,7 @@ void main() {
       expect(drawn(tester), 2);
       expect(find.textContaining('OpenStreetMap'), findsNothing);
       // The one of the activity has the button, left of the other one, which does not open the map.
+      // It is in the lower left corner of the map, the other one in the lower right.
       expect(note, findsOneWidget);
       await tester.ensureVisible(note);
       await tester.pumpAndSettle();
@@ -714,6 +715,32 @@ void main() {
       expect(drawn(tester), 1);
       expect(shown(), dark);
     });
+
+    for (final brightness in Brightness.values) {
+      testWidgets('has its source bottom left, ${brightness.name}', (
+        tester,
+      ) async {
+        tester.platformDispatcher.platformBrightnessTestValue = brightness;
+        addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+        await MapStore(testStore).saveLoads(true);
+        await start(tester);
+        await toActivity(tester);
+        await tester.ensureVisible(find.text('Open map'));
+        await drawMaps(tester);
+        final map = tester.getRect(find.byType(MapPreview));
+        final source = tester.getRect(note);
+        final openMap = tester.getRect(
+          find.ancestor(
+            of: find.text('Open map'),
+            matching: find.byType(InkWell),
+          ),
+        );
+        expect(source.left, closeTo(map.left + 10, 0.1));
+        expect(openMap.right, closeTo(map.right - 10, 0.1));
+        expect(source.bottom, closeTo(map.bottom - 10, 3));
+        expect(source.overlaps(openMap), isFalse);
+      });
+    }
 
     testWidgets('leaves its source beside the button', (tester) async {
       await MapStore(testStore).saveLoads(true);

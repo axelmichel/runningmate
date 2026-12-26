@@ -29,7 +29,7 @@ class MapPreview extends StatefulWidget {
   final double height;
 
   /// In the lower right corner; the route stays above it. Only with one can the picture be taken for
-  /// a map: then the button of the credits is beside it.
+  /// a map: then the button of the credits is in the lower left corner.
   final PreferredSizeWidget? button;
 
   @override
@@ -120,12 +120,13 @@ class _MapPreviewState extends State<MapPreview> {
               ),
             if (button != null)
               Positioned(
+                left: _inset,
                 right: _inset,
                 bottom: _inset,
                 child: Row(
-                  spacing: 6,
                   children: [
                     if (_picture != null) const MapCreditsButton(),
+                    const Spacer(),
                     button,
                   ],
                 ),
