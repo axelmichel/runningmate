@@ -65,7 +65,7 @@ class CompanionApp extends StatefulWidget {
   /// Where the credentials of the providers are.
   final ProviderKeychain providerKeychain;
 
-  /// Opens the settings of iOS.
+  /// Opens the settings of iOS at those of the app, where its language and access are.
   final Future<void> Function() openSystemSettings;
 
   /// Shows a page of the web.
@@ -161,14 +161,16 @@ class _CompanionAppState extends State<CompanionApp> {
       ],
       supportedLocales: Texts.supportedLocales,
       // Above the screens and their sheets.
-      builder: (_, child) => LinkOpener(open: widget.openLink, child: child!),
+      builder: (_, child) => LinkOpener(
+        open: widget.openLink,
+        child: SystemSettings(open: widget.openSystemSettings, child: child!),
+      ),
       home: HomeScreen(
         health: _health,
         mac: _mac,
         profile: _profile,
         map: _map,
         providers: _providers,
-        openSystemSettings: widget.openSystemSettings,
       ),
     );
   }

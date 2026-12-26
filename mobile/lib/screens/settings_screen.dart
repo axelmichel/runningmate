@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../mac/mac_controller.dart';
 import '../map/map_controller.dart';
+import '../open_link.dart';
 import '../profile/profile.dart';
 import '../profile/profile_controller.dart';
 import '../texts.dart';
@@ -12,6 +13,7 @@ import '../widgets/app_card.dart';
 import '../widgets/app_switch.dart';
 import '../widgets/line_icon.dart';
 import '../widgets/name_and_detail.dart';
+import '../widgets/without_function.dart';
 import 'about_section.dart';
 import 'detail_sheet.dart';
 import 'match_screen.dart';
@@ -74,6 +76,8 @@ class SettingsScreen extends StatelessWidget {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: Theme.of(context).extension<AppColors>()!.card,
+        // Large text does not fit a small iPhone.
+        scrollable: true,
         title: Text(texts.deleteDetailsTitle),
         content: Text(
           texts.deleteDetailsHint(
@@ -169,6 +173,31 @@ class SettingsScreen extends StatelessWidget {
                       LineIcons.chevronRight,
                       size: 18,
                       color: colors.textMuted,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Section(
+              texts.equipmentAndApp,
+              child: AppCard(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  children: [
+                    // Without a number: the app does not know any yet.
+                    WithoutFunction(
+                      child: SettingsRow(
+                        texts.shoesAndBikes,
+                        detail: texts.chooseForActivities,
+                        isFirst: true,
+                        leadsOn: true,
+                      ),
+                    ),
+                    SettingsRow(
+                      texts.language,
+                      detail: texts.opensIosSettings,
+                      value: texts.languageName,
+                      onTap: SystemSettings.of(context),
                     ),
                   ],
                 ),

@@ -808,6 +808,7 @@ void main() {
       await open(tester);
       expectText('No Mac paired');
       expectText('Your details stay on this iPhone.');
+      await tester.ensureVisible(find.text('Pair'));
       await tester.tap(find.text('Pair'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));

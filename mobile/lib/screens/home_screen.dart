@@ -37,7 +37,6 @@ class HomeScreen extends StatefulWidget {
     required this.profile,
     required this.map,
     required this.providers,
-    required this.openSystemSettings,
   });
 
   final HealthController health;
@@ -45,7 +44,6 @@ class HomeScreen extends StatefulWidget {
   final ProfileController profile;
   final MapController map;
   final ProviderController providers;
-  final Future<void> Function() openSystemSettings;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -178,7 +176,6 @@ class _HomeScreenState extends State<HomeScreen> {
                               profile: widget.profile,
                               map: widget.map,
                               providers: widget.providers,
-                              openSystemSettings: widget.openSystemSettings,
                             ),
                             top: AppSpacing.betweenRows,
                           ),

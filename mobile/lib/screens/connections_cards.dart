@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../health/health_controller.dart';
 import '../mac/mac_controller.dart';
 import '../map/map_controller.dart';
+import '../open_link.dart';
 import '../providers.dart';
 import '../providers/provider_controller.dart';
 import '../profile/profile_controller.dart';
@@ -30,7 +31,6 @@ class ConnectionsCards extends StatefulWidget {
     required this.profile,
     required this.map,
     required this.providers,
-    required this.openSystemSettings,
   });
 
   final HealthController health;
@@ -38,9 +38,6 @@ class ConnectionsCards extends StatefulWidget {
   final ProfileController profile;
   final MapController map;
   final ProviderController providers;
-
-  /// Opens the settings of iOS.
-  final Future<void> Function() openSystemSettings;
 
   @override
   State<ConnectionsCards> createState() => _ConnectionsCardsState();
@@ -248,7 +245,7 @@ class _ConnectionsCardsState extends State<ConnectionsCards> {
             ? SyncedMark(texts.connected)
             : const SizedBox.shrink(),
         onTap: problem != null
-            ? widget.openSystemSettings
+            ? SystemSettings.of(context)
             : () => _open(provider),
       ),
     );
@@ -270,6 +267,8 @@ class _MacCard extends StatelessWidget {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: Theme.of(context).extension<AppColors>()!.card,
+        // Large text does not fit a small iPhone.
+        scrollable: true,
         title: Text(texts.disconnectTitle),
         content: Text(texts.disconnectHint),
         actions: [
@@ -404,19 +403,26 @@ class _MacCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                OutlinedButton(
-                  onPressed: () => _disconnect(context),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 48),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    foregroundColor: colors.text,
-                    side: BorderSide(color: colors.border),
-                    textStyle: theme.textTheme.bodyMedium!.copyWith(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
+                ConstrainedBox(
+                  // Large text leaves some room for the other one.
+                  constraints: const BoxConstraints(maxWidth: 140),
+                  child: OutlinedButton(
+                    onPressed: () => _disconnect(context),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      foregroundColor: colors.text,
+                      side: BorderSide(color: colors.border),
+                      textStyle: theme.textTheme.bodyMedium!.copyWith(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(texts.disconnect),
                     ),
                   ),
-                  child: Text(texts.disconnect),
                 ),
               ],
             )

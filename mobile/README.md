@@ -2,7 +2,7 @@
 
 The iPhone app beside [RunningMate](../README.md). It reads Apple Health, where the Apple Watch and
 many other apps write, and [Garmin Connect](#providers), uploads to [Strava](#strava), exchanges activities and your details with
-RunningMate on the Mac, gets your goals from there, and shows in English or German:
+RunningMate on the Mac, gets your goals from there, and shows in English, French or German:
 
 - the activities by day, week or month, each with its totals:
   - **Month**: a calendar with a circle per active day, larger the longer the distance.
@@ -182,6 +182,15 @@ begin with the suggestion of the desktop app; without maximum heart rate and bir
 **Delete all details** asks first. It also deletes your own limits and turns off filling in. If the
 details were matched with the Mac, they disappear there, too, with the next sync; the question says so.
 
+### Language
+The app is in the language of the iPhone, or in English if that is not French or German. **Language** opens the
+settings of iOS at those of the app, where another one can be chosen for it alone; iOS offers that once the iPhone
+has more than one language. **Shoes and bikes** above it has no function yet and does not say how many there are.
+
+The words are those of the [list of terms](../docs/i18n/terms.md). Every text in `lib/texts.dart` has all three
+languages as required arguments, so without a translation the app cannot be built. Numbers, dates and plurals go
+through `intl`.
+
 ### About the app
 The last part of the settings: version and build number, **Map data** with the same credits as on the map,
 **Font** with the licence of Geist, and **Open-source licences** of the packages the app is built with.
@@ -283,6 +292,9 @@ Mac only.
 
 - Progress and streak are calculated on the iPhone, from the activities as the Mac has them. So both show the
   same: a new run counts once it was synced, and one without a route once the route was drawn on the Mac.
+- Without a name of your own the Mac stores what the goal asks for in its language, such as "3 activities every
+  week". The app recognises that and says it in its own language. A goal that was changed later without its name, or
+  that you named yourself, keeps its name.
 - Without the Mac the goals go on as of the last sync, also into the next week or month.
 - If there are goals, but none for the week or month shown, the section says so and still leads to the others.
 - Without a paired Mac, without a goal there, or if RunningMate there is too old, there is no such section.
@@ -302,6 +314,7 @@ Local Network.
   totals.
 - `lib/goals/goals.dart`: the goals of the Mac and their progress, calculated as `db/goals.rs` of the desktop
   app does; a change there belongs here, too.
+- `lib/goals/mac_names.dart`: which names of goals the Mac made up, by the words of the desktop app.
 - `lib/health/health_store.dart`: the database, with [sqflite](https://pub.dev/packages/sqflite):
   activities and what of them counts for the trend, daily values, the course of days, the details of the settings, the goals, the map, how far Apple Health was read,
   which activities are new and which were deleted.
@@ -375,10 +388,10 @@ Local Network.
 ```sh
 flutter pub get
 flutter analyze && flutter test   # also on Linux
-flutter test --update-goldens test/activity_golden_test.dart test/analysis_golden_test.dart test/connections_golden_test.dart test/daily_values_golden_test.dart test/golden_test.dart test/map_golden_test.dart test/settings_golden_test.dart   # Linux only
+flutter test --update-goldens test/activity_golden_test.dart test/analysis_golden_test.dart test/connections_golden_test.dart test/daily_values_golden_test.dart test/golden_test.dart test/languages_test.dart test/map_golden_test.dart test/settings_golden_test.dart   # Linux only
 ```
 
 `test/goldens` shows screens at 390 x 844, the settings as tall as they are, in light and dark, with made-up values, to compare with
-the drafts of the design. They are only compared on Linux, because macOS draws text differently.
+the drafts of the design; `test/goldens/languages` has the main ones in all three languages. They are only compared on Linux, because macOS draws text differently.
 
 Building needs macOS; the **iPhone app - TestFlight** workflow does it on every change on `main`.

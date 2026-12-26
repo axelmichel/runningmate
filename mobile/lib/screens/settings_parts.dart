@@ -110,7 +110,8 @@ class Section extends StatelessWidget {
   );
 }
 
-/// A row of a card: [name] with [detail] below it, [value] at the right. With [onTap] it leads on.
+/// A row of a card: [name] with [detail] below it, [value] at the right. With [onTap] it leads on,
+/// which [leadsOn] also shows for a row that is still without function.
 class SettingsRow extends StatelessWidget {
   const SettingsRow(
     this.name, {
@@ -120,7 +121,8 @@ class SettingsRow extends StatelessWidget {
     this.valueStyle,
     this.isFirst = false,
     this.onTap,
-  });
+    bool? leadsOn,
+  }) : leadsOn = leadsOn ?? onTap != null;
 
   final String name;
   final String? detail;
@@ -132,6 +134,7 @@ class SettingsRow extends StatelessWidget {
   /// The first one has no line above it.
   final bool isFirst;
   final VoidCallback? onTap;
+  final bool leadsOn;
 
   @override
   Widget build(BuildContext context) {
@@ -172,7 +175,7 @@ class SettingsRow extends StatelessWidget {
                       ),
                     ),
                   ),
-                if (onTap != null)
+                if (leadsOn)
                   LineIcon(
                     LineIcons.chevronRight,
                     size: 18,
