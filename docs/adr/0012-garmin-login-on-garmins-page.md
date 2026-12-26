@@ -24,6 +24,8 @@ for a token of some hours. Only the first one is stored, in the keychain ([ADR-0
 
 - The app reads nothing that is entered and shows whose page it is. It only looks into the page "Success", which comes
   after the login and has no fields.
+- Garmin's form comes without styling, so the app adds a style sheet to the pages of `sso.garmin.com`
+  (`garmin_page.dart`). It hides nothing and changes nothing of the form; if Garmin's page changes, it stays usable.
 - The web view keeps nothing: cookies are gone when it closes, so another account can be used the next time.
 - If the login ends without a ticket (at that address, on the page "Success" or at Garmin Connect), or a later step
   answers differently, Garmin is **unavailable**: the app says so with the step, at Garmin only. Everything else goes

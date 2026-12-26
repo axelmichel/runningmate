@@ -139,7 +139,7 @@ small streams, tracks and paths. It has no names, houses or symbols. One finger 
 
 The map is data from [OpenStreetMap](https://www.openstreetmap.org/copyright) as vector tiles of
 [OpenMapTiles](https://openmaptiles.org) from [OpenFreeMap](https://openfreemap.org). The **i** button at the
-bottom right of the map names them, each with a link to its page; so does **Map data** under
+bottom left of the map names them, each with a link to its page; so does **Map data** under
 [About](#about-the-app).
 OpenFreeMap needs no account and promises no availability. Whoever loads a map tells the provider the area, often
 the one around the own home, so:
@@ -188,7 +188,8 @@ The last part of the settings: version and build number, **Map data** with the s
 
 ## Providers
 Under **Connections**, tap **Garmin Connect** and then **Sign in at Garmin Connect**. That opens Garmin's own
-page: the app does not see your password, and keeps what it gets for the login only in the keychain of this iPhone
+page, styled like the app, under **Sign in to Garmin Connect**: the app does not see your password, and keeps what it
+gets for the login only in the keychain of this iPhone
 ([ADR-0012](../docs/adr/0012-garmin-login-on-garmins-page.md)). From then on activities are exchanged when the app
 opens or comes back from the background, and with **Sync now** or the button beside the title.
 
