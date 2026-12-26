@@ -1,5 +1,5 @@
-//! The service the iPhone app pairs with and exchanges activities, goals and the user's details
-//! through, in the local network only. It listens and is announced only while pairing is switched
+//! The service the iPhone app pairs with, exchanges activities, goals, gear and the user's details
+//! through, and gets the segments from, in the local network only. It listens and is announced only while pairing is switched
 //! on. Protocol and reasons are in `docs/adr/0009-local-network-connection.md` and
 //! `docs/adr/0015-sync-in-both-directions.md`.
 

@@ -26,6 +26,7 @@ use crate::{
         details::{self, Changes as DetailChanges, Details},
         gear::{self, Choice, Chosen},
         goals::{self, Basis},
+        route_segments::{self, HandedOver},
         sources::{self, Deletion, Origin},
         synced::{self, Entries, Received as ReceivedEntry},
     },
@@ -62,6 +63,7 @@ pub(super) fn router(shared: App) -> Router {
     let paired = Router::new()
         .route("/v1/activities", get(list))
         .route("/v1/goals", get(list_goals))
+        .route("/v1/segments", get(list_segments))
         .route(
             "/v1/activities/{source}/{id}",
             get(fetch).put(accept).delete(delete),
@@ -448,6 +450,20 @@ async fn change_details(
 async fn list_goals(State(shared): State<App>) -> ApiResult<Json<Basis>> {
     blocking(shared, move |shared| {
         Ok(Json(goals::basis(&*shared.host.db().conn()?)?))
+    })
+    .await
+}
+
+#[derive(Serialize)]
+struct Segments {
+    segments: Vec<HandedOver>,
+}
+
+/// The segments with every pass; they are kept on the Mac only (ADR-0015).
+async fn list_segments(State(shared): State<App>) -> ApiResult<Json<Segments>> {
+    blocking(shared, move |shared| {
+        let segments = route_segments::hand_over(&*shared.host.db().conn()?)?;
+        Ok(Json(Segments { segments }))
     })
     .await
 }

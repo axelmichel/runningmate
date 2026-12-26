@@ -17,10 +17,11 @@ use crate::{
         activities::{self, tests::insert_activity},
         connectors::{self, Direction},
         goals::{self, GoalInput},
+        route_segments,
         sources::{self, Origin},
         users::{self, EquipmentKind},
     },
-    importer::{self, archive},
+    importer::{self, archive, segment_match},
 };
 
 const CODE: &str = "482913";
@@ -419,6 +420,7 @@ async fn devices_without_the_code_are_rejected() {
             (Method::PUT, "/v1/entries/goals/a1".into()),
             (Method::DELETE, "/v1/entries/goals/a1".into()),
             (Method::GET, "/v1/gear".into()),
+            (Method::GET, "/v1/segments".into()),
             (Method::PUT, "/v1/gear/healthkit/A1".into()),
         ] {
             let response = stranger.send(method, &path).body(RUN).send().await.unwrap();
@@ -1506,4 +1508,107 @@ async fn deleted_shoes_and_another_sport_are_no_choice() {
     let shoe = users::add_equipment(&conn(), EquipmentKind::Shoe, "Racer", None, true).unwrap();
     activities::set_equipment(&mut conn(), 99, Some(shoe)).unwrap();
     assert_eq!(iphone.choices().await, json!([]));
+}
+
+impl Iphone {
+    async fn segments(&self) -> Vec<Value> {
+        let response = self.get("/v1/segments").await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let mut body: Value = response.json().await.unwrap();
+        serde_json::from_value(body["segments"].take()).unwrap()
+    }
+}
+
+#[tokio::test]
+async fn segments_are_handed_over_with_every_pass_as_the_mac_ranks_them() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+    assert!(iphone.segments().await.is_empty());
+
+    let track = importer::process("run", RUN, 70.0).unwrap().track;
+    let total = track.distance_km[track.len() - 1];
+    let shape = segment_match::cut(&track, total * 0.2, total * 0.6).unwrap();
+    let conn = || mac.host.db().conn().unwrap();
+    let create =
+        |title: &str| route_segments::create(&conn(), title, track.view, 1, &shape, 100).unwrap();
+    let (valley, hill) = (create("valley"), create("Hill"));
+    let titles = |segments: &[Value]| {
+        let title = |s: &Value| s["title"].as_str().unwrap().to_string();
+        segments.iter().map(title).collect::<Vec<_>>()
+    };
+    let segments = iphone.segments().await;
+    assert_eq!(titles(&segments), ["Hill", "valley"]);
+    assert_eq!(segments[0]["efforts"], json!([]));
+
+    // An activity is searched when it arrives, so its pass is there in the same exchange.
+    iphone.put_status("healthkit/A1", run_start(), RUN).await;
+    let activity = mac.seen()[0].1;
+    // Another pass of the same activity, and one of an activity without a file.
+    insert_activity(&conn(), 77, "Running", 1_746_500_000, 5.0, "x");
+    conn()
+        .execute("UPDATE activities SET file_id = NULL WHERE id = 77", [])
+        .unwrap();
+    for (activity, elapsed) in [(activity, 1.5), (77, 1.5)] {
+        conn()
+            .execute(
+                "INSERT INTO segment_efforts (segment_id, activity_id, start_km, end_km, elapsed,
+                    avg_heart_rate, date) VALUES (?1, ?2, 3, 4, ?3, NULL, ?2)",
+                rusqlite::params![hill, activity, elapsed],
+            )
+            .unwrap();
+    }
+    let segments = iphone.segments().await;
+    let detail = route_segments::get(&conn(), hill).unwrap();
+    let handed = &segments[0];
+    assert_eq!(handed["id"], hill);
+    assert_eq!(handed["view"], "Running");
+    for (name, value) in [
+        ("distance", shape.distance),
+        ("elevationGain", shape.elevation_gain),
+        ("avgGrade", shape.avg_grade),
+        ("maxGrade", shape.max_grade),
+        ("minElevation", shape.min_elevation),
+        ("maxElevation", shape.max_elevation),
+    ] {
+        assert_eq!(handed[name], json!(value), "{name}");
+    }
+    assert_eq!(
+        handed["points"][0],
+        json!([
+            shape.points[0].latitude(),
+            shape.points[0].longitude(),
+            shape.points[0].elevation(),
+            shape.points[0].distance(),
+        ])
+    );
+    assert_eq!(
+        handed["points"].as_array().unwrap().len(),
+        shape.points.len()
+    );
+    let efforts = handed["efforts"].as_array().unwrap();
+    assert_eq!(efforts.len(), 3);
+    for (effort, own) in efforts.iter().zip(&detail.leaderboard) {
+        assert_eq!(effort["elapsed"], json!(own.elapsed));
+        assert_eq!(effort["rank"], own.rank);
+        assert_eq!(effort["date"], own.date);
+        assert_eq!(effort["startKm"], json!(own.start_km));
+        assert_eq!(effort["endKm"], json!(own.end_km));
+        assert_eq!(effort["avgHeartRate"], json!(own.avg_heart_rate));
+        let known = own.activity_id == activity;
+        assert_eq!(effort["source"], json!(known.then_some("healthkit")));
+        assert_eq!(effort["id"], json!(known.then_some("A1")));
+    }
+    let ranks: Vec<_> = efforts.iter().map(|e| e["rank"].as_i64()).collect();
+    assert_eq!(ranks, [Some(1), Some(1), Some(3)]);
+    assert_eq!(segments[1]["efforts"].as_array().unwrap().len(), 1);
+
+    route_segments::rename(&conn(), hill, "Zigzag").unwrap();
+    assert_eq!(titles(&iphone.segments().await), ["valley", "Zigzag"]);
+    route_segments::delete(&mut conn(), valley).unwrap();
+    assert_eq!(titles(&iphone.segments().await), ["Zigzag"]);
+    // Without the activity its passes are gone and the others move up.
+    iphone.delete("healthkit/A1", run_start()).await;
+    let segments = iphone.segments().await;
+    assert_eq!(segments[0]["efforts"].as_array().unwrap().len(), 1);
+    assert_eq!(segments[0]["efforts"][0]["rank"], 1);
 }
