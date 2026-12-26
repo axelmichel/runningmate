@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import '../goals/goals.dart';
 import '../health/model.dart';
 import '../profile/matching.dart';
+import 'entry_store.dart';
 import 'mac_link.dart';
 import 'pairing_keys.dart';
 
@@ -273,6 +274,36 @@ class HttpsMacLink implements MacLink {
   @override
   Future<MacGoals> goals() async =>
       _parsed(await _successful(_request('GET', ['goals'])), MacGoals.fromJson);
+
+  @override
+  Future<MacEntries> entries(EntryKind kind) async => _parsed(
+    await _successful(_request('GET', ['entries', kind.name])),
+    (json) => (
+      entries: [
+        for (final item
+            in (json['entries'] as List).cast<Map<String, dynamic>>())
+          (
+            id: item['id'] as String,
+            changed: item['changed'] as int,
+            value: item['value'] as Map<String, dynamic>,
+          ),
+      ],
+      deleted: [for (final id in json['deleted'] as List) id as String],
+    ),
+  );
+
+  @override
+  Future<void> sendEntry(EntryKind kind, Entry entry) => _successful(
+    _request(
+      'PUT',
+      ['entries', kind.name, entry.id],
+      json: {'changed': entry.changed, 'value': entry.value},
+    ),
+  );
+
+  @override
+  Future<void> deleteEntry(EntryKind kind, String id) =>
+      _successful(_request('DELETE', ['entries', kind.name, id]));
 
   @override
   void close() {

@@ -86,6 +86,58 @@ void main() {
     expect(periods(open(null), november(5)), [(november(1), null)]);
   });
 
+  group('leaves out', () {
+    List<String> shown(Map<String, Object?> goal) => [
+      for (final Goal(:name) in MacGoals.fromJson({
+        'goals': [goalOnMac(name: 'Before'), goal, goalOnMac(name: 'After')],
+        'activities': seeded,
+      }).goals)
+        name,
+    ];
+    final most = {
+      'usable': goalOnMac(),
+      'metric': goalOnMac(metric: 'steps'),
+      'period': goalOnMac(period: 'quarter'),
+      'sport': goalOnMac(sport: 'Swimming'),
+      'missing': {...goalOnMac()}..remove('spec'),
+      'archived': {...goalOnMac(), 'archived': true},
+      'name': goalOnMac(name: ' '),
+      'date': goalOnMac(start: 'soon'),
+      'end': goalOnMac(start: '2030-01-02', end: '2030-01-01'),
+      'target': goalOnMac(target: 0),
+      'count in one': goalOnMac(perActivity: true),
+      'limit of a total': goalOnMac(metric: 'distance', maxDuration: 60),
+      'limit of a time': goalOnMac(
+        metric: 'duration',
+        perActivity: true,
+        maxDuration: 60,
+      ),
+      'no time': goalOnMac(
+        metric: 'distance',
+        perActivity: true,
+        maxDuration: 0,
+      ),
+      'no days': goalOnMac(period: 'days', days: 0),
+      'too many days': goalOnMac(period: 'days', days: 3651),
+      'open repeat': goalOnMac(period: 'open'),
+    };
+    for (final MapEntry(key: why, value: goal) in most.entries) {
+      test('only a goal it cannot use: $why', () {
+        expect(shown(goal), ['Before', if (why == 'usable') 'Goal', 'After']);
+      });
+    }
+  });
+
+  test('an activity of a sport it does not know counts for all sports', () {
+    final activities = [countedOnMac(november(3, 7), sport: 'Swimming')];
+    double done(String sport) => progressOf(
+      goalOnMac(sport: sport, start: '2025-11-03'),
+      november(5),
+      activities: activities,
+    ).current.value;
+    expect((done('All'), done('Running')), (1, 0));
+  });
+
   test('a total counts the activities of its sport in the period', () {
     final goal = goalOnMac(start: '2025-11-03');
     final progress = progressOf(goal, november(12, 12));

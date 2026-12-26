@@ -7,6 +7,7 @@ import '../goals/goals.dart';
 import '../health/health_store.dart';
 import '../health/model.dart';
 import '../health/same_recording.dart';
+import 'entry_store.dart';
 import 'mac_link.dart';
 import 'tcx.dart';
 
@@ -77,24 +78,39 @@ class MacStore {
         }
       });
 
-  /// The goals the paired Mac had at the last exchange.
-  Future<MacGoals> goals() async =>
-      switch ((await (await _database).query('mac_goals')).firstOrNull) {
-        {'json': final String json} => MacGoals.fromJson(
-          jsonDecode(json) as Map<String, dynamic>,
-        ),
-        _ => MacGoals.none,
-      };
+  /// The goals with the activities that count for them on the paired Mac, as of the last exchange.
+  /// Without these there are none, as their progress would be wrong.
+  Future<MacGoals> goals() async {
+    final row = (await (await _database).query('mac_goals')).firstOrNull;
+    if (row == null) return MacGoals.none;
+    final json = jsonDecode(row['json']! as String) as Map<String, dynamic>;
+    final store = EntryStore(_health);
+    const kind = EntryKind.goals;
+    final kept = [for (final entry in await store.all(kind)) entry.value];
+    return MacGoals.fromJson({
+      ...json,
+      'goals': [
+        // An older app on the Mac only has them here.
+        if (!await store.isMatched(kind))
+          for (final goal
+              in (json['goals'] as List).cast<Map<String, dynamic>>())
+            if (!kept.any((own) => kind.isSame(own, goal))) goal,
+        ...kept,
+      ],
+    });
+  }
 
-  Future<void> setGoals(MacGoals goals) async {
-    final batch = (await _database).batch()
-      ..delete('mac_goals')
-      ..insert('mac_goals', {'json': jsonEncode(goals.json)});
+  /// Stores the answer of the Mac; null if it knows no goals.
+  Future<void> setGoals(MacGoals? goals) async {
+    final batch = (await _database).batch()..delete('mac_goals');
+    if (goals != null) {
+      batch.insert('mac_goals', {'json': jsonEncode(goals.json)});
+    }
     await batch.commit(noResult: true);
   }
 
-  /// Forgets what the Mac has: the next one to be paired can be another. The activities stay, and
-  /// so does what was deleted.
+  /// Forgets what the Mac has: the next one to be paired can be another. The activities and entries
+  /// stay, and so does what was deleted.
   Future<void> forget() async {
     final batch = (await _database).batch()
       ..delete('mac_goals')

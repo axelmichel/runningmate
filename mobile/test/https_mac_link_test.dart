@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:runningmate_companion/goals/goals.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/health/period.dart';
+import 'package:runningmate_companion/mac/entry_store.dart';
 import 'package:runningmate_companion/mac/https_mac_link.dart';
 import 'package:runningmate_companion/mac/mac_link.dart';
 import 'package:runningmate_companion/profile/matching.dart';
@@ -286,22 +287,61 @@ void main() {
     for (final body in [
       <String, Object?>{},
       {
-        'goals': [
-          {...goal, 'view': 'Swimming'},
+        'goals': [goal],
+        'activities': [
+          {...countedOnMac(start), 'date': 'soon'},
         ],
-        'activities': <Object>[],
-      },
-      {
-        'goals': [goalOnMac(metric: 'steps')],
-        'activities': <Object>[],
-      },
-      {
-        'goals': [goalOnMac(start: 'soon')],
-        'activities': <Object>[],
       },
     ]) {
       answer = (200, body);
       await expectLater(link.goals(), throwsA(isA<MacRefusal>()));
+    }
+  });
+
+  test('exchanges what is kept on both', () async {
+    final link = paired();
+    // As the tests of the desktop app expect it (`iphone/tests.rs`). It does not matter whether
+    // the app knows the kind of goal.
+    final value = goalOnMac(metric: 'steps', target: 10.5);
+    final body = {
+      'entries': [
+        {'id': 'a1', 'changed': 100, 'value': value},
+      ],
+      'deleted': ['b2'],
+    };
+    answer = (200, body);
+    final (:entries, :deleted) = await link.entries(EntryKind.goals);
+    expect(asked.single.$1, 'GET /v1/entries/goals');
+    expect(asked.single.$2, 'Bearer AQID');
+    expect((entries.single.id, entries.single.changed), ('a1', 100));
+    expect(entries.single.value, value);
+    expect(deleted, ['b2']);
+
+    answer = (204, null);
+    asked.clear();
+    await link.sendEntry(EntryKind.goals, entries.single);
+    await link.deleteEntry(EntryKind.goals, 'b2');
+    expect(
+      [for (final request in asked) request.$1],
+      ['PUT /v1/entries/goals/a1', 'DELETE /v1/entries/goals/b2'],
+    );
+    expect(jsonDecode(asked.first.$3), {'changed': 100, 'value': value});
+
+    for (final body in [
+      <String, Object?>{},
+      {'entries': <Object>[]},
+      {
+        'entries': [
+          {'id': 'a1', 'value': value},
+        ],
+        'deleted': <Object>[],
+      },
+    ]) {
+      answer = (200, body);
+      await expectLater(
+        link.entries(EntryKind.goals),
+        throwsA(isA<MacRefusal>()),
+      );
     }
   });
 

@@ -3,6 +3,7 @@ import 'package:runningmate_companion/goals/goals.dart';
 import 'package:runningmate_companion/health/health_controller.dart';
 import 'package:runningmate_companion/health/health_store.dart';
 import 'package:runningmate_companion/health/model.dart';
+import 'package:runningmate_companion/mac/entry_store.dart';
 import 'package:runningmate_companion/mac/mac_controller.dart';
 import 'package:runningmate_companion/mac/mac_link.dart';
 
@@ -10,13 +11,14 @@ import 'fake_health.dart';
 import 'fake_mac.dart';
 import 'fake_store.dart';
 
-/// The goals as they come from the Mac and stay on the iPhone, with both in memory.
+/// The goals as iPhone and Mac exchange them, with both in memory.
 void main() {
   late DateTime now;
   late FakeHealth health;
   late FakeMac mac;
   late HealthStore store;
   late MacController controller;
+  late EntryStore entries;
 
   /// Starts the app again; what is stored stays.
   void start() {
@@ -39,6 +41,7 @@ void main() {
       ..pair()
       ..goals = [goalOnMac()];
     store = memoryStore(now: () => now);
+    entries = EntryStore(store);
     start();
   });
 
@@ -178,7 +181,7 @@ void main() {
     await expectNothingStored();
   });
 
-  test('those of an old Mac do not show with another one', () async {
+  test('those of an old Mac show with another one once it counted', () async {
     await sync();
     // Restored on a new iPhone, whose keychain is empty.
     final other = FakeMac(now: () => now, seed: 9)
@@ -198,7 +201,9 @@ void main() {
     await expectNothingStored();
     other.isReachable = true;
     await sync();
-    await expectStored({'Other': 0});
+    // They are the user's, so the new Mac has them, too.
+    await expectStored({'Goal': 0, 'Other': 0});
+    expect(other.goals, hasLength(2));
   });
 
   test('stay as they were if the Mac has an error', () async {
@@ -247,6 +252,310 @@ void main() {
     expect(mac.requests, contains('GET details'));
     expect(mac.requests, isNot(contains('GET goals')));
     expect(standing(), {'Goal': 0});
+  });
+
+  group('in both directions:', () {
+    const kind = EntryKind.goals;
+
+    Map<String, dynamic> named(String name) => {...goalOnMac(name: name)};
+
+    /// The names on both, which are the same.
+    Future<List<Object?>> onBoth() async {
+      final here = {
+        for (final entry in await entries.all(kind))
+          entry.id: (entry.changed, entry.value['name']),
+      };
+      expect(here, {
+        for (final MapEntry(:key, :value) in mac.goalEntries.entries)
+          key: (value.changed, value.value['name']),
+      });
+      return [for (final (_, name) in here.values) name];
+    }
+
+    /// Nothing is left to say, and nothing appears twice.
+    Future<void> expectSettled(List<String> names) async {
+      expect(await onBoth(), names);
+      mac.requests.clear();
+      expect((await sync()).hasGoals, isTrue);
+      expect(mac.requests, [
+        startsWith('GET since'),
+        'GET entries/goals',
+        'GET goals',
+      ]);
+      expect(await onBoth(), names);
+    }
+
+    /// The ID of a goal both have.
+    Future<String> shared() async {
+      await sync();
+      expect(await onBoth(), ['Goal']);
+      return mac.goalEntries.keys.single;
+    }
+
+    test('one made on the iPhone arrives on the Mac', () async {
+      mac.goals = [];
+      final id = await entries.add(kind, named('Own'));
+      expect(id, matches(RegExp(r'^[0-9a-f]{32}$')));
+      expect((await sync()).hasGoals, isTrue);
+      expect(mac.goalEntries.keys, [id]);
+      await expectSettled(['Own']);
+      // The Mac counts for it at once.
+      expect(standing(), {'Own': 0});
+    });
+
+    test('a change on one arrives on the other', () async {
+      final id = await shared();
+      now = now.add(const Duration(hours: 1));
+      await entries.change(kind, id, named('Here'));
+      await sync();
+      await expectSettled(['Here']);
+      mac.setGoal(named('There'), id: id);
+      await sync();
+      await expectSettled(['There']);
+    });
+
+    test('of two changes the later one wins', () async {
+      for (final (hereFirst, name) in [(true, 'There'), (false, 'Here')]) {
+        final id = await shared();
+        void changeThere() => mac.setGoal(named('There'), id: id);
+        now = now.add(const Duration(hours: 1));
+        if (!hereFirst) changeThere();
+        now = now.add(Duration(minutes: hereFirst ? 0 : 1));
+        await entries.change(kind, id, named('Here'));
+        now = now.add(Duration(minutes: hereFirst ? 1 : 0));
+        if (hereFirst) changeThere();
+        await sync();
+        await expectSettled([name]);
+        mac.setGoal(goalOnMac(), id: id);
+      }
+    });
+
+    test('of two changes at the same time that of the Mac wins', () async {
+      final id = await shared();
+      now = now.add(const Duration(hours: 1));
+      await entries.change(kind, id, named('Here'));
+      mac.setGoal(named('There'), id: id);
+      await sync();
+      await expectSettled(['There']);
+    });
+
+    test('a change counts though the clock of the Mac is ahead', () async {
+      mac.goals = [];
+      final id = mac.setGoal(goalOnMac(), changed: mac.seconds + 5000);
+      await sync();
+      await entries.change(kind, id, named('Here'));
+      await sync();
+      await expectSettled(['Here']);
+      // Saving it as it is says nothing.
+      final changed = mac.goalEntries[id]!.changed;
+      await entries.change(kind, id, named('Here'));
+      await expectSettled(['Here']);
+      expect(mac.goalEntries[id]!.changed, changed);
+    });
+
+    test('one deleted here is deleted there, though changed later', () async {
+      final id = await shared();
+      await entries.delete(kind, id);
+      now = now.add(const Duration(hours: 1));
+      mac.setGoal(named('There'), id: id);
+      await sync();
+      expect(mac.deletedGoals, {id});
+      await expectSettled([]);
+    });
+
+    test('one deleted there is deleted here, though changed later', () async {
+      final id = await shared();
+      mac.deleteGoal(id);
+      now = now.add(const Duration(hours: 1));
+      await entries.change(kind, id, named('Here'));
+      mac.requests.clear();
+      await sync();
+      expect(mac.requests, isNot(contains('PUT entries/goals/$id')));
+      await expectSettled([]);
+      // Nor does it come back by a change on a screen that still shows it.
+      await entries.change(kind, id, named('Here'));
+      await expectSettled([]);
+    });
+
+    test('one deleted on both stays deleted', () async {
+      final id = await shared();
+      mac.deleteGoal(id);
+      await entries.delete(kind, id);
+      await sync();
+      await expectSettled([]);
+    });
+
+    test('the same one set on both is there once', () async {
+      mac.goals = [];
+      final own = await entries.add(kind, {
+        ...goalOnMac(),
+        'spec': {...goalOnMac()['spec']! as Map, 'maxDuration': null},
+      });
+      await entries.add(kind, named('Another'));
+      final id = mac.setGoal(goalOnMac());
+      await sync();
+      expect(mac.goalEntries, hasLength(2));
+      expect(mac.goalEntries, isNot(contains(own)));
+      expect(mac.goalEntries, contains(id));
+      await expectSettled(['Goal', 'Another']);
+      // A second one set on purpose is another one.
+      await entries.add(kind, named('Goal'));
+      await sync();
+      await expectSettled(['Goal', 'Another', 'Goal']);
+    });
+
+    test('a second one like a synced one is another one', () async {
+      final id = await shared();
+      await entries.change(kind, id, {...goalOnMac(), 'archived': true});
+      mac.setGoal(goalOnMac());
+      await sync();
+      await expectSettled(['Goal', 'Goal']);
+      // The change is still that of the first.
+      expect(mac.goalEntries[id]!.value['archived'], isTrue);
+    });
+
+    test('one deleted and set again the same is there again', () async {
+      final id = await shared();
+      await entries.delete(kind, id);
+      final again = await entries.add(kind, named('Goal'));
+      await sync();
+      expect(mac.goalEntries.keys, [again]);
+      expect(mac.deletedGoals, {id});
+      await expectSettled(['Goal']);
+    });
+
+    test('one entry stands for one only', () async {
+      mac.goals = [goalOnMac(), goalOnMac()];
+      await entries.add(kind, named('Goal'));
+      await sync();
+      await expectSettled(['Goal', 'Goal']);
+    });
+
+    test('the same one keeps the later state of both', () async {
+      mac.goals = [];
+      mac.setGoal(goalOnMac(), changed: 5);
+      await entries.add(kind, {...goalOnMac(), 'archived': true});
+      await sync();
+      await expectSettled(['Goal']);
+      expect(mac.goalEntries.values.single.value['archived'], isTrue);
+      expect(standing(), isEmpty);
+    });
+
+    test('goals with other targets are not the same', () async {
+      mac.goals = [];
+      for (final other in [
+        goalOnMac(target: 4),
+        goalOnMac(sport: 'All'),
+        goalOnMac(start: '2030-01-02'),
+        goalOnMac(end: '2030-12-31'),
+      ]) {
+        await entries.add(kind, {...other});
+      }
+      mac.setGoal(goalOnMac());
+      await sync();
+      await expectSettled(List.filled(5, 'Goal'));
+    });
+
+    test('a Mac from a backup without the IDs gets nothing twice', () async {
+      await shared();
+      mac.goalEntries.clear();
+      mac.setGoal(goalOnMac(), changed: 0);
+      await sync();
+      await expectSettled(['Goal']);
+    });
+
+    test('one of a kind the app does not know is kept and skipped', () async {
+      final newer = goalOnMac(name: 'Newer', metric: 'steps');
+      mac.goals = [newer, goalOnMac()];
+      expect((await sync()).hasGoals, isTrue);
+      await expectStored({'Goal': 0});
+      final kept = (await entries.all(kind)).first;
+      expect(kept.value, newer);
+      await expectSettled(['Newer', 'Goal']);
+      // Another Mac gets it as it is.
+      await controller.disconnect();
+      mac
+        ..goalEntries.clear()
+        ..pair();
+      start();
+      await sync();
+      expect(mac.goalEntries[kept.id]!.value, newer);
+    });
+
+    test('they stay stored without the Mac, and so do deletions', () async {
+      final id = await shared();
+      await controller.disconnect();
+      expect(await entries.all(kind), hasLength(1));
+      await entries.delete(kind, id);
+      mac.pair();
+      start();
+      await sync();
+      expect(mac.deletedGoals, {id});
+      await expectSettled([]);
+    });
+
+    test('an error with one does not keep back the others', () async {
+      final id = await shared();
+      now = now.add(const Duration(hours: 1));
+      final gone = mac.setGoal(named('Gone'));
+      await sync();
+      await entries.change(kind, id, named('Changed'));
+      await entries.delete(kind, gone);
+      await entries.add(kind, named('New'));
+      mac.refusesEntry.addAll({id: 500, gone: 500});
+      expect((await sync()).hasGoals, isFalse);
+      expect(
+        [for (final goal in mac.goals) goal['name']],
+        ['Goal', 'Gone', 'New'],
+      );
+      expect(standing().keys, ['Changed', 'New']);
+      mac.refusesEntry.clear();
+      expect((await sync()).hasGoals, isTrue);
+      await expectSettled(['Changed', 'New']);
+    });
+
+    test('an error of the Mac is not an older app', () async {
+      await shared();
+      mac.onRequest = (request) {
+        if (request == 'GET entries/goals') throw const MacRefusal(500);
+      };
+      expect((await sync()).hasGoals, isFalse);
+      expect(await entries.isMatched(kind), isTrue);
+      await expectStored({'Goal': 0});
+    });
+
+    test('a disconnection noticed while telling counts', () async {
+      final id = await shared();
+      await entries.delete(kind, id);
+      mac.refusesEntry[id] = 401;
+      expect(await controller.readAndSync(), isA<DisconnectedByMac>());
+    });
+
+    test('an older app on the Mac hands over its goals as before', () async {
+      mac.knowsEntries = false;
+      final own = await entries.add(kind, named('Own'));
+      expect((await sync()).hasGoals, isTrue);
+      await expectStored({'Goal': 0, 'Own': 0});
+      expect(mac.goalEntries, hasLength(1));
+      // After its update nothing is there twice, even if the numbers are missing.
+      mac
+        ..knowsEntries = true
+        ..onRequest = (request) {
+          if (request == 'GET goals') throw const MacUnreachable();
+        };
+      expect((await sync()).hasGoals, isFalse);
+      await expectStored({'Own': 0, 'Goal': 0});
+      mac.onRequest = null;
+      expect(mac.goalEntries, contains(own));
+      await sync();
+      await expectStored({'Own': 0, 'Goal': 0});
+      // Nor with an older app again, whose other goals are shown.
+      mac.knowsEntries = false;
+      mac.goals = [...mac.goals, goalOnMac(name: 'There')];
+      await sync();
+      await expectStored({'There': 0, 'Own': 0, 'Goal': 0});
+      expect(controller.goals.goals, hasLength(3));
+    });
   });
 
   test('every goal of the Mac is there, in its order', () async {

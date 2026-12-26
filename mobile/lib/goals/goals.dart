@@ -1,4 +1,4 @@
-/// The goals of the Mac and their progress, calculated as `app/src-tauri/src/db/goals.rs` of the
+/// The goals and their progress, calculated as `app/src-tauri/src/db/goals.rs` of the
 /// desktop app does (`docs/ui/goals.md`); a change there belongs here, too.
 library;
 
@@ -48,10 +48,8 @@ enum GoalSport {
   /// What the Mac calls it.
   final String onMac;
 
-  static GoalSport _of(Object? name) => values.firstWhere(
-    (sport) => sport.onMac == name,
-    orElse: () => throw FormatException('unknown sport', name),
-  );
+  static GoalSport? _of(Object? name) =>
+      values.where((sport) => sport.onMac == name).firstOrNull;
 }
 
 T _named<T extends Enum>(List<T> values, Object? name) =>
@@ -61,7 +59,7 @@ T _named<T extends Enum>(List<T> values, Object? name) =>
 /// A day as `yyyy-MM-dd`, at local midnight.
 DateTime _day(Object? text) => dayOf(DateTime.parse(text! as String));
 
-/// A target the user set on the Mac.
+/// A target the user set.
 class Goal {
   Goal._({
     required this.name,
@@ -77,17 +75,45 @@ class Goal {
     required this.end,
   });
 
+  /// Null for a goal this version cannot use: of a kind only a newer app knows, or with values
+  /// that make no sense. It is left out, but stays stored.
+  static Goal? _tryParse(Object? json) {
+    try {
+      final goal = Goal._fromJson(json! as Map<String, dynamic>);
+      return goal._isPossible ? goal : null;
+    } on FormatException {
+      return null;
+      // ignore: avoid_catching_errors, a missing or different field
+    } on TypeError {
+      return null;
+    }
+  }
+
+  /// The rules of `validate` in `db/goals.rs`.
+  bool get _isPossible =>
+      name.trim().isNotEmpty &&
+      target.isFinite &&
+      target > 0 &&
+      !(perActivity && metric == GoalMetric.count) &&
+      (maxDuration == null ||
+          maxDuration! > 0 && perActivity && metric != GoalMetric.duration) &&
+      (period != GoalPeriod.days || days >= 1 && days <= 3650) &&
+      !(period == GoalPeriod.open && repeats) &&
+      !(end?.isBefore(start) ?? false);
+
   factory Goal._fromJson(Map<String, dynamic> json) {
     final spec = json['spec'] as Map<String, dynamic>;
     return Goal._(
       name: json['name'] as String,
-      sport: GoalSport._of(json['view']),
+      sport:
+          GoalSport._of(json['view']) ??
+          (throw FormatException('unknown sport', json['view'])),
       metric: _named(GoalMetric.values, spec['metric']),
       target: (spec['target'] as num).toDouble(),
       perActivity: spec['perActivity'] as bool,
       maxDuration: spec['maxDuration'] as int?,
       period: _named(GoalPeriod.values, spec['period']),
-      days: max(1, spec['days'] as int? ?? 1),
+      days: spec['days'] as int? ?? 0,
       repeats: spec['repeat'] as bool,
       start: _day(json['start']),
       end: json['end'] == null ? null : _day(json['end']),
@@ -159,20 +185,21 @@ typedef GoalActivity = ({
   double climbed,
 });
 
-/// The goals of the paired Mac and the activities that count for them. The iPhone uses the numbers
+/// The goals and the activities of the paired Mac that count for them. The iPhone uses the numbers
 /// of the Mac: its own of the same activity can differ, and then so would the progress.
 class MacGoals {
-  /// Throws a [FormatException] or [TypeError] if [json] is not as agreed in ADR-0009.
+  /// Without archived goals and those this version cannot use. Throws a [TypeError] if [json] is not
+  /// as agreed in ADR-0009.
   MacGoals.fromJson(this.json)
     : goals = [
         for (final goal in json['goals'] as List)
-          Goal._fromJson(goal as Map<String, dynamic>),
+          if (!(goal is Map && goal['archived'] == true)) ?Goal._tryParse(goal),
       ],
       _activities = [
         for (final activity
             in (json['activities'] as List).cast<Map<String, dynamic>>())
           (
-            sport: GoalSport._of(activity['view']),
+            sport: GoalSport._of(activity['view']) ?? GoalSport.all,
             start: DateTime.fromMillisecondsSinceEpoch(
               (activity['date'] as int) * 1000,
             ),
@@ -190,7 +217,7 @@ class MacGoals {
   /// As the Mac sent it, to be stored.
   final Map<String, dynamic> json;
 
-  /// Oldest first, as the Mac lists them.
+  /// In the order in which they came.
   final List<Goal> goals;
 
   /// Oldest first.

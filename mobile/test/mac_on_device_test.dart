@@ -8,6 +8,7 @@ import 'package:runningmate_companion/goals/goals.dart';
 import 'package:runningmate_companion/health/health_store.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/mac/mac_link.dart';
+import 'package:runningmate_companion/mac/entry_store.dart';
 import 'package:runningmate_companion/mac/mac_on_device.dart';
 import 'package:runningmate_companion/mac/mac_store.dart';
 import 'package:runningmate_companion/map/map_store.dart';
@@ -175,6 +176,17 @@ void main() {
     final goals = await mac.goals();
     expect(goals.goals.single.name, 'Three runs');
     expect(goals.progress(start).single.current.value, 1);
+    // And what is kept on both, also what was deleted of it.
+    final entries = EntryStore(store);
+    final id = await entries.add(EntryKind.goals, goalOnMac(name: 'Own'));
+    expect((await mac.goals()).goals, hasLength(2));
+    await entries.delete(EntryKind.goals, id);
+    final left = await entries.match(EntryKind.goals, (
+      entries: [],
+      deleted: [],
+    ));
+    expect(left.changed, isEmpty);
+    expect(left.deleted, [id]);
     // And the map; a picture goes with its activity.
     final map = MapStore(store);
     expect(await map.loads(), isNull);

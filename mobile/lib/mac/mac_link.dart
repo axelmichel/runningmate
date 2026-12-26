@@ -3,6 +3,7 @@ import 'dart:async';
 import '../goals/goals.dart';
 import '../health/model.dart';
 import '../profile/matching.dart';
+import 'entry_store.dart';
 
 /// Where a Mac was found in the local network. [id] tells it from others: the first 16 hex digits
 /// of its certificate's fingerprint. It can have several [hosts], not all within reach.
@@ -83,7 +84,7 @@ typedef MacProof = ({List<int> message, List<int> confirmation});
 /// time of its last change when that was asked.
 typedef DetailChange = ({Object? value, int? seen});
 
-/// The requests of ADR-0009. Each can throw [MacUnreachable] and [MacRefusal].
+/// The requests of ADR-0009 and ADR-0015. Each can throw [MacUnreachable] and [MacRefusal].
 abstract interface class MacLink {
   /// The SHA-256 of the Mac's certificate.
   Future<List<int>> fingerprint();
@@ -112,8 +113,16 @@ abstract interface class MacLink {
   Future<Map<Matched, Said>> details();
   Future<void> changeDetails(Map<Matched, DetailChange> changes);
 
-  /// The goals the user set on the Mac, with the activities that count.
+  /// The activities that count for the goals, as the Mac has them. With them come its goals, for
+  /// which a Mac too old for [entries] has no other way.
   Future<MacGoals> goals();
+
+  /// All the Mac has of a kind that is kept on both.
+  Future<MacEntries> entries(EntryKind kind);
+
+  /// The Mac keeps its own if that changed later, or was deleted.
+  Future<void> sendEntry(EntryKind kind, Entry entry);
+  Future<void> deleteEntry(EntryKind kind, String id);
 
   void close();
 }

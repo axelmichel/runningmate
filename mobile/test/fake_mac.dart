@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:runningmate_companion/goals/goals.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/health/same_recording.dart';
+import 'package:runningmate_companion/mac/entry_store.dart';
 import 'package:runningmate_companion/mac/mac_link.dart';
 import 'package:runningmate_companion/mac/mac_sync.dart';
 import 'package:runningmate_companion/mac/pairing_keys.dart';
@@ -33,8 +34,8 @@ class OnMac {
   Duration duration;
 }
 
-/// The desktop app as ADR-0009 describes it, in memory: it can be found, paired, and exchanges
-/// activities and details, and hands over its goals. Nothing goes through a network.
+/// The desktop app as ADR-0009 and ADR-0015 describe it, in memory: it can be found, paired, and
+/// exchanges activities, details and goals. Nothing goes through a network.
 class FakeMac implements MacFinder, MacKeychain {
   FakeMac({this.now = DateTime.now, int seed = 7})
     : certificate = List.filled(32, seed);
@@ -194,8 +195,52 @@ class FakeMac implements MacFinder, MacKeychain {
 
   // Goals.
 
+  /// All its goals, by their ID, and those that were deleted.
+  final goalEntries = <String, ({int changed, Map<String, dynamic> value})>{};
+  final deletedGoals = <String>{};
+  int _goalIds = 0;
+
+  /// Whether its app is older and only hands over its goals.
+  bool knowsEntries = true;
+
+  /// Answers with this status to changes of the goal with the ID.
+  final refusesEntry = <String, int>{};
+
+  /// Someone sets a goal on the Mac, or changes the one with the [id]. Returns the ID.
+  String setGoal(Map<String, Object?> goal, {String? id, int? changed}) {
+    // Not the same as on another Mac.
+    final key = id ?? '${certificate.first}-${++_goalIds}';
+    goalEntries[key] = (changed: changed ?? seconds, value: {...goal});
+    return key;
+  }
+
+  /// Someone deletes a goal on the Mac.
+  void deleteGoal(String id) {
+    goalEntries.remove(id);
+    deletedGoals.add(id);
+  }
+
   /// Those that are not archived, each made by [goalOnMac].
-  List<Map<String, Object?>> goals = [];
+  List<Map<String, Object?>> get goals => [
+    for (final (changed: _, :value) in goalEntries.values)
+      if (value['archived'] != true) value,
+  ];
+
+  /// Someone deletes all goals but those that are among these, and sets the others.
+  set goals(List<Map<String, Object?>> goals) {
+    final kept = <String>{
+      for (final goal in goals)
+        ?goalEntries.keys
+            .where((id) => identical(goalEntries[id]!.value, goal))
+            .firstOrNull,
+    };
+    [...goalEntries.keys].where((id) => !kept.contains(id)).forEach(deleteGoal);
+    for (final goal in goals) {
+      if (!goalEntries.values.any((entry) => identical(entry.value, goal))) {
+        setGoal(goal);
+      }
+    }
+  }
 
   /// What counts for them instead of its [activities], each made by [countedOnMac].
   List<Map<String, Object?>>? counted;
@@ -203,6 +248,7 @@ class FakeMac implements MacFinder, MacKeychain {
   /// Answers with this status when it is asked for them; 404 as its app is older.
   int? refusesGoals;
 
+  /// Those its version knows.
   MacGoals get _goals => MacGoals.fromJson({
     'goals': goals,
     'activities': goals.isEmpty
@@ -478,6 +524,46 @@ class _Link implements MacLink {
     await _asPaired('GET goals');
     if (_mac.refusesGoals case final status?) throw MacRefusal(status);
     return _mac._goals;
+  }
+
+  Future<void> _aboutEntries(String request) async {
+    await _asPaired(request);
+    if (!_mac.knowsEntries) throw const MacRefusal(404);
+    if (_mac.refusesGoals case final status?) throw MacRefusal(status);
+  }
+
+  @override
+  Future<MacEntries> entries(EntryKind kind) async {
+    await _aboutEntries('GET entries/${kind.name}');
+    return (
+      entries: [
+        for (final MapEntry(key: id, value: (:changed, :value))
+            in _mac.goalEntries.entries)
+          (id: id, changed: changed, value: value),
+      ],
+      deleted: [..._mac.deletedGoals],
+    );
+  }
+
+  @override
+  Future<void> sendEntry(EntryKind kind, Entry entry) async {
+    await _aboutEntries('PUT entries/${kind.name}/${entry.id}');
+    if (_mac.refusesEntry[entry.id] case final status?) {
+      throw MacRefusal(status);
+    }
+    // As `db/synced.rs` does.
+    final current = _mac.goalEntries[entry.id]?.changed ?? -1;
+    if (_mac.deletedGoals.contains(entry.id) || current >= entry.changed) {
+      return;
+    }
+    _mac.setGoal(entry.value, id: entry.id, changed: entry.changed);
+  }
+
+  @override
+  Future<void> deleteEntry(EntryKind kind, String id) async {
+    await _aboutEntries('DELETE entries/${kind.name}/$id');
+    if (_mac.refusesEntry[id] case final status?) throw MacRefusal(status);
+    _mac.deleteGoal(id);
   }
 
   @override

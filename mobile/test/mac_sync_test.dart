@@ -92,6 +92,7 @@ void main() {
       // Since it was paired in the app.
       if (controller.profile.profile.matching.isOn) 'GET details',
       'GET since $last',
+      'GET entries/goals',
       'GET goals',
     ]);
     expect(await ids(), before);
@@ -395,7 +396,11 @@ void main() {
       await sync();
       addRun('a', morning);
       await sync();
-      expect(mac.requests, [startsWith('GET since'), 'GET goals']);
+      expect(mac.requests, [
+        startsWith('GET since'),
+        'GET entries/goals',
+        'GET goals',
+      ]);
       expect(await ids(), isEmpty);
       expect(mac.activities, isEmpty);
     });
@@ -443,7 +448,11 @@ void main() {
       now = now.add(hour);
       mac.find('garmin/7')!.changed = mac.seconds;
       expect(await sync(), nothing);
-      expect(mac.requests, [startsWith('GET since'), 'GET goals']);
+      expect(mac.requests, [
+        startsWith('GET since'),
+        'GET entries/goals',
+        'GET goals',
+      ]);
     });
 
     test('is one when only the Mac can tell', () async {
