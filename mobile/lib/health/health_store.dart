@@ -40,7 +40,7 @@ typedef DayCourse = ({
 });
 
 /// What was read from Apple Health, in a database on the iPhone. `mac/mac_store.dart` keeps there
-/// what the paired Mac has, `providers/provider_store.dart` what the providers have,
+/// what the paired Mac has, `mac/entry_store.dart` what is kept on both, `providers/provider_store.dart` what the providers have,
 /// `profile/profile_store.dart` what the user entered, `map/map_store.dart` the map.
 ///
 /// Apple Health answers with nothing both when there is nothing and when it may not be read.
@@ -59,7 +59,7 @@ class HealthStore {
         ),
       );
 
-  static const version = 8;
+  static const version = 9;
 
   final Future<Database> Function() _open;
   final DateTime Function() now;
@@ -122,7 +122,27 @@ class HealthStore {
         await _createGoals(transaction);
         await _createMap(transaction);
         await _createProviders(transaction);
+        await _createEntries(transaction);
       });
+
+  /// What is kept on iPhone and Mac by the same rules, such as goals, and what was deleted of it,
+  /// see `mac/entry_store.dart`. The value is JSON.
+  static Future<void> _createEntries(DatabaseExecutor database) async {
+    await database.execute('''
+      CREATE TABLE entries (
+        kind TEXT NOT NULL,
+        id TEXT NOT NULL,
+        changed_s INTEGER NOT NULL,
+        value TEXT NOT NULL,
+        PRIMARY KEY (kind, id)
+      )''');
+    await database.execute('''
+      CREATE TABLE deleted_entries (
+        kind TEXT NOT NULL,
+        id TEXT NOT NULL,
+        PRIMARY KEY (kind, id)
+      )''');
+  }
 
   /// What an activity is called elsewhere, and how the providers were set up, see
   /// `providers/provider_store.dart`.
@@ -197,7 +217,8 @@ class HealthStore {
     );
   }
 
-  /// The goals of the paired Mac in one row, as it sent them, see `mac/mac_store.dart`.
+  /// The activities that count for the goals on the paired Mac, with the goals it has, in one row as
+  /// it sent them, see `mac/mac_store.dart`.
   static Future<void> _createGoals(DatabaseExecutor database) =>
       database.execute('CREATE TABLE mac_goals (json TEXT NOT NULL)');
 
@@ -311,7 +332,8 @@ class HealthStore {
 
   /// Version 2 adds what the exchange with the Mac needs, version 3 the course of a day,
   /// version 4 the profile, version 5 the summaries, version 6 the goals of the Mac,
-  /// version 7 the map, version 8 the providers. sqflite runs this in a transaction.
+  /// version 7 the map, version 8 the providers, version 9 what is kept
+  /// on both. sqflite runs this in a transaction.
   static Future<void> upgrade(Database database, int from, int to) async {
     if (from < 2) await _addExchange(database);
     if (from < 3) await _createCourses(database);
@@ -320,6 +342,7 @@ class HealthStore {
     if (from < 6) await _createGoals(database);
     if (from < 7) await _createMap(database);
     if (from < 8) await _createProviders(database);
+    if (from < 9) await _createEntries(database);
   }
 
   static Future<void> _addExchange(Database database) async {

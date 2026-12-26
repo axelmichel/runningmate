@@ -1,0 +1,216 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:sqflite/sqflite.dart';
+
+import '../health/health_store.dart';
+
+/// What is kept on both devices and exchanged by the same rules (ADR-0015), in the order in which
+/// it is exchanged: gear, goals, training. What refers to something else comes after it.
+enum EntryKind {
+  goals(_isSameGoal);
+
+  const EntryKind(this.isSame);
+
+  /// Whether two entries made apart from each other are the same one, by their values.
+  final bool Function(Map<String, dynamic> one, Map<String, dynamic> other)
+  isSame;
+}
+
+bool _isSameGoal(Map<String, dynamic> one, Map<String, dynamic> other) {
+  Map<String, Object?> spec(Map<String, dynamic> goal) => {
+    for (final MapEntry(:key, :value) in (goal['spec'] as Map).entries)
+      key as String: ?value,
+  };
+  return const [
+        'name',
+        'view',
+        'start',
+        'end',
+      ].every((field) => one[field] == other[field]) &&
+      mapEquals(spec(one), spec(other));
+}
+
+/// Something that is kept on both. [value] is what the user set, also if this version of the app
+/// does not know its kind; [changed] the last change in Unix seconds.
+typedef Entry = ({String id, int changed, Map<String, dynamic> value});
+
+/// All the Mac has of a kind, and the IDs of what was deleted.
+typedef MacEntries = ({List<Entry> entries, List<String> deleted});
+
+/// Keeps the entries in the database of the [HealthStore], with those that were deleted: they must
+/// not come back from the Mac.
+class EntryStore {
+  EntryStore(this._health);
+
+  final HealthStore _health;
+
+  Future<Database> get _database => _health.database;
+
+  static const _isEntry = 'kind = ? AND id = ?';
+
+  /// In the state: there if the Mac of the last exchange knew this kind.
+  static String _matched(EntryKind kind) => 'mac_entries_${kind.name}';
+
+  static Future<List<Entry>> _read(
+    DatabaseExecutor database,
+    EntryKind kind,
+  ) async => [
+    for (final row in await database.query(
+      'entries',
+      where: 'kind = ?',
+      whereArgs: [kind.name],
+      orderBy: 'rowid',
+    ))
+      (
+        id: row['id']! as String,
+        changed: row['changed_s']! as int,
+        value: jsonDecode(row['value']! as String) as Map<String, dynamic>,
+      ),
+  ];
+
+  /// In the order in which they came here.
+  Future<List<Entry>> all(EntryKind kind) async => _read(await _database, kind);
+
+  static Map<String, Object> _row(EntryKind kind, Entry entry) => {
+    'kind': kind.name,
+    'id': entry.id,
+    'changed_s': entry.changed,
+    'value': jsonEncode(entry.value),
+  };
+
+  /// Stores something new and returns its ID.
+  Future<String> add(EntryKind kind, Map<String, dynamic> value) async {
+    final random = Random.secure();
+    final id = [
+      for (var i = 0; i < 16; i++)
+        random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ].join();
+    final changed = HealthStore.seconds(_health.now());
+    await (await _database).insert(
+      'entries',
+      _row(kind, (id: id, changed: changed, value: value)),
+    );
+    return id;
+  }
+
+  /// Stores another [value], if the entry is still there. The change is later than the one before,
+  /// whatever the clock says: it was made knowing that one.
+  Future<void> change(
+    EntryKind kind,
+    String id,
+    Map<String, dynamic> value,
+  ) async {
+    final json = jsonEncode(value);
+    await (await _database).rawUpdate(
+      'UPDATE entries SET changed_s = MAX(?, changed_s + 1), value = ? '
+      'WHERE $_isEntry AND value <> ?',
+      [HealthStore.seconds(_health.now()), json, kind.name, id, json],
+    );
+  }
+
+  Future<void> delete(EntryKind kind, String id) async {
+    final batch = (await _database).batch();
+    _delete(batch, kind, id);
+    await batch.commit(noResult: true);
+  }
+
+  static void _delete(Batch batch, EntryKind kind, String id) => batch
+    ..delete('entries', where: _isEntry, whereArgs: [kind.name, id])
+    ..insert('deleted_entries', {
+      'kind': kind.name,
+      'id': id,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+
+  static Future<Set<String>> _deleted(
+    DatabaseExecutor database,
+    EntryKind kind,
+  ) async => {
+    for (final row in await database.query(
+      'deleted_entries',
+      where: 'kind = ?',
+      whereArgs: [kind.name],
+    ))
+      row['id']! as String,
+  };
+
+  /// Whether the entries were matched with the Mac in the last exchange. Not so if its app was too
+  /// old for that.
+  Future<bool> isMatched(EntryKind kind) async =>
+      (await HealthStore.stateOf(await _database)).containsKey(_matched(kind));
+
+  /// The app on the Mac is too old to know them.
+  Future<void> setUnmatched(EntryKind kind) async => (await _database).delete(
+    'state',
+    where: 'name = ?',
+    whereArgs: [_matched(kind)],
+  );
+
+  /// Takes over what counts of the Mac and returns what it has to be told: the last change wins,
+  /// that of the Mac if both are equally late, and deleting beats changing.
+  Future<({List<Entry> changed, List<String> deleted})> match(
+    EntryKind kind,
+    MacEntries mac,
+  ) async => (await _database).transaction((transaction) async {
+    final own = {
+      for (final entry in await _read(transaction, kind)) entry.id: entry,
+    };
+    final deleted = await _deleted(transaction, kind);
+    final onMac = {for (final entry in mac.entries) entry.id: entry};
+    final batch = transaction.batch();
+
+    for (final id in mac.deleted) {
+      own.remove(id);
+      _delete(batch, kind, id);
+    }
+
+    for (final theirs in mac.entries) {
+      if (own.containsKey(theirs.id) || deleted.contains(theirs.id)) continue;
+      // Set on both by hand, or the Mac has it from a backup without its ID.
+      final same = own.values
+          .where(
+            (entry) =>
+                !onMac.containsKey(entry.id) &&
+                kind.isSame(entry.value, theirs.value),
+          )
+          .firstOrNull;
+      if (same == null) continue;
+      own.remove(same.id);
+      own[theirs.id] = (
+        id: theirs.id,
+        changed: same.changed,
+        value: same.value,
+      );
+      batch.update(
+        'entries',
+        {'id': theirs.id},
+        where: _isEntry,
+        whereArgs: [kind.name, same.id],
+      );
+    }
+
+    for (final theirs in mac.entries) {
+      if (deleted.contains(theirs.id)) continue;
+      final entry = own[theirs.id];
+      if (entry == null) {
+        batch.insert('entries', _row(kind, theirs));
+      } else if (theirs.changed >= entry.changed) {
+        own.remove(theirs.id);
+        batch.update(
+          'entries',
+          _row(kind, theirs),
+          where: _isEntry,
+          whereArgs: [kind.name, theirs.id],
+        );
+      }
+    }
+    await batch.commit(noResult: true);
+    await HealthStore.setState(transaction, _matched(kind), 1);
+    return (
+      // What is left is later than on the Mac, or not there.
+      changed: own.values.toList(),
+      deleted: deleted.difference(mac.deleted.toSet()).toList(),
+    );
+  });
+}
