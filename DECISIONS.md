@@ -12,5 +12,9 @@ They apply to every ticket and take precedence over ticket text, plan and design
 - 2026-12-25: Pairing with the Mac comes before daily values, settings, analysis, map and providers.
 - 2026-12-25 (O2): Map data from OpenStreetMap vector tiles via OpenFreeMap, the address in one constant.
 - 2026-12-25 (O4): iPhone and Mac pair directly in the local Wi-Fi with a short code, as in screen 08.
-- 2026-12-25 (O5): No step goal for now; the comparison with the usual value is enough.
+- 2026-12-25 (O5), replaced on 2026-12-26: Steps are a kind of goal like distance or time, never a fixed daily goal. The app never suggests a goal or a value; every goal is set by the user.
 - Debug or diagnosis screens are never wired to a main button of the app.
+- 2026-12-26: The apps speak English, French and German, on the iPhone and on the desktop. French is translated directly; Axel checks the terms and texts afterwards in the build.
+- 2026-12-26: The iPhone navigation has four entries; the fourth, "More", leads to goals, training, routes and settings.
+- 2026-12-26: Goals, training, shoes and bikes are kept on both devices and synced in both directions; route segments are kept only on the Mac and shown on the iPhone. Daily values go only from the iPhone to the Mac, after consent.
+- 2026-12-26: Work order: first the iPhone app (phases 8 to 14 of `mobile-screens/IMPLEMENTIERUNGSPLAN.md`), then the desktop app (phase 8b and D1 to D7 of `desktop-screens/IMPLEMENTIERUNGSPLAN.md`).
