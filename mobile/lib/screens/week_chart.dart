@@ -137,7 +137,8 @@ class WeekChart extends StatelessWidget {
                 height:
                     _highestBar +
                     5 +
-                    MediaQuery.textScalerOf(context).scale(16),
+                    // A line of text takes whole pixels.
+                    MediaQuery.textScalerOf(context).scale(16).ceilToDouble(),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.end,
                   spacing: 5,

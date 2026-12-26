@@ -156,10 +156,17 @@ class _Zones extends StatelessWidget {
                           child: Row(
                             spacing: 8,
                             children: [
-                              Text(
-                                texts.zone(index + 1),
-                                style: theme.textTheme.bodyMedium!.copyWith(
-                                  fontWeight: FontWeight.w500,
+                              ConstrainedBox(
+                                // Large text leaves some room for the range.
+                                constraints: const BoxConstraints(maxWidth: 72),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    texts.zone(index + 1),
+                                    style: theme.textTheme.bodyMedium!.copyWith(
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
                                 ),
                               ),
                               Expanded(child: range(from, to)),
