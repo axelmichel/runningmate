@@ -8,7 +8,7 @@ use axum::{
     http::{StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::{get, post, put},
 };
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use serde::{Deserialize, Serialize};
@@ -26,6 +26,7 @@ use crate::{
         details::{self, Changes as DetailChanges, Details},
         goals::{self, Basis},
         sources::{self, Deletion, Origin},
+        synced::{self, Entries, Received as ReceivedEntry},
     },
     error::{AppError, AppResult},
     importer::{self, ImportOutcome, Received, pending},
@@ -35,6 +36,8 @@ use crate::{
 const PAIRING_BODY: usize = 16 * 1024;
 /// The details are a few numbers.
 const DETAILS_BODY: usize = 16 * 1024;
+/// A training plan with where it started from, or a goal with a long name.
+const ENTRY_BODY: usize = 64 * 1024;
 /// A day-long ride recorded every second stays well below.
 const TCX_BODY: usize = 64 * 1024 * 1024;
 
@@ -44,6 +47,13 @@ pub(super) fn router(shared: App) -> Router {
     let details = Router::new()
         .route("/v1/details", get(list_details).put(change_details))
         .layer(DefaultBodyLimit::max(DETAILS_BODY));
+    let entries = Router::new()
+        .route("/v1/entries/{kind}", get(list_entries))
+        .route(
+            "/v1/entries/{kind}/{id}",
+            put(receive_entry).delete(delete_entry),
+        )
+        .layer(DefaultBodyLimit::max(ENTRY_BODY));
     let paired = Router::new()
         .route("/v1/activities", get(list))
         .route("/v1/goals", get(list_goals))
@@ -53,6 +63,7 @@ pub(super) fn router(shared: App) -> Router {
         )
         .layer(DefaultBodyLimit::max(TCX_BODY))
         .merge(details)
+        .merge(entries)
         .route_layer(middleware::from_fn_with_state(shared.clone(), authorize));
     let pairing = Router::new()
         .route("/v1/pairing", post(begin))
@@ -431,6 +442,45 @@ async fn change_details(
 async fn list_goals(State(shared): State<App>) -> ApiResult<Json<Basis>> {
     blocking(shared, move |shared| {
         Ok(Json(goals::basis(&*shared.host.db().conn()?)?))
+    })
+    .await
+}
+
+/// Everything of a kind that is kept on both, and what was deleted (ADR-0015).
+async fn list_entries(
+    State(shared): State<App>,
+    Path(kind): Path<String>,
+) -> ApiResult<Json<Entries>> {
+    blocking(shared, move |shared| {
+        let kind = synced::kind(&kind)?;
+        Ok(Json(synced::list(&*shared.host.db().conn()?, kind)?))
+    })
+    .await
+}
+
+/// Takes an entry that was made or changed on the iPhone.
+async fn receive_entry(
+    State(shared): State<App>,
+    Path((kind, id)): Path<(String, String)>,
+    Json(entry): Json<ReceivedEntry>,
+) -> ApiResult<StatusCode> {
+    blocking(shared, move |shared| {
+        let kind = synced::kind(&kind)?;
+        synced::receive(&*shared.host.db().conn()?, kind, &id, entry)?;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
+/// Deletes an entry that was deleted on the iPhone.
+async fn delete_entry(
+    State(shared): State<App>,
+    Path((kind, id)): Path<(String, String)>,
+) -> ApiResult<StatusCode> {
+    blocking(shared, move |shared| {
+        let kind = synced::kind(&kind)?;
+        synced::delete(&*shared.host.db().conn()?, kind, &id)?;
+        Ok(StatusCode::NO_CONTENT)
     })
     .await
 }

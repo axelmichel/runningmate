@@ -1,4 +1,4 @@
-//! Notices committed changes to activities and to the user's details through SQLite's hooks, so
+//! Notices committed changes to activities, goals and the user's details through SQLite's hooks, so
 //! every writer (imports, syncs, background lookups, edits) is covered without reporting on its
 //! own.
 
@@ -16,8 +16,8 @@ use rusqlite::Connection;
 
 use crate::error::AppResult;
 
-/// Tables holding activities and what belongs to them, and the user's details, which the iPhone
-/// can change (`iphone`). A table of daily values belongs here too. Derived caches (e.g.
+/// Tables holding activities and what belongs to them, and the user's details and goals, which the
+/// iPhone can change (`iphone`). A table of daily values belongs here too. Derived caches (e.g.
 /// `activity_tracks`, written while reading) must stay out, or the reload would trigger the next
 /// one.
 const TABLES: &[&str] = &[
@@ -29,6 +29,7 @@ const TABLES: &[&str] = &[
     "best_performances",
     "media",
     "users",
+    "goals",
 ];
 
 /// Calls `changed` whenever a transaction touching [`TABLES`] is committed. It runs while the
@@ -92,7 +93,7 @@ mod tests {
     }
 
     #[test]
-    fn reports_committed_changes_to_activities_and_details_only() {
+    fn reports_committed_changes_to_activities_details_and_goals_only() {
         let db = Db::open_in_memory().unwrap();
         let mut conn = db.conn().unwrap();
         let (count, changed) = counting();
@@ -122,6 +123,13 @@ mod tests {
         assert_eq!(seen(), added + 3);
         conn.execute("INSERT INTO users (weight) VALUES (70)", [])
             .unwrap();
+        let added = added + 1;
+        assert_eq!(seen(), added + 3);
+        conn.execute(
+            "INSERT INTO goals (name, goal_type, parameters) VALUES ('x', 'total', '{}')",
+            [],
+        )
+        .unwrap();
         let added = added + 1;
         assert_eq!(seen(), added + 3);
 

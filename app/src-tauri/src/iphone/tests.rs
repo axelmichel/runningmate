@@ -415,6 +415,9 @@ async fn devices_without_the_code_are_rejected() {
             (Method::GET, "/v1/details".into()),
             (Method::PUT, "/v1/details".into()),
             (Method::GET, "/v1/goals".into()),
+            (Method::GET, "/v1/entries/goals".into()),
+            (Method::PUT, "/v1/entries/goals/a1".into()),
+            (Method::DELETE, "/v1/entries/goals/a1".into()),
         ] {
             let response = stranger.send(method, &path).body(RUN).send().await.unwrap();
             assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{path}");
@@ -422,6 +425,7 @@ async fn devices_without_the_code_are_rejected() {
     }
     assert_eq!(count(&mac.host.db().conn().unwrap(), "activities"), 0);
     assert_eq!(count(&mac.host.db().conn().unwrap(), "deleted_sources"), 0);
+    assert_eq!(count(&mac.host.db().conn().unwrap(), "deleted_entries"), 0);
 
     // Asks without knowing what the user will enter.
     let (mut phone, id) = stranger.show("111111").await;
@@ -1064,4 +1068,190 @@ async fn goals_come_with_the_activities_they_count() {
 
     goals::set_archived(&conn(), goal.id, true).unwrap();
     assert_eq!(listed().await, json!({ "goals": [], "activities": [] }));
+}
+
+/// Three runs a week, as the iPhone sends it.
+fn weekly(name: &str) -> Value {
+    json!({
+        "name": name, "view": "Running",
+        "spec": {
+            "metric": "count", "target": 3.0, "perActivity": false, "period": "week",
+            "repeat": true
+        },
+        "start": "2023-11-01", "end": null, "archived": false, "created": 42
+    })
+}
+
+impl Iphone {
+    async fn entries(&self) -> Value {
+        let response = self.get("/v1/entries/goals").await;
+        assert_eq!(response.status(), StatusCode::OK);
+        response.json().await.unwrap()
+    }
+
+    async fn put_goal(&self, id: &str, changed: i64, value: &Value) -> StatusCode {
+        self.send(Method::PUT, &format!("/v1/entries/goals/{id}"))
+            .json(&json!({ "changed": changed, "value": value }))
+            .send()
+            .await
+            .unwrap()
+            .status()
+    }
+
+    async fn delete_goal(&self, id: &str) -> StatusCode {
+        let path = format!("/v1/entries/goals/{id}");
+        let response = self.send(Method::DELETE, &path).send().await.unwrap();
+        response.status()
+    }
+}
+
+#[tokio::test]
+async fn goals_of_the_mac_are_listed_with_id_and_last_change() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+    let conn = || mac.host.db().conn().unwrap();
+    assert_eq!(
+        iphone.entries().await,
+        json!({ "entries": [], "deleted": [] })
+    );
+
+    let input: GoalInput = serde_json::from_value(weekly("Weekly")).unwrap();
+    let goal = goals::create(&conn(), &input, 42).unwrap();
+    let listed = iphone.entries().await["entries"][0].clone();
+    assert_eq!(listed["value"], weekly("Weekly"));
+    assert!((listed["changed"].as_i64().unwrap() - now()).abs() < 60);
+
+    // Archived ones are among them.
+    goals::set_archived(&conn(), goal.id, true).unwrap();
+    let archived = iphone.entries().await["entries"][0].clone();
+    assert_eq!(archived["id"], listed["id"]);
+    assert_eq!(archived["value"]["archived"], true);
+    assert!(archived["changed"].as_i64() > listed["changed"].as_i64());
+
+    goals::delete(&conn(), goal.id).unwrap();
+    assert_eq!(
+        iphone.entries().await,
+        json!({ "entries": [], "deleted": [listed["id"]] })
+    );
+
+    // A goal of the Python app says nothing the iPhone could use.
+    conn()
+        .execute(
+            "INSERT INTO goals (name, goal_type, parameters) VALUES ('Old', 'distance', '{}')",
+            [],
+        )
+        .unwrap();
+    assert_eq!(iphone.entries().await["entries"], json!([]));
+}
+
+#[tokio::test]
+async fn a_goal_of_the_iphone_follows_the_last_change_until_it_is_deleted() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+    let conn = || mac.host.db().conn().unwrap();
+    let names = || -> Vec<String> {
+        let goals = goals::list(&conn()).unwrap();
+        goals.into_iter().map(|goal| goal.name).collect()
+    };
+    let ok = StatusCode::NO_CONTENT;
+
+    assert_eq!(iphone.put_goal("a1", 100, &weekly("Made")).await, ok);
+    let made = goals::list(&conn()).unwrap().remove(0);
+    let input: GoalInput = serde_json::from_value(weekly("Made")).unwrap();
+    assert_eq!((&made.spec, made.created), (&input.spec, 42));
+    assert_eq!(
+        iphone.entries().await["entries"],
+        json!([{ "id": "a1", "changed": 100, "value": weekly("Made") }])
+    );
+
+    // Only a later change counts.
+    for (changed, name, kept) in [
+        (99, "Earlier", "Made"),
+        (100, "As late", "Made"),
+        (101, "Later", "Later"),
+    ] {
+        assert_eq!(iphone.put_goal("a1", changed, &weekly(name)).await, ok);
+        assert_eq!(names(), [kept]);
+    }
+    assert_eq!(goals::list(&conn()).unwrap()[0].id, made.id);
+    assert_eq!(iphone.entries().await["entries"][0]["changed"], 101);
+    let mut archived = weekly("Later");
+    archived["archived"] = json!(true);
+    assert_eq!(iphone.put_goal("a1", 102, &archived).await, ok);
+    assert!(goals::list(&conn()).unwrap()[0].archived);
+
+    // Changed on the Mac just now, and deleted on the iPhone.
+    goals::update(&conn(), made.id, &input).unwrap();
+    assert_eq!(iphone.delete_goal("a1").await, ok);
+    assert!(names().is_empty());
+    // Nor does it come back with a later change.
+    assert_eq!(iphone.put_goal("a1", now() + 60, &weekly("Back")).await, ok);
+    assert!(names().is_empty());
+
+    // Again, and one the Mac never had.
+    assert_eq!(iphone.delete_goal("a1").await, ok);
+    assert_eq!(iphone.delete_goal("b2").await, ok);
+    assert_eq!(
+        iphone.entries().await,
+        json!({ "entries": [], "deleted": ["a1", "b2"] })
+    );
+}
+
+#[tokio::test]
+async fn goals_this_version_cannot_use_are_kept_and_skipped() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+    let mut unusable = Vec::new();
+    for (field, value) in [
+        ("metric", json!("steps")),
+        ("period", json!("quarter")),
+        ("target", json!(0)),
+    ] {
+        let mut goal = weekly("Newer");
+        goal["spec"][field] = value;
+        goal["spec"]["added"] = json!({ "later": 1 });
+        unusable.push(goal);
+    }
+    let mut swimming = weekly("Swimming");
+    swimming["view"] = json!("Swimming");
+    unusable.push(swimming);
+    let mut entries = Vec::new();
+    for (index, value) in unusable.iter().enumerate() {
+        let id = format!("a{index}");
+        assert_eq!(iphone.put_goal(&id, 5, value).await, StatusCode::NO_CONTENT);
+        entries.push(json!({ "id": id, "changed": 5, "value": value }));
+    }
+    assert_eq!(iphone.entries().await["entries"], json!(entries));
+
+    // Left out on the Mac, and for an older iPhone app, which would stop at them.
+    let conn = || mac.host.db().conn().unwrap();
+    assert!(goals::list(&conn()).unwrap().is_empty());
+    assert!(goals::progress(&conn(), now(), true).unwrap().is_empty());
+    let basis: Value = iphone.get("/v1/goals").await.json().await.unwrap();
+    assert_eq!(basis, json!({ "goals": [], "activities": [] }));
+}
+
+#[tokio::test]
+async fn entries_that_are_not_as_agreed_are_refused() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+    let refused = StatusCode::UNPROCESSABLE_ENTITY;
+    let goal = weekly("Weekly");
+    assert_eq!(iphone.put_goal("a1", 1, &json!({})).await, refused);
+    assert_eq!(iphone.put_goal("a1", -1, &goal).await, refused);
+    assert_eq!(iphone.put_goal("a1", i64::MAX, &goal).await, refused);
+    assert_eq!(iphone.put_goal("a%201", 1, &goal).await, refused);
+    assert_eq!(iphone.put_goal(&"a".repeat(65), 1, &goal).await, refused);
+    assert_eq!(iphone.delete_goal("a%201").await, refused);
+    assert_eq!(
+        iphone.entries().await,
+        json!({ "entries": [], "deleted": [] })
+    );
+    assert_eq!(
+        iphone.put_goal("a1", 1, &weekly(&"x".repeat(70_000))).await,
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+    // A kind this version doesn't sync.
+    let response = iphone.get("/v1/entries/shoes").await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }

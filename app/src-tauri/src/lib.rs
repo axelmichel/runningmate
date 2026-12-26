@@ -28,8 +28,8 @@ use tauri::{Emitter, Manager, Runtime};
 
 use crate::{db::Db, error::AppResult};
 
-/// Tells the frontend that activities were added, changed or deleted, or the user's details
-/// changed.
+/// Tells the frontend that activities or goals were added, changed or deleted, or the user's
+/// details changed.
 const DATA_CHANGED_EVENT: &str = "data://changed";
 /// Changes closer together than this are reported as one; longer than the pause between two
 /// place name lookups, so catching those up doesn't reload every second.
