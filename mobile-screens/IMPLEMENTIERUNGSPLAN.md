@@ -44,8 +44,11 @@ Stand: 26.12.2026. Arbeitsbranch: `feature/mobile-app-design`. Geprüft gegen `m
 | 31 | Strecken ohne Mac | Zustand von 29 |
 | 32 | Schuhe und Räder | neu; Einstieg über 16. `32b` zeigt das Eingabeblatt |
 | 33 | Ziele ohne Ziel | Zustand von 15 |
+| 34 | Werte erklärt | neu; Einstieg über „Was der Wert bedeutet“ in 13. `34b` bis `34f` zeigen Schlaf, Ruhepuls, HRV, Gewicht und VO2max |
 
 Am 26.12.2026 geändert: 01 bis 06, 11 bis 13, 15, 16 und 17. `04b` zeigt die Auswahl der Schuhe.
+
+Die Entwürfe für die Desktop-App liegen in `desktop-screens`, mit eigenem Plan.
 
 Alle Werte in den Entwürfen sind Beispieldaten.
 
@@ -80,12 +83,13 @@ Alle Werte in den Entwürfen sind Beispieldaten.
 - **Strecken** (26.12.2026): Abschnitte pflegst du nur am Mac. Die App zeigt sie an und kennzeichnet sie in der Aktivität.
 - **Schuhe und Räder** (26.12.2026): unter Einstellungen pflegbar, je Aktivität auswählbar.
 
+- **Tageswerte am Desktop** (26.12.2026): Der Desktop bekommt Zugang zu den Tageswerten. Sie kommen vom iPhone (Phase 14). Damit ist auch O6 beantwortet: Der Desktop kennt die Schritte und kann den Stand eines solchen Ziels selbst berechnen.
+
 ### Offen
 
 | | Frage | Empfehlung | Nötig vor |
 |---|---|---|---|
 | O1 | Welche Anbieter kommen nach Garmin und Strava? | Die, die du oder deine Tester nutzen | Phase 5b |
-| O6 | Wie zeigt der Mac den Stand eines Ziels für Schritte? Er kennt keine Schritte. | Das iPhone schickt die Schritte je Tag mit, nur solange du ein solches Ziel hast | Phase 10 |
 
 O2 bis O4 sind seit dem 25.12.2026 in `DECISIONS.md` entschieden: Kartendaten über OpenFreeMap, Formeln in Dart statt geteiltem Rust-Code, Kopplung direkt im WLAN. Wo die Phasen 4 bis 7 noch vom gemeinsamen Kern sprechen, gilt `DECISIONS.md`.
 
@@ -287,7 +291,7 @@ MapLibre kann Vektorkacheln mit eigenem Stil zeichnen. Welches Flutter-Paket daf
 
 **Fertig, wenn** ein Lauf an einem bekannten Fluss diesen am richtigen Ort zeigt, in beiden Modi, auch im Flugmodus nach dem ersten Laden.
 
-### Phase 3d: Tageswerte (Screens 11 bis 14)
+### Phase 3d: Tageswerte (Screens 11 bis 14 und 34)
 
 Braucht nur Apple Health, weder Netz noch Mac. Sie hängt nicht von Phase 3c ab.
 
@@ -300,11 +304,33 @@ Braucht nur Apple Health, weder Netz noch Mac. Sie hängt nicht von Phase 3c ab.
 3. **Tag (11):** Schlaf als Block, Alltagsschritte je Stunde als Balken, Aktivitäten in ihrer Sportfarbe, dahinter blass die üblichen Schritte. Aktivitätsblöcke haben immer volle Höhe und zeigen nur, wann etwas war. Die gestrichelte Linie für „jetzt“ gibt es nur heute. Tage mit Zeitumstellung haben 23 oder 25 Stunden.
 4. **Messwerte (11):** Schlaf, Ruhepuls, HRV, VO2max und Gewicht als Punkt im üblichen Bereich. Die Beschriftung nennt nur die Lage, etwa „niedriger als üblich“, ohne Wertung wie gut oder schlecht. Fehlt der Wert an diesem Tag, steht der letzte mit Datum da. Gibt es gar keinen, entfällt die Zeile.
 5. **Woche (12):** Schritte je Tag, geteilt in Alltag und Training, mit Linie für den üblichen Wert. Darunter jeder Messwert als Wochenschnitt mit Unterschied zur Vorwoche.
-6. **Monat (13):** Ein Messwert zur Auswahl, der Kalender füllt sich danach. Schritte beginnen bei null, die anderen Werte knapp unter dem Tiefstwert des Monats, sonst wären keine Unterschiede zu sehen. „Veränderung“ vergleicht den Monatsschnitt mit den Tagen davor; Vorschlag: mit dem Vormonat.
+6. **Monat (13):** Ein Messwert zur Auswahl, der Kalender füllt sich danach. Schritte beginnen bei null, die anderen Werte knapp unter dem Tiefstwert des Monats, sonst wären keine Unterschiede zu sehen. „Veränderung“ vergleicht den Schnitt des Monats mit dem des Vormonats. Der laufende Tag zählt bei Schritten nicht mit, bis er vorbei ist.
 7. **Trends (14):** 1, 3 oder 6 Monate oder 1 Jahr. Linie im 7-Tage-Schnitt, bei Gewicht und VO2max über 14 Tage, weil sie seltener gemessen werden. „Veränderung“ vergleicht den Anfang der Linie mit dem Ende. Darunter Kilometer pro Woche auf derselben Zeitachse. Ziehen liest einen Tag ab.
-8. **Ziele** erscheinen erst mit Phase 7b. Bis dahin entfällt der Abschnitt „Ziele“ in 12 und 13.
+8. **Werte erklärt (34):** siehe unten.
+9. **Ziele** erscheinen erst mit Phase 7b. Bis dahin entfällt der Abschnitt „Ziele“ in 12 und 13.
 
-**Tests:** Tag ohne Schlafdaten, Nacht über Mitternacht, Zeitumstellung, Aktivität über eine volle Stunde hinweg, weniger als 14 Messwerte, Messwert ohne jeden Eintrag, Jahreswechsel.
+**Werte erklärt (34)** erklärt, was der Monat (13) zeigt. Der Knopf in 13 öffnet den Screen mit dem dort gewählten Messwert; oben lässt sich wechseln. Für jeden Messwert gleich aufgebaut:
+
+| Abschnitt | Inhalt |
+|---|---|
+| Name und ein Satz | was gemessen wird |
+| Wofür der Wert steht | Bedeutung, was ihn beeinflusst, wie man ihn vergleicht |
+| So liest du den Kalender | wo die Säule beginnt, mit Beispielen für niedrig, mittel, Monatshoch und kein Wert |
+| Die Zahlen darunter | Höchster, Niedrigster, Veränderung |
+| Woher er kommt | Gerät und Weg über Apple Health |
+| Hinweis | die eine Besonderheit des Messwerts |
+
+- Die Texte stehen fest in der App, in allen drei Sprachen (Phase 8). Sie brauchen kein Netz und nennen keine Werte des Nutzers.
+- **Text und Rechnung müssen zusammenpassen.** Schritte: Säule ab null. Alle anderen: Beginn 35 % der Monatsspanne unter dem Tiefstwert. Ändert sich die Rechnung, ändert sich der Text mit.
+- **Keine Wertung und kein ärztlicher Rat.** Übliche Bereiche stehen nur bei Schlaf und Ruhepuls und nennen, für wen sie gelten.
+- **VO2max** gibt es zweimal: von der Uhr (hier) und aus deinen Läufen (Desktop, „Fitness“). Der Text sagt, dass beide abweichen können.
+- Derselbe Text erscheint am Desktop neben dem Monat. Er wird deshalb aus einer gemeinsamen Vorlage gepflegt.
+
+Quellen: Schlaf ab 7 Stunden für Erwachsene von 18 bis 60 Jahren ([CDC](https://www.cdc.gov/sleep/data-and-statistics/Adults.html)); Ruhepuls 60 bis 100, bei gut Trainierten näher an 40 ([Mayo Clinic](https://www.mayoclinic.org/healthy-lifestyle/fitness/expert-answers/heart-rate/faq-20057979)); VO2max als Schätzung beim Gehen, Laufen und Wandern im Freien ([Apple](https://support.apple.com/en-gb/108790)).
+
+**Mit dem Code verglichen** (`health_reader.dart`): HRV ist der Schnitt des Tages, Ruhepuls, Gewicht und VO2max sind der letzte Wert des Tages. Ändert sich das, ändert sich der Text mit.
+
+**Tests:** Öffnen aus 13 mit jedem Messwert, große Schrift, alle drei Sprachen; dazu Tag ohne Schlafdaten, Nacht über Mitternacht, Zeitumstellung, Aktivität über eine volle Stunde hinweg, weniger als 14 Messwerte, Messwert ohne jeden Eintrag, Jahreswechsel.
 
 **Fertig, wenn** die Schritte eines Tages mit Apple Health übereinstimmen und Alltag und Training zusammen genau diese Zahl ergeben.
 
@@ -465,7 +491,7 @@ Ersetzt aus Phase 7b „nur vom Mac zum iPhone“.
    - **Keine Vorgaben:** „Neues Ziel“ (27) beginnt leer. Erst die Zielart, dann Wert und Zeitraum; der Knopf ist aktiv, wenn alles angegeben ist. Kein vorgeschlagener Wert, auch nicht bei Schritten. Tippen auf den Wert öffnet die Tastatur.
    - **Ohne Ziele** zeigt 15 den Zustand 33. In 01 bis 03 und 11 bis 13 entfällt der Abschnitt.
 2. **Tag als Zeitraum** braucht nichts Neues: Es ist „Anzahl Tage“ mit 1 und Wiederholung.
-3. **Schritte** sind eine neue Zielart auf beiden Geräten. Sie kennt keine Sportart und nur Tag, Woche und Monat. Ein Ziel für Schritte setzt keinen Stern an eine Aktivität. Zum Stand am Mac siehe O6.
+3. **Schritte** sind eine neue Zielart auf beiden Geräten. Sie kennt keine Sportart und nur Tag, Woche und Monat. Ein Ziel für Schritte setzt keinen Stern an eine Aktivität. Den Stand am Mac liefern die Tageswerte aus Phase 14; bis dahin zeigt der Mac „Stand auf dem iPhone“.
 4. **Wo ein Ziel erscheint:**
 
 | Zeitraum des Ziels | Aktivitäten, nur wenn erreicht | Tageswerte, auch unterwegs |
@@ -541,6 +567,20 @@ Am Desktop heißen Abschnitte „Segmente“. In der App heißt der Bereich „S
 - **Eine gemeinsame Lösung** für Kennung, Änderungszeit und Gelöschtes statt drei verschiedener. Am Desktop sind das neue Migrationen am Ende von `MIGRATIONS`; heute haben Ziele, Pläne, Einheiten, Schuhe und Räder nur laufende Nummern, die auf jedem Gerät anders sind.
 - **Reihenfolge beim Abgleich:** zuerst Aktivitäten, dann Ausrüstung, Ziele, Training, zuletzt Abschnitte.
 
+### Phase 14: Tageswerte an den Mac schicken
+
+Gegenstück zu Phase D3 in `desktop-screens/IMPLEMENTIERUNGSPLAN.md`. Dort stehen Endpunkt, Tabelle und ADR.
+
+1. **Was:** je Kalendertag Schritte (gesamt und je Stunde), Schlaf mit Beginn und Ende, Ruhepuls, HRV, Gewicht, VO2max. Nur, was Apple Health freigegeben hat.
+2. **Wann:** beim normalen Abgleich im WLAN, nach den Aktivitäten. Beim ersten Mal das letzte Jahr, danach die Tage seit dem letzten Abgleich und immer die letzten sieben, weil die Uhr Werte nachliefert.
+3. **Zustimmung:** Schalter „Tageswerte an den Mac schicken“ beim Mac unter „Verbindungen“, anfangs aus. Beim Koppeln fragt die App einmal. Ausschalten schickt nichts mehr und fragt, ob die Werte am Mac gelöscht werden sollen.
+4. **Richtung:** nur vom iPhone zum Mac. Apple Health bleibt die Quelle.
+5. **Ältere Version am Mac:** Kennt er den Endpunkt nicht, überspringt die App den Schritt ohne Fehlermeldung.
+
+**Tests:** erster Abgleich, nachgelieferter Wert, Zeitumstellung, Schalter aus, fehlende Freigabe eines Messwerts, alter Mac.
+
+**Fertig, wenn** jeder Tag am Mac dieselben Zahlen zeigt wie auf dem iPhone.
+
 ## 6. Für alle Phasen
 
 - **Texte** auf Englisch, Französisch und Deutsch in `texts.dart` (Phase 8). Die Entwürfe zeigen nur Deutsch. Begriffe wie am Desktop (`de.json`): Verbindungen, Synchronisieren, Tempo, Höhenmeter.
@@ -579,6 +619,7 @@ Am Desktop heißen Abschnitte „Segmente“. In der App heißt der Bereich „S
 7. **Phase 8 und 9:** Sprachen, dann Navileiste. Ohne Änderung am Desktop. **Phase 8b** kann jederzeit nebenher laufen.
 8. **Phase 10:** Ziele. Mit ihr entsteht der Abgleich, den die folgenden Phasen nutzen.
 9. **Phase 13 und 12:** Schuhe und Räder, danach Strecken. Beide sind klein und voneinander unabhängig.
-10. **Phase 11a, dann 11b:** Training. Größte Phase, deshalb zuletzt.
+10. **Phase 14:** Tageswerte zum Mac. Geht ab Phase 7, unabhängig von 10 bis 13. Ziele für Schritte am Mac brauchen beide.
+11. **Phase 11a, dann 11b:** Training. Größte Phase, deshalb zuletzt.
 
 Bis Phase 5 zeigt der Tab „Verbindungen“ nur Apple Health und den Weg zu „Was in Apple Health steht“.
