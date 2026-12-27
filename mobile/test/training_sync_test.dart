@@ -8,7 +8,11 @@ import 'package:runningmate_companion/mac/entry_store.dart';
 import 'package:runningmate_companion/mac/mac_controller.dart';
 import 'package:runningmate_companion/mac/mac_link.dart';
 import 'package:runningmate_companion/profile/profile.dart';
+import 'package:runningmate_companion/training/baseline.dart';
 import 'package:runningmate_companion/training/matching.dart';
+import 'package:runningmate_companion/training/new_plan.dart';
+import 'package:runningmate_companion/training/plan.dart';
+import 'package:runningmate_companion/training/plan_draft.dart';
 import 'package:runningmate_companion/training/training.dart';
 
 import 'fake_health.dart';
@@ -458,6 +462,134 @@ void main() {
       expect(training.sessionsIn(day, app.now), hasLength(1));
       expect(mac.entriesOf(EntryKind.plans)[id]!.value['archived'], isFalse);
       await expectSettled(plans: 1, sessions: 1);
+    });
+  });
+
+  group('one made here', () {
+    /// 10 km in 45 minutes from the next Monday on, with a goal if [withGoal].
+    Future<String> make({
+      bool withGoal = true,
+      TrainingTarget target = TrainingTarget.race,
+    }) async {
+      final draft = PlanDraft(today: app.now)
+        ..target = target
+        ..targetSeconds = 2700;
+      return controller().training.create(
+        NewPlan(const Baseline(weekly: 24, longest: 9), draft.input),
+        withGoal: withGoal,
+        language: 'en',
+      );
+    }
+
+    String? goalOf(Map<String, dynamic> plan) => plan['goal'] as String?;
+    Map<String, dynamic> planThere() =>
+        mac.entriesOf(EntryKind.plans).values.single.value;
+
+    test('arrives on the Mac with goal and sessions, that at once', () async {
+      await sync();
+      mac.requests.clear();
+      final id = await make();
+      expect(controller().goals.goals.single.name, '10 km in 0:45:00');
+      await pumpEventQueue();
+      expect(mac.entriesOf(EntryKind.plans).keys, [id]);
+      expect(mac.entriesOf(EntryKind.goals).keys, [goalOf(planThere())]);
+      await expectSettled(plans: 1, sessions: 24);
+    });
+
+    test('waits for the Mac with all of it', () async {
+      await sync();
+      expect(controller().hasSyncedTraining, isTrue);
+      mac.isReachable = false;
+      await make();
+      await pumpEventQueue();
+      expect(controller().hasSyncedTraining, isFalse);
+      for (final kind in [
+        EntryKind.goals,
+        EntryKind.plans,
+        EntryKind.sessions,
+      ]) {
+        expect(await entries().untold(kind), isNot(0), reason: kind.name);
+      }
+      mac.isReachable = true;
+      await sync();
+      await expectSettled(plans: 1, sessions: 24);
+    });
+
+    test('is rated by the runs like any other', () async {
+      app.now = DateTime(2030, 5, 20, 15);
+      await make(withGoal: false);
+      app.now = DateTime(2030, 5, 21, 15);
+      run('a', DateTime(2030, 5, 21), meters: 9000);
+      await sync();
+      final first = shown('10 km in 0:45:00').sessions.first;
+      expect(first.session.day, DateTime(2030, 5, 21));
+      expect(first.run?.id, 'a');
+      expect(first.verdict, isNotNull);
+    });
+
+    test('is the same as one made on the Mac', () async {
+      final id = await make();
+      final here = (await entries().all(EntryKind.plans)).single.value;
+      final goal = (await entries().all(EntryKind.goals)).single;
+      // The Mac made the goal and the plan itself, with one of the sessions.
+      final there = mac.setEntry(EntryKind.goals, goal.value);
+      final planId = mac.setEntry(EntryKind.plans, {...here, 'goal': there});
+      final first = (await entries().all(EntryKind.sessions)).first;
+      mac.setEntry(EntryKind.sessions, {...first.value, 'plan': planId});
+      await sync();
+      expect(planId, isNot(id));
+      expect(controller().goals.goals, hasLength(1));
+      final plan = (await entries().all(EntryKind.plans)).single;
+      expect((plan.id, goalOf(plan.value)), (planId, there));
+      expect(shown('10 km in 0:45:00').sessions, hasLength(24));
+      await expectSettled(plans: 1, sessions: 24);
+    });
+
+    test('stays without its goal, and the goal without it', () async {
+      await sync();
+      await make();
+      await pumpEventQueue();
+      await controller().goals.delete(controller().goals.goals.single);
+      await pumpEventQueue();
+      expect(shown('10 km in 0:45:00').sessions, hasLength(24));
+      expect(mac.entriesOf(EntryKind.plans), hasLength(1));
+      expect((await sync()).isComplete, isTrue);
+
+      app.now = app.now.add(const Duration(days: 7));
+      await make();
+      await pumpEventQueue();
+      await controller().training.delete(
+        controller().training.plans(app.now).first.plan,
+      );
+      await pumpEventQueue();
+      expect(controller().goals.goals, hasLength(1));
+      expect(mac.entriesOf(EntryKind.goals), hasLength(1));
+      await expectSettled(plans: 1, sessions: 24);
+    });
+
+    test('stays if the goal is deleted on the Mac', () async {
+      await sync();
+      await make();
+      await pumpEventQueue();
+      mac.deleteEntry(
+        EntryKind.goals,
+        mac.entriesOf(EntryKind.goals).keys.single,
+      );
+      await sync();
+      expect(controller().goals.goals, isEmpty);
+      expect(shown('10 km in 0:45:00').sessions, hasLength(24));
+      await expectSettled(plans: 1, sessions: 24);
+    });
+
+    test('is all there after a start, without a Mac, too', () async {
+      mac.stored = null;
+      app.start();
+      await controller().open();
+      await make(target: TrainingTarget.shape);
+      app.start();
+      await controller().open();
+      expect(shown('Get in shape').sessions, isNotEmpty);
+      expect(controller().goals.goals, hasLength(1));
     });
   });
 

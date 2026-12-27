@@ -12,7 +12,9 @@ import '../health/values.dart';
 import '../mac/entry_store.dart';
 import '../mac/mac_store.dart';
 import '../profile/profile_controller.dart';
+import 'baseline.dart';
 import 'matching.dart';
+import 'new_plan.dart';
 import 'plan.dart';
 import 'training.dart';
 
@@ -24,6 +26,7 @@ class TrainingController extends ChangeNotifier {
     this._profile,
     HealthStore store, {
     required this._isPaired,
+    required this._onGoalAdded,
     required this._onEdited,
   }) : _store = store,
        _entries = EntryStore(store) {
@@ -36,6 +39,9 @@ class TrainingController extends ChangeNotifier {
   final HealthStore _store;
   final EntryStore _entries;
   final bool Function() _isPaired;
+
+  /// Called after a goal was stored along with a plan.
+  final Future<void> Function() _onGoalAdded;
 
   /// Called after the user changed something, to tell the Mac.
   final VoidCallback _onEdited;
@@ -80,6 +86,28 @@ class TrainingController extends ChangeNotifier {
     _sessions = byPlan;
     _changed();
     unawaited(_readRuns());
+  }
+
+  /// Stores a new plan with its sessions, and [withGoal] the goal that goes with it. Returns the ID of the
+  /// plan.
+  Future<String> create(
+    NewPlan plan, {
+    required bool withGoal,
+    required String language,
+  }) async {
+    final id = EntryStore.newId();
+    await _edit(() async {
+      await _entries.addAll(
+        plan.entries(
+          id,
+          withGoal: withGoal,
+          language: language,
+          now: _health.now(),
+        ),
+      );
+      if (withGoal) await _onGoalAdded();
+    });
+    return id;
   }
 
   /// Takes an archived plan back.
@@ -254,11 +282,8 @@ class TrainingController extends ChangeNotifier {
   /// With the numbers the desktop app has of it: along the route, else those of the activity.
   static MatchedRun _runOf(PastActivity run) {
     final (:activity, :summary) = run;
-    final isTracked = summary.splits.isNotEmpty;
-    final kilometers = isTracked
-        ? summary.kilometers
-        : (activity.distanceMeters ?? 0) / 1000;
-    final seconds = isTracked
+    final kilometers = kilometersOnMac(run);
+    final seconds = summary.splits.isNotEmpty
         ? summary.movingSeconds
         : activity.duration.inSeconds;
     return MatchedRun(

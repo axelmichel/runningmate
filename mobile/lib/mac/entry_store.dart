@@ -83,6 +83,9 @@ bool _isSameGear(Map<String, dynamic> one, Map<String, dynamic> other) =>
 /// does not know its kind; [changed] the last change in Unix seconds.
 typedef Entry = ({String id, int changed, Map<String, dynamic> value});
 
+/// Something new under an ID of [EntryStore.newId].
+typedef NewEntry = (EntryKind kind, String id, Map<String, dynamic> value);
+
 /// All the Mac has of a kind, and the IDs of what was deleted.
 typedef MacEntries = ({List<Entry> entries, List<String> deleted});
 
@@ -106,16 +109,18 @@ class EntryStore {
 
   /// Changes something as the user says, in one go with the note that the Mac has to be told.
   Future<void> _edit(
-    EntryKind kind,
+    Set<EntryKind> kinds,
     Future<void> Function(Transaction transaction) change,
   ) async => (await _database).transaction((transaction) async {
     await change(transaction);
     final state = await HealthStore.stateOf(transaction);
-    await HealthStore.setState(
-      transaction,
-      _untold(kind),
-      (state[_untold(kind)] ?? 0) + 1,
-    );
+    for (final kind in kinds) {
+      await HealthStore.setState(
+        transaction,
+        _untold(kind),
+        (state[_untold(kind)] ?? 0) + 1,
+      );
+    }
   });
 
   /// The changes the Mac was not told of; 0 for none. To be handed to [setTold].
@@ -157,22 +162,36 @@ class EntryStore {
     'value': jsonEncode(entry.value),
   };
 
-  /// Stores something new and returns its ID.
-  Future<String> add(EntryKind kind, Map<String, dynamic> value) async {
+  static String newId() {
     final random = Random.secure();
-    final id = [
+    return [
       for (var i = 0; i < 16; i++)
         random.nextInt(256).toRadixString(16).padLeft(2, '0'),
     ].join();
-    final changed = HealthStore.seconds(_health.now());
-    await _edit(
-      kind,
-      (transaction) => transaction.insert(
-        'entries',
-        _row(kind, (id: id, changed: changed, value: value)),
-      ),
-    );
+  }
+
+  /// Stores something new and returns its ID.
+  Future<String> add(EntryKind kind, Map<String, dynamic> value) async {
+    final id = newId();
+    await addAll([(kind, id, value)]);
     return id;
+  }
+
+  /// Stores all of it or, if that fails, nothing.
+  Future<void> addAll(List<NewEntry> entries) {
+    final changed = HealthStore.seconds(_health.now());
+    return _edit({for (final (kind, _, _) in entries) kind}, (
+      transaction,
+    ) async {
+      final batch = transaction.batch();
+      for (final (kind, id, value) in entries) {
+        batch.insert(
+          'entries',
+          _row(kind, (id: id, changed: changed, value: value)),
+        );
+      }
+      await batch.commit(noResult: true);
+    });
   }
 
   /// Stores another [value], if the entry is still there. The change is later than the one before,
@@ -184,7 +203,7 @@ class EntryStore {
   ) async {
     final json = jsonEncode(value);
     await _edit(
-      kind,
+      {kind},
       (transaction) => transaction.rawUpdate(
         'UPDATE entries SET changed_s = MAX(?, changed_s + 1), value = ? '
         'WHERE $_isEntry AND value <> ?',
@@ -195,7 +214,7 @@ class EntryStore {
 
   /// Deletes an entry; a plan takes its sessions along.
   Future<void> delete(EntryKind kind, String id) =>
-      _edit(kind, (transaction) async {
+      _edit({kind}, (transaction) async {
         final batch = transaction.batch();
         _delete(batch, kind, id);
         await _deleteSessions(transaction, batch, kind, {id});

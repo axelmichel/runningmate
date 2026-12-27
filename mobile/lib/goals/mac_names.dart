@@ -7,6 +7,7 @@ library;
 
 import 'package:intl/intl.dart';
 
+import '../training/plan.dart';
 import 'goals.dart';
 
 /// Where the name of a goal is from.
@@ -34,8 +35,11 @@ enum Race {
 
   final double kilometers;
 
+  /// So many km a distance may be off to count as one the desktop app has a name for.
+  static const tolerance = 0.05;
+
   static Race? of(double kilometers) => values
-      .where((race) => (race.kilometers - kilometers).abs() < 0.05)
+      .where((race) => (race.kilometers - kilometers).abs() < tolerance)
       .firstOrNull;
 }
 
@@ -49,7 +53,9 @@ GoalNaming goalNaming(Goal goal) {
     }
     // What `matching_goal` in `app/src-tauri/src/db/training.rs` makes for a plan.
     if (goal.perActivity && goal.period == GoalPeriod.open) {
-      if (goal.name == language.race(goal)) return GoalNaming.race;
+      if (goal.name == language.race(goal.target, goal.maxDuration)) {
+        return GoalNaming.race;
+      }
     } else if (!goal.perActivity &&
         goal.period == GoalPeriod.week &&
         goal.repeats) {
@@ -62,12 +68,22 @@ GoalNaming goalNaming(Goal goal) {
 
 /// The name of [goal] as the desktop app makes it up in [language], without which it would not take the
 /// goal.
-String macNameOf(Goal goal, String language) => _MacLanguage.values
-    .firstWhere(
-      (one) => one.locale == language,
-      orElse: () => _MacLanguage.english,
-    )
-    .target(goal);
+String macNameOf(Goal goal, String language) =>
+    _MacLanguage.of(language).target(goal);
+
+/// The name of a training plan as the desktop app makes it up in [language] if none was typed.
+String macPlanName(
+  TrainingTarget target,
+  double? kilometers,
+  num? seconds,
+  String language,
+) => _MacLanguage.of(language).plan(target, kilometers, seconds);
+
+/// Whether the name of [plan] was made up from what it is for, in any language.
+bool isMacPlanName(TrainingPlan plan) => _MacLanguage.values.any(
+  (language) =>
+      plan.name == language.plan(plan.target, plan.kilometers, plan.targetTime),
+);
 
 /// A [value] of a goal with its unit, with the same digits as in the desktop app. The units are the
 /// same in every language, the numbers are written as in [locale].
@@ -103,6 +119,9 @@ enum _MacLanguage {
   german('de', 'de');
 
   const _MacLanguage(this.locale, this._language);
+
+  static _MacLanguage of(String language) =>
+      values.firstWhere((one) => one.locale == language, orElse: () => english);
 
   /// How it writes numbers.
   final String locale;
@@ -148,23 +167,32 @@ enum _MacLanguage {
     ].join(' ');
   }
 
-  String race(Goal goal) {
-    final distance = switch (Race.of(goal.target)) {
+  String plan(TrainingTarget target, double? kilometers, num? seconds) =>
+      switch (target) {
+        TrainingTarget.race => race(kilometers ?? 0, seconds),
+        TrainingTarget.shape => shape,
+        TrainingTarget.fitness => fitness,
+      };
+
+  String race(double kilometers, num? seconds) {
+    final distance = switch (Race.of(kilometers)) {
       Race.half => words['Half marathon']!,
       Race.marathon => words['Marathon']!,
       // The two others it offers have no decimals.
-      null when goal.target == 5 || goal.target == 10 =>
-        '${goal.target.round()} km',
+      null when _isAbout(5, kilometers) || _isAbout(10, kilometers) =>
+        '${kilometers.round()} km',
       null =>
-        '${NumberFormat.decimalPatternDigits(locale: locale, decimalDigits: 1).format(goal.target)} km',
+        '${NumberFormat.decimalPatternDigits(locale: locale, decimalDigits: 1).format(kilometers)} km',
     };
-    final limit = goal.maxDuration;
-    return limit == null
+    return seconds == null
         ? distance
         : words['{{distance}} in {{time}}']!
               .replaceFirst('{{distance}}', distance)
-              .replaceFirst('{{time}}', _time(limit));
+              .replaceFirst('{{time}}', _time(seconds.round()));
   }
+
+  static bool _isAbout(double race, double kilometers) =>
+      (race - kilometers).abs() < Race.tolerance;
 
   /// The number is written without separators.
   String _counted(String key, num count) =>

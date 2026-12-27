@@ -179,6 +179,7 @@ class MacController extends ChangeNotifier {
     profile,
     _healthStore,
     isPaired: () => isPaired,
+    onGoalAdded: goals.load,
     onEdited: () => unawaited(sync()),
   );
 
