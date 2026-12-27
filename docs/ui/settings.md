@@ -87,6 +87,12 @@ converted from, if any) and how much space they take together with the originals
 files waiting for a route, and the **Total size** of the folder. All data stays on this computer. The folder is shared
 with the earlier Python version of RunningMate. See [Sync](sync.md#where-things-are-kept) for what is kept where.
 
+### Daily values from the iPhone
+Shows for how many days the iPhone [sent daily values](sync.md#daily-values) and when it last read them. **Delete daily
+values…** removes all of them from this computer after a question; they stay on the iPhone. As long as sending them is
+turned on there, those of the last seven days and new ones come again with the next sync. To get all of them again, turn it off
+and on.
+
 ### Photo size
 Photos copied into RunningMate (from the Photos library, the photo picker, dropped onto the app or added from disk with
 **Copy into RunningMate**) are scaled down so their longest side fits the chosen size, and saved as JPEG. They are never

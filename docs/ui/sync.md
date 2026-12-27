@@ -9,7 +9,7 @@ On the left you pick the source:
 - **Folder sync**: imports new TCX, GPX and FIT files from a folder.
 - **TCX / GPX / FIT files**: imports files you pick.
 - **iPhone**: exchanges activities, goals, shoes and bikes, and your details with RunningMate on your iPhone, in both directions,
-  and shows your segments there.
+  shows your segments there, and gets your daily values if you allow that.
 
 Strava and other services aren't supported yet; RunningMate on the iPhone can upload to Strava.
 
@@ -54,7 +54,8 @@ and iOS may ask whether RunningMate may find devices in the local network.
 The iPhone starts every exchange: when its app is opened, and with **Sync now** there.
 
 The paired iPhone is listed with the date it was paired. **Disconnect** locks it out at once; activities,
-goals, shoes, bikes and details exchanged before stay on both, and the iPhone keeps the segments as of the last sync. Only one iPhone can be paired at a time. The connection is encrypted, and the
+goals, shoes, bikes and details exchanged before stay on both, and the iPhone keeps the segments as of the last sync.
+[Daily values](#daily-values) can be deleted with it. Only one iPhone can be paired at a time. The connection is encrypted, and the
 keys are kept in the system keychain. **Disconnect** on the iPhone only ends it there: disconnect it on the Mac, too,
 before you pair again.
 
@@ -76,6 +77,20 @@ before you pair again.
 - Your [shoes and bikes](user-settings.md#on-the-iphone) are synced in both directions, too, and which of them you
   used for an activity.
 - Your [segments](segments.md#on-the-iphone) go from the Mac to the iPhone.
+- Your daily values go from the iPhone to the Mac, but only with your consent.
+
+### Daily values
+RunningMate on the iPhone asks right after pairing whether it may send your daily values: steps per day and hour, sleep,
+resting heart rate, HRV, weight and VO2max. **Send daily values to the Mac** under **Connections** on the iPhone turns that on
+and off at any time; it is off until you say yes. The first time the last year is sent, or everything since the
+start of your oldest goal for steps if that is longer ago, and with every further sync the last seven days and whatever is
+missing or changed before them. The Mac uses them for your [goals for steps](goals.md).
+
+They stay in the `RunningData` folder on this computer. They aren't sent to any service, nor given to the AI model.
+
+When you turn the switch off, the iPhone asks whether the values on the Mac are to be deleted; if the Mac isn't within reach,
+that is done with the next sync. On the Mac you delete them under [Settings > Storage](settings.md#daily-values-from-the-iphone).
+**Disconnect** in the Sync dialog asks, too, if there are any.
 
 ## Limiting the period
 Folder sync, Garmin Connect and TCX / GPX / FIT files have optional **From** and **To** dates. With dates set, only activities in that period are imported;
@@ -135,7 +150,7 @@ Everything lives in the `RunningData` folder in your home directory:
 
 | Path | What it holds |
 |---|---|
-| `running_data.db` | The database with all activities and computed values. |
+| `running_data.db` | The database with all activities and computed values, and the daily values from the iPhone. |
 | `imports/` | One archive per activity, `{name}.tcx.tar.gz`, holding the TCX file. A GPX or FIT file is converted to TCX for this; the original is kept in the same archive. |
 | `imports/{name}.orig.tcx.tar.gz` | The original file of an activity you fixed in the detail window, kept so you can reset to it. |
 | `imports/pending/` | Files waiting for a route. |

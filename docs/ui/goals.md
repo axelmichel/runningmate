@@ -10,7 +10,9 @@ Open the **Goals** page from the sidebar or with ⇧⌘O and click **New goal**.
 - **Sport**: all activities, or only runs, rides or walks. Steps have no sport.
 - **Goal for**: **Distance** (km), **Time** (hours, the elapsed time of the activities), **Elevation** (m climbed),
   the number of **Activities**, or **Steps**. Steps are those of a day, a week or a month, and always a total. They come
-  from Apple Health, so progress is only shown [on the iPhone](#on-the-iphone); here the goal says **State on the iPhone**.
+  from Apple Health: once the iPhone [sends your daily values](sync.md#daily-values), the goal shows its progress as of the
+  last sync, with the date. Without them, or if it began after that, it says **State on the iPhone**. If days are
+  missing here, for example after you deleted them on the Mac, only the periods after the last missing day count.
 - **Target**: the amount to reach, above zero.
 - **Counted**: **All activities together** adds them up over the period; **In one activity** needs a single activity
   to reach the target (the longest one, for a time). A number of activities is always a total.
@@ -92,7 +94,7 @@ belong to a day and not to an activity.
 
 With a paired Mac both show the same: the iPhone takes the numbers of the activities from the Mac, so a new activity counts
 once it was synced. Without one, or as long as the Mac hasn't counted yet, the iPhone counts its own activities. Steps always
-come from the iPhone.
+come from the iPhone; the Mac shows the state of the last sync if it gets your [daily values](sync.md#daily-values).
 
 Goals are synced in both directions with every exchange, and a change on the iPhone right away if the Mac is within reach:
 the last change wins, and a goal deleted on one device is deleted on the other, even if it was changed there afterwards. A

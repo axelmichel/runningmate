@@ -4,6 +4,7 @@
 - Date: 2026-12-25
 - Decision basis: O4 (direct connection in the local Wi-Fi with a short code, as in screen 08)
 - Extended by [ADR-0015](0015-sync-in-both-directions.md): goals and gear in both directions, segments from the Mac, then training
+- Extended by [ADR-0016](0016-daily-values-from-the-iphone.md): daily values to the Mac, if the user agrees
 
 ## Context
 
@@ -118,5 +119,5 @@ empty. Then, without a Mac, or if the Mac answers `404` as it doesn't know this 
 ## Open
 
 ADR-0001 to ADR-0008 are on the branch `fix/ai-coach`, which wasn't available when this was written. The number, the
-folder and the agreement with ADR-0001 have to be checked when the branches come together. Migrations 68 and 69 also
-have to be checked against that branch, which uses number 67 for something else.
+folder and the agreement with ADR-0001 have to be checked when the branches come together. That branch uses number 67
+of the migrations for something else; [ADR-0016](0016-daily-values-from-the-iphone.md) says how that is resolved.

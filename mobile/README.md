@@ -79,7 +79,8 @@ with RunningMate on the Mac, and shows in English, French or German:
 - the **Trends**, from any value and with **Show trend** in the month: the average of the last 7 days
   for each day, of the last 14 for weight and VO2max, over 1 to 12 months, above the kilometres run and
   walked per week,
-- the **Connections**: the [paired Mac](#with-the-mac) with the last sync, then
+- the **Connections**: the [paired Mac](#with-the-mac) with the last sync and the switch for the
+  [daily values](#daily-values-on-the-mac), then
   **Apple Health**, which is connected from the start, and the [providers](#providers) you signed in to, and
   under **Add** the others. Tapping a provider shows what is transferred with it. **Choose** for
   TCX and GPX files is there as designed but does nothing yet. Apple Health has a tick once something from it was read. Its row
@@ -124,7 +125,8 @@ until there is another one. If the iPhone is locked while the app reads, it goes
 shown again. After any other failed read a message says why; pull down to try again.
 
 It asks for birthday and sex only when you let it [fill in the settings](#settings) from Apple Health.
-It only asks for read access. It sends activities and details to the Mac you pair, and activities to a
+It only asks for read access. It sends activities and details to the Mac you pair, your daily values only if you [allow that](#daily-values-on-the-mac),
+and activities to a
 [provider](#providers) only if you turn on **Export** there. If you allow the
 [map](#map), its provider sees which area you look at. If nothing
 shows up or a kind is missing, allow the access in the Health app: profile picture > Privacy > Apps >
@@ -342,6 +344,20 @@ screen of an activity lists what it passed, with a trophy for the first three pl
 - After disconnecting they stay as of the last sync, with its date. If RunningMate on the Mac is too old to hand them over,
   nothing changes here.
 
+### Daily values on the Mac
+**Send daily values to the Mac** under **Connections** is off until you turn it on, and the app asks once after pairing
+([ADR-0016](../docs/adr/0016-daily-values-from-the-iphone.md)). Then steps in total and per hour, sleep, resting heart rate,
+HRV, weight and VO2max go to the paired Mac at the end of each sync, with the numbers shown here.
+
+- The first time it is the last year, or all days since the start of the oldest goal for steps if that is earlier, so that
+  the Mac counts the same. The newest days go first. After that it is the last seven days, those that are missing
+  and those whose values changed, such as one that arrived late.
+- Turned off, nothing more is sent. A question offers to delete what the Mac has. If it is not within reach, that is done
+  with the next sync, and the switch says so until then.
+- If RunningMate on the Mac is too old, the switch says so. They are sent once it is updated.
+- Nothing comes back from the Mac: what is shown here is always from Apple Health.
+- Disconnecting turns it off. What the Mac has stays there, and can be deleted in its settings.
+
 **Disconnect** keeps the activities, details and goals on both. The iPhone cannot tell the Mac, so before
 pairing again it has to be disconnected there, too. If it is disconnected on the Mac, the app says so
 at the next sync.
@@ -417,7 +433,7 @@ Local Network.
 - `lib/mac/mac_sync.dart`: one exchange with the Mac. `mac_store.dart`: what it keeps in the database;
   `tcx.dart`: writes and reads TCX files. `details_match.dart`: one match of the details.
   `entry_store.dart`: what is kept on both, such as goals, by one rule for every kind, and `entry_sync.dart` one
-  exchange of it.
+  exchange of it. `daily_sync.dart`: which daily values are sent, and `daily_store.dart` which were, and whether they may be.
   `mac_controller.dart`: the paired Mac, and how the last exchange and match went.
 - `lib/segments/segment_store.dart`: the segments of the Mac in the database, as of the last sync. `segment.dart`: what a
   segment and a pass are, `segments_controller.dart`: which passes belong to an activity. `lib/map/route_passes.dart` puts
