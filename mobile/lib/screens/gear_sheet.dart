@@ -9,6 +9,7 @@ import '../theme/theme.dart';
 import '../widgets/app_card.dart';
 import '../widgets/app_sheet.dart';
 import '../widgets/app_switch.dart';
+import '../widgets/app_text_field.dart';
 import '../widgets/name_and_detail.dart';
 import 'delete_sheet.dart';
 import 'settings_parts.dart';
@@ -85,11 +86,6 @@ class _GearSheetState extends State<GearSheet> {
     if (isSure && mounted) _close(() => widget.gear.delete(gear));
   }
 
-  static OutlineInputBorder _border(Color color) => OutlineInputBorder(
-    borderRadius: BorderRadius.circular(AppRadius.row),
-    borderSide: BorderSide(color: color),
-  );
-
   @override
   Widget build(BuildContext context) {
     final texts = Texts.of(context);
@@ -112,28 +108,12 @@ class _GearSheetState extends State<GearSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 14,
         children: [
-          Row(
-            spacing: 12,
-            children: [
-              Expanded(
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    before == null
-                        ? texts.newGear(widget.kind)
-                        : texts.editGear(widget.kind),
-                    style: theme.textTheme.titleMedium!.copyWith(
-                      fontSize: 20,
-                      height: 1.3,
-                    ),
-                  ),
-                ),
-              ),
-              SheetCloseButton(
-                tooltip: texts.closeUnchanged,
-                onPressed: _close,
-              ),
-            ],
+          SheetHeader(
+            before == null
+                ? texts.newGear(widget.kind)
+                : texts.editGear(widget.kind),
+            closeLabel: texts.closeUnchanged,
+            onClose: _close,
           ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -143,31 +123,11 @@ class _GearSheetState extends State<GearSheet> {
               ExcludeSemantics(
                 child: Text(texts.gearName, style: theme.textTheme.bodySmall),
               ),
-              Semantics(
+              AppTextField(
                 label: texts.gearName,
-                child: TextField(
-                  controller: _name,
-                  onChanged: (_) => setState(() {}),
-                  textCapitalization: TextCapitalization.sentences,
-                  textInputAction: TextInputAction.done,
-                  style: theme.textTheme.bodyMedium!.copyWith(
-                    color: colors.text,
-                  ),
-                  decoration: InputDecoration(
-                    hintText: texts.gearNameHint(widget.kind),
-                    hintStyle: theme.textTheme.bodyMedium!.copyWith(
-                      color: colors.textMuted,
-                    ),
-                    filled: true,
-                    fillColor: colors.card,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 15,
-                    ),
-                    enabledBorder: _border(colors.border),
-                    focusedBorder: _border(colors.primary),
-                  ),
-                ),
+                controller: _name,
+                hint: texts.gearNameHint(widget.kind),
+                onChanged: (_) => setState(() {}),
               ),
             ],
           ),

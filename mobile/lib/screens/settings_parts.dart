@@ -353,3 +353,65 @@ final largeButton = FilledButton.styleFrom(
     borderRadius: BorderRadius.circular(AppRadius.row),
   ),
 );
+
+/// What a screen is for and the other thing to do, side by side at its end. Without a function they are
+/// off.
+class TwoButtons extends StatelessWidget {
+  const TwoButtons({
+    super.key,
+    required this.other,
+    required this.onOther,
+    required this.main,
+    required this.onMain,
+  });
+
+  final String other;
+  final VoidCallback? onOther;
+  final String main;
+  final VoidCallback? onMain;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).extension<AppColors>()!;
+    return Row(
+      spacing: AppSpacing.betweenRows,
+      children: [
+        ConstrainedBox(
+          // With very large letters it leaves room for the other one.
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.sizeOf(context).width * 0.42,
+          ),
+          child: Opacity(
+            opacity: onOther == null ? 0.45 : 1,
+            child: OutlinedButton(
+              onPressed: onOther,
+              style: largeButton.copyWith(
+                backgroundColor: WidgetStatePropertyAll(colors.card),
+                foregroundColor: WidgetStatePropertyAll(colors.text),
+                side: WidgetStatePropertyAll(BorderSide(color: colors.border)),
+              ),
+              child: Text(
+                other,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.w500),
+              ),
+            ),
+          ),
+        ),
+        Expanded(
+          child: Opacity(
+            opacity: onMain == null ? 0.45 : 1,
+            child: FilledButton(
+              onPressed: onMain,
+              style: largeButton.copyWith(
+                backgroundColor: WidgetStatePropertyAll(colors.primary),
+                foregroundColor: WidgetStatePropertyAll(colors.onPrimary),
+              ),
+              child: Text(main, textAlign: TextAlign.center),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

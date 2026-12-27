@@ -77,26 +77,10 @@ class _DaySheetState extends State<DaySheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 16,
         children: [
-          Row(
-            spacing: 12,
-            children: [
-              Expanded(
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    widget.title,
-                    style: theme.textTheme.titleMedium!.copyWith(
-                      fontSize: 20,
-                      height: 1.3,
-                    ),
-                  ),
-                ),
-              ),
-              SheetCloseButton(
-                tooltip: texts.closeUnchanged,
-                onPressed: _close,
-              ),
-            ],
+          SheetHeader(
+            widget.title,
+            closeLabel: texts.closeUnchanged,
+            onClose: _close,
           ),
           SizedBox(
             height: 216,

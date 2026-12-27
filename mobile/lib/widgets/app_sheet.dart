@@ -22,6 +22,38 @@ Future<T?> showAppSheet<T>(
   builder: builder,
 );
 
+/// What a sheet is for, with the button that closes it.
+class SheetHeader extends StatelessWidget {
+  const SheetHeader(
+    this.title, {
+    super.key,
+    required this.closeLabel,
+    required this.onClose,
+  });
+
+  final String title;
+  final String closeLabel;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    spacing: 12,
+    children: [
+      Expanded(
+        child: Semantics(
+          header: true,
+          child: Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium!
+                .copyWith(fontSize: 20, height: 1.3),
+          ),
+        ),
+      ),
+      SheetCloseButton(tooltip: closeLabel, onPressed: onClose),
+    ],
+  );
+}
+
 /// Closes a sheet, at the right of its header.
 class SheetCloseButton extends StatelessWidget {
   const SheetCloseButton({

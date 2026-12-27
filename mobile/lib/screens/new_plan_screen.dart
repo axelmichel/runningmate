@@ -5,7 +5,6 @@ import 'package:flutter/material.dart' hide Baseline;
 import '../mac/mac_controller.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
-import '../theme/theme.dart';
 import '../training/baseline.dart';
 import '../training/baseline_reader.dart';
 import '../training/generator.dart';
@@ -131,12 +130,13 @@ class _NewPlanScreenState extends State<NewPlanScreen> {
       key: ValueKey(_step),
       title: texts.newPlan,
       subtitle: texts.stepOf(_step.index, _Step.values.length),
-      bottom: _Buttons(
-        onBack: _step == _Step.target || _isStoring
+      bottom: TwoButtons(
+        other: texts.back,
+        onOther: _step == _Step.target || _isStoring
             ? null
             : () => _go(_Step.values[_step.index - 1]),
-        next: _step == _Step.preview ? texts.createThisPlan : texts.next,
-        onNext: onNext,
+        main: _step == _Step.preview ? texts.createThisPlan : texts.next,
+        onMain: onNext,
       ),
       children: [
         ExcludeSemantics(
@@ -302,64 +302,6 @@ class _NewPlanScreenState extends State<NewPlanScreen> {
       onChanged: (hasGoal) => setState(() => _draft.hasGoal = hasGoal),
     ),
   ];
-}
-
-/// Back and on, side by side at the end of the screen.
-class _Buttons extends StatelessWidget {
-  const _Buttons({
-    required this.onBack,
-    required this.next,
-    required this.onNext,
-  });
-
-  final VoidCallback? onBack;
-  final String next;
-  final VoidCallback? onNext;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).extension<AppColors>()!;
-    return Row(
-      spacing: AppSpacing.betweenRows,
-      children: [
-        ConstrainedBox(
-          // With very large letters it leaves room for the other one.
-          constraints: BoxConstraints(
-            maxWidth: MediaQuery.sizeOf(context).width * 0.42,
-          ),
-          child: Opacity(
-            opacity: onBack == null ? 0.45 : 1,
-            child: OutlinedButton(
-              onPressed: onBack,
-              style: largeButton.copyWith(
-                backgroundColor: WidgetStatePropertyAll(colors.card),
-                foregroundColor: WidgetStatePropertyAll(colors.text),
-                side: WidgetStatePropertyAll(BorderSide(color: colors.border)),
-              ),
-              child: Text(
-                Texts.of(context).back,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontWeight: FontWeight.w500),
-              ),
-            ),
-          ),
-        ),
-        Expanded(
-          child: Opacity(
-            opacity: onNext == null ? 0.45 : 1,
-            child: FilledButton(
-              onPressed: onNext,
-              style: largeButton.copyWith(
-                backgroundColor: WidgetStatePropertyAll(colors.primary),
-                foregroundColor: WidgetStatePropertyAll(colors.onPrimary),
-              ),
-              child: Text(next, textAlign: TextAlign.center),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 /// The days of the week, of which any can be on.
