@@ -48,8 +48,11 @@ A **pause** is any gap of more than **10 seconds** between two consecutive track
 writing trackpoints while you stand still, which leaves such gaps. The activity's pause time is the sum of all of them.
 Standing still while the device keeps recording every second is not a pause.
 
-**Moving time** is the duration minus the pause time. It isn't shown on the activity itself, but the cardio fitness
-estimate (see [Fitness and form](fitness.md)) and the training plan use it.
+**Moving time** is the duration minus the pause time. The [start page](../ui/dashboard.md#how-activities-are-counted)
+shows it for each activity and adds it up, as the iPhone app does. The cardio fitness estimate (see
+[Fitness and form](fitness.md)) and the training plan use it, too. The detail window shows the duration and the pause
+time instead. If the pause time isn't shorter than the duration, for example after you shortened the duration by hand,
+the start page shows the duration.
 
 ## Distance
 The distance adds up the straight lines between consecutive trackpoints. For the activity's total the positions are

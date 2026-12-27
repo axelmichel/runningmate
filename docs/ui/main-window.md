@@ -13,6 +13,7 @@ The entries are named and ordered as in the iPhone app. Hover one to see its sho
 |---|---|---|
 | **Activities** | ⇧⌘D | The start page, see [Start page](dashboard.md) |
 | **All**, **Runs**, **Rides**, **Walks** (small, below **Activities**) | | The list of all activities or those of one sport (below) |
+| **Dashboard** (small, below **Activities**) | | The [former start page](dashboard.md#the-former-start-page) |
 | **Daily values** | ⇧⌘V | See [Daily values](#daily-values) |
 | **Connections** | ⌘O | Imports activities from files, a folder, Garmin Connect or the iPhone, see [Connections](sync.md) |
 | **Goals** | ⇧⌘O | See [Goals](goals.md) |
@@ -57,7 +58,7 @@ The iPhone can send your steps, sleep, resting heart rate, HRV, weight and VO2ma
 
 ## Activities
 **All**, **Runs**, **Rides** and **Walks** show the activities of that sport. Switching sport keeps a search or filter,
-but goes back to the first page and to sorting by date.
+but goes back to the first page and to sorting by date. **List** on the [start page](dashboard.md) opens them, too.
 
 ### Info cards and training calendar
 At the top, four cards add up the activities shown: **Activities**, **Distance**, **Duration** and **Elevation**.

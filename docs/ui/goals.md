@@ -40,19 +40,17 @@ Each goal has one of these states:
 - **Ended**: a repeating goal past its end date.
 
 ## Progress on the start page
-The start page shows chips, one per goal that is upcoming, active or reached; missed and ended goals are left
-out. A chip shows the current period's progress against the target with a bar, and below it what is left to do and
-the days left, "Starts …" for an upcoming goal or "Reached …" once done. A goal in one activity shows **Best so far**
-until it is reached. From two periods reached in a row on, the chip adds the streak, for example "3 in a row".
+The [start page](dashboard.md#goals) shows goals in two cards:
 
-A goal for a distance in one activity (for example 10 km, or 10 km in under 50 minutes) shows instead how often it was
-reached, large, and below it **Best time**: the fastest of those activities scaled to the goal's distance. A 12 km run
-in 57:36 counts as 48:00 for a 10 km goal. Before the first hit it says **Not reached yet**.
+- With a star, the goals reached in the month, week or day shown, each in the view of its own period.
+- **Open goals**, in the current month and week: the goals that are running and not reached yet, with a bar, what is done
+  of the target and the days left. A goal in one activity shows the best so far, or **Not reached yet** before the first
+  activity that counts.
 
-Click a chip to open the Goals page. Without any goal, there is a **Set a goal** button.
+With a sport chosen at the top right, only the goals set for that sport show. **Show all** opens the Goals page. Without
+any goal, there is a **Set a goal** button.
 
-When you move the start page back in time (the arrows and date field at the top left, four weeks a step), the chips
-show the goals as they stood on that day: later activities don't count yet.
+A month or week further back shows the goals as they stood at its end: later activities don't count yet.
 
 ## The Goals page
 ![Goals page](../images/screens/goals_01.png)
@@ -104,7 +102,7 @@ restore them. A goal of a kind only a newer version on the iPhone knows is kept,
 updated.
 
 ## Stars
-An activity that hit a goal shows a star, in the feed of the start page and in the activity panel, with the number of goals
+An activity that hit a goal shows a star, on its card on the start page and in the activity panel, with the number of goals
 when it hit several. Hover it to see which goals it hit.
 
 - For a goal in one activity, every activity that reaches it gets a star.

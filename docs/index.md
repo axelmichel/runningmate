@@ -35,7 +35,7 @@ All data stays on your computer in the `RunningData` folder in your home directo
 Activities come in through [**Connections**](ui/sync.md): TCX, GPX and FIT files, a watched folder (e.g. an iCloud export) or Garmin Connect, which also works in the other direction.
 
 ## What's in the app
-- [Start page](ui/dashboard.md): latest photos, the last four weeks, goals, the training week, volume and an activity feed.
+- [Start page](ui/dashboard.md): your activities by month, week and day, with goals, training, photos and personal records.
 - [Activities](ui/main-window.md): lists per sport with search, filters and a panel with the key figures.
 - [Detail view](ui/detail-window.md): maps, charts, splits, zones, training effect, an AI summary, a social-share image and
   editors to fix GPS, heart rate and steps.

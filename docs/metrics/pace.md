@@ -15,8 +15,8 @@ The **duration** of an activity is the elapsed time from the first to the last t
 when you stop. The **Pause** value on the detail view is the sum of those gaps. Waiting at a traffic light with the
 device still recording every second is not a pause.
 
-**Moving time** (duration minus pauses) is used for the cardio fitness estimate and the training plan, but not shown
-for the activity itself.
+**Moving time** (duration minus pauses) is used for the cardio fitness estimate, the training plan and the times on
+the [start page](../ui/dashboard.md#how-activities-are-counted). The detail view shows the duration and the pause.
 
 ## Pace per point
 Every trackpoint gets a pace from the distance and the time to the point before it. Points with a pace outside the

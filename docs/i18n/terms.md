@@ -73,6 +73,10 @@ and of the desktop app says it alike. English and German come from the desktop a
 | Year | Année | Jahr |
 | Period | Période | Zeitraum |
 | Reached | Atteint | Erreicht |
+| Open goals | Objectifs en cours | Offene Ziele |
+| New (added since the last opening) | Nouveau | Neu |
+| Active days | Jours actifs | Aktive Tage |
+| Running, cycling, walking (the sports) | Course, Vélo, Marche | Laufen, Radfahren, Gehen |
 | Missed | Manqué | Verpasst |
 | Ended | Terminé | Beendet |
 | In a row | D’affilée | In Folge |
@@ -114,6 +118,7 @@ and of the desktop app says it alike. English and German come from the desktop a
 | English | French | German |
 |---|---|---|
 | Plan (group of pages) | Planifier | Planen |
+| Dashboard (the former start page) | Tableau de bord | Dashboard |
 | Analyse (group of pages) | Analyser | Auswerten |
 | Heatmap | Carte de chaleur | Heatmap |
 | Gallery | Galerie | Galerie |

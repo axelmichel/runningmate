@@ -21,8 +21,8 @@ The documentation can be found [here](https://axelmichel.github.io/runningmate).
   or HealthFit) or **Garmin Connect**. Garmin works both ways: new Garmin activities are imported,
   activities recorded elsewhere can be uploaded. Duplicates are recognised; files without GPS wait
   for their route to be drawn.
-- A **start page** with your latest photos, the last four weeks, goals, the training week, a volume
-  chart, an activity feed and personal records; it can look back in time.
+- A **start page** with your activities by month, week and day, with goals, training, photos and
+  personal records; what was added since you last opened the app is marked as new.
 - Activity lists per sport with search (by title, comment, place or distance like `>21` or `10km`),
   filters and a heatmap of training time over the last year; a panel with the key figures, whose
   boxes you choose per sport. Places are named from OpenStreetMap (can be switched off).

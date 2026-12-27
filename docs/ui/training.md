@@ -118,16 +118,16 @@ run. It isn't available once a plan is finished.
 From the plan's buttons you can also **Rename**, **Archive** (**Restore**) or delete a plan. Deleting removes the plan
 and its sessions; your runs and a matching goal stay.
 
-The start page shows the sessions of this week and next week below the goals; click one to open the Training
-page. In the four-week calendar, days with a session get a ring: dashed in the session's colour while ahead, in the
-colour of how it went once done or past. Both move with the start page's date arrows.
+The [start page](dashboard.md#training) shows the sessions of this week, or those of the week or day you look at; **Show
+plan** opens the Training page. In its calendar, days with a session ahead have a dashed ring, and a sign tells how a session
+went once it is done or past.
 
 ## Matching runs to sessions
 Every run is matched to a session automatically: a run on the session's day first, otherwise one on the day before or
 after that no other session took; between two runs, the one closer to the planned distance. In the session window,
 under **Run**, you can link another run from the three days either side by hand, choose **No run for this session**,
-or go back with **Match automatically**. An activity that did a session shows a small calendar mark in the feed of the
-start page and the activity panel, in the colour of how it went; hover it for the plan, the kind of session and the result.
+or go back with **Match automatically**. An activity that did a session shows how it went, as a sign on the
+start page and as a small coloured calendar mark in the activity panel; hover it for the plan, the kind of session and the result.
 
 Each session gets a verdict:
 
