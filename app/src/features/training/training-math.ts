@@ -133,16 +133,20 @@ export function structureLabel(structure: Structure): string {
   return structure.reps > 1 ? `${structure.reps} × ${each}` : each;
 }
 
-/** What a session asks for: "8 km · 5:10–5:40 /km" or "9 km · 5 × 1 km @ 3:50–3:56 /km". */
-export function sessionDetail(session: Pick<TrainingSession, "distance" | "pace" | "structure">) {
-  const km = `${formatNumber(session.distance, session.distance % 1 === 0 ? 0 : 1)} km`;
-  const pace = session.pace ? paceRangeLabel(session.pace) : null;
-  if (session.structure) {
-    const work = structureLabel(session.structure);
-    return [km, pace ? `${work} @ ${pace}` : work].join(" · ");
-  }
-  return pace ? `${km} · ${pace}` : km;
+export const sessionDistance = ({ distance }: Pick<TrainingSession, "distance">) =>
+  `${formatNumber(distance, distance % 1 === 0 ? 0 : 1)} km`;
+
+/** How a session is run: "5:10–5:40 /km" or "5 × 1 km @ 3:50–3:56 /km", `null` if that is open. */
+export function sessionWork({ pace, structure }: Pick<TrainingSession, "pace" | "structure">) {
+  const range = pace && paceRangeLabel(pace);
+  if (!structure) return range;
+  const work = structureLabel(structure);
+  return range ? `${work} @ ${range}` : work;
 }
+
+/** What a session asks for: "8 km · 5:10–5:40 /km" or "9 km · 5 × 1 km @ 3:50–3:56 /km". */
+export const sessionDetail = (session: Pick<TrainingSession, "distance" | "pace" | "structure">) =>
+  [sessionDistance(session), sessionWork(session)].filter(Boolean).join(" · ");
 
 /** What the plan aims for: "10 km in 0:45:00", "Half marathon", "Get in shape". */
 export function targetLabel(plan: Pick<TrainingPlan, "target" | "distance" | "targetTime">) {

@@ -90,6 +90,21 @@
   --sport-running: #e13342;
   --sport-cycling: #7c4ddb;
   --sport-walking: #e8802f;
+  /* Behind the icon of a sport. */
+  --tile-running: #fce9eb;
+  --tile-cycling: #f0eafb;
+  --tile-walking: #fdf0e6;
+  /* Activities added since the app was last opened, as on the iPhone. */
+  --new-label: #ad1759;
+  --on-new-label: #ffffff;
+  --new-dot: #e13342;
+  /* How a training session went, as on the iPhone. */
+  --verdict-done: #05966a;
+  --verdict-partial: #b4530a;
+  --verdict-harder: #c2410d;
+  --verdict-easier: #0284c8;
+  --verdict-none: #737373;
+  --on-verdict: #ffffff;
   /* Compare page (features/compare): one colour per activity slot, in this order. Checked as a
      set (colour-blind separation of neighbours) against the light surface; the bars and lines
      always come with a legend naming the activity. */
@@ -118,6 +133,17 @@
 }
 
 .dark {
+  --tile-running: #35191c;
+  --tile-cycling: #271d38;
+  --tile-walking: #302217;
+  --new-label: #f6b48f;
+  --on-new-label: #35193e;
+  --verdict-done: #34d39a;
+  --verdict-partial: #fbbf25;
+  --verdict-harder: #fb923d;
+  --verdict-easier: #38bdf9;
+  --verdict-none: #a1a1a1;
+  --on-verdict: #171717;
   --page: var(--background);
   --success: #34d39a;
   --background: oklch(0.145 0 0);
