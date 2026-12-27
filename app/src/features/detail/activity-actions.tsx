@@ -12,12 +12,14 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Card } from "@/components/ui/card";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { invalidateGoals } from "@/features/goals/goal-math";
 import { invalidateSegments } from "@/features/segments/segment-math";
 import { invalidateTraining } from "@/features/training/training-math";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 /** What the menu of an activity does, in the list and in the activity itself. */
 function useActivityActions(onDeleted?: (id: number) => void) {
@@ -73,25 +75,72 @@ function useActivityActions(onDeleted?: (id: number) => void) {
   return { remove, reimport, uploadGarmin };
 }
 
-/** Entries of the menu of an activity; deleting asks first, in a [`DeleteActivityDialog`]. */
-export function ActivityMenuItems({ id, onDelete }: { id: number; onDelete: () => void }) {
+/** What can be done with an activity as a whole; deleting asks first, in the page's dialog. */
+function useActions(id: number, onDelete: () => void) {
   const { reimport, uploadGarmin } = useActivityActions();
+  return {
+    changes: [
+      {
+        label: t("Re-import from TCX"),
+        icon: RotateCcw,
+        isBusy: reimport.isPending,
+        onSelect: () => reimport.mutate(id),
+      },
+      {
+        label: t("Upload to Garmin Connect"),
+        icon: Upload,
+        isBusy: uploadGarmin.isPending,
+        onSelect: () => uploadGarmin.mutate(id),
+      },
+    ],
+    remove: { label: t("Delete…"), icon: Trash2, onSelect: onDelete },
+  };
+}
+
+type ActionsProps = {
+  id: number;
+  /** Opens a [`DeleteActivityDialog`]. */
+  onDelete: () => void;
+};
+
+/** Entries of the menu of an activity. */
+export function ActivityMenuItems({ id, onDelete }: ActionsProps) {
+  const { changes, remove } = useActions(id, onDelete);
   return (
     <>
-      <DropdownMenuItem onSelect={() => reimport.mutate(id)}>
-        <RotateCcw />
-        {t("Re-import from TCX")}
-      </DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => uploadGarmin.mutate(id)}>
-        <Upload />
-        {t("Upload to Garmin Connect")}
-      </DropdownMenuItem>
+      {changes.map(({ label, icon: Icon, onSelect }) => (
+        <DropdownMenuItem key={label} onSelect={onSelect}>
+          <Icon />
+          {label}
+        </DropdownMenuItem>
+      ))}
       <DropdownMenuSeparator />
-      <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-        <Trash2 />
-        {t("Delete…")}
+      <DropdownMenuItem variant="destructive" onSelect={remove.onSelect}>
+        <remove.icon />
+        {remove.label}
       </DropdownMenuItem>
     </>
+  );
+}
+
+/** The same as the menu, on the page. */
+export function ActivityActionsCard({ id, onDelete }: ActionsProps) {
+  const { changes, remove } = useActions(id, onDelete);
+  const row =
+    "flex min-h-14 w-full items-center gap-3 text-left text-[15px] font-medium outline-none not-last:border-b hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 [&_svg]:size-4";
+  return (
+    <Card className="gap-0 rounded-[18px] px-4 py-0">
+      {changes.map(({ label, icon: Icon, isBusy, onSelect }) => (
+        <button key={label} type="button" className={row} disabled={isBusy} onClick={onSelect}>
+          <Icon />
+          {label}
+        </button>
+      ))}
+      <button type="button" className={cn(row, "text-destructive")} onClick={remove.onSelect}>
+        <remove.icon />
+        {remove.label}
+      </button>
+    </Card>
   );
 }
 

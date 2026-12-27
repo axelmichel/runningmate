@@ -152,7 +152,7 @@ export function MediaGallery({
   children,
 }: {
   activityId: number;
-  /** As a card, with small pictures and the ways to add some behind one button. */
+  /** With a note, and the ways to add some behind one button. */
   isOverview?: boolean;
   /** Below the pictures. */
   children?: ReactNode;
@@ -287,10 +287,16 @@ export function MediaGallery({
     </SectionHead>
   ) : (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <span className="text-sm font-medium">{t("Photos and videos")}</span>
-      <div className="flex gap-2">
+      <h2 className="text-[17px] leading-6 font-semibold">{t("Photos and videos")}</h2>
+      <div className="flex flex-wrap gap-2">
         {ways.map(({ label, icon: Icon, onSelect }) => (
-          <Button key={label} variant="outline" size="sm" disabled={busy} onClick={onSelect}>
+          <Button
+            key={label}
+            variant="outline"
+            className="h-10 rounded-[13px] px-3 font-semibold"
+            disabled={busy}
+            onClick={onSelect}
+          >
             <Icon />
             {label}
           </Button>
@@ -303,8 +309,7 @@ export function MediaGallery({
     <div
       ref={area}
       className={cn(
-        "grid gap-2 transition-colors",
-        isOverview ? "gap-3 rounded-[18px] border bg-card px-4 pt-3.5 pb-4" : "rounded-lg p-1",
+        "grid gap-3 rounded-[18px] border bg-card px-4 pt-3.5 pb-4 transition-colors",
         dropping && "bg-primary/10 ring-2 ring-primary ring-inset",
       )}
     >
@@ -314,7 +319,7 @@ export function MediaGallery({
           {t("No photos or videos yet. Add some, or drop them here.")}
         </p>
       ) : (
-        <div className={cn("grid gap-2", isOverview ? "grid-cols-5" : "grid-cols-3")}>
+        <div className="grid grid-cols-5 gap-2">
           {media.map((m) => (
             <Thumbnail
               key={m.id}

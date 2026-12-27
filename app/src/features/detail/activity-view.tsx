@@ -59,6 +59,7 @@ function Content({
   tab,
   onTabChange,
   openTab,
+  onDelete,
 }: {
   activity: ActivityDetail;
   dataDir?: string;
@@ -67,6 +68,7 @@ function Content({
   onTabChange: (tab: Tab) => void;
   /** Asks first when there are unsaved edits. */
   openTab: (tab: Tab) => void;
+  onDelete: () => void;
 }) {
   const { id, viewMode: view } = activity;
   switch (tab) {
@@ -83,7 +85,9 @@ function Content({
     case "share":
       return <ShareTab activity={activity} />;
     case "edit":
-      return <EditTab activity={activity} onSaved={() => onTabChange("overview")} />;
+      return (
+        <EditTab activity={activity} onClose={() => onTabChange("overview")} onDelete={onDelete} />
+      );
     case "fix":
       return <FixTab activityId={id} view={view} />;
   }
@@ -197,6 +201,7 @@ export function ActivityView({
                 tab={current}
                 onTabChange={onTabChange}
                 openTab={openTab}
+                onDelete={() => setDeleting(activity)}
               />
             ) : (
               <Skeleton className="size-full" />

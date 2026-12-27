@@ -192,7 +192,7 @@ describe("an open activity", () => {
     backend.activity = { ...backend.activity, reviewed: false };
     expect(shownTab(page(1))).toBe("EditTab");
     // Saved, and back.
-    (element((e) => e.type === EditTab).props.onSaved as () => void)();
+    (element((e) => e.type === EditTab).props.onClose as () => void)();
     expect(shownTab()).toBe("OverviewTab");
   });
 
@@ -314,6 +314,16 @@ describe("an open activity", () => {
     (dialog.onDeleted as (id: number) => void)(1);
     expect(leads.onClose).toHaveBeenCalledOnce();
     expect(leads.onDeleted).toHaveBeenCalledWith(1);
+  });
+
+  it("asks before it is deleted where it is edited, too", () => {
+    page(1);
+    click(tabButton("Edit"));
+    const asked = () => element((e) => e.type === DeleteActivityDialog).props.activity;
+    expect(asked()).toBeNull();
+    (element((e) => e.type === EditTab).props.onDelete as () => void)();
+    show();
+    expect(asked()).toMatchObject({ id: 1 });
   });
 
   it("says so when it is gone", () => {

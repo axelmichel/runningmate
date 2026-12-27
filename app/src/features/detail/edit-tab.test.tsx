@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ActivityDetail } from "@/bindings/ActivityDetail";
-import { close, element, show } from "@/test/app-window";
+import { close, element, elements, show } from "@/test/app-window";
 
 const backend = vi.hoisted(() => ({
   /** What is stored, which the page may not have loaded yet. */
@@ -62,6 +62,7 @@ vi.mock("@/components/ui/select", () => {
 });
 
 const { Select } = await import("@/components/ui/select");
+const { ActivityActionsCard } = await import("./activity-actions");
 const { EditTab } = await import("./edit-tab");
 const { GuardContext } = await import("./use-unsaved-guard");
 
@@ -93,13 +94,14 @@ const guard = {
   guard: () => {},
   asking: false,
 };
-const onSaved = vi.fn();
+const onClose = vi.fn();
+const onDelete = vi.fn();
 /** Shows the page with the activity as it is loaded now. */
 const page = (more: Partial<ActivityDetail> = {}) => {
   backend.stored = { ...run, ...more };
   show(
     <GuardContext value={guard}>
-      <EditTab activity={{ ...run, ...more }} onSaved={onSaved} />
+      <EditTab activity={{ ...run, ...more }} onClose={onClose} onDelete={onDelete} />
     </GuardContext>,
   );
 };
@@ -143,7 +145,7 @@ describe("the edit page", () => {
       duration: 2760,
       typeDetail: "Trail",
     });
-    expect(onSaved).toHaveBeenCalledOnce();
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it("takes the type back to that of the sport", async () => {
@@ -216,5 +218,26 @@ describe("the edit page", () => {
     // The form shows it already.
     expect(backend.toast.error).not.toHaveBeenCalled();
     expect(field("duration")["aria-invalid"]).toBe(id === "duration");
+  });
+
+  it("is left without saving, and has what else can be done with the activity", () => {
+    page();
+    type("title", "Tempo run");
+    (
+      element((e) => e.type === "button" && e.props.children === "Cancel").props
+        .onClick as () => void
+    )();
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(backend.updates).toEqual([]);
+    expect(element((e) => e.type === ActivityActionsCard).props).toEqual({ id: 1, onDelete });
+  });
+
+  it("has the shoes or the bike, where the sport has some", () => {
+    const pickers = () =>
+      elements((e) => typeof e.type === "function" && e.type.name === "EquipmentPicker").length;
+    page();
+    expect(pickers()).toBe(0);
+    page({ viewMode: "Running" });
+    expect(pickers()).toBe(1);
   });
 });
