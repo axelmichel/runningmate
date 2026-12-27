@@ -1,4 +1,4 @@
-//! The "iPhone" entry of the Sync dialog, see [`crate::iphone`], and the daily values it sent.
+//! The "iPhone" entry of the Sync dialog, see [`crate::iphone`].
 
 use std::path::{Path, PathBuf};
 
@@ -6,10 +6,7 @@ use tauri::{AppHandle, Manager, State};
 
 use super::{import, repair};
 use crate::{
-    db::{
-        Db,
-        daily_values::{self, DailyValuesInfo},
-    },
+    db::Db,
     error::AppResult,
     importer::WeatherPoint,
     iphone::{Host, IphoneStatus, Service},
@@ -69,14 +66,4 @@ pub fn iphone_enter_code(
 #[tauri::command(async)]
 pub fn iphone_disconnect(service: State<'_, Service>, delete_daily_values: bool) -> AppResult<()> {
     service.disconnect(delete_daily_values)
-}
-
-#[tauri::command(async)]
-pub fn daily_values_info(db: State<'_, Db>) -> AppResult<DailyValuesInfo> {
-    daily_values::info(&*db.conn()?)
-}
-
-#[tauri::command(async)]
-pub fn delete_daily_values(db: State<'_, Db>) -> AppResult<()> {
-    daily_values::delete(&mut *db.conn()?)
 }

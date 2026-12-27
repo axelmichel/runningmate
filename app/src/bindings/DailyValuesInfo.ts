@@ -7,4 +7,12 @@ export type DailyValuesInfo = { days: number,
 /**
  * When the iPhone last read some of them, Unix seconds; `None` without any.
  */
-asOf: number | null, };
+asOf: number | null, 
+/**
+ * The last day, "YYYY-MM-DD"; `None` without any. It was still running then.
+ */
+last: string | null, 
+/**
+ * Whether any day has a value: one without is stored, too.
+ */
+hasValues: boolean, };

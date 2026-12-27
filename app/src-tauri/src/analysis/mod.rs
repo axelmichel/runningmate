@@ -4,6 +4,7 @@
 
 pub mod cardio;
 pub mod comparison;
+pub mod daily;
 pub mod effect_score;
 pub mod fitness;
 pub mod health;

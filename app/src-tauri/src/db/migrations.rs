@@ -961,4 +961,12 @@ BEGIN
 END"#,
         ],
     ),
+    // The steps of a day during activities, which only the iPhone can tell.
+    (
+        74,
+        &[
+            // JSON: [[start of the hour, steps]], Unix seconds; NULL: not known
+            "ALTER TABLE daily_values ADD COLUMN training_steps TEXT",
+        ],
+    ),
 ];

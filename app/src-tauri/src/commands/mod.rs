@@ -5,6 +5,7 @@ pub mod activities;
 pub mod ai;
 pub mod analysis;
 pub mod app;
+pub mod daily_values;
 pub mod garmin;
 pub mod goals;
 pub mod import;

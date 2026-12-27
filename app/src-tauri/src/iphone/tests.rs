@@ -1698,13 +1698,16 @@ fn stored_days(conn: &rusqlite::Connection) -> Vec<Value> {
         .unwrap()
         .query_map([], |row| {
             let day: String = row.get("day")?;
-            let periods: Option<String> = row.get("sleep_periods")?;
+            let pairs = |json: Option<String>| {
+                json.map(|json| serde_json::from_str::<Value>(&json).unwrap())
+            };
             Ok(json!({
                 "readAt": row.get::<_, i64>("read_at")?,
                 "steps": row.get::<_, Option<i64>>("steps")?,
                 "hours": hours(&day),
+                "training": pairs(row.get("training_steps")?),
                 "sleep": row.get::<_, Option<i64>>("sleep_ms")?,
-                "periods": periods.map(|json| serde_json::from_str::<Value>(&json).unwrap()),
+                "periods": pairs(row.get("sleep_periods")?),
                 "restingHeartRate": row.get::<_, Option<f64>>("resting_heart_rate")?,
                 "hrv": row.get::<_, Option<f64>>("hrv_ms")?,
                 "weight": row.get::<_, Option<f64>>("weight_kg")?,
@@ -1728,7 +1731,7 @@ async fn daily_values_are_stored_once_a_day() {
         .map(|hour| (1_774_738_800 + hour * 3600, hour))
         .collect();
     let day = json!({
-        "day": "2026-03-29", "steps": 253, "hours": hours,
+        "day": "2026-03-29", "steps": 253, "hours": hours, "training": [[1_774_774_800, 7]],
         "sleep": { "milliseconds": 25_260_500, "periods": [[1_774_733_000, 1_774_760_000]] },
         "restingHeartRate": 48.0, "hrv": 61.25, "weight": 70.4, "vo2max": 51.3
     });
@@ -1737,14 +1740,14 @@ async fn daily_values_are_stored_once_a_day() {
     assert_eq!(iphone.put_days(&sent(json!([day, empty]))).await, ok);
     let stored = |day: &str, hours: &Value, steps: Option<i64>| {
         json!({
-            "day": day, "readAt": 1_774_800_000, "steps": steps, "hours": hours, "sleep": null,
-            "periods": null, "restingHeartRate": null, "hrv": null, "weight": null, "vo2max": null
+            "day": day, "readAt": 1_774_800_000, "steps": steps, "hours": hours, "training": null,
+            "sleep": null, "periods": null, "restingHeartRate": null, "hrv": null, "weight": null, "vo2max": null
         })
     };
     let nothing = stored("2026-03-28", &json!([]), None);
     let whole = json!({
         "day": "2026-03-29", "readAt": 1_774_800_000, "steps": 253, "hours": hours,
-        "sleep": 25_260_500, "periods": [[1_774_733_000, 1_774_760_000]],
+        "training": [[1_774_774_800, 7]], "sleep": 25_260_500, "periods": [[1_774_733_000, 1_774_760_000]],
         "restingHeartRate": 48.0, "hrv": 61.25, "weight": 70.4, "vo2max": 51.3
     });
     assert_eq!(stored_days(&conn()), [nothing.clone(), whole.clone()]);
@@ -1765,6 +1768,7 @@ async fn daily_values_are_stored_once_a_day() {
         json!({ "day": "2026-03-30", "steps": -1 }),
         json!({ "day": "2026-03-30", "weight": -0.5 }),
         json!({ "day": "2026-03-30", "hours": [[1, -1]] }),
+        json!({ "day": "2026-03-30", "training": [[1, -1]] }),
         json!({ "day": "2026-03-30", "sleep": { "milliseconds": 1, "periods": [[2, 1]] } }),
     ] {
         let status = iphone.put_days(&sent(json!([day, wrong]))).await;

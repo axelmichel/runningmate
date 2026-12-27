@@ -152,7 +152,7 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         let conn = db.conn().unwrap();
 
-        assert_eq!(current_version(&conn).unwrap(), 73);
+        assert_eq!(current_version(&conn).unwrap(), 74);
         assert_eq!(
             columns(&conn, "activities"),
             [
@@ -377,7 +377,7 @@ mod tests {
 
             let db = Db::from_connection(conn).unwrap();
             let mut conn = db.conn().unwrap();
-            assert_eq!(current_version(&conn).unwrap(), 73);
+            assert_eq!(current_version(&conn).unwrap(), 74);
             let source: (String, String) = conn
                 .query_row("SELECT source, source_id FROM activities", [], |row| {
                     Ok((row.get(0)?, row.get(1)?))
