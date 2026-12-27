@@ -15,6 +15,9 @@ typedef Paces = ({
   PaceRange repetition,
 });
 
+/// Seconds per km either side of the pace of a race.
+const raceSpread = 3.0;
+
 PaceRange paceAround(double pace, double spread) =>
     (fast: pace - spread, slow: pace + spread);
 
@@ -55,3 +58,25 @@ Paces pacesOf(double vo2max) {
     repetition: between(1.06, 1.03),
   );
 }
+
+/// The VO2max it takes to run [kilometers] in [seconds]; null without both, or if that is not plausible.
+double? wantedVo2max(double? kilometers, num? seconds) =>
+    kilometers == null || seconds == null
+    ? null
+    : vdot(kilometers * 1000, seconds.toDouble());
+
+/// What the training is planned with: the VO2max the user [has] or the one a target time [wants],
+/// whichever is lower. Training for more still begins where the user is.
+double? trainingVo2max(double? has, double? wants) => switch ((has, wants)) {
+  (final has?, final wants?) => min(has, wants),
+  _ => has ?? wants,
+};
+
+/// Seconds per km in a race: those of the target time, else those that fit the VO2max; null without
+/// both.
+double? racePaceOf(double kilometers, num? seconds, double? vo2max) =>
+    switch ((seconds, vo2max)) {
+      (final seconds?, _) => seconds / kilometers,
+      (null, final vo2max?) => raceTime(vo2max, kilometers) / kilometers,
+      _ => null,
+    };

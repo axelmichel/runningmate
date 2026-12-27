@@ -219,20 +219,26 @@ double? bestSplits(List<Split> splits, int count) {
   return fastest.reduce((a, b) => a + b) / fastest.length;
 }
 
+/// The km of the work of a session, at [pace] seconds per km if it is timed.
+double workKilometers(Structure structure, double? pace) {
+  final each = switch (structure) {
+    (metres: final metres?, reps: _, seconds: _, rest: _) => metres / 1000,
+    (seconds: final seconds?, reps: _, metres: _, rest: _) =>
+      seconds / (pace ?? 330),
+    _ => 0.0,
+  };
+  return structure.reps * each;
+}
+
 /// The number of kilometres the work of a session spans, for [bestSplits].
 int workSplits(Planned session) {
   final structure = session.structure;
   if (structure == null) return 1;
   final pace = switch (session.pace) {
     (:final fast, :final slow) => (fast + slow) / 2,
-    null => 330.0,
+    null => null,
   };
-  final each = switch (structure) {
-    (metres: final metres?, reps: _, seconds: _, rest: _) => metres / 1000,
-    (seconds: final seconds?, reps: _, metres: _, rest: _) => seconds / pace,
-    _ => 0.0,
-  };
-  return max(1, (structure.reps * each).floor());
+  return max(1, workKilometers(structure, pace).floor());
 }
 
 /// How [run] did against [session]. [workPace] is the pace of the fastest splits, for tempo and

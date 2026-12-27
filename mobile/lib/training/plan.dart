@@ -1,9 +1,6 @@
 /// Training plans and their sessions as the user has them on iPhone and Mac.
 library;
 
-import 'dart:math';
-
-import '../health/fitness.dart';
 import '../health/model.dart';
 import '../health/period.dart';
 import '../mac/entry_store.dart';
@@ -115,28 +112,18 @@ class TrainingPlan {
 
   /// The paces it was planned with, as `generator::generate` of the desktop app takes them: from what
   /// the runs or the target time say, whichever is slower. Null without either.
-  Paces? get paces {
-    final wanted = switch ((kilometers, targetTime)) {
-      (final km?, final time?) => vdot(km * 1000, time),
-      _ => null,
-    };
-    final value = switch ((vo2max, wanted)) {
-      (final has?, final wants?) => min(has, wants),
-      (final has, final wants) => has ?? wants,
-    };
-    return value == null ? null : pacesOf(value);
-  }
+  Paces? get paces =>
+      switch (trainingVo2max(vo2max, wantedVo2max(kilometers, targetTime))) {
+        final value? => pacesOf(value),
+        null => null,
+      };
 
   /// Around the pace of the race; null if the plan is for none, or nothing says how fast.
   PaceRange? get racePace {
     final km = kilometers;
     if (target != TrainingTarget.race || km == null) return null;
-    final pace = switch ((targetTime, vo2max)) {
-      (final time?, _) => time / km,
-      (null, final vo2max?) => raceTime(vo2max, km) / km,
-      _ => null,
-    };
-    return pace == null ? null : paceAround(pace, 3);
+    final pace = racePaceOf(km, targetTime, vo2max);
+    return pace == null ? null : paceAround(pace, raceSpread);
   }
 }
 
