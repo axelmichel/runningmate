@@ -20,6 +20,8 @@ import { OpenCompareContext } from "@/features/compare/compare-context";
 import { parseSelection, type CompareSelection } from "@/features/compare/compare-math";
 import { ComparePage } from "@/features/compare/compare-page";
 import { DailyValuesPage } from "@/features/daily-values/daily-values-page";
+import { useDailyValuesInfo } from "@/features/daily-values/use-daily-values";
+import { sourceText } from "@/features/daily-values/value-texts";
 import { GalleryPage } from "@/features/gallery/gallery-page";
 import { GoalsPage } from "@/features/goals/goals-page";
 import { HealthPage } from "@/features/health/health-page";
@@ -30,6 +32,7 @@ import { SystemSettingsDialog } from "@/features/settings/system-settings-dialog
 import { UserSettingsDialog } from "@/features/settings/user-settings-dialog";
 import { TrainingPage } from "@/features/training/training-page";
 import { ColumnsContext, useFrame } from "@/hooks/use-frame";
+import { useNow } from "@/hooks/use-now";
 import { useTheme, type Theme } from "@/hooks/use-theme";
 import { setLanguage, t } from "@/i18n";
 import { api } from "@/lib/api";
@@ -66,6 +69,7 @@ function App() {
   useTranslation();
   const frame = useFrame();
   const sync = useSyncState();
+  const dailyValues = sourceText(useDailyValuesInfo().data, useNow(30_000));
   const { data: info } = useQuery({ queryKey: ["appInfo"], queryFn: api.appInfo });
 
   const changeComparison = (next: CompareSelection) => {
@@ -141,7 +145,12 @@ function App() {
   }, [queryClient]);
 
   const isStart = page === "calendar";
-  const subtitle = page === "daily-values" || (isStart && sync?.hasSynced) ? sync?.text : undefined;
+  const isDaily = page === "daily-values";
+  const subtitle = isDaily
+    ? (dailyValues ?? sync?.text)
+    : isStart && sync?.hasSynced
+      ? sync.text
+      : undefined;
 
   return (
     <OpenCompareContext.Provider value={openComparison}>
@@ -158,7 +167,7 @@ function App() {
         {/* Isolated, so maps with their high layers stay below the sidebar. */}
         <SidebarInset className="isolate h-svh min-w-0 overflow-hidden bg-page">
           <PageHeader title={t(pageTitle(page))} subtitle={subtitle}>
-            {isStart && (
+            {(isStart || (isDaily && dailyValues)) && (
               <PageAction label={t("Connections")} icon={RefreshCw} onClick={() => open("sync")} />
             )}
           </PageHeader>
@@ -186,6 +195,7 @@ function App() {
                 <DailyValuesPage
                   isPaired={sync?.isPaired}
                   onConnect={() => setConnector("iphone")}
+                  onGoals={() => setPage("goals")}
                 />
               ) : page === "health" ? (
                 <HealthPage />

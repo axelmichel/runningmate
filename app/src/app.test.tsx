@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { DailyValuesInfo } from "@/bindings/DailyValuesInfo";
 import type { IphoneStatus } from "@/bindings/IphoneStatus";
 import { close, element, elements, openWindow, show } from "@/test/app-window";
 
@@ -61,11 +62,17 @@ const paired = (lastSync: number | null): IphoneStatus => ({
   failure: null,
 });
 
-function start(width: number, stored: Record<string, string> = {}, status = paired(null)) {
+function start(
+  width: number,
+  stored: Record<string, string> = {},
+  status = paired(null),
+  dailyValues: DailyValuesInfo = { days: 0, asOf: null, last: null, hasValues: false },
+) {
   close();
   const window = openWindow(width, stored);
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
   client.setQueryData(["iphone"], status);
+  client.setQueryData(["dailyValues"], dailyValues);
   client.setQueryData(["appInfo"], { dataDir: "/data" });
   show(
     <QueryClientProvider client={client}>
@@ -355,9 +362,40 @@ describe("the head of the page", () => {
     expect(subtitle()).toBeUndefined();
   });
 
-  it("tells the state of the sync above the daily values", () => {
+  const actions = () =>
+    elements((e) => e.type === "button" && e.props["aria-label"] === "Connections");
+
+  it("tells the state of the sync above the daily values as long as there are none", () => {
     menu("daily-values");
     expect(subtitle()).toBe("iPhone paired, not synced yet");
+    expect(actions()).toEqual([]);
+    const empty = { days: 9, asOf: 1, last: "2026-12-24", hasValues: false };
+    start(1440, {}, paired(null), empty);
+    menu("daily-values");
+    expect(subtitle()).toBe("iPhone paired, not synced yet");
+  });
+
+  it.each([
+    [90, "1 min ago"],
+    [26 * 3600, "1 day ago"],
+    [3.5 * 86_400, "3 days ago"],
+  ])("tells how old the daily values are, %i s, also without an iPhone", (age, text) => {
+    const alone: IphoneStatus = { ...paired(null), paired: null };
+    const asOf = Math.floor(Date.now() / 1000) - age;
+    start(1440, {}, alone, { days: 9, asOf, last: "2026-12-24", hasValues: true });
+    menu("daily-values");
+    expect(subtitle()).toBe(`From your iPhone · ${text}`);
+    expect(actions()).toHaveLength(1);
+    menu("goals");
+    expect(subtitle()).toBeUndefined();
+    expect(actions()).toEqual([]);
+  });
+
+  it("leads from the daily values to the goals", () => {
+    menu("daily-values");
+    (element((e) => e.type === DailyValuesPage).props.onGoals as () => void)();
+    show();
+    expect(title()).toBe("Goals");
   });
 
   it("keeps the details of the list, the third column", () => {

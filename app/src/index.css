@@ -105,6 +105,12 @@
   --verdict-easier: #0284c8;
   --verdict-none: #737373;
   --on-verdict: #ffffff;
+  /* Daily values (features/daily-values), as on the iPhone. */
+  --sleep: #ddd0e1;
+  --on-sleep: #35193d;
+  --usual-range: #e3cfdd;
+  --usual-steps: #e6e6e6;
+  --single-days: #b9a3b3;
   /* Compare page (features/compare): one colour per activity slot, in this order. Checked as a
      set (colour-blind separation of neighbours) against the light surface; the bars and lines
      always come with a legend naming the activity. */
@@ -144,6 +150,11 @@
   --verdict-easier: #38bdf9;
   --verdict-none: #a1a1a1;
   --on-verdict: #171717;
+  --sleep: #3d2b45;
+  --on-sleep: #d9cde0;
+  --usual-range: #4a2d25;
+  --usual-steps: #343434;
+  --single-days: #7a6058;
   --page: var(--background);
   --success: #34d39a;
   --background: oklch(0.145 0 0);

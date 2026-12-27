@@ -24,8 +24,14 @@
   "{{count}} activities_other": "{{count}} activities",
   "{{count}} day_one": "{{count}} day",
   "{{count}} day_other": "{{count}} days",
+  "{{count}} days ago_one": "{{count}} day ago",
+  "{{count}} days ago_other": "{{count}} days ago",
   "{{count}} days left_one": "{{count}} day left",
   "{{count}} days left_other": "{{count}} days left",
+  "{{count}} days to today_one": "{{count}} day to today",
+  "{{count}} days to today_other": "{{count}} days to today",
+  "{{count}} days to {{date}}_one": "{{count}} day to {{date}}",
+  "{{count}} days to {{date}}_other": "{{count}} days to {{date}}",
   "{{count}} days, as of {{date}}_one": "{{days}} day, as of {{date}}",
   "{{count}} days, as of {{date}}_other": "{{days}} days, as of {{date}}",
   "{{count}} deleted before_one": "{{count}} deleted before",
@@ -71,5 +77,7 @@
   "{{count}} × Top 3_one": "{{count}} × Top 3",
   "{{count}} × Top 3_other": "{{count}} × Top 3",
   "Show {{count}} activities_one": "Show {{count}} activity",
-  "Show {{count}} activities_other": "Show {{count}} activities"
+  "Show {{count}} activities_other": "Show {{count}} activities",
+  "{{count}}-day average_one": "{{count}}-day average",
+  "{{count}}-day average_other": "{{count}}-day average"
 }

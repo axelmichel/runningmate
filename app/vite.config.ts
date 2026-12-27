@@ -36,6 +36,8 @@ export default defineConfig(() => ({
           port: 1421,
         }
       : undefined,
+    // The explanations of the daily values are shared with the iPhone app.
+    fs: { allow: [".", "../mobile/assets"] },
     watch: {
       // 3. tell Vite to ignore watching `src-tauri`
       ignored: ["**/src-tauri/**"],

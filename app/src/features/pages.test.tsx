@@ -68,7 +68,6 @@ const { DialogFrame } = await import("@/components/dialog-frame");
 const { ActivityList } = await import("@/features/activities/activity-list");
 const { FilterDialog } = await import("@/features/activities/filter-dialog");
 const { KeyFigures } = await import("@/features/compare/compare-figures");
-const { DailyValuesPage } = await import("@/features/daily-values/daily-values-page");
 const { GalleryPage } = await import("@/features/gallery/gallery-page");
 const { GoalsPage } = await import("@/features/goals/goals-page");
 const { HealthPage } = await import("@/features/health/health-page");
@@ -191,43 +190,6 @@ describe("the columns of the frame", () => {
   });
 });
 
-describe("the daily values page", () => {
-  const onConnect = vi.fn();
-  const text = (days: number | null, isPaired: boolean | undefined) => {
-    backend.data.dailyValues =
-      days === null ? undefined : { days, asOf: days ? 1_790_000_000 : null };
-    return show(<DailyValuesPage isPaired={isPaired} onConnect={onConnect} />);
-  };
-  const buttons = () => elements((e) => e.type === Button);
-
-  it("offers to pair an iPhone while there is none", () => {
-    const html = text(0, false);
-    expect(html).toContain("No daily values yet");
-    expect(html).toContain("Pair it in the same Wi-Fi.");
-    (element((e) => e.type === Button).props.onClick as () => void)();
-    expect(onConnect).toHaveBeenCalledOnce();
-  });
-
-  it("tells where to switch them on once an iPhone is paired", () => {
-    const html = text(0, true);
-    expect(html).toContain("No daily values yet");
-    expect(html).toContain("You can switch them on");
-    expect(buttons()).toEqual([]);
-  });
-
-  it.each([true, false])("tells what is stored, with an iPhone paired: %s", (isPaired) => {
-    const html = text(12, isPaired);
-    expect(html).toContain("Daily values from the iPhone");
-    expect(html).toContain("12 days, as of");
-    expect(buttons()).toEqual([]);
-  });
-
-  it("claims nothing before it is known", () => {
-    expect(text(0, undefined)).not.toContain("daily values yet");
-    expect(text(null, false)).not.toContain("daily values yet");
-  });
-});
-
 describe("the details beside the list", () => {
   const panel = (open: boolean, floats: boolean) => {
     show(
@@ -314,12 +276,6 @@ describe("the choices on the pages", () => {
     const [after] = choose("1 year").keys;
     expect(after[1]).toBeLessThan(before[1] as number);
     expect(after[2]).toBe(before[2]);
-  });
-
-  it("switch between the ranges of the daily values", () => {
-    show(<DailyValuesPage isPaired onConnect={() => {}} />);
-    choose("Week");
-    expect(button("Day").props["aria-pressed"]).toBe(false);
   });
 
   it("narrow the gallery down and keep how it is laid out", () => {

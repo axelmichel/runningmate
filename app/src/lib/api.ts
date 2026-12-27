@@ -12,8 +12,10 @@ import type { AiSummary } from "@/bindings/AiSummary";
 import type { Baseline } from "@/bindings/Baseline";
 import type { BestPerformance } from "@/bindings/BestPerformance";
 import type { ConnectorLink } from "@/bindings/ConnectorLink";
+import type { DailyKind } from "@/bindings/DailyKind";
 import type { DailyValuesInfo } from "@/bindings/DailyValuesInfo";
 import type { DateRange } from "@/bindings/DateRange";
+import type { DayView } from "@/bindings/DayView";
 import type { EffectScore } from "@/bindings/EffectScore";
 import type { Equipment } from "@/bindings/Equipment";
 import type { EquipmentKind } from "@/bindings/EquipmentKind";
@@ -37,6 +39,7 @@ import type { IphoneStatus } from "@/bindings/IphoneStatus";
 import type { LibraryAsset } from "@/bindings/LibraryAsset";
 import type { MatchedRun } from "@/bindings/MatchedRun";
 import type { Media } from "@/bindings/Media";
+import type { MonthView } from "@/bindings/MonthView";
 import type { PendingRoute } from "@/bindings/PendingRoute";
 import type { PhotosAccess } from "@/bindings/PhotosAccess";
 import type { PlanDetail } from "@/bindings/PlanDetail";
@@ -59,10 +62,13 @@ import type { TrainingEffect } from "@/bindings/TrainingEffect";
 import type { TrainingPlan } from "@/bindings/TrainingPlan";
 import type { TrainingNote } from "@/bindings/TrainingNote";
 import type { TrainingSession } from "@/bindings/TrainingSession";
+import type { TrendSpan } from "@/bindings/TrendSpan";
+import type { TrendView } from "@/bindings/TrendView";
 import type { User } from "@/bindings/User";
 import type { UserInput } from "@/bindings/UserInput";
 import type { ViewMode } from "@/bindings/ViewMode";
 import type { Weather } from "@/bindings/Weather";
+import type { WeekView } from "@/bindings/WeekView";
 import type { ZoneBounds } from "@/bindings/ZoneBounds";
 import type { ZoneMethod } from "@/bindings/ZoneMethod";
 import type { ZonesInput } from "@/bindings/ZonesInput";
@@ -170,6 +176,14 @@ export const api = {
     invoke<void>("iphone_disconnect", { deleteDailyValues }),
   /** How many days the iPhone sent the daily values of. */
   dailyValuesInfo: () => invoke<DailyValuesInfo>("daily_values_info"),
+  // The daily values of the iPhone; `null` as long as it sent none. Days are "YYYY-MM-DD".
+  dailyValuesDay: (day: string) => invoke<DayView | null>("daily_values_day", { day }),
+  /** The week or month `day` is in. */
+  dailyValuesWeek: (day: string) => invoke<WeekView | null>("daily_values_week", { day }),
+  dailyValuesMonth: (kind: DailyKind, day: string) =>
+    invoke<MonthView | null>("daily_values_month", { kind, day }),
+  dailyValuesTrend: (kind: DailyKind, span: TrendSpan) =>
+    invoke<TrendView | null>("daily_values_trend", { kind, span }),
   deleteDailyValues: () => invoke<void>("delete_daily_values"),
   activityLinks: (id: number) => invoke<ConnectorLink[]>("activity_links", { id }),
 
