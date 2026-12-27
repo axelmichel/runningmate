@@ -11,6 +11,7 @@ import { ActivityDetailDialog } from "@/features/detail/activity-detail-dialog";
 import { invalidateGoals } from "@/features/goals/goal-math";
 import { invalidateTraining } from "@/features/training/training-math";
 import { invalidateSegments } from "@/features/segments/segment-math";
+import type { SidePanel } from "@/hooks/use-frame";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -30,8 +31,8 @@ type ActivitiesPageProps = {
   view: ViewMode;
   searchOpen: boolean;
   onSearchOpenChange: (open: boolean) => void;
-  /** Whether the right-hand details panel is shown. */
-  detailsOpen: boolean;
+  /** The details panel at the right: the third column, or over the table where there is none. */
+  details: SidePanel;
   dataDir?: string;
 };
 
@@ -39,7 +40,7 @@ export function ActivitiesPage({
   view,
   searchOpen,
   onSearchOpenChange,
-  detailsOpen,
+  details,
   dataDir,
 }: ActivitiesPageProps) {
   const queryClient = useQueryClient();
@@ -143,7 +144,7 @@ export function ActivitiesPage({
     onError: (error) =>
       toast.error(
         String(error).includes("garmin-sign-in-required")
-          ? t("Sign in to Garmin Connect under Connectors first.")
+          ? t("Sign in to Garmin Connect under Connections first.")
           : t("The upload to Garmin Connect failed"),
       ),
   });
@@ -223,8 +224,8 @@ export function ActivitiesPage({
   const panelId = activeId ?? latest.data?.rows[0]?.id;
 
   return (
-    <div className="flex h-full min-h-0 p-4">
-      <div className="flex min-w-0 flex-1 flex-col gap-4">
+    <div className="relative flex h-full min-h-0 px-7 pt-px pb-8">
+      <div className="flex min-w-0 flex-1 flex-col gap-3.5">
         {searchOpen && (
           <SearchBar
             filter={filter}
@@ -259,14 +260,16 @@ export function ActivitiesPage({
       </div>
       {/* Slides in and out like the left sidebar; the inner width stays fixed while animating. */}
       <aside
-        aria-hidden={!detailsOpen}
-        inert={!detailsOpen}
+        aria-hidden={!details.open}
+        inert={!details.open}
         className={cn(
           "shrink-0 overflow-hidden transition-[width] duration-200 ease-linear",
-          detailsOpen ? "w-84" : "w-0",
+          details.open ? "w-[382px]" : "w-0",
+          details.floats &&
+            "absolute inset-y-0 right-0 z-20 w-[406px] border-l bg-page pb-8 shadow-xl",
         )}
       >
-        <ScrollArea className="h-full w-84 pl-4">
+        <ScrollArea className="h-full w-[382px] pl-6">
           <ActivityPanel activityId={panelId} dataDir={dataDir} onOpenDetails={showActivity} />
         </ScrollArea>
       </aside>

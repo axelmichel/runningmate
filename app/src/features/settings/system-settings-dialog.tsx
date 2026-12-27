@@ -1,5 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { HardDrive, Loader2, PanelRight, SlidersHorizontal, Sparkles } from "lucide-react";
+import {
+  HardDrive,
+  Loader2,
+  PanelRight,
+  SlidersHorizontal,
+  Sparkles,
+  UserRound,
+} from "lucide-react";
 import { useState } from "react";
 
 import { mediaMode, setMediaMode, type MediaMode } from "@/features/detail/media-mode";
@@ -409,9 +416,12 @@ function StoragePage() {
 export function SystemSettingsDialog({
   open,
   onOpenChange,
+  onUserSettings,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Opens the user settings instead of these. */
+  onUserSettings: () => void;
 }) {
   const [page, setPage] = useState<Page>("general");
   return (
@@ -429,7 +439,17 @@ export function SystemSettingsDialog({
           orientation="vertical"
           className="min-h-0 flex-1 flex-row gap-6"
         >
-          <NavTabs items={ITEMS} />
+          <div className="grid shrink-0 content-start gap-0.5">
+            <NavTabs items={ITEMS} />
+            <Button
+              variant="ghost"
+              className="justify-start gap-2 font-medium text-foreground/60"
+              onClick={onUserSettings}
+            >
+              <UserRound />
+              {t("User settings…")}
+            </Button>
+          </div>
           <div className="min-h-0 min-w-0 flex-1 overflow-auto">
             <TabsContent value="general">
               <GeneralPage />

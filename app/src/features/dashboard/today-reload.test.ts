@@ -66,7 +66,7 @@ describe("after midnight, once the data is loaded again", () => {
       view: "All",
       searchOpen: false,
       onSearchOpenChange: () => {},
-      detailsOpen: false,
+      details: { open: false, floats: false, setOpen: () => {} },
     });
     const end = () => heatmapEnds.at(-1)!.getDate();
 

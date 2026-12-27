@@ -1,19 +1,23 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { listen } from "@tauri-apps/api/event";
-import { useEffect, useState } from "react";
+import { PanelRight, RefreshCw } from "lucide-react";
+import { useEffect, useEffectEvent, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 
 import { AppSidebar } from "@/components/app-sidebar";
-import { TitleBar } from "@/components/title-bar";
+import { pageTitle, type Destination, type Page } from "@/components/navigation";
+import { PageAction, PageHeader } from "@/components/page";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { AboutDialog } from "@/features/about-dialog";
 import { ActivitiesPage } from "@/features/activities/activities-page";
 import { VIEW_MODES, type ViewMode } from "@/features/activities/view-mode";
 import { lastConnector, type Connector } from "@/features/connectors/connector";
 import { ConnectorsDialog } from "@/features/connectors/connectors-dialog";
+import { useSyncState } from "@/features/connectors/sync-state";
 import { OpenCompareContext } from "@/features/compare/compare-context";
 import { parseSelection, type CompareSelection } from "@/features/compare/compare-math";
 import { ComparePage } from "@/features/compare/compare-page";
+import { DailyValuesPage } from "@/features/daily-values/daily-values-page";
 import { DashboardPage } from "@/features/dashboard/dashboard-page";
 import { GalleryPage } from "@/features/gallery/gallery-page";
 import { GoalsPage } from "@/features/goals/goals-page";
@@ -24,32 +28,25 @@ import { SegmentsPage } from "@/features/segments/segments-page";
 import { SystemSettingsDialog } from "@/features/settings/system-settings-dialog";
 import { UserSettingsDialog } from "@/features/settings/user-settings-dialog";
 import { TrainingPage } from "@/features/training/training-page";
+import { ColumnsContext, useFrame } from "@/hooks/use-frame";
 import { useTheme, type Theme } from "@/hooks/use-theme";
 import { setLanguage, t } from "@/i18n";
 import { api } from "@/lib/api";
+import { SIDEBAR_WIDTH, SIDEBAR_WIDTH_COLLAPSED } from "@/lib/frame";
+import { cn } from "@/lib/utils";
 
-const DETAILS_STORAGE_KEY = "runningmate-details-panel";
 const COMPARE_STORAGE_KEY = "runningmate-compare";
 
-type Page =
-  | "dashboard"
-  | "activities"
-  | "health"
-  | "segments"
-  | "goals"
-  | "training"
-  | "heatmap"
-  | "gallery"
-  | "compare";
+const SIDEBAR_SIZES = {
+  "--sidebar-width": `${SIDEBAR_WIDTH}px`,
+  "--sidebar-width-icon": `${SIDEBAR_WIDTH_COLLAPSED}px`,
+} as CSSProperties;
 
 function App() {
   const queryClient = useQueryClient();
   const [viewMode, setViewMode] = useState<ViewMode>("All");
   const [page, setPage] = useState<Page>("dashboard");
   const [searchOpen, setSearchOpen] = useState(false);
-  const [detailsOpen, setDetailsOpen] = useState(
-    () => localStorage.getItem(DETAILS_STORAGE_KEY) !== "closed",
-  );
   const [connector, setConnector] = useState<Connector | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [userSettingsOpen, setUserSettingsOpen] = useState(false);
@@ -61,6 +58,8 @@ function App() {
   const { setTheme } = useTheme();
   // Re-renders the whole app when the language changes (see src/i18n).
   useTranslation();
+  const frame = useFrame();
+  const sync = useSyncState();
   const { data: info } = useQuery({ queryKey: ["appInfo"], queryFn: api.appInfo });
 
   const changeComparison = (next: CompareSelection) => {
@@ -72,11 +71,25 @@ function App() {
     setPage("compare");
   };
 
-  const toggleDetails = () =>
-    setDetailsOpen((open) => {
-      localStorage.setItem(DETAILS_STORAGE_KEY, open ? "closed" : "open");
-      return !open;
-    });
+  const activities = page === "activities";
+  /** The one way everything opens, from the sidebar, the menu and its shortcuts. */
+  const open = (destination: Destination) => {
+    switch (destination) {
+      case "sync":
+        return setConnector(lastConnector());
+      case "search":
+        setSearchOpen((open) => !activities || !open);
+        return setPage("activities");
+      case "settings":
+        return setSettingsOpen(true);
+      case "user":
+        return setUserSettingsOpen(true);
+      case "about":
+        return setAboutOpen(true);
+      default:
+        return setPage(destination);
+    }
+  };
 
   // settings.json is the source of truth for the theme (shared with the Python app).
   useEffect(() => {
@@ -90,25 +103,9 @@ function App() {
   }, [setTheme]);
 
   // Native menu items (src-tauri/src/menu.rs) arrive as `menu` events.
+  const onMenu = useEffectEvent(open);
   useEffect(() => {
-    const unlisten = listen<string>("menu", ({ payload }) => {
-      if (payload === "sync") setConnector(lastConnector());
-      if (payload === "about") setAboutOpen(true);
-      if (payload === "search") {
-        setPage("activities");
-        setSearchOpen((open) => !open);
-      }
-      if (payload === "dashboard") setPage("dashboard");
-      if (payload === "health") setPage("health");
-      if (payload === "segments") setPage("segments");
-      if (payload === "goals") setPage("goals");
-      if (payload === "training") setPage("training");
-      if (payload === "heatmap") setPage("heatmap");
-      if (payload === "gallery") setPage("gallery");
-      if (payload === "compare") setPage("compare");
-      if (payload === "settings") setSettingsOpen(true);
-      if (payload === "user") setUserSettingsOpen(true);
-    });
+    const unlisten = listen<Destination>("menu", ({ payload }) => onMenu(payload));
     return () => {
       unlisten.then((stop) => stop());
     };
@@ -133,34 +130,23 @@ function App() {
     };
   }, [queryClient]);
 
-  const activities = page === "activities";
-  const title =
-    page === "dashboard"
-      ? t("Dashboard")
-      : page === "health"
-        ? t("Health data")
-        : page === "segments"
-          ? t("Segments")
-          : page === "goals"
-            ? t("Goals")
-            : page === "training"
-              ? t("Training")
-              : page === "heatmap"
-                ? t("Heat map")
-                : page === "gallery"
-                  ? t("Gallery")
-                  : page === "compare"
-                    ? t("Compare")
-                    : t(VIEW_MODES.find((v) => v.mode === viewMode)?.label ?? viewMode);
+  // The list names the sport it shows, unless it is all of them.
+  const sport = activities && viewMode !== "All" && VIEW_MODES.find((v) => v.mode === viewMode);
+  const title = t(sport ? sport.label : pageTitle(page));
+  const subtitle =
+    page === "daily-values" || (page === "dashboard" && sync?.hasSynced) ? sync?.text : undefined;
 
   return (
     <OpenCompareContext.Provider value={openComparison}>
-      <SidebarProvider>
-        <TitleBar
-          title={title}
-          detailsOpen={detailsOpen}
-          onDetailsToggle={activities ? toggleDetails : undefined}
-        />
+      <SidebarProvider
+        open={frame.sidebar.open}
+        onOpenChange={frame.sidebar.setOpen}
+        style={SIDEBAR_SIZES}
+        // Over the content it leaves the room of the collapsed one beside it.
+        className={cn(
+          frame.sidebar.floats && "[&_[data-slot=sidebar-gap]]:w-(--sidebar-width-icon)",
+        )}
+      >
         <AppSidebar
           page={page}
           viewMode={viewMode}
@@ -168,56 +154,81 @@ function App() {
             setViewMode(mode);
             setPage("activities");
           }}
-          onPageChange={setPage}
+          onOpen={open}
           searchOpen={searchOpen && activities}
-          onSearchToggle={() => {
-            setSearchOpen((open) => !activities || !open);
-            setPage("activities");
-          }}
-          onSync={() => setConnector(lastConnector())}
-          onUserSettings={() => setUserSettingsOpen(true)}
-          onSettings={() => setSettingsOpen(true)}
+          sync={sync}
+          panel={frame.sidebar}
         />
-        <SidebarInset className="h-svh min-w-0 overflow-hidden pt-(--titlebar-height)">
-          {page === "dashboard" ? (
-            <DashboardPage
-              dataDir={info?.dataDir}
-              onHealth={() => setPage("health")}
-              onGoals={() => setPage("goals")}
-              onTraining={() => setPage("training")}
-            />
-          ) : page === "health" ? (
-            <HealthPage />
-          ) : page === "segments" ? (
-            <SegmentsPage dataDir={info?.dataDir} />
-          ) : page === "goals" ? (
-            <GoalsPage dataDir={info?.dataDir} />
-          ) : page === "training" ? (
-            <TrainingPage dataDir={info?.dataDir} />
-          ) : page === "heatmap" ? (
-            <RouteHeatmapPage />
-          ) : page === "gallery" ? (
-            <GalleryPage dataDir={info?.dataDir} />
-          ) : page === "compare" ? (
-            <ComparePage
-              selection={comparison}
-              onSelectionChange={changeComparison}
-              dataDir={info?.dataDir}
-            />
-          ) : (
-            <ActivitiesPage
-              view={viewMode}
-              searchOpen={searchOpen}
-              onSearchOpenChange={setSearchOpen}
-              detailsOpen={detailsOpen}
-              dataDir={info?.dataDir}
-            />
-          )}
+        {/* Isolated, so maps with their high layers stay below the sidebar. */}
+        <SidebarInset className="isolate h-svh min-w-0 overflow-hidden bg-page">
+          <PageHeader title={title} subtitle={subtitle}>
+            {page === "dashboard" && (
+              <PageAction label={t("Connections")} icon={RefreshCw} onClick={() => open("sync")} />
+            )}
+            {activities && (
+              <PageAction
+                label={t("Toggle details panel")}
+                icon={PanelRight}
+                aria-pressed={frame.details.open}
+                onClick={() => frame.details.setOpen(!frame.details.open)}
+              />
+            )}
+          </PageHeader>
+          <div className="min-h-0 flex-1">
+            <ColumnsContext value={frame.columns}>
+              {page === "dashboard" ? (
+                <DashboardPage
+                  dataDir={info?.dataDir}
+                  onHealth={() => setPage("health")}
+                  onGoals={() => setPage("goals")}
+                  onTraining={() => setPage("training")}
+                />
+              ) : page === "daily-values" ? (
+                <DailyValuesPage
+                  isPaired={sync?.isPaired}
+                  onConnect={() => setConnector("iphone")}
+                />
+              ) : page === "health" ? (
+                <HealthPage />
+              ) : page === "segments" ? (
+                <SegmentsPage dataDir={info?.dataDir} />
+              ) : page === "goals" ? (
+                <GoalsPage dataDir={info?.dataDir} />
+              ) : page === "training" ? (
+                <TrainingPage dataDir={info?.dataDir} />
+              ) : page === "heatmap" ? (
+                <RouteHeatmapPage />
+              ) : page === "gallery" ? (
+                <GalleryPage dataDir={info?.dataDir} />
+              ) : page === "compare" ? (
+                <ComparePage
+                  selection={comparison}
+                  onSelectionChange={changeComparison}
+                  dataDir={info?.dataDir}
+                />
+              ) : (
+                <ActivitiesPage
+                  view={viewMode}
+                  searchOpen={searchOpen}
+                  onSearchOpenChange={setSearchOpen}
+                  details={frame.details}
+                  dataDir={info?.dataDir}
+                />
+              )}
+            </ColumnsContext>
+          </div>
         </SidebarInset>
         <ConnectorsDialog connector={connector} onConnectorChange={setConnector} />
         <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} />
         <UserSettingsDialog open={userSettingsOpen} onOpenChange={setUserSettingsOpen} />
-        <SystemSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
+        <SystemSettingsDialog
+          open={settingsOpen}
+          onOpenChange={setSettingsOpen}
+          onUserSettings={() => {
+            setSettingsOpen(false);
+            open("user");
+          }}
+        />
       </SidebarProvider>
     </OpenCompareContext.Provider>
   );

@@ -208,7 +208,7 @@ describe("previous and next after newer activities arrived", () => {
       view: "All",
       searchOpen: false,
       onSearchOpenChange: () => {},
-      detailsOpen: false,
+      details: { open: false, floats: false, setOpen: () => {} },
     });
   const dashboard = () =>
     createElement(DashboardPage, {

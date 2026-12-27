@@ -102,7 +102,20 @@ describe("the daily values in the settings", () => {
 
   it("are on the page about the storage", () => {
     seen.info = { days: 3, asOf: 1_700_000_000 };
-    const html = renderToStaticMarkup(<SystemSettingsDialog open onOpenChange={() => {}} />);
+    const html = renderToStaticMarkup(
+      <SystemSettingsDialog open onOpenChange={() => {}} onUserSettings={() => {}} />,
+    );
     expect(html).toContain("Daily values from the iPhone");
   });
+});
+
+it("the settings lead to those of the user", () => {
+  seen.info = { days: 0, asOf: null };
+  const onUserSettings = vi.fn();
+  renderToStaticMarkup(
+    <SystemSettingsDialog open onOpenChange={() => {}} onUserSettings={onUserSettings} />,
+  );
+  // It stands beside the pages, before their own buttons.
+  (seen.buttons[0] as Props).onClick();
+  expect(onUserSettings).toHaveBeenCalledOnce();
 });

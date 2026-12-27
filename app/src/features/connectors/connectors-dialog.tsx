@@ -99,7 +99,7 @@ export function ConnectorsDialog({ connector, onConnectorChange }: ConnectorsDia
         className="flex h-[75vh] max-w-4xl flex-col gap-4 sm:max-w-4xl"
       >
         <DialogHeader>
-          <DialogTitle>{t("Connectors")}</DialogTitle>
+          <DialogTitle>{t("Connections")}</DialogTitle>
           <DialogDescription>
             {t("Services and folders RunningMate imports from or exports to.")}
           </DialogDescription>
