@@ -185,23 +185,23 @@ export function markOf(sessions: PlanSession[]): DayMark {
 /** The training plans are for running. */
 export const showsTraining = (view: ViewMode) => view === "All" || view === "Running";
 
-/** The goals reached in just this period, not in a longer or shorter one. */
-export function reachedGoals(goals: GoalProgress[], period: Period, view: ViewMode) {
+/** The goals for just this period, not for a longer or shorter one. */
+export function goalsOf(goals: GoalProgress[], period: Period): GoalProgress[] {
   const start = dayStart(period.first);
-  return goals.filter(({ goal, current }) => {
-    const { spec } = goal;
+  return goals.filter(({ goal: { spec }, current }) => {
     const isOfKind =
       period.kind === "day"
         ? spec.period === "days" && spec.days === 1
         : spec.period === period.kind;
-    return (
-      isOfKind &&
-      isOfView(goal.view, view) &&
-      current.start === start &&
-      current.achievedAt !== null
-    );
+    return isOfKind && current.start === start;
   });
 }
+
+/** Those of them that were reached in it. */
+export const reachedGoals = (goals: GoalProgress[], period: Period, view: ViewMode) =>
+  goalsOf(goals, period).filter(
+    ({ goal, current }) => isOfView(goal.view, view) && current.achievedAt !== null,
+  );
 
 /** The goals that still can be reached; those only the iPhone can tell about come last. */
 export const openGoals = (goals: GoalProgress[], view: ViewMode) =>

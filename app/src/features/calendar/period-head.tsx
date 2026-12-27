@@ -38,13 +38,17 @@ export function DateChoice({
   title,
   day,
   today,
+  todayLabel = t("Today"),
   onDay,
   onToday,
   className,
 }: {
   title: string;
   day: string;
+  /** The last day to choose. */
   today: string;
+  /** For the button that leads to it. */
+  todayLabel?: string;
   onDay: (day: string) => void;
   onToday: () => void;
   className?: string;
@@ -84,7 +88,7 @@ export function DateChoice({
             setOpen(false);
           }}
         >
-          {t("Today")}
+          {todayLabel}
         </Button>
       </PopoverContent>
     </Popover>
@@ -110,6 +114,7 @@ export function PeriodHead({
   title: string;
   day: string;
   today: string;
+  todayLabel?: string;
   onDay: (day: string) => void;
   onToday: () => void;
 }) {

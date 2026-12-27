@@ -13,6 +13,7 @@ import { SessionMark } from "./session-mark";
 export function DayBand({
   day,
   today,
+  last = today,
   onDay,
   onTurn,
   hasNext,
@@ -20,6 +21,8 @@ export function DayBand({
 }: DayContents & {
   day: string;
   today: string;
+  /** The last day that opens also without a session. */
+  last?: string;
   onDay: (day: string) => void;
   onTurn: (direction: -1 | 1) => void;
   hasNext: boolean;
@@ -40,7 +43,7 @@ export function DayBand({
               aria-label={dayLabel(own, contents)}
               aria-current={own === today ? "date" : undefined}
               aria-pressed={isShown}
-              disabled={own > today && !contents.sessions.has(own)}
+              disabled={own > last && !contents.sessions.has(own)}
               className={cn(
                 "flex h-[76px] flex-col items-center rounded-[16px] border bg-card pt-2.5 outline-none enabled:hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:bg-transparent disabled:text-muted-foreground",
                 isShown &&
