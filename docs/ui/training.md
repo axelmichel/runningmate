@@ -147,8 +147,12 @@ editing or deleting a run updates it right away.
 
 ## On the iPhone
 RunningMate on the [iPhone](sync.md#iphone) shows your plans under **More > Training** and matches and rates your runs by
-the same rules, with a Mac or without. There you can take an archived plan back and delete one; plans and sessions are
-made and changed on the Mac. Of a plan that hasn't started you see the first week, of one that ended only the result.
+the same rules, with a Mac or without. There you can make a plan, take an archived one back and delete one; plans and
+sessions are changed on the Mac. Of a plan that hasn't started you see the first week, of one that ended only the result.
+
+A new plan takes the same three steps, and the same runs and inputs give the same plan as on the Mac. What may make it
+less good stands above the preview, with a button to where you can change it; you can create the plan anyway. The VO2max
+measured by Apple Health takes the place of the one in the profile of the Mac. The plan is named after its target.
 
 In the calendars of the activities a dashed ring marks a day with a session ahead; you can tap it, also in the future.
 Afterwards each verdict has its own sign: on the day of the run, or on the planned day for a missed or skipped session.

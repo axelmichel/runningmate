@@ -342,8 +342,13 @@ daily values show none.
 - The plan shown first is the active one, else the next one planned, else the newest. A row to pick one is there with two or more.
 - Until the runs of the days around it were read, a session that is over has no rating instead of looking missed: during the
   first read, and for days since the last one.
-- An archived plan can be taken back, and a plan can be deleted. Making and changing plans and sessions is there as designed but
-  does nothing yet.
+- A new plan is made in three steps from the runs of the last 26 weeks, by the rules of the desktop app. If they cannot all be
+  read, it says so and starts from those that are known. What may make a plan less good is said above its preview, and keeps
+  no plan from being made.
+- A plan is stored with its sessions, and the goal if one is wanted, all at once. It is named as the desktop app would name it;
+  both recognise such a name, and this app says it in its own language.
+- An archived plan can be taken back, and a plan can be deleted. Changing plans and sessions is there as designed but does
+  nothing yet.
 
 ### Routes and segments
 **More > Routes** shows the [segments](../docs/ui/segments.md) of the Mac by sport, each with its best and last time. One
@@ -388,6 +393,8 @@ Local Network.
   app does; a change there belongs here, too.
 - `lib/training/matching.dart` and `paces.dart`: which run did which session, how it did, and the paces of a plan, calculated as
   the files of the same name in `app/src-tauri/src/training` of the desktop app do; a change there belongs here, too.
+  `baseline.dart` and `generator.dart`: where a plan starts from and how it is built, likewise. `plan_draft.dart` and
+  `new_plan.dart`: one while it is entered, and what is stored of it.
   `plan.dart`: plans and sessions as they are exchanged, `training.dart`: how a plan stands, `training_controller.dart`: all
   of them with the runs that count.
 - `lib/goals/goals_controller.dart`: all goals and whose numbers count for them. `goal_draft.dart`: one while it is

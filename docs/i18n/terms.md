@@ -88,6 +88,12 @@ and of the desktop app says it alike. English and German come from the desktop a
 | Peak (phase) | Pic | Spitze |
 | Taper (phase) | Affûtage | Tapering |
 | Skipped | Sauté | Ausgelassen |
+| Target time | Temps visé | Zielzeit |
+| Training for | Entraînement pour | Training für |
+| Other distance | Autre distance | Andere Distanz |
+| Training days | Jours d’entraînement | Trainingstage |
+| Weeks | Semaines | Wochen |
+| Your last 6 months | Tes 6 derniers mois | Deine letzten 6 Monate |
 | Archive | Archiver | Archivieren |
 | Restore | Restaurer | Wiederherstellen |
 | Method | Méthode | Methode |
@@ -136,6 +142,11 @@ and of the desktop app says it alike. English and German come from the desktop a
 | Partly done | Fait en partie | Teilweise |
 | Harder than planned | Plus dur que prévu | Härter als geplant |
 | Easier than planned | Plus facile que prévu | Leichter als geplant |
+| Long run on (a day) | Sortie longue le | Langer Lauf am |
+| Short plan | Plan court | Kurzer Plan |
+| Little running | Peu couru | Wenig gelaufen |
+| No paces yet | Pas encore d’allures | Noch keine Tempi |
+| Ambitious target time | Temps visé ambitieux | Ehrgeizige Zielzeit |
 | Podium place | Place sur le podium | Podestplatz |
 | Grade | Pente | Steigung |
 | Ranking | Classement | Rangliste |
