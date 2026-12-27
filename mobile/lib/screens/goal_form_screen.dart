@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../goals/goal_draft.dart';
@@ -9,10 +8,10 @@ import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
 import '../widgets/app_card.dart';
-import '../widgets/app_sheet.dart';
 import '../widgets/app_switch.dart';
 import '../widgets/choice_chips.dart';
 import '../widgets/name_and_detail.dart';
+import 'day_sheet.dart';
 import 'delete_sheet.dart';
 import 'settings_parts.dart';
 import 'stepper_row.dart';
@@ -80,7 +79,7 @@ class _GoalFormScreenState extends State<GoalFormScreen> {
   }
 
   Future<void> _pickStart() async {
-    final picked = await _DaySheet.open(
+    final picked = await DaySheet.open(
       context,
       title: Texts.of(context).goalStart,
       day: _draft.start,
@@ -92,7 +91,7 @@ class _GoalFormScreenState extends State<GoalFormScreen> {
   Future<void> _pickEnd() async {
     final texts = Texts.of(context);
     final start = _draft.start;
-    final picked = await _DaySheet.open(
+    final picked = await DaySheet.open(
       context,
       title: texts.goalEnd,
       // A goal that ended long ago can go on from today.
@@ -353,139 +352,6 @@ class _Name extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-EdgeInsets _inSheet(BuildContext context) => EdgeInsets.fromLTRB(
-  AppSpacing.page,
-  22,
-  AppSpacing.page,
-  MediaQuery.viewPaddingOf(context).bottom + 16,
-);
-
-/// The day that was picked; null for none.
-typedef _PickedDay = ({DateTime? day});
-
-/// Picks a day with the wheels of iOS. Closing it changes nothing.
-class _DaySheet extends StatefulWidget {
-  const _DaySheet({
-    required this.title,
-    required this.day,
-    required this.first,
-    required this.last,
-    required this.none,
-  });
-
-  static final _first = DateTime(1900);
-  static final _last = DateTime(2199, 12, 31);
-
-  static Future<_PickedDay?> open(
-    BuildContext context, {
-    required String title,
-    required DateTime day,
-    DateTime? first,
-    DateTime? last,
-    String? none,
-  }) => showAppSheet<_PickedDay>(
-    context,
-    barrierLabel: Texts.of(context).closeUnchanged,
-    builder: (_) => _DaySheet(
-      title: title,
-      day: day,
-      first: first ?? _first,
-      last: last ?? _last,
-      none: none,
-    ),
-  );
-
-  final String title;
-  final DateTime day;
-  final DateTime first;
-  final DateTime last;
-
-  /// The label of the button for no day; null if there has to be one.
-  final String? none;
-
-  @override
-  State<_DaySheet> createState() => _DaySheetState();
-}
-
-class _DaySheetState extends State<_DaySheet> {
-  late DateTime _picked = widget.day;
-
-  void _close([_PickedDay? picked]) => Navigator.of(context).pop(picked);
-
-  @override
-  Widget build(BuildContext context) {
-    final texts = Texts.of(context);
-    final theme = Theme.of(context);
-    final colors = theme.extension<AppColors>()!;
-    return SingleChildScrollView(
-      padding: _inSheet(context),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 16,
-        children: [
-          Row(
-            spacing: 12,
-            children: [
-              Expanded(
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    widget.title,
-                    style: theme.textTheme.titleMedium!.copyWith(
-                      fontSize: 20,
-                      height: 1.3,
-                    ),
-                  ),
-                ),
-              ),
-              SheetCloseButton(
-                tooltip: texts.closeUnchanged,
-                onPressed: _close,
-              ),
-            ],
-          ),
-          SizedBox(
-            height: 216,
-            child: CupertinoTheme(
-              data: CupertinoThemeData(
-                brightness: theme.brightness,
-                textTheme: CupertinoTextThemeData(
-                  dateTimePickerTextStyle: theme.textTheme.bodyMedium!.copyWith(
-                    fontSize: 21,
-                    color: colors.text,
-                  ),
-                ),
-              ),
-              child: CupertinoDatePicker(
-                mode: CupertinoDatePickerMode.date,
-                initialDateTime: widget.day,
-                minimumDate: widget.first,
-                maximumDate: widget.last,
-                onDateTimeChanged: (day) => _picked = dayOf(day),
-              ),
-            ),
-          ),
-          FilledButton(
-            onPressed: () => _close((day: _picked)),
-            style: largeButton,
-            child: Text(texts.done),
-          ),
-          if (widget.none case final none?)
-            OutlinedButton(
-              onPressed: () => _close((day: null)),
-              style: largeButton.copyWith(
-                backgroundColor: WidgetStatePropertyAll(colors.card),
-                foregroundColor: WidgetStatePropertyAll(colors.text),
-                side: WidgetStatePropertyAll(BorderSide(color: colors.border)),
-              ),
-              child: Text(none),
-            ),
-        ],
       ),
     );
   }
