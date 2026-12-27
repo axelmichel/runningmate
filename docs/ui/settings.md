@@ -8,8 +8,8 @@ Settings…** or with ⌘,. Changes are saved as soon as you make them. They are
 ## General
 ![Settings: General](../images/screens/settings_01.png)
 
-- **Language**: English or Deutsch. The language is also used for the titles of newly imported activities. Français
-  can be chosen, but the app is shown in English then.
+- **Language**: English, Deutsch or Français, for the whole app and its menu. The language is also used for the titles
+  of newly imported activities; the titles of those already there stay.
 - **Appearance**: **Follow the system**, **Light** or **Dark**.
 - **Adding photos and videos from files**: what happens when you add a photo or video from disk to an activity.
   **Always copy into RunningMate** copies the file into `~/RunningData/media`. **Always link to the originals** keeps
