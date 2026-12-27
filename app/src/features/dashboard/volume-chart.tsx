@@ -114,11 +114,12 @@ export function VolumeChart({ today }: { today: Date }) {
 
   return (
     <Card size="sm">
-      <CardHeader>
-        <CardTitle className="text-sm">
+      {/* In a narrow column the two toggles stand below the title. */}
+      <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+        <CardTitle>
           {t(metric.label)} · {choice.grouping === "week" ? t("per week") : t("per month")}
         </CardTitle>
-        <CardAction className="flex flex-wrap justify-end gap-2">
+        <CardAction className="flex flex-wrap gap-2">
           <Toggle
             value={choice.metric}
             options={METRICS}
@@ -139,7 +140,7 @@ export function VolumeChart({ today }: { today: Date }) {
               dataKey={(bar: ChartBar) => label.format(bar.start)}
               tickLine={false}
               axisLine={false}
-              interval={0}
+              interval="equidistantPreserveStart"
               fontSize={11}
             />
             <YAxis

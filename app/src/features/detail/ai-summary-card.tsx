@@ -31,7 +31,7 @@ export function AiSummaryCard({ activityId }: { activityId: number }) {
   return (
     <Card size="sm">
       <CardHeader className="flex flex-row items-center justify-between gap-2">
-        <CardTitle className="flex items-center gap-1.5 text-sm">
+        <CardTitle className="flex items-center gap-1.5">
           <Sparkles className="size-4" />
           {t("Summary")}
         </CardTitle>

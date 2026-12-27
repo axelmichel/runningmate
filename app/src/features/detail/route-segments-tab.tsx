@@ -205,7 +205,7 @@ function NewSegmentPanel({
   return (
     <Card size="sm">
       <CardHeader>
-        <CardTitle className="text-sm">{t("New segment")}</CardTitle>
+        <CardTitle>{t("New segment")}</CardTitle>
       </CardHeader>
       <CardContent className="grid gap-4">
         {!complete ? (

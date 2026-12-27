@@ -114,7 +114,7 @@ export function EffectTab({ activityId, view }: { activityId: number; view: View
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Card size="sm">
           <CardHeader>
-            <CardTitle className="text-sm">{t("Training effect")}</CardTitle>
+            <CardTitle>{t("Training effect")}</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4">
             {effect === null && (
@@ -153,7 +153,7 @@ export function EffectTab({ activityId, view }: { activityId: number; view: View
         </Card>
         <Card size="sm">
           <CardHeader>
-            <CardTitle className="text-sm">{t("Effect score")}</CardTitle>
+            <CardTitle>{t("Effect score")}</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-wrap items-end gap-6">
             {score && <EffectMeter score={score.score} />}
@@ -177,7 +177,7 @@ export function EffectTab({ activityId, view }: { activityId: number; view: View
       {(view === "Running" || view === "Cycling") && <ZoneChart activityId={activityId} />}
       <Card size="sm">
         <CardHeader>
-          <CardTitle className="text-sm">{t("Fitness trend (90 days)")}</CardTitle>
+          <CardTitle>{t("Fitness trend (90 days)")}</CardTitle>
         </CardHeader>
         <CardContent>
           {fitness.length === 0 ? (

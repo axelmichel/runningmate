@@ -16,6 +16,10 @@
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-page: var(--page);
+  --color-success: var(--success);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
@@ -50,11 +54,15 @@
 
 :root {
   /*
-   * Height of the title bar (components/title-bar.tsx). On macOS the traffic lights are centred
-   * on it via trafficLightPosition.y in src-tauri/tauri.macos.conf.json: y = height / 2 + 2
-   * (measured in the running app: y = 22 puts the button centres 20px from the top).
+   * Height of the strip at the top of the sidebar (components/app-sidebar.tsx). On macOS the
+   * traffic lights are centred on it via trafficLightPosition.y in
+   * src-tauri/tauri.macos.conf.json: y = height / 2 + 2 (measured in the running app: y = 22 puts
+   * the button centres 20px from the top).
    */
-  --titlebar-height: 40px;
+  --titlebar-height: 48px;
+  /* Behind the cards. */
+  --page: oklch(0.985 0 0);
+  --success: #05966a;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -97,6 +105,9 @@
   --compare-10: #9c6b00;
   --radius: 0.625rem;
   --sidebar: oklch(0.985 0 0);
+  --sidebar-muted: #5e5e5e;
+  /* The entry of the page shown; white text on it. */
+  --sidebar-active: #701f57;
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: #701f57;
   --sidebar-primary-foreground: #ffffff;
@@ -107,6 +118,8 @@
 }
 
 .dark {
+  --page: var(--background);
+  --success: #34d39a;
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
@@ -146,6 +159,7 @@
   --compare-9: #159fbf;
   --compare-10: #a87510;
   --sidebar: #35193e;
+  --sidebar-muted: #d3c8d7;
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: #f37651;
   --sidebar-primary-foreground: #35193e;
@@ -239,17 +253,6 @@
 }
 .leaflet-tooltip.km-label::before {
   display: none;
-}
-
-/* While a dialog is open, the title bar's toggles and title are greyed out; they can't be used
-   then anyway. The dialog backdrop covers the bar too and blurs it (components/title-bar.tsx). */
-[data-slot="titlebar"] > * {
-  transition: opacity 100ms;
-}
-body:has([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"])
-  [data-slot="titlebar"]
-  > * {
-  opacity: 0.4;
 }
 
 /* Privacy mode for screenshots (see main.tsx): activity titles and comments are unreadable. */

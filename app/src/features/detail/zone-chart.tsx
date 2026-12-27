@@ -65,7 +65,7 @@ export function ZoneChart({ activityId }: { activityId: number }) {
   return (
     <Card size="sm">
       <CardHeader>
-        <CardTitle className="text-sm">{t("Heart rate by zone")}</CardTitle>
+        <CardTitle>{t("Heart rate by zone")}</CardTitle>
       </CardHeader>
       <CardContent className="grid gap-2">
         {!isPending && !zones && (

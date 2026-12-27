@@ -54,7 +54,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   return (
     <Card size="sm">
       <CardHeader>
-        <CardTitle className="text-sm">{title}</CardTitle>
+        <CardTitle>{title}</CardTitle>
       </CardHeader>
       <CardContent className="grid divide-y">{children}</CardContent>
     </Card>
@@ -114,7 +114,7 @@ export function SideStats({ onOpen }: { onOpen: (id: number) => void }) {
   const cycling = sport === "Cycling";
 
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-3.5">
       <Tabs value={sport} onValueChange={(value) => setSport(value as ViewMode)}>
         <TabsList className="w-full">
           {SPORTS.map(({ mode, label, icon: Icon }) => (

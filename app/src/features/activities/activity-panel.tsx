@@ -379,7 +379,7 @@ function BestPerformances({ activityId }: { activityId: number }) {
   return (
     <Card size="sm">
       <CardHeader>
-        <CardTitle className="text-sm">{t("Best segments")}</CardTitle>
+        <CardTitle>{t("Best segments")}</CardTitle>
       </CardHeader>
       <CardContent className="grid divide-y text-sm">
         {performances.map((p) => (

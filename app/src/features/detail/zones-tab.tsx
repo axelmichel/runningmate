@@ -34,7 +34,7 @@ export function ZonesTab({ activityId }: { activityId: number }) {
     <div className="grid gap-4">
       <Card size="sm">
         <CardHeader>
-          <CardTitle className="text-sm">{t("Time in heart-rate zones")}</CardTitle>
+          <CardTitle>{t("Time in heart-rate zones")}</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-2 text-sm">
           {!isPending && !zones && (
@@ -47,9 +47,7 @@ export function ZonesTab({ activityId }: { activityId: number }) {
       </Card>
       <Card size="sm">
         <CardHeader>
-          <CardTitle className="text-sm">
-            {t("Heart-rate trend (90 days, same activity type)")}
-          </CardTitle>
+          <CardTitle>{t("Heart-rate trend (90 days, same activity type)")}</CardTitle>
         </CardHeader>
         <CardContent>
           {!trend?.points.length ? (

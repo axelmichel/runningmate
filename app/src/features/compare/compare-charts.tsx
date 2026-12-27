@@ -66,7 +66,7 @@ function ChartCard({
     // Not clipped: the tooltip may reach beyond the card.
     <Card size="sm" className="overflow-visible">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-        <CardTitle className="text-sm">{title}</CardTitle>
+        <CardTitle>{title}</CardTitle>
         {action}
       </CardHeader>
       <CardContent className="grid min-w-0 gap-2">
@@ -301,7 +301,7 @@ export function OverlayCharts({
       note={stretched ? t("On the segment, from its start.") : undefined}
       action={toggle}
     >
-      <div className="grid gap-6 xl:grid-cols-2 *:min-w-0">
+      <div className="grid grid-cols-2 gap-6 *:min-w-0">
         {charts.map(({ metric, rows }) => (
           <div key={metric.title} className="grid gap-1">
             <div className="text-xs font-medium text-muted-foreground">{metric.title}</div>

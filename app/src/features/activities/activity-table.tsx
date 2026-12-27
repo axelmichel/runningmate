@@ -80,8 +80,8 @@ const PINNED_COLUMNS = 2;
 
 /** Opaque backgrounds for pinned cells, matching the row's hover and selected states. */
 const PINNED_CELL =
-  "sticky z-[1] bg-background group-hover/row:bg-[color-mix(in_oklab,var(--color-muted)_50%,var(--color-background))] group-data-[state=selected]/row:bg-muted";
-const PINNED_HEAD = "sticky z-[2] bg-background";
+  "sticky z-[1] bg-card group-hover/row:bg-[color-mix(in_oklab,var(--color-muted)_50%,var(--color-card))] group-data-[state=selected]/row:bg-muted";
+const PINNED_HEAD = "sticky z-[2] bg-card";
 
 type Pin = { left: number; width: number; last: boolean };
 
@@ -160,11 +160,11 @@ export function ActivityTable({
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-card">
         {/* The table container is the only scroll area, so the header and the pinned columns
             stay in place in both directions. */}
         <Table containerClassName="scrollbar-visible min-h-0 flex-1 overflow-auto">
-          <TableHeader className="sticky top-0 z-10 bg-background">
+          <TableHeader className="sticky top-0 z-10 bg-card">
             <TableRow>
               {columns.map((column, index) => (
                 <TableHead

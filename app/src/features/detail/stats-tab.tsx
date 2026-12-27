@@ -41,7 +41,7 @@ function ChartCard({ title, children }: { title: string; children: React.ReactNo
   return (
     <Card size="sm">
       <CardHeader>
-        <CardTitle className="text-sm">{title}</CardTitle>
+        <CardTitle>{title}</CardTitle>
       </CardHeader>
       <CardContent>{children}</CardContent>
     </Card>

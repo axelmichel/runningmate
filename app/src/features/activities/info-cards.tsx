@@ -1,5 +1,5 @@
 import type { ActivitySummary } from "@/bindings/ActivitySummary";
-import { Card, CardContent } from "@/components/ui/card";
+import { StatCard } from "@/components/stat-card";
 import { t } from "@/i18n";
 import { formatHours, formatNumber } from "@/lib/format";
 
@@ -11,14 +11,9 @@ export function InfoCards({ summary }: { summary: ActivitySummary | undefined })
     { label: t("Elevation"), value: `${formatNumber(summary?.elevationGain)} m` },
   ];
   return (
-    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+    <div className="grid grid-cols-4 gap-3.5">
       {items.map((item) => (
-        <Card key={item.label} size="sm" className="gap-1">
-          <CardContent>
-            <div className="text-xs text-muted-foreground">{item.label}</div>
-            <div className="text-xl font-semibold text-primary tabular-nums">{item.value}</div>
-          </CardContent>
-        </Card>
+        <StatCard key={item.label} {...item} />
       ))}
     </div>
   );
