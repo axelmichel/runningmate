@@ -22,11 +22,23 @@ mod storage;
 mod sync;
 mod training;
 
-use std::{fs, path::Path, time::Duration};
+use std::{
+    fs,
+    path::Path,
+    sync::{
+        Mutex,
+        mpsc::{self, Sender},
+    },
+    thread,
+    time::Duration,
+};
 
-use tauri::{Emitter, Manager, Runtime};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, Window, WindowEvent};
 
-use crate::{db::Db, error::AppResult};
+use crate::{
+    db::{Db, new_activities},
+    error::AppResult,
+};
 
 /// Tells the frontend that activities or goals were added, changed or deleted, or the user's
 /// details changed.
@@ -41,6 +53,7 @@ const CHANGES_LONGEST: Duration = Duration::from_secs(5);
 /// from then on.
 fn open_database<R: Runtime>(app: &impl Manager<R>, path: &Path) -> AppResult<()> {
     let db = Db::open(path)?;
+    new_activities::come_back(&mut *db.conn()?, now(), true)?;
     let handle = app.app_handle().clone();
     let report = db::changes::coalesce(CHANGES_QUIET, CHANGES_LONGEST, move || {
         let _ = handle.emit(DATA_CHANGED_EVENT, ());
@@ -48,6 +61,56 @@ fn open_database<R: Runtime>(app: &impl Manager<R>, path: &Path) -> AppResult<()
     db::changes::watch(&mut *db.conn()?, report)?;
     app.manage(db);
     Ok(())
+}
+
+fn now() -> i64 {
+    chrono::Utc::now().timestamp()
+}
+
+/// Notes when the app is used and when not, which decides what is new. One at a time and off the
+/// main thread, as an import can keep the database busy.
+struct Presence(Mutex<Sender<(bool, i64)>>);
+
+impl Presence {
+    fn new<R: Runtime>(app: AppHandle<R>) -> Self {
+        let (sender, receiver) = mpsc::channel();
+        thread::spawn(move || {
+            while let Ok((is_used, now)) = receiver.recv() {
+                if let Err(e) = note_presence(&app, is_used, now) {
+                    eprintln!("noting whether the app is used failed: {e}");
+                }
+            }
+        });
+        Self(Mutex::new(sender))
+    }
+}
+
+fn note_presence<R: Runtime>(app: &AppHandle<R>, is_used: bool, now: i64) -> AppResult<()> {
+    let db = app.state::<Db>();
+    if !is_used {
+        return new_activities::leave(&mut *db.conn()?, now);
+    }
+    if new_activities::come_back(&mut *db.conn()?, now, false)? {
+        // What was new no longer is, and it may be another day.
+        let _ = app.emit(DATA_CHANGED_EVENT, ());
+    }
+    Ok(())
+}
+
+fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
+    if let WindowEvent::Focused(is_used) = event
+        && let Ok(sender) = window.state::<Presence>().0.lock()
+    {
+        let _ = sender.send((*is_used, now()));
+    }
+}
+
+fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
+    if let RunEvent::Exit = event
+        && let Err(e) = note_presence(app, false, now())
+    {
+        eprintln!("noting the end of the app failed: {e}");
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -59,6 +122,7 @@ pub fn run() {
             let data_dir = paths::data_dir()?;
             fs::create_dir_all(&data_dir)?;
             open_database(app, &data_dir.join(db::DB_FILE_NAME))?;
+            app.manage(Presence::new(app.handle().clone()));
             let handle = app.handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
                 commands::import::apply_data_fixes(&handle);
@@ -84,6 +148,7 @@ pub fn run() {
                 .allow_directory(paths::data_dir()?, true)?;
             Ok(())
         })
+        .on_window_event(on_window_event)
         .invoke_handler(tauri::generate_handler![
             commands::app::app_info,
             commands::activities::list_activities,
@@ -101,6 +166,7 @@ pub fn run() {
             commands::activities::delete_activity,
             commands::activities::activity_type_details,
             commands::activities::list_media,
+            commands::activities::new_activities,
             commands::activities::recent_photos,
             commands::activities::gallery_media,
             commands::activities::add_media,
@@ -202,8 +268,9 @@ pub fn run() {
             commands::settings::save_settings,
             commands::settings::storage_info,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(on_run_event);
 }
 
 #[cfg(test)]
@@ -237,6 +304,74 @@ mod tests {
         }
         events.recv_timeout(CHANGES_LONGEST * 2).unwrap();
         assert!(events.recv_timeout(CHANGES_QUIET * 2).is_err());
+    }
+
+    // Without the mock app on Windows, see Cargo.toml.
+    #[cfg(not(windows))]
+    #[test]
+    fn what_is_new_follows_the_use_of_the_window() {
+        use tauri::Listener;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(db::DB_FILE_NAME);
+        let add = |db: &Db, id| {
+            let conn = db.conn().unwrap();
+            db::activities::tests::insert_activity(&conn, id, "Running", 1_000, 5.0, "x");
+        };
+        // An hour passes by moving back when the app was left.
+        let an_hour_passes = |db: &Db| {
+            let sql = "UPDATE app_openings SET left_at = left_at - 3600";
+            assert_eq!(db.conn().unwrap().execute(sql, []).unwrap(), 1);
+        };
+        let left_at = |db: &Db| -> Option<i64> {
+            let sql = "SELECT left_at FROM app_openings";
+            db.conn().unwrap().query_row(sql, [], |r| r.get(0)).unwrap()
+        };
+        let new = |db: &Db| new_activities::list(&db.conn().unwrap()).unwrap();
+        let wait_until = |done: &dyn Fn() -> bool| {
+            for _ in 0..500 {
+                if done() {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(10));
+            }
+            panic!("the presence was not noted");
+        };
+        add(&Db::open(&path).unwrap(), 1);
+
+        let app = tauri::test::mock_app();
+        open_database(&app, &path).unwrap();
+        app.manage(Presence::new(app.handle().clone()));
+        let window = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        let focus = |is_used| {
+            on_window_event(&window.as_ref().window(), &WindowEvent::Focused(is_used));
+        };
+        let db = app.state::<Db>();
+        add(&db, 2);
+        assert_eq!(new(&db), [2]);
+
+        let (sender, events) = mpsc::channel();
+        app.listen(DATA_CHANGED_EVENT, move |_| sender.send(()).unwrap());
+        focus(false);
+        wait_until(&|| left_at(&db).is_some());
+        add(&db, 3);
+        // That of the added activities, before that of the opening.
+        events.recv_timeout(CHANGES_LONGEST * 2).unwrap();
+        an_hour_passes(&db);
+        focus(true);
+        wait_until(&|| left_at(&db).is_none());
+        assert_eq!(new(&db), [3]);
+        events.recv_timeout(CHANGES_LONGEST * 2).unwrap();
+
+        // Ended while in use, and started again.
+        on_run_event(app.handle(), RunEvent::Exit);
+        assert!(left_at(&db).is_some());
+        an_hour_passes(&db);
+        let again = tauri::test::mock_app();
+        open_database(&again, &path).unwrap();
+        assert_eq!(new(&again.state::<Db>()), Vec::<i64>::new());
     }
 
     #[test]

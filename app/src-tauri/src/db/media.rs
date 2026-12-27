@@ -98,28 +98,35 @@ pub struct ActivityPhoto {
     pub media: Media,
 }
 
-/// The `limit` latest photos of all activities, newest activity first; files that no longer
-/// exist are skipped.
+/// The `limit` latest photos of the view's activities up to `until` (Unix timestamp, for looking
+/// back), newest activity first; files that no longer exist are skipped.
 pub fn recent_photos(
     conn: &Connection,
     limit: usize,
+    view: ViewMode,
+    until: Option<i64>,
     media_dir: &Path,
 ) -> AppResult<Vec<ActivityPhoto>> {
     let mut stmt = conn.prepare(
-        "SELECT media.id, media.media_type, media.file_path, media.activity_id
+        "SELECT media.id, media.media_type, media.file_path, media.activity_id,
+            activities.activity_type
          FROM media JOIN activities ON activities.id = media.activity_id
-         WHERE media.media_type = 'image'
+         WHERE media.media_type = 'image' AND (?1 IS NULL OR activities.date <= ?1)
          ORDER BY activities.date DESC, media.id",
     )?;
     let mut photos = Vec::new();
-    for row in stmt.query_map([], |row| {
-        Ok(ActivityPhoto {
+    for row in stmt.query_map([until], |row| {
+        let activity_type: Option<String> = row.get("activity_type")?;
+        let photo = ActivityPhoto {
             activity_id: row.get("activity_id")?,
             media: from_row(row, media_dir)?,
-        })
+        };
+        Ok((activity_type, photo))
     })? {
-        let photo = row?;
-        if !photo.media.missing {
+        let (activity_type, photo) = row?;
+        let is_in_view = view == ViewMode::All
+            || view == ViewMode::from_activity_type(&activity_type.unwrap_or_default());
+        if is_in_view && !photo.media.missing {
             photos.push(photo);
             if photos.len() == limit {
                 break;
@@ -273,11 +280,39 @@ mod tests {
         insert(&conn, 2, MediaType::Video, &file("clip.mp4")).unwrap();
         insert(&conn, 2, MediaType::Image, "/gone/missing.jpg").unwrap();
 
-        let photos = recent_photos(&conn, 10, dir.path()).unwrap();
+        let photos = recent_photos(&conn, 10, ViewMode::All, None, dir.path()).unwrap();
         let ids: Vec<_> = photos.iter().map(|p| p.activity_id).collect();
         assert_eq!(ids, [2, 1]);
         assert!(photos[0].media.file_path.ends_with("new.jpg"));
-        assert_eq!(recent_photos(&conn, 1, dir.path()).unwrap().len(), 1);
+        let first = recent_photos(&conn, 1, ViewMode::All, None, dir.path()).unwrap();
+        assert_eq!(first.len(), 1);
+    }
+
+    #[test]
+    fn recent_photos_of_a_sport_and_up_to_a_day() {
+        use crate::db::activities::tests::insert_activity;
+
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        for (id, activity_type) in [(1, "Running"), (2, "Cycling"), (3, "Yoga"), (4, "Running")] {
+            let path = dir.path().join(format!("{id}.jpg"));
+            std::fs::write(&path, b"").unwrap();
+            insert_activity(&conn, id, activity_type, id * 1_000, 5.0, "x");
+            insert(&conn, id, MediaType::Image, path.to_str().unwrap()).unwrap();
+        }
+        let ids = |limit, view, until| {
+            recent_photos(&conn, limit, view, until, dir.path())
+                .unwrap()
+                .iter()
+                .map(|p| p.activity_id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ids(9, ViewMode::All, None), [4, 3, 2, 1]);
+        assert_eq!(ids(9, ViewMode::Running, None), [4, 1]);
+        // As many as asked for of the sport, not of all.
+        assert_eq!(ids(1, ViewMode::Cycling, None), [2]);
+        assert_eq!(ids(9, ViewMode::All, Some(3_000)), [3, 2, 1]);
     }
 
     #[test]

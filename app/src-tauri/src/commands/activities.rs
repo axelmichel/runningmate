@@ -16,6 +16,7 @@ use crate::{
         },
         locations,
         media::{self, ActivityPhoto, GalleryItem, Media},
+        new_activities,
         performances::{self, BestPerformance},
         tracks::{self, RouteHeatmap},
         weather::{self, Weather},
@@ -175,14 +176,22 @@ pub fn list_media(
     Ok(media)
 }
 
-/// The latest photos of all activities, for the dashboard.
+/// The activities added since the app was last opened.
+#[tauri::command(async)]
+pub fn new_activities(db: State<'_, Db>) -> AppResult<Vec<i64>> {
+    new_activities::list(&*db.conn()?)
+}
+
+/// The latest photos of a view's activities, up to `until` for looking back.
 #[tauri::command(async)]
 pub fn recent_photos(
     app: tauri::AppHandle,
     db: State<'_, Db>,
     limit: usize,
+    view: ViewMode,
+    until: Option<i64>,
 ) -> AppResult<Vec<ActivityPhoto>> {
-    let photos = media::recent_photos(&*db.conn()?, limit, &paths::media_dir()?)?;
+    let photos = media::recent_photos(&*db.conn()?, limit, view, until, &paths::media_dir()?)?;
     let media: Vec<Media> = photos.iter().map(|p| p.media.clone()).collect();
     allow_linked(&app, &media);
     Ok(photos)

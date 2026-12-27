@@ -12,6 +12,7 @@ pub mod goals;
 pub mod locations;
 pub mod media;
 pub mod migrations;
+pub mod new_activities;
 pub mod performances;
 pub mod route_segments;
 pub mod sources;
@@ -151,7 +152,7 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         let conn = db.conn().unwrap();
 
-        assert_eq!(current_version(&conn).unwrap(), 72);
+        assert_eq!(current_version(&conn).unwrap(), 73);
         assert_eq!(
             columns(&conn, "activities"),
             [
@@ -376,7 +377,7 @@ mod tests {
 
             let db = Db::from_connection(conn).unwrap();
             let mut conn = db.conn().unwrap();
-            assert_eq!(current_version(&conn).unwrap(), 72);
+            assert_eq!(current_version(&conn).unwrap(), 73);
             let source: (String, String) = conn
                 .query_row("SELECT source, source_id FROM activities", [], |row| {
                     Ok((row.get(0)?, row.get(1)?))

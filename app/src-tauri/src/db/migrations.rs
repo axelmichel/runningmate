@@ -935,4 +935,30 @@ END"#,
 )"#,
         ],
     ),
+    // The activities added since the app was last opened (`db::new_activities`), also by the Python
+    // app. An id can be given again after its activity was deleted.
+    (
+        73,
+        &[
+            r#"CREATE TABLE new_activities (
+    activity_id INTEGER PRIMARY KEY,
+    seen INTEGER NOT NULL DEFAULT 0 -- 1: it was there when the app was left
+)"#,
+            r#"CREATE TABLE app_openings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    marks INTEGER NOT NULL, -- whether added activities are noted as new
+    left_at INTEGER -- Unix seconds; NULL: in use
+)"#,
+            "INSERT INTO app_openings (id, marks) VALUES (1, 0)",
+            r#"CREATE TRIGGER activity_is_new AFTER INSERT ON activities
+WHEN (SELECT marks FROM app_openings)
+BEGIN
+    INSERT OR REPLACE INTO new_activities (activity_id) VALUES (NEW.id);
+END"#,
+            r#"CREATE TRIGGER new_activity_deleted AFTER DELETE ON activities
+BEGIN
+    DELETE FROM new_activities WHERE activity_id = OLD.id;
+END"#,
+        ],
+    ),
 ];
