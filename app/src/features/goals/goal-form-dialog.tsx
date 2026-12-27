@@ -40,7 +40,6 @@ import {
   goalInput,
   goalSpec,
   invalidateGoals,
-  isKnownHere,
   periodsFor,
   validateGoal,
   withMetric,
@@ -166,7 +165,7 @@ function GoalFormView({ goal, onDone }: { goal: Goal | null; onDone: () => void 
           />
         </Field>
         {/* Steps belong to no activity. */}
-        {isKnownHere(form) && (
+        {allowsSport(form) && (
           <Field id="goal-scope" label={t("Counted")}>
             <Choice<"total" | "activity">
               id="goal-scope"

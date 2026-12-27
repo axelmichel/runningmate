@@ -11,7 +11,14 @@ import type { ViewMode } from "@/bindings/ViewMode";
 import { localDay } from "@/features/dashboard/dashboard";
 import type { Errors } from "@/features/settings/validation";
 import { t, tk } from "@/i18n";
-import { formatDate, formatDuration, formatHours, formatNumber, parseDuration } from "@/lib/format";
+import {
+  formatDate,
+  formatDateTime,
+  formatDuration,
+  formatHours,
+  formatNumber,
+  parseDuration,
+} from "@/lib/format";
 
 /** Longest window of a "days" goal, as in `src-tauri/src/db/goals.rs`. */
 export const MAX_DAYS = 3650;
@@ -225,8 +232,13 @@ export function describeGoal(spec: GoalSpec): string {
   return parts.filter(Boolean).join(" ");
 }
 
-/** Whether the Mac can say how the goal stands: only the iPhone knows the steps. */
-export const isKnownHere = (spec: Pick<GoalSpec, "metric">) => spec.metric !== "steps";
+/** Whether the Mac can say how the goal stands: steps are only known if the iPhone sent them. */
+export const isKnownHere = ({ goal, asOf }: Pick<GoalProgress, "goal" | "asOf">) =>
+  goal.spec.metric !== "steps" || asOf !== null;
+
+/** When the iPhone read the steps a goal counts; `null` for goals that count activities. */
+export const stepsAsOf = ({ asOf }: Pick<GoalProgress, "asOf">) =>
+  asOf === null ? null : t("As of {{date}}", { date: formatDateTime(asOf) });
 
 /** Share of the target reached in the window, 0–100. */
 export function windowPercent(spec: GoalSpec, window: GoalWindow): number {
@@ -266,7 +278,7 @@ export function goalHint(progress: GoalProgress, now: number): string | null {
       const days = daysLeft(current, now);
       if (days === null) return null;
       const missing =
-        goal.spec.perActivity || !isKnownHere(goal.spec) ? null : goal.spec.target - current.value;
+        goal.spec.perActivity || !isKnownHere(progress) ? null : goal.spec.target - current.value;
       const left = t("{{count}} days left", { count: days });
       return missing && missing > 0
         ? `${t("{{value}} to go", { value: formatGoalValue(goal.spec.metric, missing) })} · ${left}`

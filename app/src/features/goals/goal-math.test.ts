@@ -13,6 +13,7 @@ import {
   goalInput,
   isKnownHere,
   periodsFor,
+  stepsAsOf,
   validateGoal,
   windowPercent,
   withMetric,
@@ -196,6 +197,7 @@ describe("goal progress", () => {
         archived: false,
         created: 0,
       },
+      asOf: null,
       status: "active",
       current: window,
       history: [],
@@ -208,11 +210,17 @@ describe("goal progress", () => {
     };
     expect(goalHint(progress, 5 * 86400)).toBe("60 km to go · 2 days left");
     expect(goalHint({ ...progress, status: "missed" }, 0)).toBe("Missed");
-    // What is left of the steps is only known on the iPhone.
+    // What is left of the steps is only known once the iPhone sent them.
     const steps = spec({ metric: "steps", target: 10000 });
-    expect([isKnownHere(steps), isKnownHere(spec({}))]).toEqual([false, true]);
-    expect(goalHint({ ...progress, goal: { ...progress.goal, spec: steps } }, 5 * 86400)).toBe(
-      "2 days left",
-    );
+    const unknown = { ...progress, goal: { ...progress.goal, spec: steps } };
+    const known = { ...unknown, asOf: 5 * 86400 };
+    expect([unknown, known, progress].map(isKnownHere)).toEqual([false, true, true]);
+    expect(goalHint(unknown, 5 * 86400)).toBe("2 days left");
+    expect(goalHint(known, 5 * 86400)).toBe("9,960 to go · 2 days left");
+    expect([unknown, known, progress].map((it) => stepsAsOf(it) !== null)).toEqual([
+      false,
+      true,
+      false,
+    ]);
   });
 });

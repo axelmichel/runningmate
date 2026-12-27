@@ -37,6 +37,7 @@ import {
   goalHint,
   invalidateGoals,
   isKnownHere,
+  stepsAsOf,
   windowLabel,
   windowPercent,
 } from "./goal-math";
@@ -107,6 +108,7 @@ function GoalCard({
     onError: (error) => toast.error(t("Could not save: {{error}}", { error: String(error) })),
   });
   const hint = goalHint(progress, now);
+  const asOf = stepsAsOf(progress);
   const range = goal.end
     ? `${formatDate(Date.parse(`${goal.start}T00:00`) / 1000)} – ${formatDate(Date.parse(`${goal.end}T00:00`) / 1000)}`
     : t("Since {{date}}", { date: formatDate(Date.parse(`${goal.start}T00:00`) / 1000) });
@@ -168,7 +170,7 @@ function GoalCard({
           <span>{windowLabel(spec, current)}</span>
           {hint && <span className="truncate">{hint}</span>}
         </div>
-        {isKnownHere(spec) ? (
+        {isKnownHere(progress) ? (
           <>
             <div className="text-lg font-semibold tabular-nums">
               {spec.perActivity && current.achievedAt === null && current.value > 0 && (
@@ -186,13 +188,14 @@ function GoalCard({
               value={windowPercent(spec, current)}
               className="h-2 **:data-[slot=progress-indicator]:bg-(--goal-color)"
             />
+            {asOf && <div className="text-xs text-muted-foreground">{asOf}</div>}
           </>
         ) : (
           <div className="text-sm text-muted-foreground">{t("State on the iPhone")}</div>
         )}
       </div>
       <History progress={progress} />
-      {isKnownHere(spec) && (
+      {isKnownHere(progress) && (
         <div className="flex flex-wrap items-end gap-x-8 gap-y-2">
           {spec.repeat && (
             <>
@@ -203,7 +206,9 @@ function GoalCard({
               <Stat label={t("In a row")} value={formatNumber(progress.streak)} />
             </>
           )}
-          <Stat label={t("Activities with a star")} value={formatNumber(progress.hits)} />
+          {spec.metric !== "steps" && (
+            <Stat label={t("Activities with a star")} value={formatNumber(progress.hits)} />
+          )}
           {progress.lastHit && (
             <button
               type="button"

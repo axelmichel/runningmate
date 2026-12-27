@@ -8,7 +8,7 @@ import { t } from "@/i18n";
 import { formatDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-import { formatGoalValue, goalHint, isKnownHere, windowPercent } from "./goal-math";
+import { formatGoalValue, goalHint, isKnownHere, stepsAsOf, windowPercent } from "./goal-math";
 
 /** Small card with a goal's name, the current window's progress and its state. */
 export function GoalChip({
@@ -56,7 +56,7 @@ export function GoalChip({
           />
         )}
       </div>
-      {!isKnownHere(spec) ? (
+      {!isKnownHere(progress) ? (
         <div className="text-sm text-muted-foreground">{t("State on the iPhone")}</div>
       ) : counted ? (
         <>
@@ -76,14 +76,17 @@ export function GoalChip({
         </>
       ) : (
         <>
-          <div className="text-sm font-semibold tabular-nums">
-            {spec.perActivity && !reached && current.value > 0 && (
-              <span className="mr-1 text-xs font-normal text-muted-foreground">
-                {t("Best so far")}
-              </span>
-            )}
-            {value}
-            <span className="font-normal text-muted-foreground"> / {target}</span>
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-sm font-semibold tabular-nums">
+              {spec.perActivity && !reached && current.value > 0 && (
+                <span className="mr-1 text-xs font-normal text-muted-foreground">
+                  {t("Best so far")}
+                </span>
+              )}
+              {value}
+              <span className="font-normal text-muted-foreground"> / {target}</span>
+            </span>
+            <span className="truncate text-xs text-muted-foreground">{stepsAsOf(progress)}</span>
           </div>
           <Progress
             value={windowPercent(spec, current)}
