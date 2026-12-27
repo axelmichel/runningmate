@@ -170,7 +170,7 @@ type Dated = (NaiveDate, f64);
 
 fn average(values: &[Dated]) -> Option<f64> {
     let sum: f64 = values.iter().map(|(_, value)| value).sum();
-    (!values.is_empty()).then(|| sum / values.len() as f64)
+    (!values.is_empty()).then_some(sum / values.len() as f64)
 }
 
 /// The first of the lowest.
