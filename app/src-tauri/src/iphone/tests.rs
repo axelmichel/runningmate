@@ -16,6 +16,7 @@ use crate::{
     db::{
         activities::{self, tests::insert_activity},
         connectors::{self, Direction},
+        daily_values::{self, KnownSteps},
         goals::{self, GoalInput},
         route_segments,
         sources::{self, Origin},
@@ -416,6 +417,8 @@ async fn devices_without_the_code_are_rejected() {
             (Method::GET, "/v1/details".into()),
             (Method::PUT, "/v1/details".into()),
             (Method::GET, "/v1/goals".into()),
+            (Method::PUT, "/v1/daily-values".into()),
+            (Method::DELETE, "/v1/daily-values".into()),
             (Method::GET, "/v1/entries/goals".into()),
             (Method::PUT, "/v1/entries/goals/a1".into()),
             (Method::DELETE, "/v1/entries/goals/a1".into()),
@@ -554,7 +557,7 @@ async fn disconnecting_locks_the_iphone_out() {
     let mac = Mac::switched_on();
     let iphone = Iphone::paired(&mac).await;
     iphone.changes(0).await;
-    mac.service.disconnect().unwrap();
+    mac.service.disconnect(false).unwrap();
     assert_eq!(mac.service.status().unwrap().paired, None);
     assert!(mac.store.secrets().unwrap().unwrap().device.is_none());
     assert_eq!(
@@ -1611,4 +1614,173 @@ async fn segments_are_handed_over_with_every_pass_as_the_mac_ranks_them() {
     let segments = iphone.segments().await;
     assert_eq!(segments[0]["efforts"].as_array().unwrap().len(), 1);
     assert_eq!(segments[0]["efforts"][0]["rank"], 1);
+}
+
+impl Iphone {
+    async fn put_days(&self, body: &Value) -> StatusCode {
+        self.send(Method::PUT, "/v1/daily-values")
+            .json(body)
+            .send()
+            .await
+            .unwrap()
+            .status()
+    }
+}
+
+/// Every stored day and its hours.
+fn stored_days(conn: &rusqlite::Connection) -> Vec<Value> {
+    let hours = |day: &str| -> Vec<(i64, i64)> {
+        conn.prepare("SELECT start, steps FROM daily_steps WHERE day = ?1 ORDER BY start")
+            .unwrap()
+            .query_map([day], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    };
+    conn.prepare("SELECT * FROM daily_values ORDER BY day")
+        .unwrap()
+        .query_map([], |row| {
+            let day: String = row.get("day")?;
+            let periods: Option<String> = row.get("sleep_periods")?;
+            Ok(json!({
+                "readAt": row.get::<_, i64>("read_at")?,
+                "steps": row.get::<_, Option<i64>>("steps")?,
+                "hours": hours(&day),
+                "sleep": row.get::<_, Option<i64>>("sleep_ms")?,
+                "periods": periods.map(|json| serde_json::from_str::<Value>(&json).unwrap()),
+                "restingHeartRate": row.get::<_, Option<f64>>("resting_heart_rate")?,
+                "hrv": row.get::<_, Option<f64>>("hrv_ms")?,
+                "weight": row.get::<_, Option<f64>>("weight_kg")?,
+                "vo2max": row.get::<_, Option<f64>>("vo2max")?,
+                "day": day,
+            }))
+        })
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn daily_values_are_stored_once_a_day() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+    let conn = || mac.host.db().conn().unwrap();
+    let ok = StatusCode::NO_CONTENT;
+    // 23 hours, as the clocks changed.
+    let hours: Vec<_> = (0..23)
+        .map(|hour| (1_774_738_800 + hour * 3600, hour))
+        .collect();
+    let day = json!({
+        "day": "2026-03-29", "steps": 253, "hours": hours,
+        "sleep": { "milliseconds": 25_260_500, "periods": [[1_774_733_000, 1_774_760_000]] },
+        "restingHeartRate": 48.0, "hrv": 61.25, "weight": 70.4, "vo2max": 51.3
+    });
+    let empty = json!({ "day": "2026-03-28" });
+    let sent = |days: Value| json!({ "readAt": 1_774_800_000, "days": days });
+    assert_eq!(iphone.put_days(&sent(json!([day, empty]))).await, ok);
+    let stored = |day: &str, hours: &Value, steps: Option<i64>| {
+        json!({
+            "day": day, "readAt": 1_774_800_000, "steps": steps, "hours": hours, "sleep": null,
+            "periods": null, "restingHeartRate": null, "hrv": null, "weight": null, "vo2max": null
+        })
+    };
+    let nothing = stored("2026-03-28", &json!([]), None);
+    let whole = json!({
+        "day": "2026-03-29", "readAt": 1_774_800_000, "steps": 253, "hours": hours,
+        "sleep": 25_260_500, "periods": [[1_774_733_000, 1_774_760_000]],
+        "restingHeartRate": 48.0, "hrv": 61.25, "weight": 70.4, "vo2max": 51.3
+    });
+    assert_eq!(stored_days(&conn()), [nothing.clone(), whole.clone()]);
+
+    // Again, and then with fewer hours and values: nothing of before is left.
+    assert_eq!(iphone.put_days(&sent(json!([day]))).await, ok);
+    assert_eq!(stored_days(&conn()), [nothing.clone(), whole]);
+    let less = json!({ "day": "2026-03-29", "steps": 5, "hours": [[1_774_738_800, 5]] });
+    assert_eq!(iphone.put_days(&sent(json!([less]))).await, ok);
+    let replaced = stored("2026-03-29", &json!([[1_774_738_800, 5]]), Some(5));
+    let after = [nothing, replaced];
+    assert_eq!(stored_days(&conn()), after);
+
+    // With one that can't be right none is taken.
+    for wrong in [
+        json!({ "day": "2026-3-30" }),
+        json!({ "day": "30.03.2026" }),
+        json!({ "day": "2026-03-30", "steps": -1 }),
+        json!({ "day": "2026-03-30", "weight": -0.5 }),
+        json!({ "day": "2026-03-30", "hours": [[1, -1]] }),
+        json!({ "day": "2026-03-30", "sleep": { "milliseconds": 1, "periods": [[2, 1]] } }),
+    ] {
+        let status = iphone.put_days(&sent(json!([day, wrong]))).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{wrong}");
+        assert_eq!(stored_days(&conn()), after);
+    }
+
+    // Steps are known from the first day on.
+    let known = daily_values::steps(&conn()).unwrap();
+    let date = |day| chrono::NaiveDate::from_ymd_opt(2026, 3, day).unwrap();
+    assert_eq!(
+        known,
+        Some(KnownSteps {
+            first: date(28),
+            as_of: 1_774_800_000,
+            days: vec![(date(29), 5)]
+        })
+    );
+}
+
+#[tokio::test]
+async fn takes_the_daily_values_of_years_at_once() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+    let first = chrono::NaiveDate::from_ymd_opt(2020, 1, 1).unwrap();
+    let hours: Vec<_> = (0..24)
+        .map(|hour| (1_774_738_800 + hour * 3600, 1000 + hour))
+        .collect();
+    let days: Vec<_> = first
+        .iter_days()
+        .take(3650)
+        .map(|day| {
+            json!({
+                "day": day.to_string(), "steps": 24_276, "hours": hours,
+                "sleep": { "milliseconds": 25_260_500, "periods": [[1_774_733_000, 1_774_760_000]] },
+                "restingHeartRate": 48.0, "hrv": 61.25, "weight": 70.4, "vo2max": 51.3
+            })
+        })
+        .collect();
+    let status = iphone.put_days(&json!({ "readAt": 1, "days": days })).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(count(&mac.host.db().conn().unwrap(), "daily_values"), 3650);
+}
+
+#[tokio::test]
+async fn daily_values_are_deleted_when_asked_for() {
+    let mac = Mac::switched_on();
+    let body = json!({
+        "readAt": 1, "days": [{ "day": "2026-03-29", "steps": 5, "hours": [[1, 5]] }]
+    });
+    let counts = || {
+        let conn = mac.host.db().conn().unwrap();
+        (count(&conn, "daily_values"), count(&conn, "daily_steps"))
+    };
+
+    // By the iPhone.
+    let iphone = Iphone::paired(&mac).await;
+    iphone.put_days(&body).await;
+    assert_eq!(counts(), (1, 1));
+    let response = iphone.send(Method::DELETE, "/v1/daily-values");
+    assert_eq!(
+        response.send().await.unwrap().status(),
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(counts(), (0, 0));
+
+    // Disconnecting keeps them, unless the user wants something else.
+    iphone.put_days(&body).await;
+    mac.service.disconnect(false).unwrap();
+    assert_eq!(counts(), (1, 1));
+    assert_eq!(iphone.put_days(&body).await, StatusCode::UNAUTHORIZED);
+    Iphone::paired(&mac).await;
+    mac.service.disconnect(true).unwrap();
+    assert_eq!(counts(), (0, 0));
+    assert_eq!(mac.service.status().unwrap().paired, None);
 }

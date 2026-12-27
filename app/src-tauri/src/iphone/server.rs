@@ -23,6 +23,7 @@ use crate::{
     commands::activities::remove_activity_files,
     db::{
         activities::{self, ActivityStamp},
+        daily_values::{self, Received as ReceivedDays},
         details::{self, Changes as DetailChanges, Details},
         gear::{self, Choice, Chosen},
         goals::{self, Basis},
@@ -40,6 +41,8 @@ const PAIRING_BODY: usize = 16 * 1024;
 const DETAILS_BODY: usize = 16 * 1024;
 /// A training plan with where it started from, or a goal with a long name.
 const ENTRY_BODY: usize = 64 * 1024;
+/// The steps per hour, sleep and values of ten years.
+const DAILY_VALUES_BODY: usize = 8 * 1024 * 1024;
 /// A day-long ride recorded every second stays well below.
 const TCX_BODY: usize = 64 * 1024 * 1024;
 
@@ -60,6 +63,12 @@ pub(super) fn router(shared: App) -> Router {
         .route("/v1/gear", get(list_gear))
         .route("/v1/gear/{source}/{id}", put(receive_gear))
         .layer(DefaultBodyLimit::max(ENTRY_BODY));
+    let daily_values = Router::new()
+        .route(
+            "/v1/daily-values",
+            put(receive_daily_values).delete(delete_daily_values),
+        )
+        .layer(DefaultBodyLimit::max(DAILY_VALUES_BODY));
     let paired = Router::new()
         .route("/v1/activities", get(list))
         .route("/v1/goals", get(list_goals))
@@ -72,6 +81,7 @@ pub(super) fn router(shared: App) -> Router {
         .merge(details)
         .merge(entries)
         .merge(gear)
+        .merge(daily_values)
         .route_layer(middleware::from_fn_with_state(shared.clone(), authorize));
     let pairing = Router::new()
         .route("/v1/pairing", post(begin))
@@ -530,6 +540,28 @@ async fn receive_gear(
     blocking(shared, move |shared| {
         let origin = Origin::from_iphone(&source, &id);
         gear::receive(&*shared.host.db().conn()?, &origin, &chosen)?;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
+/// Takes the values of some days, which the user agreed to on the iPhone (ADR-0016). Each takes the
+/// place of what was there of that day.
+async fn receive_daily_values(
+    State(shared): State<App>,
+    Json(days): Json<ReceivedDays>,
+) -> ApiResult<StatusCode> {
+    blocking(shared, move |shared| {
+        daily_values::receive(&mut *shared.host.db().conn()?, &days)?;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
+/// Deletes all daily values, as the user no longer wants them here.
+async fn delete_daily_values(State(shared): State<App>) -> ApiResult<StatusCode> {
+    blocking(shared, move |shared| {
+        daily_values::delete(&mut *shared.host.db().conn()?)?;
         Ok(StatusCode::NO_CONTENT)
     })
     .await

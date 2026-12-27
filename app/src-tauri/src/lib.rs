@@ -145,6 +145,8 @@ pub fn run() {
             commands::iphone::iphone_switch,
             commands::iphone::iphone_enter_code,
             commands::iphone::iphone_disconnect,
+            commands::iphone::daily_values_info,
+            commands::iphone::delete_daily_values,
             commands::import::import_files,
             commands::import::cancel_import,
             commands::import::reimport_activity,

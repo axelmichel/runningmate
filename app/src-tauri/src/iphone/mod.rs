@@ -1,7 +1,8 @@
 //! The service the iPhone app pairs with, exchanges activities, goals, gear and the user's details
-//! through, and gets the segments from, in the local network only. It listens and is announced only while pairing is switched
-//! on. Protocol and reasons are in `docs/adr/0009-local-network-connection.md` and
-//! `docs/adr/0015-sync-in-both-directions.md`.
+//! through, sends its daily values to, and gets the segments from, in the local network only. It listens
+//! and is announced only while pairing is switched on. Protocol and reasons are in
+//! `docs/adr/0009-local-network-connection.md`, `docs/adr/0015-sync-in-both-directions.md` and
+//! `docs/adr/0016-daily-values-from-the-iphone.md`.
 
 mod bonjour;
 mod pairing;
@@ -28,7 +29,7 @@ use self::{
     store::{Device, Identity, Secrets, Store, System},
 };
 use crate::{
-    db::Db,
+    db::{Db, daily_values},
     error::{AppError, AppResult},
     importer::WeatherPoint,
 };
@@ -307,10 +308,14 @@ impl Service {
             .enter_code(request, code, &fingerprint, Instant::now())
     }
 
-    /// Forgets the paired iPhone; its token no longer works from now on.
-    pub fn disconnect(&self) -> AppResult<()> {
-        let mut state = self.shared.state()?;
-        self.shared.set_device(&mut state, None)
+    /// Forgets the paired iPhone; its token no longer works from now on. Then deletes the daily values
+    /// it sent, if the user wants that.
+    pub fn disconnect(&self, deletes_daily_values: bool) -> AppResult<()> {
+        self.shared.set_device(&mut *self.shared.state()?, None)?;
+        if deletes_daily_values {
+            daily_values::delete(&mut *self.shared.host.db().conn()?)?;
+        }
+        Ok(())
     }
 }
 
