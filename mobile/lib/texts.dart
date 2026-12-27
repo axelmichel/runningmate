@@ -24,8 +24,11 @@ import 'providers.dart';
 import 'providers/provider_controller.dart';
 import 'segments/segment.dart';
 import 'sport_names.dart';
+import 'training/generator.dart';
 import 'training/matching.dart';
+import 'training/new_plan.dart';
 import 'training/plan.dart';
+import 'training/plan_draft.dart';
 import 'training/training.dart';
 
 /// Every text of the app in English, French and German, and how it writes values. The terms are in
@@ -2325,17 +2328,9 @@ class Texts {
   String goalName(Goal goal) => switch (goalNaming(goal)) {
     GoalNaming.typed => goal.name,
     GoalNaming.target => goalInWords(goal),
-    GoalNaming.race => _raceInWords(goal),
-    GoalNaming.shape => _text(
-      'Get in shape',
-      'Retrouver la forme',
-      'In Form kommen',
-    ),
-    GoalNaming.fitness => _text(
-      'More fitness',
-      'Améliorer sa condition',
-      'Mehr Fitness',
-    ),
+    GoalNaming.race => _raceInWords(goal.target, goal.maxDuration),
+    GoalNaming.shape => trainingTarget(TrainingTarget.shape),
+    GoalNaming.fitness => trainingTarget(TrainingTarget.fitness),
   };
 
   /// What a goal asks for, whatever its name is.
@@ -2343,15 +2338,14 @@ class Texts {
       goal.perActivity ? _bestInWords(goal) : _totalInWords(goal);
 
   /// `Half marathon in 1:45:00`.
-  String _raceInWords(Goal goal) {
-    final distance = switch (Race.of(goal.target)) {
+  String _raceInWords(double kilometers, num? seconds) {
+    final distance = switch (Race.of(kilometers)) {
       Race.half => _text('Half marathon', 'Semi-marathon', 'Halbmarathon'),
       Race.marathon => _text('Marathon', 'Marathon', 'Marathon'),
-      null => goalValue(goal.metric, goal.target),
+      null => goalValue(GoalMetric.distance, kilometers),
     };
-    final seconds = goal.maxDuration;
     if (seconds == null) return distance;
-    final time = clock(Duration(seconds: seconds));
+    final time = _paceClock(seconds.toDouble());
     return _text(
       '$distance in $time',
       '$distance en $time',
@@ -3871,6 +3865,282 @@ class Texts {
     'Neuer Trainingsplan',
   );
 
+  /// The name of a plan: the one the user gave it, else what it is for in the language of the app.
+  String planName(TrainingPlan plan) => isMacPlanName(plan)
+      ? planTarget(plan.target, plan.kilometers, plan.targetTime)
+      : plan.name;
+
+  /// `10 km in 45:00`, or `Get in shape`.
+  String planTarget(TrainingTarget target, double? kilometers, num? seconds) =>
+      target == TrainingTarget.race && kilometers != null
+      ? _raceInWords(kilometers, seconds)
+      : trainingTarget(target);
+
+  // Making a plan.
+
+  /// `Step 1 of 3`; [step] is from 0 on.
+  String stepOf(int step, int steps) {
+    final (n, all) = (number(step + 1), number(steps));
+    return _text('Step $n of $all', 'Étape $n sur $all', 'Schritt $n von $all');
+  }
+
+  String get back => _text('Back', 'Retour', 'Zurück');
+  String get next => _text('Next', 'Suivant', 'Weiter');
+  String get createThisPlan =>
+      _text('Create plan', 'Créer le plan', 'Plan erstellen');
+  String get trainingFor =>
+      _text('Training for', 'Entraînement pour', 'Training für');
+  String trainingTarget(TrainingTarget target) => switch (target) {
+    TrainingTarget.race => sessionKind(SessionKind.race),
+    TrainingTarget.shape => _text(
+      'Get in shape',
+      'Retrouver la forme',
+      'In Form kommen',
+    ),
+    TrainingTarget.fitness => _text(
+      'More fitness',
+      'Améliorer sa condition',
+      'Mehr Fitness',
+    ),
+  };
+  String planRace(PlanRace race) => switch (race.kilometers) {
+    final kilometers? => _raceInWords(kilometers, null),
+    null => _text('Other distance', 'Autre distance', 'Andere Distanz'),
+  };
+
+  /// `1 to 100 km`.
+  String kilometersFromTo(double from, double to) =>
+      '${_fromTo(number(from), number(to))} km';
+  String get targetTime => _text('Target time', 'Temps visé', 'Zielzeit');
+  String get weeks => _text('Weeks', 'Semaines', 'Wochen');
+
+  /// `1 to 52`.
+  String weeksFromTo(int from, int to) => _fromTo(number(from), number(to));
+  String get trainingDays =>
+      _text('Training days', 'Jours d’entraînement', 'Trainingstage');
+  String get longRunOn =>
+      _text('Long run on', 'Sortie longue le', 'Langer Lauf am');
+
+  /// `Monday` for 0.
+  String weekdayName(int weekday) =>
+      _capitalized(DateFormat.EEEE(_locale).format(_dayOnWeekday(weekday)));
+
+  /// `Mon` for 0.
+  String weekdayInShort(int weekday) => this.weekday(_dayOnWeekday(weekday));
+
+  // January 1, 2024, was a Monday.
+  static DateTime _dayOnWeekday(int weekday) => DateTime(2024, 1, 1 + weekday);
+
+  String get readingRuns => _text(
+    'Reading your runs of the last 6 months',
+    'Lecture de tes courses des 6 derniers mois',
+    'Deine Läufe der letzten 6 Monate werden gelesen',
+  );
+  String get runsNotAllRead => _text(
+    'Not all of your runs could be read. The plan starts from those that are known.',
+    'Toutes tes courses n’ont pas pu être lues. Le plan part de celles qui sont connues.',
+    'Nicht alle deine Läufe ließen sich lesen. Der Plan geht von den bekannten aus.',
+  );
+  String get lastSixMonths => _text(
+    'Your last 6 months',
+    'Tes 6 derniers mois',
+    'Deine letzten 6 Monate',
+  );
+  String get perWeek => _text('a week', 'par semaine', 'pro Woche');
+  String get longestRun => _text('longest', 'la plus longue', 'längster');
+
+  /// `2.6 runs`.
+  String runsOnAverage(double runs) {
+    final rounded = (runs * 10).round() / 10;
+    final isOne = _text(rounded == 1, rounded < 2, rounded == 1);
+    final n = plannedKilometers(rounded);
+    return '$n ${isOne ? _text('run', 'course', 'Lauf') : _text('runs', 'courses', 'Läufe')}';
+  }
+
+  /// `24 sessions until Sun, January 24`.
+  String sessionsUntil(int sessions, DateTime end) {
+    final all = '${number(sessions)} ${sessionsUnit(sessions)}';
+    final day = _weekdayAndDate(end);
+    return _text('$all until $day', '$all jusqu’au $day', '$all bis $day');
+  }
+
+  /// For VoiceOver: `Week 1, Base, 3 sessions, 21 km`.
+  String weekInWords(PlanWeek week) {
+    final n = number(week.number + 1);
+    final sessions = week.sessions.length;
+    return [
+      _text('Week $n', 'Semaine $n', 'Woche $n'),
+      phaseOfWeek(week),
+      '${number(sessions)} ${sessionsUnit(sessions)}',
+      '${plannedKilometers(week.plannedKilometers)} km',
+    ].join(', ');
+  }
+
+  String get easySessions => _text('easy', 'facile', 'locker');
+  String get hardSessions => _text(
+    'Tempo, intervals, race',
+    'Seuil, fractionné, compétition',
+    'Tempo, Intervalle, Wettkampf',
+  );
+  String get alsoAsGoal => _text(
+    'Also create as a goal',
+    'Créer aussi comme objectif',
+    'Auch als Ziel anlegen',
+  );
+
+  /// The [goal] that goes with a plan: `10 km in under 45:00 by January 24`.
+  String goalOfPlan(Goal goal) {
+    final km = '${plannedKilometers(goal.target)} km';
+    final date = DateFormat.MMMMd(_locale).format(goal.end!);
+    if (!goal.perActivity) {
+      return _text(
+        '$km every week until $date',
+        '$km chaque semaine jusqu’au $date',
+        '$km jede Woche bis $date',
+      );
+    }
+    final seconds = goal.maxDuration;
+    if (seconds == null) {
+      return _text(
+        '$km in one run by $date',
+        '$km en une course d’ici le $date',
+        '$km in einem Lauf bis $date',
+      );
+    }
+    final time = clock(Duration(seconds: seconds));
+    return _text(
+      '$km in under $time by $date',
+      '$km en moins de $time d’ici le $date',
+      '$km in unter $time bis $date',
+    );
+  }
+
+  /// What a [warning] about [plan] says, and what its button does; null without one.
+  ({String title, String text, String? button}) planWarning(
+    PlanWarning warning,
+    NewPlan plan,
+  ) {
+    final NewPlan(:input, :baseline) = plan;
+    final race = '${plannedKilometers(input.kilometers ?? 0)} km';
+    final changeTime = _text(
+      'Change target time',
+      'Modifier le temps visé',
+      'Zielzeit ändern',
+    );
+    switch (warning) {
+      case TooShort(:final weeks):
+        final usual = '${number(weeks)} ${weeksUnit(weeks)}';
+        final own = number(input.weeks);
+        return (
+          title: _text('Short plan', 'Plan court', 'Kurzer Plan'),
+          text: _text(
+            'Plans for $race usually take $usual or more. Yours has $own.',
+            'Un plan pour $race dure en général $usual ou plus. Le tien en a $own.',
+            'Pläne für $race dauern üblicherweise $usual oder länger. Deiner hat $own.',
+          ),
+          button: _text(
+            'Change weeks',
+            'Modifier les semaines',
+            'Wochen ändern',
+          ),
+        );
+      case LowVolume(:final kilometers):
+        final usual = number(kilometers);
+        final own = number(baseline.weekly);
+        final start = input.weeks == 1
+            // The week of the race.
+            ? ''
+            : plan.buildsOnEarlierRuns
+            ? _text(
+                ' Before that you ran more, and the plan builds on it.',
+                ' Avant, tu courais plus, et le plan part de là.',
+                ' Davor bist du mehr gelaufen, darauf baut der Plan auf.',
+              )
+            : _text(
+                ' The plan starts gently.',
+                ' Le plan commence en douceur.',
+                ' Der Plan beginnt sanft.',
+              );
+        return (
+          title: _text('Little running', 'Peu couru', 'Wenig gelaufen'),
+          text: _text(
+            '$race usually build on about $usual km a week, you run $own at the moment.$start',
+            '$race se préparent en général sur environ $usual km par semaine, tu en cours $own en '
+                'ce moment.$start',
+            '$race bauen meist auf etwa $usual km pro Woche auf, du läufst zurzeit $own.$start',
+          ),
+          button: null,
+        );
+      case NoPaces():
+        final (text, button) = input.target != TrainingTarget.race
+            ? (
+                _text(
+                  'There are too few runs for paces, so the sessions only have distances. Only for a '
+                      'race can you set a target time that gives them paces.',
+                  'Il y a trop peu de courses pour des allures, les séances n’ont donc que des '
+                      'distances. Seule une compétition peut avoir un temps visé, qui leur en donne.',
+                  'Für Tempi gibt es zu wenige Läufe. Die Einheiten haben deshalb nur Distanzen. Nur '
+                      'für einen Wettkampf kannst du eine Zielzeit angeben, mit der sie Tempi bekommen.',
+                ),
+                _text('Change target', 'Modifier l’objectif', 'Ziel ändern'),
+              )
+            : input.targetSeconds == null
+            ? (
+                _text(
+                  'There are too few runs for paces, so the sessions only have distances. With a '
+                      'target time they get paces.',
+                  'Il y a trop peu de courses pour des allures, les séances n’ont donc que des '
+                      'distances. Avec un temps visé, elles auront des allures.',
+                  'Für Tempi gibt es zu wenige Läufe. Die Einheiten haben deshalb nur Distanzen. Mit '
+                      'einer Zielzeit bekommen sie Tempi.',
+                ),
+                _text(
+                  'Set target time',
+                  'Indiquer un temps visé',
+                  'Zielzeit angeben',
+                ),
+              )
+            : (
+                _text(
+                  'There are too few runs for paces, and this target time gives none, either. Easy '
+                      'and long runs only have distances.',
+                  'Il y a trop peu de courses pour des allures, et ce temps visé n’en donne pas non '
+                      'plus. Les courses faciles et longues n’ont que des distances.',
+                  'Für Tempi gibt es zu wenige Läufe, und auch aus dieser Zielzeit ergeben sich keine. '
+                      'Lockere und lange Läufe haben nur Distanzen.',
+                ),
+                changeTime,
+              );
+        return (
+          title: _text(
+            'No paces yet',
+            'Pas encore d’allures',
+            'Noch keine Tempi',
+          ),
+          text: text,
+          button: button,
+        );
+      case Ambitious(:final vo2max):
+        final time = clock(Duration(seconds: input.targetSeconds!));
+        final (wants, has) = (number(vo2max), number(baseline.vo2max!));
+        return (
+          title: _text(
+            'Ambitious target time',
+            'Temps visé ambitieux',
+            'Ehrgeizige Zielzeit',
+          ),
+          text: _text(
+            '$time needs a VO2max of about $wants, yours is $has. The training starts where you are.',
+            '$time demande une VO2max d’environ $wants, la tienne est de $has. L’entraînement '
+                'commence à ton niveau actuel.',
+            '$time braucht eine VO2max von etwa $wants, deine liegt bei $has. Das Training beginnt '
+                'dort, wo du stehst.',
+          ),
+          button: changeTime,
+        );
+    }
+  }
+
   String planState(PlanState state) => switch (state) {
     PlanState.planned => _text('Planned', 'Prévu', 'Geplant'),
     PlanState.active => _text('Active', 'Actif', 'Aktiv'),
@@ -3905,8 +4175,18 @@ class Texts {
   /// The plans in one line, by the one that is shown first; null without any.
   String trainingState(PlanProgress? first) => first == null
       ? noPlan
-      : '${first.plan.name} · '
+      : '${planName(first.plan)} · '
             '${first.state == PlanState.active ? _planStand(first) : planInShort(first)}';
+
+  /// `Sun, January 24`.
+  String _weekdayAndDate(DateTime day) {
+    final date = DateFormat.MMMMd(_locale).format(day);
+    return _text(
+      '${weekday(day)}, $date',
+      '${weekday(day)} $date',
+      '${weekday(day)}, $date',
+    );
+  }
 
   /// When a plan is: `Sun, January 24 · in 31 days`, once it ended `Aug 31 to Oct 25 · 8 weeks`.
   String planDates(PlanProgress progress) {
@@ -3915,12 +4195,7 @@ class Texts {
       final dates = _fromTo(_dayInYear(plan.start, now), _dayInYear(end, now));
       return '$dates · ${planWeeks(plan.weeks)}';
     }
-    final date = DateFormat.MMMMd(_locale).format(end);
-    final day = _text(
-      '${weekday(end)}, $date',
-      '${weekday(end)} $date',
-      '${weekday(end)}, $date',
-    );
+    final day = _weekdayAndDate(end);
     final left = daysBetween(end, now);
     if (left == 0) return '$day · $today';
     final n = number(left);

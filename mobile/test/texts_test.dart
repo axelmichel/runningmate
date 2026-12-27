@@ -11,8 +11,10 @@ import 'package:runningmate_companion/profile/matching.dart';
 import 'package:runningmate_companion/profile/profile.dart';
 import 'package:runningmate_companion/profile/zones.dart';
 import 'package:runningmate_companion/texts.dart';
+import 'package:runningmate_companion/training/plan.dart';
 
 import 'fake_mac.dart';
+import 'made_up_plans.dart';
 
 /// How the app writes numbers, dates and plurals, and the names of goals, in each language.
 void main() {
@@ -493,6 +495,58 @@ void main() {
         ['More fitness', 'Mehr Fitness'],
         ['More fitness', 'Améliorer sa condition', 'Mehr Fitness'],
       );
+    });
+
+    test('of a plan made up from its target is there in every language', () {
+      List<String> names(Map<String, Object?> value) => each(
+        (texts) => texts.planName(
+          TrainingPlan.tryParse((id: 'p', changed: 0, value: value))!,
+        ),
+      );
+      Map<String, Object?> race(String name, num kilometers, int? seconds) =>
+          planOnMac(
+            name: name,
+            distance: kilometers,
+            targetTime: seconds,
+            start: '2030-05-27',
+          );
+      const words = [
+        'Half marathon in 1:45:00',
+        'Semi-marathon en 1:45:00',
+        'Halbmarathon in 1:45:00',
+      ];
+      expect(names(race('Half marathon in 1:45:00', 21.0975, 6300)), words);
+      expect(names(race('Halbmarathon in 1:45:00', 21.0975, 6300)), words);
+      expect(names(race('10 km in 0:45:00', 10, 2700)), [
+        '10 km in 45:00',
+        '10 km en 45:00',
+        '10 km in 45:00',
+      ]);
+      expect(
+        names(
+          planOnMac(
+            name: 'In Form kommen',
+            target: 'shape',
+            distance: null,
+            targetTime: null,
+            start: '2030-05-27',
+          ),
+        ),
+        ['Get in shape', 'Retrouver la forme', 'In Form kommen'],
+      );
+      // Typed, or of a target it had before.
+      for (final name in ['Spring', 'Marathon', '10 km in 0:44:00']) {
+        expect(names(race(name, 10, 2700)).toSet(), {name});
+      }
+      for (final (target, kilometers, seconds, language, name) in [
+        (TrainingTarget.race, 21.0975, 6300, 'de', 'Halbmarathon in 1:45:00'),
+        (TrainingTarget.race, 5.0, null, 'en', '5 km'),
+        (TrainingTarget.race, 15.5, null, 'de', '15,5 km'),
+        // The desktop app has no French.
+        (TrainingTarget.fitness, null, null, 'fr', 'More fitness'),
+      ]) {
+        expect(macPlanName(target, kilometers, seconds, language), name);
+      }
     });
 
     test('stays as the user typed it', () {

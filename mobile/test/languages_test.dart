@@ -17,6 +17,8 @@ import 'package:runningmate_companion/profile/profile.dart';
 import 'package:runningmate_companion/profile/profile_store.dart';
 import 'package:runningmate_companion/profile/zones.dart';
 import 'package:runningmate_companion/texts.dart';
+import 'package:runningmate_companion/training/plan.dart';
+import 'package:runningmate_companion/training/plan_draft.dart';
 import 'package:runningmate_companion/widgets/app_back_button.dart';
 import 'package:runningmate_companion/widgets/app_switch.dart';
 import 'package:runningmate_companion/widgets/app_tab_bar.dart';
@@ -305,6 +307,30 @@ void main() {
     await tap(tester, find.byType(AppSwitch));
     await tap(tester, text('#23'));
     await at('archived plan');
+    await tap(tester, find.byTooltip(texts.newPlan));
+    await at('new plan');
+    await tap(tester, text(texts.planRace(PlanRace.other)));
+    await at('new plan for another distance');
+    await tap(tester, text(texts.planRace(PlanRace.half)));
+    await tap(tester, find.byTooltip(texts.moreOf(texts.targetTime)));
+    await tester.enterText(find.byType(TextField).last, '1:05:00');
+    await tester.pumpAndSettle();
+    await tap(tester, text(texts.next));
+    await at('days of a new plan');
+    await tester.enterText(find.byType(TextField).last, '53');
+    await tester.pumpAndSettle();
+    await at('new plan with too many weeks');
+    await tester.enterText(find.byType(TextField).last, '4');
+    await tester.pumpAndSettle();
+    await tap(tester, text(texts.next));
+    await at('new plan with warnings');
+    await tap(tester, text(texts.back));
+    await tap(tester, text(texts.back));
+    await tap(tester, text(texts.trainingTarget(TrainingTarget.shape)));
+    await tap(tester, text(texts.next));
+    await tap(tester, text(texts.next));
+    await at('new plan without a race');
+    await back(tester);
     await back(tester);
     await tap(tester, text(texts.routes));
     await at('routes');
@@ -428,7 +454,7 @@ void main() {
       'Watch', //
       'Apple Watch', 'Geist · SIL Open Font License', 'VO2max', 'GAP',
       'Karvonen', 'Import', 'Version', 'Distance', 'Source', 'Pause',
-      'Segments', '2 segments', 'Base', '1 plan',
+      'Segments', '2 segments', 'Base', '1 plan', 'Marathon',
     };
     final onlyValues = RegExp(
       r'^([\d\s.,:·/+−–()%]|km|kg|kcal|ml|ms|min|bpm|max|Max|Zone|h|m|k)*$',
@@ -545,7 +571,14 @@ void main() {
         await show(tester, find.text(texts.createGoal));
         await back(tester);
         await tap(tester, find.text(texts.training));
-        await show(tester, find.text(texts.createPlan));
+        await tap(tester, find.text(texts.createPlan));
+        await tap(tester, find.text(texts.next));
+        await tap(tester, find.text(texts.next));
+        // It warns of little running and of missing paces.
+        await show(tester, find.textContaining('VO2max'));
+        await tap(tester, find.text(texts.createThisPlan));
+        await show(tester, find.text(texts.deletePlan));
+        expect(tester.takeException(), isNull);
         await back(tester);
         await tap(tester, find.text(texts.settings));
         await tap(tester, find.text(texts.shoesAndBikes));

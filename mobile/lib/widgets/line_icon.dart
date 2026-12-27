@@ -63,6 +63,10 @@ enum LineIcons {
   /// Without a circle, as it stands in one.
   info('<path d="M12 11v7M12 6h.01"/>'),
   check('<path d="M20 6 9 17l-5-5"/>'),
+  warning(
+    '<path d="M12 9v4M12 17h.01M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86'
+    'a2 2 0 0 0-3.42 0z"/>',
+  ),
   minus('<path d="M5 12h14"/>'),
   arrowUp('<path d="M12 20V5M5 12l7-7 7 7"/>'),
   arrowDown('<path d="M12 4v15M5 12l7 7 7-7"/>'),

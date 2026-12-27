@@ -16,11 +16,12 @@ import '../widgets/without_function.dart';
 import 'delete_sheet.dart';
 import 'empty_card.dart';
 import 'first_read_card.dart';
+import 'new_plan_screen.dart';
 import 'settings_parts.dart';
 import 'training_parts.dart';
 
-/// The training plans: one of them with its phases, how it stands and its weeks. Making and changing
-/// them is still without function.
+/// The training plans: one of them with its phases, how it stands and its weeks. Changing them is still
+/// without function.
 class TrainingScreen extends StatefulWidget {
   const TrainingScreen(this.mac, {super.key, this.plan});
 
@@ -46,6 +47,12 @@ class _TrainingScreenState extends State<TrainingScreen> {
   /// The ID of the picked plan. Without it, or once that is gone, the first one is shown.
   late String? _picked = widget.plan;
   bool _showsArchived = false;
+
+  /// The new plan is the one to look at.
+  Future<void> _create() async {
+    final plan = await NewPlanScreen.open(context, widget.mac);
+    if (plan != null && mounted) setState(() => _picked = plan);
+  }
 
   Future<void> _delete(PlanProgress progress) async {
     final texts = Texts.of(context);
@@ -82,7 +89,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
           subtitle: plans.isNotEmpty && mac.hasSyncedTraining
               ? texts.trainingSynced
               : null,
-          action: plans.isEmpty ? null : const _NewPlanButton(),
+          action: plans.isEmpty ? null : _NewPlanButton(onPressed: _create),
           children: [
             if (plans.length > 1)
               _PlanRow(
@@ -99,7 +106,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
                 LineIcons.calendarCheck,
                 title: texts.noPlan,
                 hint: texts.noPlanHint,
-                button: (texts.createPlan, null),
+                button: (texts.createPlan, _create),
               )
             else ...[
               _PlanCard(shown),
@@ -138,25 +145,25 @@ class _TrainingScreenState extends State<TrainingScreen> {
 }
 
 class _NewPlanButton extends StatelessWidget {
-  const _NewPlanButton();
+  const _NewPlanButton({required this.onPressed});
+
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<AppColors>()!;
-    return WithoutFunction(
-      child: Semantics(
-        label: Texts.of(context).newPlan,
-        child: Container(
-          width: AppSpacing.tapTarget,
-          height: AppSpacing.tapTarget,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: colors.primary,
-            borderRadius: BorderRadius.circular(AppRadius.button),
-          ),
-          child: LineIcon(LineIcons.plus, size: 20, color: colors.onPrimary),
+    return IconButton(
+      tooltip: Texts.of(context).newPlan,
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        fixedSize: const Size.square(AppSpacing.tapTarget),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        backgroundColor: colors.primary,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.button),
         ),
       ),
+      icon: LineIcon(LineIcons.plus, size: 20, color: colors.onPrimary),
     );
   }
 }
@@ -271,7 +278,7 @@ class _PlanChipState extends State<_PlanChip> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
-                    plan.name,
+                    texts.planName(plan),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: text.titleSmall!.copyWith(
@@ -332,7 +339,7 @@ class _PlanCard extends StatelessWidget {
                     Semantics(
                       header: true,
                       child: Text(
-                        plan.name,
+                        texts.planName(plan),
                         style: text.titleMedium!.copyWith(
                           fontSize: 20,
                           height: 26 / 20,
@@ -752,7 +759,7 @@ class _ManageCard extends StatelessWidget {
     final rows = [
       if (state != PlanState.finished)
         (texts.adaptPlan, texts.adaptPlanHint(state), null),
-      (texts.rename, plan.name, null),
+      (texts.rename, texts.planName(plan), null),
       plan.isArchived
           ? (texts.restore, texts.restorePlanHint, onRestore)
           : (texts.archive, texts.archiveHint, null),
