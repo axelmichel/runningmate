@@ -17,7 +17,7 @@ use rusqlite::Connection;
 use crate::error::AppResult;
 
 /// Tables holding activities and what belongs to them, and the user's details, goals, shoes and bikes,
-/// which the iPhone can change (`iphone`). A table of daily values belongs here too. Derived caches (e.g.
+/// which the iPhone can change (`iphone`), and its daily values. Derived caches (e.g.
 /// `activity_tracks`, written while reading) must stay out, or the reload would trigger the next
 /// one.
 const TABLES: &[&str] = &[
@@ -32,6 +32,7 @@ const TABLES: &[&str] = &[
     "goals",
     "shoes",
     "bikes",
+    "daily_values",
 ];
 
 /// Calls `changed` whenever a transaction touching [`TABLES`] is committed. It runs while the
@@ -84,7 +85,7 @@ mod tests {
     use std::sync::atomic::AtomicUsize;
 
     use super::*;
-    use crate::db::{Db, activities::tests::insert_activity};
+    use crate::db::{Db, activities::tests::insert_activity, daily_values};
 
     fn counting() -> (Arc<AtomicUsize>, impl Fn() + Send + 'static) {
         let count = Arc::new(AtomicUsize::new(0));
@@ -141,6 +142,18 @@ mod tests {
                 .unwrap();
             assert_eq!(seen(), before + 1, "{table}");
         }
+        let added = added + 2;
+
+        // Also when all daily values are deleted at once.
+        let before = seen();
+        conn.execute(
+            "INSERT INTO daily_values (day, read_at) VALUES ('2025-01-01', 1)",
+            [],
+        )
+        .unwrap();
+        assert_eq!(seen(), before + 1);
+        daily_values::delete(&mut conn).unwrap();
+        assert_eq!(seen(), before + 2);
         let added = added + 2;
 
         // Nor does a change to other tables report, right after one or after a rollback.

@@ -4,6 +4,11 @@
 //! from the source rather than retyped) so both apps can open the same `running_data.db`.
 //! Applied versions are recorded in `schema_version`, exactly as the Python app does. New
 //! migrations go at the end with a higher version number and must only add to the schema.
+//!
+//! Number 67 was given twice, here and on the branch `fix/ai-coach`, which cleans up after the first
+//! version with it. The one here keeps the number, as released databases have it, and
+//! `db::migrate` adds it to a database that has the other one. That one has to go to the end when the
+//! branches come together, and must not fail where it already ran.
 
 /// Gives a table what its entries need to be synced with the iPhone (`db::synced`): `uid`, the same
 /// on both devices, and `changed_at`, Unix seconds. `$made` is when an entry from before was made.
@@ -67,6 +72,9 @@ END"
         )
     };
 }
+
+/// The migration that adds where the activities come from.
+pub const SOURCES: i64 = 67;
 
 /// `(version, statements)`, applied in order for every version above the current one.
 pub const MIGRATIONS: &[(i64, &[&str])] = &[
@@ -726,7 +734,7 @@ SET elevation_gain = (
     // Garmin downloads carry their ID in the file name (`garmin_activity_{date}_{id}`);
     // everything else came from a file. See `db::sources`.
     (
-        67,
+        SOURCES,
         &[
             r#"ALTER TABLE activities ADD COLUMN source TEXT"#,
             r#"ALTER TABLE activities ADD COLUMN source_id TEXT"#,
@@ -901,6 +909,30 @@ END"#,
             gear_chosen!("runs", "shoe_id", "shoes"),
             gear_chosen!("walking", "shoe_id", "shoes"),
             gear_chosen!("cycling", "bike_id", "bikes"),
+        ],
+    ),
+    // The daily values of the iPhone (`db::daily_values`), a row for each day it told about, also
+    // without any value. Only the iPhone writes them, and the user can delete them.
+    (
+        72,
+        &[
+            r#"CREATE TABLE daily_values (
+    day TEXT PRIMARY KEY, -- YYYY-MM-DD, by the clock of the iPhone
+    read_at INTEGER NOT NULL, -- when the iPhone read it, Unix seconds
+    steps INTEGER,
+    sleep_ms INTEGER,
+    sleep_periods TEXT, -- JSON: [[from, to]], Unix seconds
+    resting_heart_rate REAL,
+    hrv_ms REAL,
+    weight_kg REAL,
+    vo2max REAL
+)"#,
+            r#"CREATE TABLE daily_steps (
+    day TEXT NOT NULL,
+    start INTEGER NOT NULL, -- of the hour, Unix seconds
+    steps INTEGER NOT NULL,
+    PRIMARY KEY (day, start)
+)"#,
         ],
     ),
 ];

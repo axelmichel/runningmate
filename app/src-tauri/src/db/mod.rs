@@ -5,6 +5,7 @@ pub mod activities;
 pub mod ai_summaries;
 pub mod changes;
 pub mod connectors;
+pub mod daily_values;
 pub mod details;
 pub mod gear;
 pub mod goals;
@@ -26,7 +27,7 @@ use std::{
     sync::{Mutex, MutexGuard},
 };
 
-use rusqlite::Connection;
+use rusqlite::{Connection, Transaction};
 
 use crate::error::{AppError, AppResult};
 
@@ -83,24 +84,50 @@ pub fn current_version(conn: &Connection) -> AppResult<i64> {
 /// schema, a failure here rolls that migration back and is returned as an error.
 pub fn migrate(conn: &mut Connection) -> AppResult<()> {
     let current = current_version(conn)?;
+    catch_up_on_sources(conn, current)?;
     for (version, statements) in migrations::MIGRATIONS {
         if *version <= current {
             continue;
         }
         let tx = conn.transaction()?;
-        for statement in *statements {
-            tx.execute_batch(statement)
-                .map_err(|source| AppError::Migration {
-                    version: *version,
-                    source,
-                })?;
-        }
+        apply(&tx, *version, statements)?;
         tx.execute(
             "INSERT INTO schema_version (version) VALUES (?1)",
             [version],
         )?;
         tx.commit()?;
     }
+    Ok(())
+}
+
+/// Runs a migration without recording it.
+fn apply(tx: &Transaction, version: i64, statements: &[&str]) -> AppResult<()> {
+    for statement in statements {
+        tx.execute_batch(statement)
+            .map_err(|source| AppError::Migration { version, source })?;
+    }
+    Ok(())
+}
+
+/// Number 67 was given twice: a version of the app from the branch `fix/ai-coach` recorded it for
+/// something else. Its databases would never get the sources of the activities, so these are added
+/// here, whatever came after.
+fn catch_up_on_sources(conn: &mut Connection, current: i64) -> AppResult<()> {
+    let has_sources: bool = conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM pragma_table_info('activities') WHERE name = 'source')",
+        [],
+        |row| row.get(0),
+    )?;
+    if current < migrations::SOURCES || has_sources {
+        return Ok(());
+    }
+    let tx = conn.transaction()?;
+    for (version, statements) in migrations::MIGRATIONS {
+        if *version == migrations::SOURCES {
+            apply(&tx, *version, statements)?;
+        }
+    }
+    tx.commit()?;
     Ok(())
 }
 
@@ -123,7 +150,7 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         let conn = db.conn().unwrap();
 
-        assert_eq!(current_version(&conn).unwrap(), 71);
+        assert_eq!(current_version(&conn).unwrap(), 72);
         assert_eq!(
             columns(&conn, "activities"),
             [
@@ -324,6 +351,40 @@ mod tests {
                 assert_eq!(uid.len(), 32);
                 assert!(ids.insert(uid), "{table}");
             }
+        }
+    }
+
+    #[test]
+    fn a_database_with_the_other_migration_67_gets_the_sources_too() {
+        // As far as it came with that branch, or already went on with this app.
+        for last in [67, 71] {
+            let conn = Connection::open_in_memory().unwrap();
+            current_version(&conn).unwrap();
+            for (version, statements) in migrations::MIGRATIONS.iter().filter(|(v, _)| *v <= last) {
+                for statement in statements.iter().filter(|_| *version != 67) {
+                    conn.execute_batch(statement).unwrap();
+                }
+                conn.execute("INSERT INTO schema_version VALUES (?1)", [version])
+                    .unwrap();
+            }
+            conn.execute_batch(
+                "INSERT INTO activities (id, title, date, file_id)
+                 VALUES (1, 'garmin', 1700100000, 'garmin_activity_2025-05-07_18412345678')",
+            )
+            .unwrap();
+
+            let db = Db::from_connection(conn).unwrap();
+            let mut conn = db.conn().unwrap();
+            assert_eq!(current_version(&conn).unwrap(), 72);
+            let source: (String, String) = conn
+                .query_row("SELECT source, source_id FROM activities", [], |row| {
+                    Ok((row.get(0)?, row.get(1)?))
+                })
+                .unwrap();
+            assert_eq!(source, ("garmin".into(), "18412345678".into()));
+            assert!(columns(&conn, "deleted_sources").contains(&"id_tells".to_string()));
+            // Once is enough.
+            migrate(&mut conn).unwrap();
         }
     }
 
