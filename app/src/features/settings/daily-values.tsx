@@ -16,7 +16,8 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
-import { formatDateTime, formatNumber } from "@/lib/format";
+
+import { dailyValuesStored } from "./daily-values-text";
 
 /** The daily values the iPhone sent, and the way to delete them. */
 export function DailyValues() {
@@ -34,17 +35,7 @@ export function DailyValues() {
   return (
     <div className="grid gap-2">
       <Label>{t("Daily values from the iPhone")}</Label>
-      <p className="text-sm text-muted-foreground">
-        {info.days === 0
-          ? t(
-              "None stored. You can switch them on in RunningMate on the iPhone, under Connections.",
-            )
-          : t("{{count}} days, as of {{date}}", {
-              count: info.days,
-              days: formatNumber(info.days),
-              date: formatDateTime(info.asOf),
-            })}
-      </p>
+      <p className="text-sm text-muted-foreground">{dailyValuesStored(info)}</p>
       <p className="text-xs text-muted-foreground">
         {t(
           "Steps, sleep, resting heart rate, HRV, weight and VO2max for each day. They are only used on this computer, and never given to the AI.",
