@@ -74,6 +74,15 @@ pub fn language_name(code: &str) -> &'static str {
     }
 }
 
+/// How the model addresses the athlete: the app says "tu" in French, and "you" alone leaves the
+/// model free to say "vous".
+pub fn address(language: &str) -> &'static str {
+    match language {
+        "fr" => "\"tu\", never as \"vous\"",
+        _ => "\"you\"",
+    }
+}
+
 /// Instructions for the model.
 pub fn system_prompt(language: &str) -> String {
     format!(
@@ -87,8 +96,9 @@ pub fn system_prompt(language: &str) -> String {
          Rules: use only the facts in the JSON and never calculate new numbers. For pace a lower \
          value is faster; more climbing or heat can explain a slower pace. Call it \"this activity\" or use its \
          date, never \"today\". Leave out what the JSON doesn't contain. Don't give medical advice. \
-         Address the athlete as \"you\".",
-        language = language_name(language)
+         Address the athlete as {address}.",
+        language = language_name(language),
+        address = address(language)
     )
 }
 
@@ -184,6 +194,10 @@ mod tests {
         assert_eq!(body["stream"], false);
         let system = body["messages"][0]["content"].as_str().unwrap();
         assert!(system.contains("in German"));
+        assert!(system.ends_with("Address the athlete as \"you\"."));
+        let french = system_prompt("fr");
+        assert!(french.contains("in French"));
+        assert!(french.ends_with("Address the athlete as \"tu\", never as \"vous\"."));
         let user: Value =
             serde_json::from_str(body["messages"][1]["content"].as_str().unwrap()).unwrap();
         assert_eq!(user["activity"]["pace"], "5:00 /km");
@@ -200,15 +214,17 @@ mod tests {
 
     /// Needs a running Ollama server with `qwen2.5:7b`:
     /// `cargo test ollama_live -- --ignored --nocapture`
+    /// (the model can be changed with `RUNNINGMATE_TEST_MODEL`).
     #[tokio::test]
     #[ignore]
     async fn ollama_live() {
         let url = "http://localhost:11434";
         println!("{:?}", list_models(url).await.unwrap());
-        println!(
-            "{}",
-            summarize(url, "qwen2.5:7b", &facts(), "en").await.unwrap()
-        );
+        let model = std::env::var("RUNNINGMATE_TEST_MODEL").unwrap_or("qwen2.5:7b".into());
+        for language in ["en", "de", "fr"] {
+            let text = summarize(url, &model, &facts(), language).await.unwrap();
+            println!("\n[{language}]\n{text}");
+        }
     }
 
     /// Summarises the latest run of a copy of a real database:
@@ -248,7 +264,7 @@ mod tests {
             comparison::comparison(&conn, latest, &paths::imports_dir().unwrap(), 4).unwrap()
         };
         println!("{}", serde_json::to_string_pretty(&facts).unwrap());
-        for language in ["en", "de"] {
+        for language in ["en", "de", "fr"] {
             let started = std::time::Instant::now();
             let text = summarize("http://localhost:11434", &model, &facts, language)
                 .await
