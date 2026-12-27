@@ -8,6 +8,7 @@ import 'package:runningmate_companion/gear/gear_store.dart';
 import 'package:runningmate_companion/goals/goals.dart';
 import 'package:runningmate_companion/health/health_store.dart';
 import 'package:runningmate_companion/health/model.dart';
+import 'package:runningmate_companion/mac/daily_store.dart';
 import 'package:runningmate_companion/mac/mac_link.dart';
 import 'package:runningmate_companion/mac/entry_store.dart';
 import 'package:runningmate_companion/mac/mac_on_device.dart';
@@ -84,8 +85,13 @@ void main() {
         .firstWhere((entry) => '${entry.value}'.startsWith('['))
         .key;
     await database.update('summaries', {column: '[1.0,60,[]]'});
-    // Nor what the activities were done with, nor segments.
-    for (final table in ['activity_gear', 'segments', 'segment_efforts']) {
+    // Nor what the activities were done with, nor segments, nor daily values that were sent.
+    for (final table in [
+      'activity_gear',
+      'segments',
+      'segment_efforts',
+      'sent_days',
+    ]) {
       await database.execute('DROP TABLE $table');
     }
     await database.setVersion(9);
@@ -104,7 +110,12 @@ void main() {
     databaseFactory = databaseFactoryFfiNoIsolate;
     await databaseFactory.setDatabasesPath(folder.path);
     final before = await HealthStore.onDevice().database;
-    for (final table in ['activity_gear', 'segments', 'segment_efforts']) {
+    for (final table in [
+      'activity_gear',
+      'segments',
+      'segment_efforts',
+      'sent_days',
+    ]) {
       await before.execute('DROP TABLE $table');
     }
     await before.setVersion(10);
@@ -120,7 +131,7 @@ void main() {
     databaseFactory = databaseFactoryFfiNoIsolate;
     await databaseFactory.setDatabasesPath(folder.path);
     final before = await HealthStore.onDevice().database;
-    for (final table in ['segments', 'segment_efforts']) {
+    for (final table in ['segments', 'segment_efforts', 'sent_days']) {
       await before.execute('DROP TABLE $table');
     }
     await before.setVersion(11);
@@ -139,6 +150,25 @@ void main() {
     final (:all, :at, :isOfMac) = await segments.read();
     expect((all.single.title, at, isOfMac), ('Hill', start, true));
     expect(all.single.efforts.single.seconds, 300.5);
+  });
+
+  test('the version before sent no daily values', () async {
+    final folder = Directory.systemTemp.createTempSync('runningmate');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    databaseFactory = databaseFactoryFfiNoIsolate;
+    await databaseFactory.setDatabasesPath(folder.path);
+    final before = await HealthStore.onDevice().database;
+    await before.execute('DROP TABLE sent_days');
+    await before.setVersion(12);
+    await before.close();
+    final store = HealthStore.onDevice();
+    addTearDown(() async => (await store.database).close());
+    // Nor does it because of the update.
+    expect(await DailyStore(store).state(), (
+      isOn: false,
+      isToDelete: false,
+      mayBeThere: false,
+    ));
   });
 
   test('what an earlier version of the app stored stays', () async {

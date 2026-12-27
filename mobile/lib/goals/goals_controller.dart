@@ -116,6 +116,15 @@ class GoalsController extends ChangeNotifier {
 
   List<GoalProgress> archivedProgress(DateTime now) => _progress(archived, now);
 
+  /// The first day that counts for a goal for [metric], also an archived one; null without any.
+  DateTime? firstDayOf(GoalMetric metric) {
+    final days = [
+      for (final goal in _all)
+        if (goal.metric == metric) goal.firstDay,
+    ];
+    return days.isEmpty ? null : days.reduce((a, b) => a.isBefore(b) ? a : b);
+  }
+
   /// The goals each activity reached, by its id. Archived ones keep their stars.
   Map<String, List<Goal>> stars(DateTime now) {
     final stars = <String, List<Goal>>{};
@@ -239,17 +248,13 @@ class GoalsController extends ChangeNotifier {
   bool _isDisposed = false;
 
   Future<void> _readClimbs() async {
-    final starts = [
-      for (final goal in _all)
-        if (goal.metric == GoalMetric.elevation) goal.firstDay,
-    ];
-    if (starts.isEmpty || _counting != null) {
+    final from = firstDayOf(GoalMetric.elevation);
+    if (from == null || _counting != null) {
       // Ends a running read, too.
       _climbsOf = null;
       _climbsRead.value = null;
       return;
     }
-    final from = starts.reduce((a, b) => a.isBefore(b) ? a : b);
     final wanted = (_health.allActivities, from);
     if (_climbsOf == wanted) return;
     _climbsOf = wanted;

@@ -89,7 +89,7 @@ typedef DetailChange = ({Object? value, int? seen});
 /// that was chosen, in Unix seconds.
 typedef MacGearChoice = ({Origin origin, String? gear, int changed});
 
-/// The requests of ADR-0009 and ADR-0015. Each can throw [MacUnreachable] and [MacRefusal].
+/// The requests of ADR-0009, ADR-0015 and ADR-0016. Each can throw [MacUnreachable] and [MacRefusal].
 abstract interface class MacLink {
   /// The SHA-256 of the Mac's certificate.
   Future<List<int>> fingerprint();
@@ -137,6 +137,12 @@ abstract interface class MacLink {
 
   /// All its segments by title, with the activities under the [Origin.key]s the Mac knows them by.
   Future<List<Segment>> segments();
+
+  /// These take the place of what it has of the same days. [readAt] is when they were read.
+  Future<void> sendDailyValues(DateTime readAt, List<WholeDay> days);
+
+  /// Deletes all daily values it has.
+  Future<void> deleteDailyValues();
 
   void close();
 }

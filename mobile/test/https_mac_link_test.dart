@@ -483,6 +483,75 @@ void main() {
     }
   });
 
+  test('sends daily values, and deletes them', () async {
+    final link = paired();
+    answer = (204, null);
+    final day = DateTime(2030, 5, 20);
+    final nine = day.add(const Duration(hours: 9));
+    final night = DateTime(2030, 5, 19, 23);
+    int seconds(DateTime time) => time.millisecondsSinceEpoch ~/ 1000;
+    await link.sendDailyValues(nine, [
+      (
+        values: DailyValues(
+          day: day,
+          steps: 1200,
+          sleep: const Duration(hours: 7, milliseconds: 500),
+          restingHeartRate: 48,
+          hrvMs: 61.5,
+          weightKg: 70.4,
+          vo2max: 51.3,
+        ),
+        hours: {nine: 1200},
+        asleep: [(from: night, to: day.add(const Duration(hours: 6)))],
+      ),
+      (
+        values: DailyValues(day: DateTime(2030, 5, 19)),
+        hours: const {},
+        asleep: const [],
+      ),
+    ]);
+    await link.deleteDailyValues();
+    expect(
+      [for (final (request, token, _) in asked) (request, token)],
+      [
+        ('PUT /v1/daily-values', 'Bearer AQID'),
+        ('DELETE /v1/daily-values', 'Bearer AQID'),
+      ],
+    );
+    expect(jsonDecode(asked.first.$3), {
+      'readAt': seconds(nine),
+      'days': [
+        {
+          'day': '2030-05-20',
+          'steps': 1200,
+          'hours': [
+            [seconds(nine), 1200],
+          ],
+          'sleep': {
+            'milliseconds': 25200500,
+            'periods': [
+              [seconds(night), seconds(day.add(const Duration(hours: 6)))],
+            ],
+          },
+          'restingHeartRate': 48,
+          'hrv': 61.5,
+          'weight': 70.4,
+          'vo2max': 51.3,
+        },
+        {
+          'day': '2030-05-19',
+          'steps': null,
+          'hours': <Object>[],
+          'sleep': null,
+          'restingHeartRate': null,
+          'hrv': null,
+          'weight': null,
+          'vo2max': null,
+        },
+      ],
+    });
+  });
+
   test('tells the errors of the Mac apart', () async {
     final link = paired();
     for (final status in [401, 409, 410, 422, 503]) {

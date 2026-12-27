@@ -112,7 +112,7 @@ class SegmentOnMac {
   }
 }
 
-/// The desktop app as ADR-0009 and ADR-0015 describe it, in memory: it can be found, paired, and
+/// The desktop app as ADR-0009, ADR-0015 and ADR-0016 describe it, in memory: it can be found, paired, and
 /// exchanges activities, details and goals. Nothing goes through a network.
 class FakeMac implements MacFinder, MacKeychain {
   FakeMac({this.now = DateTime.now, int seed = 7})
@@ -366,6 +366,17 @@ class FakeMac implements MacFinder, MacKeychain {
 
   /// Answers with this status when it is asked for them; 404 as its app is older.
   int? refusesSegments;
+
+  // Daily values.
+
+  /// Those it has, by day, and when they were read.
+  final dailyValues = <DateTime, (DateTime, WholeDay)>{};
+
+  /// The days of each request with some, in its order.
+  final sentDays = <List<DateTime>>[];
+
+  /// Answers with this status to requests about them; 404 as its app is older.
+  int? refusesDailyValues;
 
   // Goals.
 
@@ -795,6 +806,26 @@ class _Link implements MacLink {
               effort,
         ]),
     ];
+  }
+
+  Future<void> _aboutDailyValues(String method) async {
+    await _asPaired('$method daily-values');
+    if (_mac.refusesDailyValues case final status?) throw MacRefusal(status);
+  }
+
+  @override
+  Future<void> sendDailyValues(DateTime readAt, List<WholeDay> days) async {
+    await _aboutDailyValues('PUT');
+    _mac.sentDays.add([for (final day in days) day.values.day]);
+    for (final day in days) {
+      _mac.dailyValues[day.values.day] = (readAt, day);
+    }
+  }
+
+  @override
+  Future<void> deleteDailyValues() async {
+    await _aboutDailyValues('DELETE');
+    _mac.dailyValues.clear();
   }
 
   @override

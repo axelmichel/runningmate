@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../gear/gear_controller.dart';
 import '../gear/gear_store.dart';
 import '../gear/gear_sync.dart';
+import '../goals/goals.dart';
 import '../goals/goals_controller.dart';
 import '../health/health_controller.dart';
 import '../health/health_source.dart';
@@ -14,6 +15,8 @@ import '../profile/matching.dart';
 import '../profile/profile_controller.dart';
 import '../segments/segment_store.dart';
 import '../segments/segments_controller.dart';
+import 'daily_store.dart';
+import 'daily_sync.dart';
 import 'details_match.dart' as details_match;
 import 'details_match.dart' show Choices;
 import 'entry_store.dart';
@@ -34,6 +37,7 @@ class SyncDone extends SyncOutcome {
     this.hasGoals = true,
     this.hasGear = true,
     this.hasSegments = true,
+    this.hasDailyValues = true,
   });
 
   final Exchanged exchanged;
@@ -48,6 +52,9 @@ class SyncDone extends SyncOutcome {
 
   /// Whether the segments are those the Mac has now.
   final bool hasSegments;
+
+  /// Whether the Mac has the daily values it is to have.
+  final bool hasDailyValues;
 }
 
 /// How the last match of the details went.
@@ -81,8 +88,8 @@ class SyncFailed extends SyncOutcome {
   const SyncFailed();
 }
 
-/// Knows the paired Mac, exchanges activities, gear and goals with it, takes over its segments, and
-/// matches the details.
+/// Knows the paired Mac, exchanges activities, gear and goals with it, takes over its segments,
+/// matches the details, and sends the daily values if the user wants that.
 class MacController extends ChangeNotifier {
   MacController({
     required this.health,
@@ -96,7 +103,8 @@ class MacController extends ChangeNotifier {
        _store = MacStore(healthStore),
        _entries = EntryStore(healthStore),
        _gear = GearStore(healthStore),
-       _segments = SegmentStore(healthStore) {
+       _segments = SegmentStore(healthStore),
+       _daily = DailyStore(healthStore) {
     goals.addListener(notifyListeners);
     gear.addListener(notifyListeners);
     segments.addListener(notifyListeners);
@@ -113,6 +121,7 @@ class MacController extends ChangeNotifier {
   final EntryStore _entries;
   final GearStore _gear;
   final SegmentStore _segments;
+  final DailyStore _daily;
   final MacAccess access;
   final Background background;
 
@@ -145,6 +154,22 @@ class MacController extends ChangeNotifier {
 
   /// The segments of the Mac, also after it was disconnected.
   late final segments = SegmentsController(health, _healthStore);
+
+  /// Whether the user lets the paired Mac have the daily values.
+  bool get sendsDailyValues => _sendsDailyValues;
+  bool _sendsDailyValues = false;
+
+  /// Whether it may have some.
+  bool get mayHaveDailyValues => _mayHaveDailyValues;
+  bool _mayHaveDailyValues = false;
+
+  /// Whether those it has are still to be deleted.
+  bool get isToDeleteDailyValues => _isToDeleteDailyValues;
+  bool _isToDeleteDailyValues = false;
+
+  /// Whether its app was too old for them at the last exchange.
+  bool get isTooOldForDailyValues => _isTooOldForDailyValues;
+  bool _isTooOldForDailyValues = false;
 
   /// Whether the paired Mac has the goals as they are here.
   bool get hasSyncedGoals =>
@@ -194,6 +219,7 @@ class MacController extends ChangeNotifier {
       await goals.load();
       await gear.load();
       await segments.load();
+      await _loadDaily();
     } on Exception {
       _opening = null;
     }
@@ -269,6 +295,7 @@ class MacController extends ChangeNotifier {
         hasGoals: hasGoals,
         // The Mac has searched the activities it just got.
         hasSegments: await _getSegments(link),
+        hasDailyValues: await _sendDailyValues(link),
       );
     } finally {
       link.close();
@@ -328,6 +355,53 @@ class MacController extends ChangeNotifier {
     }
     await segments.load();
     return worked;
+  }
+
+  /// Returns whether the daily values are on the Mac as they are to be, also if its app is too old
+  /// for them.
+  Future<bool> _sendDailyValues(MacLink link) async {
+    var worked = false;
+    try {
+      _isTooOldForDailyValues = !await exchangeDailyValues(
+        health,
+        _daily,
+        link,
+        // So that the Mac counts the same periods of it.
+        stepsFrom: goals.firstDayOf(GoalMetric.steps),
+        isOn: () => _sendsDailyValues,
+      );
+      worked = true;
+    } on MacUnreachable {
+      // The others follow with the next exchange.
+    } on MacRefusal catch (refusal) {
+      if (refusal.notPaired) rethrow;
+    }
+    await _loadDaily();
+    return worked;
+  }
+
+  Future<void> _loadDaily() async {
+    final (:isOn, :isToDelete, :mayBeThere) = await _daily.state();
+    _sendsDailyValues = isOn;
+    _isToDeleteDailyValues = isToDelete;
+    _mayHaveDailyValues = mayBeThere;
+  }
+
+  /// Lets the paired Mac have the daily values, beginning at once, or stops that, also in a running
+  /// exchange. What it has stays there until [deleteDailyValues].
+  Future<void> setSendsDailyValues(bool sends) async {
+    await _daily.setOn(sends);
+    await _loadDaily();
+    notifyListeners();
+    if (sends) unawaited(sync());
+  }
+
+  /// Deletes the daily values on the Mac, with the next exchange if it is not within reach.
+  Future<void> deleteDailyValues() async {
+    await _daily.setToDelete();
+    await _loadDaily();
+    notifyListeners();
+    unawaited(sync());
   }
 
   /// Lets the details be matched, beginning at once, or stops that: both keep what they have.
@@ -446,6 +520,8 @@ class MacController extends ChangeNotifier {
   Future<void> pair(PairedMac mac) async {
     await access.keychain.write(mac);
     await _store.begin();
+    // The consent was for the Mac before, also if it came with a backup.
+    await _loadDaily();
     await profile.setMatches(true);
     _forgetMatch();
     _mac = mac;
@@ -475,6 +551,7 @@ class MacController extends ChangeNotifier {
     }
     await access.keychain.delete();
     await _store.forget();
+    await _loadDaily();
     await profile.setMatches(false);
     _forgetMatch();
     await goals.load();

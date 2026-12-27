@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 
 import '../goals/goals.dart';
+import '../health/health_store.dart';
 import '../health/model.dart';
 import '../profile/matching.dart';
 import '../segments/segment.dart';
@@ -350,6 +351,48 @@ class HttpsMacLink implements MacLink {
         ]),
     ],
   );
+
+  @override
+  Future<void> sendDailyValues(DateTime readAt, List<WholeDay> days) =>
+      _successful(
+        _request(
+          'PUT',
+          ['daily-values'],
+          json: {
+            'readAt': HealthStore.seconds(readAt),
+            'days': [
+              for (final (:values, :hours, :asleep) in days)
+                {
+                  'day': HealthStore.dayKey(values.day),
+                  'steps': values.steps,
+                  'hours': [
+                    for (final MapEntry(key: start, value: steps)
+                        in hours.entries)
+                      [HealthStore.seconds(start), steps],
+                  ],
+                  'sleep': switch (values.sleep) {
+                    final sleep? => {
+                      'milliseconds': sleep.inMilliseconds,
+                      'periods': [
+                        for (final (:from, :to) in asleep)
+                          [HealthStore.seconds(from), HealthStore.seconds(to)],
+                      ],
+                    },
+                    null => null,
+                  },
+                  'restingHeartRate': values.restingHeartRate,
+                  'hrv': values.hrvMs,
+                  'weight': values.weightKg,
+                  'vo2max': values.vo2max,
+                },
+            ],
+          },
+        ),
+      );
+
+  @override
+  Future<void> deleteDailyValues() =>
+      _successful(_request('DELETE', ['daily-values']));
 
   @override
   void close() {

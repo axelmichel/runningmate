@@ -7,6 +7,7 @@ import '../goals/goals.dart';
 import '../health/health_store.dart';
 import '../health/model.dart';
 import '../health/same_recording.dart';
+import 'daily_store.dart';
 import 'mac_link.dart';
 import 'tcx.dart';
 
@@ -99,16 +100,23 @@ class MacStore {
     await batch.commit(noResult: true);
   }
 
-  /// Forgets what the Mac has: the next one to be paired can be another. The activities, entries
-  /// and segments stay, and so does what was deleted.
+  /// Forgets what the Mac has, and whether it may have the daily values: the next one to be paired
+  /// can be another. The activities, entries and segments stay, and so does what was deleted.
   Future<void> forget() async {
     final batch = (await _database).batch()
       ..delete('mac_goals')
       ..delete(
         'state',
-        where: 'name IN (?, ?, ?)',
-        whereArgs: const [_until, _syncedAt, hasSegments],
+        where: 'name IN (?, ?, ?, ?, ?)',
+        whereArgs: const [
+          _until,
+          _syncedAt,
+          hasSegments,
+          DailyStore.isOn,
+          DailyStore.isToDelete,
+        ],
       )
+      ..delete(DailyStore.table)
       ..update('activities', const {
         'mac_changed_s': null,
         'mac_state': null,
