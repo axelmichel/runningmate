@@ -73,7 +73,7 @@ export function DrawRouteDialog({
             {t("This file has no GPS. Click the route you ran on the map, from start to finish.")}
           </DialogDescription>
         </DialogHeader>
-        <div className="min-h-0 flex-1">
+        <div className="scrollbar-visible min-h-0 flex-1 overflow-y-auto">
           {source ? (
             <RouteFixEditor
               source={source}

@@ -7,10 +7,16 @@ import type { FixSample } from "@/bindings/FixSample";
 import { invalidateGoals } from "@/features/goals/goal-math";
 import { invalidateSegments } from "@/features/segments/segment-math";
 import { invalidateTraining } from "@/features/training/training-math";
+import { t } from "@/i18n";
+import { formatNumber } from "@/lib/format";
 
 const EARTH_RADIUS = 6_371_008.8;
 
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
+
+/** "km 6.3 to 6.5" */
+export const stretchText = (from: number, to: number, digits: number) =>
+  t("km {{from}} to {{to}}", { from: formatNumber(from, digits), to: formatNumber(to, digits) });
 
 /** Great-circle distance in metres. */
 export function metres([lat1, lon1]: LatLngTuple, [lat2, lon2]: LatLngTuple): number {

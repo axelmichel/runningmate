@@ -12,7 +12,7 @@ type Update = unknown | ((current: unknown) => unknown);
 type Props = Record<string, unknown> & { children?: ReactNode };
 export type Seen = { type: unknown; props: Props; key?: string };
 
-let slots: Slot[] = [];
+const slots: Slot[] = [];
 let next = 0;
 let dirty = false;
 let effects: (() => void)[] = [];
@@ -93,10 +93,12 @@ export function show(what: ReactNode = shown): string {
 /** Renders again if the state has changed. */
 const settle = () => (dirty ? show() : html);
 
-/** Forgets the state and takes back the effects. */
-export function close() {
-  slots.forEach(({ cleanUp }) => cleanUp?.());
-  slots = [];
+/**
+ * Forgets the state and takes back the effects; with `kept` only after that many hooks, for a part
+ * that gives way to another one.
+ */
+export function close(kept = 0) {
+  slots.splice(kept).forEach(({ cleanUp }) => cleanUp?.());
 }
 
 /** The elements of the last render that `matches` accepts. */
