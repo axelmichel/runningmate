@@ -501,11 +501,28 @@ class FakeMac implements MacFinder, MacKeychain {
     return activity;
   }
 
-  /// Someone deletes an activity on the Mac.
+  /// Someone deletes an activity on the Mac. As in `db/activities.rs` and by the triggers, that takes
+  /// it off its sessions, as a change of them.
   void remove(String key) {
     final activity = find(key)!;
     activities.remove(activity);
     chosen.remove(activity.origins.first.key);
+    final sessions = entriesOf(EntryKind.sessions);
+    for (final MapEntry(key: id, value: (:changed, :value)) in [
+      ...sessions.entries,
+    ]) {
+      if (value['activity'] case {'source': final source, 'id': final name}
+          when activity.origins.any(
+            (origin) => origin.key == Origin('$source', '$name').key,
+          )) {
+        setEntry(
+          EntryKind.sessions,
+          {...value, 'activity': null},
+          id: id,
+          changed: max(seconds, changed + 1),
+        );
+      }
+    }
     for (final origin in activity.origins) {
       _deleted.add((origin, activity.start, seconds));
     }
@@ -758,24 +775,34 @@ class _Link implements MacLink {
     if (_mac.deletedOf(kind).contains(entry.id) || current >= entry.changed) {
       return;
     }
-    // As `db/training_sync.rs` does: what it refers to has to be there first.
+    // As `db/training_sync.rs` does: what it refers to has to be there first, a run under this name.
     if (kind == EntryKind.sessions) {
-      final linked = entry.value['activity'] as Map<String, dynamic>?;
+      final linked = switch (entry.value['activity']) {
+        {'source': final String source, 'id': final String id} => Origin(
+          source,
+          id,
+        ).key,
+        _ => null,
+      };
       if (!_mac.entriesOf(EntryKind.plans).containsKey(entry.value['plan']) ||
           linked != null &&
-              !(_mac
-                      .find(
-                        Origin(
-                          linked['source'] as String,
-                          linked['id'] as String,
-                        ).key,
-                      )
-                      ?.hasRoute ??
-                  false)) {
+              !_mac.activities.any(
+                (activity) =>
+                    activity.origins.first.key == linked && activity.hasRoute,
+              )) {
         throw const MacRefusal(404);
       }
     }
-    _mac.setEntry(kind, entry.value, id: entry.id, changed: entry.changed);
+    // Of a plan a goal it does not have is forgotten.
+    final forgets =
+        kind == EntryKind.plans &&
+        !_mac.entriesOf(EntryKind.goals).containsKey(entry.value['goal']);
+    _mac.setEntry(
+      kind,
+      {...entry.value, if (forgets) 'goal': null},
+      id: entry.id,
+      changed: entry.changed,
+    );
   }
 
   @override

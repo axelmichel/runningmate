@@ -11,10 +11,12 @@ import '../goals/goals_controller.dart';
 import '../health/health_controller.dart';
 import '../health/health_source.dart';
 import '../health/health_store.dart';
+import '../health/model.dart';
 import '../profile/matching.dart';
 import '../profile/profile_controller.dart';
 import '../segments/segment_store.dart';
 import '../segments/segments_controller.dart';
+import '../training/plan.dart' show linkTo;
 import '../training/training_controller.dart';
 import 'daily_store.dart';
 import 'daily_sync.dart';
@@ -318,6 +320,14 @@ class MacController extends ChangeNotifier {
     try {
       // First, as the activities can take long.
       final details = await _match(link);
+      // Before the Mac hears of a run deleted here: it takes the run off its session then, and as the
+      // later change that would win over what was entered here before.
+      if (await _entries.untold(EntryKind.sessions) != 0 &&
+          (await _store.deletionsToTell()).isNotEmpty) {
+        // The Mac forgets the goal of a plan that comes first.
+        await _exchangeGoals(link);
+        await _exchangeTraining(link);
+      }
       final exchanged = await MacSync(
         source: _source,
         health: _healthStore,
@@ -390,11 +400,19 @@ class MacController extends ChangeNotifier {
   Future<bool> _exchangeTraining(MacLink link) async {
     var worked = false;
     try {
+      await training.dropLostLinks();
       final plans = await exchangeEntries(EntryKind.plans, _entries, link);
       final sessions = await exchangeEntries(
         EntryKind.sessions,
         _entries,
         link,
+        asOnMac: (session) async => switch (session['activity']) {
+          {'source': final String source, 'id': final String id} => {
+            ...session,
+            'activity': linkTo(await _store.asOnMac(Origin(source, id))),
+          },
+          _ => session,
+        },
       );
       worked = plans && sessions;
     } on MacUnreachable {

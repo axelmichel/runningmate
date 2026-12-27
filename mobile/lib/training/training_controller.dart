@@ -12,10 +12,12 @@ import '../health/values.dart';
 import '../mac/entry_store.dart';
 import '../mac/mac_store.dart';
 import '../profile/profile_controller.dart';
+import 'adapted_plan.dart';
 import 'baseline.dart';
 import 'matching.dart';
 import 'new_plan.dart';
 import 'plan.dart';
+import 'session_form.dart';
 import 'training.dart';
 
 /// The training plans of the user, matched with the runs on this iPhone. With the same runs the Mac
@@ -110,13 +112,74 @@ class TrainingController extends ChangeNotifier {
     return id;
   }
 
+  /// Hides a plan, with its sessions in the calendars.
+  Future<void> archive(TrainingPlan plan) =>
+      _changePlan(plan, const {'archived': true});
+
   /// Takes an archived plan back.
-  Future<void> restore(TrainingPlan plan) => _edit(
-    () => _entries.change(EntryKind.plans, plan.id, {
-      ...plan.value,
-      'archived': false,
-    }),
+  Future<void> restore(TrainingPlan plan) =>
+      _changePlan(plan, const {'archived': false});
+
+  /// [name] must not be empty.
+  Future<void> rename(TrainingPlan plan, String name) =>
+      _changePlan(plan, {'name': name.trim()});
+
+  Future<void> _changePlan(TrainingPlan plan, Map<String, Object?> fields) =>
+      _edit(() => _entries.changeFields(EntryKind.plans, plan.id, fields));
+
+  /// Plans the sessions from today on again, going on from [baseline]. Those the user changed, skipped
+  /// or matched by hand stay.
+  Future<void> adapt(TrainingPlan plan, Baseline baseline) => _edit(() async {
+    final progress = progressOf(plan.id, _health.now());
+    if (progress == null || !canAdapt(progress)) return;
+    await storeAdapted(
+      _entries,
+      plan.id,
+      adapted(progress, baseline),
+      today: progress.today,
+    );
+  });
+
+  /// Stores what is entered, if that changes anything.
+  Future<void> saveSession(SessionForm form) async {
+    final session = form.before?.session;
+    if (session == null) {
+      return _edit(() => _entries.add(EntryKind.sessions, form.added));
+    }
+    if (form.changes.isNotEmpty) await _changeSession(session, form.changes);
+  }
+
+  /// Skips the session or takes that back, along with what else is entered.
+  Future<void> skipSession(SessionForm form, {required bool isSkipped}) =>
+      _changeSession(form.before!.session, form.skipping(isSkipped));
+
+  Future<void> _changeSession(
+    TrainingSession session,
+    Map<String, Object?> fields,
+  ) => _edit(
+    () => _entries.changeFields(EntryKind.sessions, session.id, fields),
   );
+
+  /// The runs stay.
+  Future<void> deleteSession(TrainingSession session) =>
+      _edit(() => _entries.delete(EntryKind.sessions, session.id));
+
+  /// Takes the link by hand off sessions whose run was deleted since the Mac was paired. The Mac does
+  /// the same, and would refuse them for ever.
+  Future<void> dropLostLinks() async {
+    final keys = {
+      for (final entry in await _entries.all(EntryKind.sessions))
+        entry.id: ?TrainingSession.tryParse(entry)?.activityKey,
+    };
+    if (keys.isEmpty) return;
+    final lost = await MacStore.lost(await _store.database, {...keys.values});
+    for (final MapEntry(key: session, value: run) in keys.entries) {
+      if (!lost.contains(run)) continue;
+      await _entries.changeFields(EntryKind.sessions, session, const {
+        'activity': null,
+      }, byUser: false);
+    }
+  }
 
   /// Deletes a plan with its sessions; runs and goals stay.
   Future<void> delete(TrainingPlan plan) =>
@@ -143,6 +206,25 @@ class TrainingController extends ChangeNotifier {
     for (final progress in _all(now))
       if (progress.plan.isArchived) progress,
   ];
+
+  /// The plan with this ID, archived or not; null once it is gone.
+  PlanProgress? progressOf(String plan, DateTime now) =>
+      _all(now).where((progress) => progress.plan.id == plan).firstOrNull;
+
+  /// The runs that can be chosen for the session of [form]; null while they are not known, or if there is
+  /// nothing to choose.
+  RunChoices? runsFor(SessionForm form) {
+    final before = form.before;
+    // A skipped session is matched with none.
+    if (before == null || before.session.isSkipped) return null;
+    final runs = _runs[before.plan.id]?.runs;
+    if (runs == null) return null;
+    final choices = RunChoices.of(form, runs, _linked);
+    final isChosen = form.run.run != null || before.session.isUnlinked;
+    return isChosen || choices.automatic != null || choices.others.isNotEmpty
+        ? choices
+        : null;
+  }
 
   /// The upper bound of heart rate zone 2, which easy sessions are to stay below; null without zones.
   int? get zoneTwo => _profile.profile.zones?.upper[1];
@@ -232,7 +314,7 @@ class TrainingController extends ChangeNotifier {
       _linked = linked;
       _runs = {for (final plan in plans) plan.id: ?_runs[plan.id]};
       for (final plan in plans) {
-        final runs = await _runsFor(sessions[plan.id]!, linked, isWanted);
+        final runs = await _runsFor(plan, sessions[plan.id]!, linked, isWanted);
         if (!isWanted()) return;
         _runs = {..._runs}..remove(plan.id);
         if (runs != null) _runs[plan.id] = (runs: runs, readAt: readAt);
@@ -248,15 +330,21 @@ class TrainingController extends ChangeNotifier {
 
   /// Null while not all activities of the time are known.
   Future<List<MatchedRun>?> _runsFor(
+    TrainingPlan plan,
     List<TrainingSession> sessions,
     Map<String, String> linked,
     bool Function() isWanted,
   ) async {
     if (sessions.isEmpty) return const [];
-    final days = [for (final session in sessions) session.day]..sort();
-    // A run may be a day off.
-    final from = daysAfter(days.first, -1);
-    final to = daysAfter(days.last, 2);
+    // Sessions can be moved to any day of the plan.
+    final days = [
+      plan.start,
+      daysAfter(plan.start, 7 * plan.weeks - 1),
+      for (final session in sessions) session.day,
+    ]..sort();
+    // One linked by hand may be further off than a day.
+    final from = daysAfter(days.first, -linkDays);
+    final to = daysAfter(days.last, linkDays + 1);
     if (!_health.hasActivitiesSince(from)) return null;
     final byHand = {
       for (final session in sessions) linked[session.activityKey],

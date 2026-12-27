@@ -13,7 +13,9 @@ import 'package:runningmate_companion/training/matching.dart';
 import 'package:runningmate_companion/training/new_plan.dart';
 import 'package:runningmate_companion/training/plan.dart';
 import 'package:runningmate_companion/training/plan_draft.dart';
+import 'package:runningmate_companion/training/session_form.dart';
 import 'package:runningmate_companion/training/training.dart';
+import 'package:runningmate_companion/training/training_controller.dart';
 
 import 'fake_health.dart';
 import 'fake_mac.dart';
@@ -462,6 +464,306 @@ void main() {
       expect(training.sessionsIn(day, app.now), hasLength(1));
       expect(mac.entriesOf(EntryKind.plans)[id]!.value['archived'], isFalse);
       await expectSettled(plans: 1, sessions: 1);
+    });
+  });
+
+  group('changed here', () {
+    TrainingController training() => controller().training;
+
+    SessionForm form([int index = 0]) =>
+        SessionForm.of(shown(), shown().sessions[index]);
+
+    /// What the Mac has of the only session.
+    Map<String, dynamic> onMac() =>
+        mac.entriesOf(EntryKind.sessions).values.single.value;
+
+    /// The exchange that a change begins at once.
+    Future<void> done() async {
+      app.now = app.now.add(const Duration(minutes: 1));
+      await pumpEventQueue(times: 60);
+    }
+
+    test('a session is changed on the Mac at once', () async {
+      final id = plan();
+      session(id, '2030-05-21');
+      await sync();
+      final changed = form()
+        ..day = DateTime(2030, 6, 1)
+        ..kilometers = 8
+        ..kind = SessionKind.intervals
+        ..note = 'Track';
+      await training().saveSession(changed);
+      await done();
+      expect(onMac(), {
+        ...sessionOnMac(
+          id,
+          '2030-06-01',
+          week: 2,
+          kind: 'intervals',
+          distance: 8.0,
+          structure: {'reps': 4, 'metres': 1000, 'rest': 120},
+        ),
+        'note': 'Track',
+        'edited': true,
+      });
+      await expectSettled(plans: 1, sessions: 1);
+    });
+
+    test(
+      'a session has only what was changed, the rest as on the Mac',
+      () async {
+        final id = plan();
+        final one = session(id, '2030-05-14');
+        run('a', DateTime(2030, 5, 14));
+        await sync();
+        final open = form()..run = (run: null, isNone: true);
+        session(id, '2030-05-14', id: one, distance: 9);
+        await sync();
+        await training().saveSession(open);
+        await done();
+        expect(
+          (onMac()['distance'], onMac()['unlinked'], onMac()['edited']),
+          (9, true, false),
+        );
+      },
+    );
+
+    test('without a change nothing is stored or told', () async {
+      session(plan(), '2030-05-21');
+      await sync();
+      mac.requests.clear();
+      await training().saveSession(form());
+      await done();
+      expect(mac.requests, isEmpty);
+    });
+
+    test('a session is skipped and back, added and deleted', () async {
+      final id = plan();
+      session(id, '2030-05-14');
+      await sync();
+      await training().skipSession(form(), isSkipped: true);
+      await done();
+      expect((onMac()['skipped'], onMac()['edited']), (true, false));
+      expect(shown().sessions.single.verdict, Verdict.skipped);
+      await training().skipSession(form(), isSkipped: false);
+      await done();
+      expect(onMac()['skipped'], false);
+
+      await training().saveSession(SessionForm.add(shown(), 1)..kilometers = 3);
+      await done();
+      expect(standing().map((session) => session.$1), [14, 20]);
+      await expectSettled(plans: 1, sessions: 2);
+      await training().deleteSession(shown().sessions.first.session);
+      await done();
+      expect(onMac()['date'], '2030-05-20');
+      await expectSettled(plans: 1, sessions: 1);
+    });
+
+    test('a plan is renamed and archived on the Mac', () async {
+      plan();
+      await sync();
+      await training().rename(shown().plan, ' Spring ');
+      await done();
+      await training().archive(shown('Spring').plan);
+      await done();
+      final value = mac.entriesOf(EntryKind.plans).values.single.value;
+      expect((value['name'], value['archived']), ('Spring', true));
+      expect(value['days'], [1, 3, 6]);
+    });
+
+    test(
+      'an adapted plan is so on the Mac, without the old sessions',
+      () async {
+        final id = plan();
+        session(id, '2030-05-14');
+        final old = session(id, '2030-05-21');
+        final kept = session(id, '2030-05-23', skipped: true);
+        await sync();
+        await training().adapt(shown().plan, const Baseline(vo2max: 46));
+        await done();
+        await done();
+        final sessions = mac.entriesOf(EntryKind.sessions);
+        expect(sessions, isNot(contains(old)));
+        expect(sessions, contains(kept));
+        expect(sessions.length, greaterThan(10));
+        await expectSettled(plans: 1, sessions: sessions.length);
+      },
+    );
+
+    test('a run is linked by the name the Mac has it under', () async {
+      final start = DateTime(2030, 5, 14, 8);
+      mac.add(const Origin('garmin', '7'), start, distanceMeters: 5000);
+      app.addRun('a', start);
+      session(plan(), '2030-05-16');
+      await sync();
+      await sync();
+      expect(standing().single.$2, null);
+      await training().saveSession(form()..run = (run: 'a', isNone: false));
+      await done();
+      expect(onMac()['activity'], {'source': 'garmin', 'id': '7'});
+      expect(onMac()['edited'], false);
+      expect(standing().single.$2, 'a');
+      await sync();
+      expect(standing().single.$2, 'a');
+      expect(training().isTold, isTrue);
+    });
+
+    test('the runs to choose from are around all days of the plan', () async {
+      app.now = DateTime(2030, 7, 12, 15);
+      final id = plan();
+      final first = session(id, '2030-05-13');
+      final last = session(id, '2030-07-07');
+      run('before', DateTime(2030, 5, 10));
+      run('inside', DateTime(2030, 6, 10));
+      run('after', DateTime(2030, 7, 10));
+      await sync();
+      for (final (index, day, expected) in [
+        (0, DateTime(2030, 5, 13), 'before'),
+        (0, DateTime(2030, 6, 12), 'inside'),
+        (1, DateTime(2030, 7, 7), 'after'),
+      ]) {
+        final runs = training().runsFor(form(index)..day = day)!;
+        expect([for (final (run, _) in runs.others) run.id], [expected]);
+      }
+      // Also on days that have no session around them yet.
+      mac.deleteEntry(EntryKind.sessions, last);
+      await sync();
+      final moved = form()..day = DateTime(2030, 6, 12);
+      expect(training().runsFor(moved)!.others.single.$1.id, 'inside');
+      session(id, '2030-06-20');
+      mac.deleteEntry(EntryKind.sessions, first);
+      await sync();
+      final earlier = form()..day = DateTime(2030, 5, 13);
+      expect(training().runsFor(earlier)!.others.single.$1.id, 'before');
+    });
+
+    test(
+      'a link the Mac made goes with the run that is deleted here',
+      () async {
+        final start = DateTime(2030, 5, 14, 8);
+        mac.add(const Origin('garmin', '7'), start, distanceMeters: 5000);
+        app.addRun('a', start);
+        app.addRun('b', DateTime(2030, 5, 19, 8));
+        final id = plan();
+        await sync();
+        // Under its own name, which is another one here.
+        session(id, '2030-05-16', activity: {'source': 'garmin', 'id': '7'});
+        await sync();
+        expect(standing().single.$2, 'a');
+        app.lose('a');
+        await sync();
+        await sync();
+        expect(onMac()['activity'], null);
+        expect(controller().hasSyncedTraining, isTrue);
+      },
+    );
+
+    test('a link stays while its run is here, deleted once or not', () async {
+      app.addRun('a', DateTime(2030, 5, 14, 8));
+      session(plan(), '2030-05-16');
+      await sync();
+      await training().saveSession(form()..run = (run: 'a', isNone: false));
+      await done();
+      await (await app.store.database).insert('deleted', {
+        'source': Origin.health,
+        'id': 'a',
+        'recorded_ms': 0,
+        'mac_key': null,
+        'by_mac': 0,
+        'was_there': 1,
+        'told': 1,
+      });
+      await training().rename(shown().plan, 'Ten');
+      await done();
+      expect(onMac()['activity'], {'source': Origin.health, 'id': 'a'});
+    });
+
+    for (final here in [true, false]) {
+      test(
+        'a link goes with its run, deleted ${here ? 'here' : 'on the Mac'}',
+        () async {
+          app.addRun('a', DateTime(2030, 5, 14, 8));
+          app.addRun('b', DateTime(2030, 5, 19, 8));
+          session(plan(), '2030-05-16');
+          await sync();
+          await training().saveSession(form()..run = (run: 'a', isNone: false));
+          await done();
+          expect(onMac()['activity'], {'source': Origin.health, 'id': 'a'});
+          here ? app.lose('a') : mac.remove('a');
+          await sync();
+          await sync();
+          final stored = (await entries().all(EntryKind.sessions)).single.value;
+          expect(stored['activity'], null);
+          expect(onMac()['activity'], null);
+          expect(controller().hasSyncedTraining, isTrue);
+        },
+      );
+
+      for (final changedHere in [true, false]) {
+        test('a session whose run was deleted ${here ? 'here' : 'on the Mac'} '
+            'keeps what was changed ${changedHere ? 'here' : 'there'} '
+            'afterwards', () async {
+          app.addRun('a', DateTime(2030, 5, 14, 8));
+          app.addRun('b', DateTime(2030, 5, 19, 8));
+          final id = plan();
+          final one = session(id, '2030-05-16');
+          await sync();
+          await training().saveSession(form()..run = (run: 'a', isNone: false));
+          await done();
+          await expectSettled(plans: 1, sessions: 1);
+
+          mac.isReachable = false;
+          app.now = app.now.add(hour);
+          here ? app.lose('a') : mac.remove('a');
+          // Finds out what was deleted here, but not the Mac.
+          await controller().readAndSync();
+          app.now = app.now.add(hour);
+          const other = {'source': Origin.health, 'id': 'b'};
+          if (changedHere) {
+            await training().saveSession(form()..note = 'Later');
+          } else {
+            mac.setEntry(EntryKind.sessions, {
+              ...sessionOnMac(id, '2030-05-17', distance: 9, activity: other),
+              'note': 'Later',
+            }, id: one);
+          }
+          await done();
+          app.now = app.now.add(hour);
+          mac.isReachable = true;
+          await sync();
+          final stored = (await entries().all(EntryKind.sessions)).single.value;
+          expect(stored['note'], 'Later');
+          expect(stored['activity'], changedHere ? null : other);
+          expect(stored['distance'], changedHere ? 5 : 9);
+          await expectSettled(plans: 1, sessions: 1);
+        });
+      }
+    }
+
+    test('a plan keeps its goal if a run was deleted meanwhile', () async {
+      app.addRun('a', DateTime(2030, 5, 14, 8));
+      app.addRun('b', DateTime(2030, 5, 19, 8));
+      session(plan(), '2030-05-16');
+      await sync();
+      await training().saveSession(form()..run = (run: 'a', isNone: false));
+      await done();
+      mac.isReachable = false;
+      app.lose('a');
+      await controller().readAndSync();
+      final id = await training().create(
+        NewPlan(
+          const Baseline(weekly: 24, longest: 9),
+          (PlanDraft(today: app.now)..targetSeconds = 2700).input,
+        ),
+        withGoal: true,
+        language: 'en',
+      );
+      await done();
+      mac.isReachable = true;
+      await sync();
+      final goal = mac.entriesOf(EntryKind.goals).keys.single;
+      expect(mac.entriesOf(EntryKind.plans)[id]!.value['goal'], goal);
+      expect(shown().sessions.single.session.activityKey, null);
     });
   });
 
