@@ -4,12 +4,14 @@ import 'mac_link.dart';
 /// Exchanges the entries of a [kind] with the Mac in both directions. Returns whether every one of
 /// them was; what did not is caught up on the next time. An app on the Mac that is too old for them
 /// is no error, and neither is something the Mac cannot take yet as it lacks what that refers to, such
-/// as the run of a session: that waits, and the entries do not count as told.
+/// as the run of a session: that waits, and the entries do not count as told. [asOnMac] says what is sent
+/// for a value, if it names something the Mac has under another name.
 Future<bool> exchangeEntries(
   EntryKind kind,
   EntryStore store,
-  MacLink link,
-) async {
+  MacLink link, {
+  Future<Map<String, dynamic>> Function(Map<String, dynamic> value)? asOnMac,
+}) async {
   final untold = await store.untold(kind);
   final MacEntries onMac;
   try {
@@ -41,7 +43,14 @@ Future<bool> exchangeEntries(
     await tell(link.deleteEntry(kind, id));
   }
   for (final entry in toTell.changed) {
-    await tell(link.sendEntry(kind, entry));
+    final value = await asOnMac?.call(entry.value) ?? entry.value;
+    await tell(
+      link.sendEntry(kind, (
+        id: entry.id,
+        changed: entry.changed,
+        value: value,
+      )),
+    );
   }
   if (worked && !waits) await store.setTold(kind, toTell.isMarked ? 1 : untold);
   return worked;

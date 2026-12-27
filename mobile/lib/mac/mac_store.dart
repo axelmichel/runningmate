@@ -237,6 +237,35 @@ class MacStore {
     };
   }
 
+  /// What the Mac calls the activity that is known here as [origin]; the same if it does not have it.
+  Future<Origin> asOnMac(Origin origin) async {
+    final database = await _database;
+    final activity = (await activitiesOf(database, [origin.key]))[origin.key];
+    return switch ((await keysOnMac(database))[activity]) {
+      final key? => Origin.of(key),
+      null => origin,
+    };
+  }
+
+  /// Those of the [keys] whose activity was deleted, here or on the Mac.
+  static Future<Set<String>> lost(
+    DatabaseExecutor database,
+    Set<String> keys,
+  ) async {
+    final here = await activitiesOf(database, keys);
+    final deleted = {
+      for (final row in await database.query(
+        'deleted',
+        columns: const ['source', 'id'],
+      ))
+        Origin(row['source']! as String, row['id']! as String).key,
+    };
+    return {
+      for (final key in keys)
+        if (!here.containsKey(key) && deleted.contains(key)) key,
+    };
+  }
+
   /// The activity the Mac knows as [origin], also if the iPhone has it from another source.
   Future<StoredCopy?> find(Origin origin) async =>
       switch (await _row(await _database, origin.key)) {

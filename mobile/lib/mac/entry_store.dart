@@ -196,21 +196,70 @@ class EntryStore {
 
   /// Stores another [value], if the entry is still there. The change is later than the one before,
   /// whatever the clock says: it was made knowing that one.
-  Future<void> change(
+  Future<void> change(EntryKind kind, String id, Map<String, dynamic> value) =>
+      _edit({kind}, (transaction) => _change(transaction, kind, id, value));
+
+  /// Stores other values for some fields of an entry, if it is still there. The others stay as they
+  /// are now, also those the Mac changed since the entry was shown. The change is as late as with
+  /// [change]. If it is not [byUser], it is only just later than the one before: what the Mac changed
+  /// since then wins.
+  Future<void> changeFields(
     EntryKind kind,
     String id,
-    Map<String, dynamic> value,
-  ) async {
+    Map<String, Object?> fields, {
+    bool byUser = true,
+  }) => _edit({kind}, (transaction) async {
+    for (final entry in await _read(transaction, kind)) {
+      if (entry.id != id) continue;
+      await _change(transaction, kind, id, {
+        ...entry.value,
+        ...fields,
+      }, byUser: byUser);
+    }
+  });
+
+  Future<void> _change(
+    Transaction transaction,
+    EntryKind kind,
+    String id,
+    Map<String, dynamic> value, {
+    bool byUser = true,
+  }) {
     final json = jsonEncode(value);
-    await _edit(
-      {kind},
-      (transaction) => transaction.rawUpdate(
-        'UPDATE entries SET changed_s = MAX(?, changed_s + 1), value = ? '
-        'WHERE $_isEntry AND value <> ?',
-        [HealthStore.seconds(_health.now()), json, kind.name, id, json],
-      ),
+    return transaction.rawUpdate(
+      'UPDATE entries SET changed_s = MAX(?, changed_s + 1), value = ? '
+      'WHERE $_isEntry AND value <> ?',
+      [
+        byUser ? HealthStore.seconds(_health.now()) : 0,
+        json,
+        kind.name,
+        id,
+        json,
+      ],
     );
   }
+
+  /// Puts what [next] makes in the place of the entries for which [isGone], all of it or, if that
+  /// fails, nothing. [next] gets those that stay.
+  Future<void> replace(
+    EntryKind kind, {
+    required bool Function(Entry entry) isGone,
+    required List<Map<String, dynamic>> Function(List<Entry> left) next,
+  }) => _edit({kind}, (transaction) async {
+    final batch = transaction.batch();
+    final left = <Entry>[];
+    for (final entry in await _read(transaction, kind)) {
+      isGone(entry) ? _delete(batch, kind, entry.id) : left.add(entry);
+    }
+    final changed = HealthStore.seconds(_health.now());
+    for (final value in next(left)) {
+      batch.insert(
+        'entries',
+        _row(kind, (id: newId(), changed: changed, value: value)),
+      );
+    }
+    await batch.commit(noResult: true);
+  });
 
   /// Deletes an entry; a plan takes its sessions along.
   Future<void> delete(EntryKind kind, String id) =>
