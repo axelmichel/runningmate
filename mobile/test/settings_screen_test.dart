@@ -826,6 +826,10 @@ void main() {
       mac.enter([for (final digit in digits) digit.data].join());
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text('Do not send'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
       await tester.tap(find.text('Done'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));

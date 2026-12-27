@@ -15,11 +15,13 @@ import 'package:runningmate_companion/screens/tab_header.dart';
 import 'package:runningmate_companion/screens/activity_screen.dart';
 import 'package:runningmate_companion/screens/connections_cards.dart';
 import 'package:runningmate_companion/screens/pairing_screen.dart';
+import 'package:runningmate_companion/screens/settings_parts.dart';
 import 'package:runningmate_companion/screens/synced_with.dart';
 import 'package:runningmate_companion/screens/workout_tile.dart';
 import 'package:runningmate_companion/texts.dart';
 import 'package:runningmate_companion/theme/theme.dart';
 import 'package:runningmate_companion/widgets/app_back_button.dart';
+import 'package:runningmate_companion/widgets/app_switch.dart';
 import 'package:runningmate_companion/widgets/line_icon.dart';
 
 import 'fake_health.dart';
@@ -121,7 +123,17 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   }
 
-  for (final (language, notPaired, pair, title, waiting, paired, done, synced)
+  for (final (
+        language,
+        notPaired,
+        pair,
+        title,
+        waiting,
+        paired,
+        no,
+        done,
+        synced,
+      )
       in [
         (
           'en',
@@ -130,6 +142,7 @@ void main() {
           'Pair with the Mac',
           'Waiting for your Mac…',
           'Paired with your Mac',
+          'Do not send',
           'Done',
           'Everything is synced',
         ),
@@ -140,6 +153,7 @@ void main() {
           'Mit dem Mac koppeln',
           'Warte auf deinen Mac…',
           'Mit deinem Mac gekoppelt',
+          'Nicht senden',
           'Fertig',
           'Alles abgeglichen',
         ),
@@ -163,6 +177,8 @@ void main() {
       expect(find.text(paired), findsOneWidget);
       expect(find.text(waiting), findsNothing);
       expect(shownCode(tester), isEmpty);
+      await tester.tap(find.text(no));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(done));
       await tester.pumpAndSettle();
       expect(find.byType(PairingScreen), findsNothing);
@@ -171,6 +187,152 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
     });
   }
+
+  group('the daily values', () {
+    final sends = find.widgetWithText(
+      SwitchCard,
+      'Send daily values to the Mac',
+    );
+    bool isOn(WidgetTester tester) => tester.widget<SwitchCard>(sends).value;
+
+    Future<void> tap(WidgetTester tester, String text) async {
+      await tester.tap(find.text(text));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> turn(WidgetTester tester) async {
+      await tester.tap(
+        find.descendant(of: sends, matching: find.byType(AppSwitch)),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    setUp(() => health.stepsFrom = {morning: 1200});
+
+    for (final (language, pair, title, answer, isYes, done, card) in [
+      (
+        'en',
+        'Pair',
+        'Send daily values to the Mac?',
+        'Send',
+        true,
+        'Done',
+        'Send daily values to the Mac',
+      ),
+      (
+        'de',
+        'Koppeln',
+        'Tageswerte an den Mac senden?',
+        'Nicht senden',
+        false,
+        'Fertig',
+        'Tageswerte an den Mac senden',
+      ),
+    ]) {
+      testWidgets('are asked about once after pairing ($language)', (
+        tester,
+      ) async {
+        await openConnections(tester, language: language);
+        // Without a Mac there is nothing to turn on.
+        expect(find.text(card), findsNothing);
+        await tap(tester, pair);
+        await wait(tester);
+        expect(find.text(title), findsNothing);
+        mac.enter(shownCode(tester));
+        await wait(tester);
+        await tester.pumpAndSettle();
+        expect(find.text(title), findsOneWidget);
+        expect(mac.dailyValues, isEmpty);
+        await tap(tester, answer);
+        expect(find.text(title), findsNothing);
+        await tap(tester, done);
+        expect(
+          tester
+              .widget<SwitchCard>(find.widgetWithText(SwitchCard, card))
+              .value,
+          isYes,
+        );
+        expect(mac.dailyValues.length, isYes ? 366 : 0);
+        await tester.pump(const Duration(seconds: 2));
+      });
+    }
+
+    testWidgets('are sent once they are turned on', (tester) async {
+      mac.pair();
+      await openConnections(tester);
+      expect(isOn(tester), isFalse);
+      expect(mac.dailyValues, isEmpty);
+      await turn(tester);
+      expect(isOn(tester), isTrue);
+      expect(mac.dailyValues[DateTime(2030, 5, 20)]!.$2.values.steps, 1200);
+      expect(find.text('Everything is synced'), findsOneWidget);
+    });
+
+    testWidgets('can stay on the Mac or be deleted there', (tester) async {
+      mac.pair();
+      await openConnections(tester);
+      await turn(tester);
+      await turn(tester);
+      expect(isOn(tester), isFalse);
+      expect(find.text('Delete the daily values on the Mac?'), findsOneWidget);
+      await tap(tester, 'Keep');
+      expect(mac.dailyValues, isNotEmpty);
+
+      await turn(tester);
+      await turn(tester);
+      mac.found = [];
+      await tap(tester, 'Delete');
+      const waiting = 'Those on the Mac are deleted as soon as it is reached.';
+      expect(find.text(waiting), findsOneWidget);
+      await waitForMac(tester);
+      expect(mac.dailyValues, isNotEmpty);
+      mac.found = [mac.address];
+      await tap(tester, 'Sync now');
+      expect(mac.dailyValues, isEmpty);
+      expect(find.text(waiting), findsNothing);
+
+      // There is nothing more to ask about.
+      mac.refusesDailyValues = 404;
+      await turn(tester);
+      expect(find.text('Everything is synced'), findsOneWidget);
+      expect(find.textContaining('cannot take them yet'), findsOneWidget);
+      await turn(tester);
+      expect(find.text('Delete the daily values on the Mac?'), findsNothing);
+      expect(find.textContaining('cannot take them yet'), findsNothing);
+    });
+
+    testWidgets('it says when they were not sent', (tester) async {
+      mac.pair();
+      await openConnections(tester);
+      mac.refusesDailyValues = 500;
+      await turn(tester);
+      expect(find.text('Not everything was synced'), findsOneWidget);
+      await tap(tester, 'Activities');
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('our daily values were not updated'),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('disconnecting says that they stay there', (tester) async {
+      mac.pair();
+      await openConnections(tester);
+      final stay = find.textContaining('Your daily values stay on the Mac');
+      await tap(tester, 'Disconnect');
+      expect(stay, findsNothing);
+      await tap(tester, 'Cancel');
+      await turn(tester);
+      await tap(tester, 'Disconnect');
+      expect(stay, findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Disconnect'));
+      await tester.pumpAndSettle();
+      expect(sends, findsNothing);
+      expect(mac.dailyValues, isNotEmpty);
+    });
+  });
 
   group('while pairing', () {
     Future<void> openPairing(
@@ -877,6 +1039,8 @@ void main() {
       await wait(tester);
       mac.enter(shownCode(tester));
       await wait(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Do not send'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();

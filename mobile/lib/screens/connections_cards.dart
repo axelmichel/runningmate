@@ -15,9 +15,11 @@ import '../widgets/line_icon.dart';
 import '../widgets/running_mate_mark.dart';
 import '../widgets/synced_mark.dart';
 import '../widgets/without_function.dart';
+import 'delete_sheet.dart';
 import 'match_screen.dart';
 import 'pairing_screen.dart';
 import 'provider_screen.dart';
+import 'settings_parts.dart';
 import 'tab_header.dart';
 
 /// The connections: the Mac, and the providers of activities. Files come later.
@@ -80,6 +82,7 @@ class _ConnectionsCardsState extends State<ConnectionsCards> {
       children: [
         TabTitle(texts.connections),
         _MacCard(mac: widget.mac, now: widget.health.now()),
+        if (widget.mac.isPaired) _DailyValuesCard(widget.mac),
         if (connected.isNotEmpty) ...[
           section(texts.connected),
           _rows([
@@ -223,7 +226,9 @@ class _MacCard extends StatelessWidget {
         // Large text does not fit a small iPhone.
         scrollable: true,
         title: Text(texts.disconnectTitle),
-        content: Text(texts.disconnectHint),
+        content: Text(
+          texts.disconnectHint(hasDailyValues: mac.mayHaveDailyValues),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -270,6 +275,7 @@ class _MacCard extends StatelessWidget {
         hasGoals: true,
         hasGear: true,
         hasSegments: true,
+        hasDailyValues: true,
       )
           when syncedAt != null =>
         (texts.allSynced, texts.syncedInWifi(syncedAt, now)),
@@ -390,6 +396,43 @@ class _MacCard extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// The switch for the daily values. Turned off, it asks what becomes of those on the Mac.
+class _DailyValuesCard extends StatelessWidget {
+  const _DailyValuesCard(this.mac);
+
+  final MacController mac;
+
+  Future<void> _set(BuildContext context, bool sends) async {
+    if (!await saying(context, mac.setSendsDailyValues(sends))) return;
+    if (sends || !mac.mayHaveDailyValues || !context.mounted) return;
+    final texts = Texts.of(context);
+    final deletes = await DeleteSheet.isSure(
+      context,
+      title: texts.deleteDailyValuesTitle,
+      hint: texts.deleteDailyValuesHint,
+      keep: texts.keep,
+    );
+    if (deletes && context.mounted) {
+      await saying(context, mac.deleteDailyValues());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = Texts.of(context);
+    return SwitchCard(
+      texts.sendDailyValues,
+      mac.isToDeleteDailyValues
+          ? texts.dailyValuesToDelete
+          : mac.sendsDailyValues && mac.isTooOldForDailyValues
+          ? texts.macTooOldForDailyValues
+          : texts.sendDailyValuesHint,
+      value: mac.sendsDailyValues,
+      onChanged: (sends) => _set(context, sends),
     );
   }
 }

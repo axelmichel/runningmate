@@ -12,7 +12,9 @@ import '../theme/theme.dart';
 import '../widgets/app_back_button.dart';
 import '../widgets/app_card.dart';
 import '../widgets/running_mate_mark.dart';
+import 'delete_sheet.dart';
 import 'match_screen.dart';
+import 'settings_parts.dart';
 
 /// Shows a code to enter on the Mac, and how the pairing goes.
 class PairingScreen extends StatefulWidget {
@@ -51,7 +53,26 @@ class _PairingScreenState extends State<PairingScreen> {
     onPaired: widget.mac.pair,
     now: widget.mac.health.now,
     newCode: widget.newCode,
-  );
+  )..addListener(_ask);
+
+  /// Asks once, as soon as the Mac is paired.
+  Future<void> _ask() async {
+    if (_pairing.status != PairingStatus.paired) return;
+    _pairing.removeListener(_ask);
+    final texts = Texts.of(context);
+    final sends = await QuestionSheet.ask(
+      context,
+      title: texts.dailyValuesTitle,
+      hint: texts.dailyValuesHint,
+      yes: texts.send,
+      no: texts.doNotSend,
+    );
+    if (!mounted) return;
+    if (sends) await saying(context, widget.mac.setSendsDailyValues(true));
+    if (!mounted) return;
+    // It can have been found behind the question.
+    _choose();
+  }
 
   @override
   void initState() {

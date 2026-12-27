@@ -449,12 +449,14 @@ class Texts {
       :final hasGoals,
       :final hasGear,
       :final hasSegments,
+      :final hasDailyValues,
     ) =>
       switch (_left(
         details,
         hasGoals: hasGoals,
         hasGear: hasGear,
         hasSegments: hasSegments,
+        hasDailyValues: hasDailyValues,
       )) {
         [] => allSynced,
         final left => _capitalized(left.join(', ')),
@@ -465,6 +467,7 @@ class Texts {
       :final hasGoals,
       :final hasGear,
       :final hasSegments,
+      :final hasDailyValues,
     ) =>
       [
         _sent(exchanged.sent),
@@ -476,6 +479,7 @@ class Texts {
           hasGoals: hasGoals,
           hasGear: hasGear,
           hasSegments: hasSegments,
+          hasDailyValues: hasDailyValues,
         ),
       ].join(', '),
     MacNotReached() => macNotReached,
@@ -548,6 +552,7 @@ class Texts {
     required bool hasGoals,
     required bool hasGear,
     required bool hasSegments,
+    required bool hasDailyValues,
   }) => [
     ?_detailsLeft(details),
     if (!hasGear)
@@ -567,6 +572,12 @@ class Texts {
         'your segments were not updated',
         'tes segments n’ont pas été mis à jour',
         'deine Abschnitte wurden nicht aktualisiert',
+      ),
+    if (!hasDailyValues)
+      _text(
+        'your daily values were not updated',
+        'tes valeurs du jour n’ont pas été mises à jour',
+        'deine Tageswerte wurden nicht aktualisiert',
       ),
   ];
 
@@ -675,20 +686,82 @@ class Texts {
     'Déconnecter le Mac\u00a0?',
     'Verbindung zum Mac trennen?',
   );
-  String get disconnectHint => _text(
-    'Activities and details stay on both. To pair again, disconnect the iPhone on the Mac, too: Sync > '
-        'iPhone.',
-    'Les activités et les données restent sur les deux. Pour les jumeler à nouveau, '
-        'déconnecte aussi l’iPhone sur le Mac\u00a0: Synchroniser > iPhone.',
-    'Aktivitäten und Angaben bleiben auf beiden. Um neu zu koppeln, trenne das iPhone auch am Mac: '
-        'Synchronisieren > iPhone.',
-  );
+  String disconnectHint({required bool hasDailyValues}) => [
+    _text(
+      'Activities and details stay on both. To pair again, disconnect the iPhone on the Mac, too: Sync > '
+          'iPhone.',
+      'Les activités et les données restent sur les deux. Pour les jumeler à nouveau, '
+          'déconnecte aussi l’iPhone sur le Mac\u00a0: Synchroniser > iPhone.',
+      'Aktivitäten und Angaben bleiben auf beiden. Um neu zu koppeln, trenne das iPhone auch am Mac: '
+          'Synchronisieren > iPhone.',
+    ),
+    if (hasDailyValues)
+      _text(
+        'Your daily values stay on the Mac until you delete them there.',
+        'Tes valeurs du jour restent sur le Mac jusqu’à ce que tu les y supprimes.',
+        'Deine Tageswerte bleiben auf dem Mac, bis du sie dort löschst.',
+      ),
+  ].join(' ');
   String get disconnectFailed => _text(
     'The Mac could not be disconnected. Try again.',
     'Impossible de déconnecter le Mac. Réessaie.',
     'Der Mac konnte nicht getrennt werden. Versuche es noch einmal.',
   );
   String get cancel => _text('Cancel', 'Annuler', 'Abbrechen');
+
+  String get sendDailyValues => _text(
+    'Send daily values to the Mac',
+    'Envoyer les valeurs du jour au Mac',
+    'Tageswerte an den Mac senden',
+  );
+  String get sendDailyValuesHint => _text(
+    'Steps, sleep, resting heart rate, HRV, weight and VO2max, at first for the last year, or '
+        'since the start of an older steps goal. Directly in your Wi-Fi, and nowhere else.',
+    'Pas, sommeil, FC au repos, VFC, poids et VO2max, d’abord de l’année passée, ou '
+        'depuis le début d’un objectif de pas plus ancien. Directement sur ton réseau Wi-Fi, et nulle part ailleurs.',
+    'Schritte, Schlaf, Ruhepuls, HRV, Gewicht und VO2max, zuerst die des letzten Jahres '
+        'oder ab Beginn eines älteren Schrittziels. Direkt in deinem WLAN und nirgendwohin sonst.',
+  );
+  String get macTooOldForDailyValues => _text(
+    'RunningMate on your Mac cannot take them yet. They are sent once it is updated.',
+    'RunningMate sur ton Mac ne peut pas encore les recevoir. Elles seront envoyées dès sa mise à jour.',
+    'RunningMate auf deinem Mac kann sie noch nicht annehmen. Sie werden gesendet, sobald es aktualisiert ist.',
+  );
+  String get dailyValuesToDelete => _text(
+    'Those on the Mac are deleted as soon as it is reached.',
+    'Celles du Mac seront supprimées dès qu’il sera joignable.',
+    'Die auf dem Mac werden gelöscht, sobald er erreicht wird.',
+  );
+  String get dailyValuesTitle => _text(
+    'Send daily values to the Mac?',
+    'Envoyer les valeurs du jour au Mac\u00a0?',
+    'Tageswerte an den Mac senden?',
+  );
+  String get dailyValuesHint => _text(
+    'Steps, sleep, resting heart rate, HRV, weight and VO2max for the last year, or since the '
+        'start of an older steps goal, and from now on. The Mac stores them and counts them for your goals. You can change this under Connections.',
+    'Pas, sommeil, FC au repos, VFC, poids et VO2max de l’année passée, ou depuis '
+        'le début d’un objectif de pas plus ancien, et à partir de maintenant. Le Mac les enregistre et les compte pour tes objectifs. Tu peux changer cela dans Connexions.',
+    'Schritte, Schlaf, Ruhepuls, HRV, Gewicht und VO2max des letzten Jahres oder ab '
+        'Beginn eines älteren Schrittziels, und ab jetzt. Der Mac speichert sie und zählt sie für deine Ziele. Ändern kannst du das unter Verbindungen.',
+  );
+  String get send => _text('Send', 'Envoyer', 'Senden');
+  String get doNotSend =>
+      _text('Do not send', 'Ne pas envoyer', 'Nicht senden');
+  String get deleteDailyValuesTitle => _text(
+    'Delete the daily values on the Mac?',
+    'Supprimer les valeurs du jour sur le Mac\u00a0?',
+    'Tageswerte auf dem Mac löschen?',
+  );
+  String get deleteDailyValuesHint => _text(
+    'Nothing more is sent. What the Mac already has can stay there or be deleted. It stays on the '
+        'iPhone either way.',
+    'Plus rien n’est envoyé. Ce que le Mac a déjà peut y rester ou être supprimé. Tout reste sur '
+        'l’iPhone dans les deux cas.',
+    'Es wird nichts mehr gesendet. Was der Mac schon hat, kann dort bleiben oder gelöscht werden. Auf '
+        'dem iPhone bleibt es in jedem Fall.',
+  );
+  String get keep => _text('Keep', 'Conserver', 'Behalten');
 
   String get settings => _text('Settings', 'Réglages', 'Einstellungen');
   String get connected => _text('Connected', 'Connecté', 'Verbunden');

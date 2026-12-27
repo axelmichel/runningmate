@@ -744,10 +744,16 @@ void main() {
           .where((text) => text.style?.fontSize == 30);
       mac.enter([for (final digit in digits) digit.data].join());
       await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      // Before that nothing else is asked, even if it is known.
+      expect(screen, findsNothing);
+      await tester.tap(find.text('Do not send'));
       if (settle) {
         await tester.pumpAndSettle();
       } else {
         await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
       }
     }
 
