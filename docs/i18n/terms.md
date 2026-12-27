@@ -88,6 +88,9 @@ and of the desktop app says it alike. English and German come from the desktop a
 | Peak (phase) | Pic | Spitze |
 | Taper (phase) | Affûtage | Tapering |
 | Skipped | Sauté | Ausgelassen |
+| Repetitions | Répétitions | Wiederholungen |
+| Rest (between repetitions) | Pause | Pause |
+| Adapt plan | Adapter le plan | Plan anpassen |
 | Target time | Temps visé | Zielzeit |
 | Training for | Entraînement pour | Training für |
 | Other distance | Autre distance | Andere Distanz |

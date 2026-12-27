@@ -337,7 +337,9 @@ rules of the desktop app, with or without a Mac. Calendars, days and the screen 
 daily values show none.
 
 - Plans and sessions are synced in both directions ([ADR-0015](../docs/adr/0015-sync-in-both-directions.md)). Which run did a
-  session is never sent, only a run linked by hand on the Mac.
+  session is never sent, only a run linked by hand. It is sent by the name the Mac has it under, and the link goes when the run
+  is deleted, without taking the place of what was changed on the Mac since. While the Mac lacks the run, such as one without a
+  route, the session waits.
 - A run counts with the numbers the desktop app has of it: along its route, or those of Apple Health without one.
 - The plan shown first is the active one, else the next one planned, else the newest. A row to pick one is there with two or more.
 - Until the runs of the days around it were read, a session that is over has no rating instead of looking missed: during the
@@ -347,8 +349,14 @@ daily values show none.
   no plan from being made.
 - A plan is stored with its sessions, and the goal if one is wanted, all at once. It is named as the desktop app would name it;
   both recognise such a name, and this app says it in its own language.
-- An archived plan can be taken back, and a plan can be deleted. Changing plans and sessions is there as designed but does
-  nothing yet.
+- A session can be changed, skipped, deleted and added. Only a change of what it asks for marks it as changed by hand, not
+  another run or skipping it. Only what was changed is stored, over what the Mac changed meanwhile.
+- Its date lies between the start of the plan and the race, or the end of the last week. Runs can be picked up to 3 days before
+  and after it. As long as a value is missing, it cannot be stored.
+- Adapting plans the sessions from today on again, with the km of the last 3 weeks but no more than the plan had for this week,
+  by the rules of the desktop app. Changed, skipped and linked ones stay, with nothing else on their day. It is there until the
+  plan is over.
+- A plan can be renamed, archived, taken back and deleted. Its runs and goals stay.
 
 ### Routes and segments
 **More > Routes** shows the [segments](../docs/ui/segments.md) of the Mac by sport, each with its best and last time. One
@@ -394,7 +402,8 @@ Local Network.
 - `lib/training/matching.dart` and `paces.dart`: which run did which session, how it did, and the paces of a plan, calculated as
   the files of the same name in `app/src-tauri/src/training` of the desktop app do; a change there belongs here, too.
   `baseline.dart` and `generator.dart`: where a plan starts from and how it is built, likewise. `plan_draft.dart` and
-  `new_plan.dart`: one while it is entered, and what is stored of it.
+  `new_plan.dart`: one while it is entered, and what is stored of it. `session_form.dart`: a session while it is changed.
+  `adapted_plan.dart`: planning the rest of a plan again, as `adapt_in` in `db/training.rs` does.
   `plan.dart`: plans and sessions as they are exchanged, `training.dart`: how a plan stands, `training_controller.dart`: all
   of them with the runs that count.
 - `lib/goals/goals_controller.dart`: all goals and whose numbers count for them. `goal_draft.dart`: one while it is

@@ -79,13 +79,15 @@ A deleted plan takes its sessions along on both. The notes of the AI coach stay 
 unlinked}`, with a time of change for each session. `activity` is `{source, id}` of a run linked by hand, `unlinked` says
 that it is to have none. Which run did a session otherwise is worked out by both, by the rules of
 [Matching runs to sessions](../ui/training.md#matching-runs-to-sessions). For the same result both go through plans by
-start, then by the time they were made, the newest first, and through sessions of one day by their ID.
+start, then by the time they were made, the newest first, and through sessions of one day by their ID. The iPhone names a
+linked run as the Mac knows it.
 
 | Case | Then |
 |---|---|
 | the Mac lacks the plan or the linked run of a session | `404`: the session waits on the iPhone, without an error |
 | a session came before its plan | the iPhone keeps it, and shows it once the plan is there |
-| the linked run is deleted | the Mac removes the link, as a change; until then the iPhone matches as if there was none |
+| the linked run is deleted | each removes the link, as a change; until then the iPhone matches as if there was none. On the iPhone this counts as only just later than the change before it, so what the user changed on the Mac since then wins |
+| a run was deleted on the iPhone, and sessions were changed there | goals, plans and sessions are exchanged before step 1, too: the Mac would else remove the link last, and its version would win |
 | a field, target or kind the Mac doesn't know | `422`, as with shoes |
 
 **What an activity was done with** is a choice with the time it was made, by the clock rules above. It is no entry: it

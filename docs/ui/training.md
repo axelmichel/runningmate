@@ -147,18 +147,27 @@ editing or deleting a run updates it right away.
 
 ## On the iPhone
 RunningMate on the [iPhone](sync.md#iphone) shows your plans under **More > Training** and matches and rates your runs by
-the same rules, with a Mac or without. There you can make a plan, take an archived one back and delete one; plans and
-sessions are changed on the Mac. Of a plan that hasn't started you see the first week, of one that ended only the result.
+the same rules, with a Mac or without. Of a plan that hasn't started you see the first week, of one that ended only the
+result.
 
 A new plan takes the same three steps, and the same runs and inputs give the same plan as on the Mac. What may make it
 less good stands above the preview, with a button to where you can change it; you can create the plan anyway. The VO2max
 measured by Apple Health takes the place of the one in the profile of the Mac. The plan is named after its target.
 
+Tap a session, in the plan, on its day or with its run, to change it: its kind, date, distance, pace, repetitions and a
+note. There you also skip or delete it. Around its day you can pick another run for it, or none. **Add session** below a
+week plans one more. A changed session stays as it is when the plan is adapted, and so does one you skipped or picked a
+run for.
+
+Below the weeks you adapt, rename, archive or delete the plan. **Adapt plan** plans the sessions from today on again from
+your recent runs, by the same rules as on the Mac. The runs and goals stay when a plan is deleted.
+
 In the calendars of the activities a dashed ring marks a day with a session ahead; you can tap it, also in the future.
 Afterwards each verdict has its own sign: on the day of the run, or on the planned day for a missed or skipped session.
 The page of a run compares it with its session, and says why it differed.
 
-Plans are synced in both directions. A run counts on each device once it is there, so both show the same after a sync.
+Plans and sessions are synced in both directions; if you changed the same one on both, the later change counts. A run
+counts on each device once it is there, so both show the same after a sync.
 
 ## AI coach
 With AI turned on in the settings (a local Ollama model), the Training page has a **This week** note: **Explain** has
