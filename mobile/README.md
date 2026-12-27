@@ -1,8 +1,8 @@
 # RunningMate companion
 
 The iPhone app beside [RunningMate](../README.md). It reads Apple Health, where the Apple Watch and
-many other apps write, and [Garmin Connect](#providers), uploads to [Strava](#strava), exchanges activities, goals and your details
-with RunningMate on the Mac, and shows in English, French or German:
+many other apps write, and [Garmin Connect](#providers), uploads to [Strava](#strava), exchanges activities, goals, training plans
+and your details with RunningMate on the Mac, and shows in English, French or German:
 
 - the activities by day, week or month, each with its totals:
   - **Month**: a calendar with a circle per active day, larger the longer the distance.
@@ -24,7 +24,7 @@ with RunningMate on the Mac, and shows in English, French or German:
   [calculates them differently](../docs/metrics/pace.md#values-of-an-activity). **Synced with**
   says where it comes from, when it was exchanged with the Mac, or why not, and the same for each
   [provider](#providers) that is connected or has the activity. The [segments](#routes-and-segments) it passed are
-  numbered on the map and listed below it,
+  numbered on the map and listed below it. A run that did a [training](#training) session is compared with it,
 - the [**Map**](#map) of an activity, with **Open map**,
 - the **Analysis** of an activity: elevation, heart rate and pace above each other on one axis, the
   time in the heart rate zones, the training effect and the fitness trend. A finger moves one line
@@ -87,7 +87,7 @@ with RunningMate on the Mac, and shows in English, French or German:
   says that access is or may be missing, and opens the settings of iOS instead, when Apple Health
   reports it, when everything was read and there was nothing, or when what was read before is not
   found any more (no activity of the last 30 days, or a whole kind of daily value),
-- **More**: your [goals](#goals), with how many are reached right now, the [**Routes**](#routes-and-segments), and the
+- **More**: your [goals](#goals), with how many are reached right now, your [training plans](#training), the [**Routes**](#routes-and-segments), and the
   [**Settings**](#settings): what you can say about yourself, your heart rate zones, whether the map may
   be loaded, and [about the app](#about-the-app).
 
@@ -331,6 +331,20 @@ the activities that reached one.
 - If RunningMate on the Mac is too old to sync goals, those there are shown, but cannot be changed here. Disconnecting
   keeps the goals on both. Another Mac gets them, too.
 
+### Training
+**More > Training** shows your [training plans](../docs/ui/training.md#on-the-iphone), and matches and rates your runs by the
+rules of the desktop app, with or without a Mac. Calendars, days and the screen of an activity show the sessions, too; the
+daily values show none.
+
+- Plans and sessions are synced in both directions ([ADR-0015](../docs/adr/0015-sync-in-both-directions.md)). Which run did a
+  session is never sent, only a run linked by hand on the Mac.
+- A run counts with the numbers the desktop app has of it: along its route, or those of Apple Health without one.
+- The plan shown first is the active one, else the next one planned, else the newest. A row to pick one is there with two or more.
+- Until the runs of the days around it were read, a session that is over has no rating instead of looking missed: during the
+  first read, and for days since the last one.
+- An archived plan can be taken back, and a plan can be deleted. Making and changing plans and sessions is there as designed but
+  does nothing yet.
+
 ### Routes and segments
 **More > Routes** shows the [segments](../docs/ui/segments.md) of the Mac by sport, each with its best and last time. One
 opens with its map, elevation profile, the course of the times and the ranking, whose rows lead to the activities. The
@@ -358,7 +372,7 @@ HRV, weight and VO2max go to the paired Mac at the end of each sync, with the nu
 - Nothing comes back from the Mac: what is shown here is always from Apple Health.
 - Disconnecting turns it off. What the Mac has stays there, and can be deleted in its settings.
 
-**Disconnect** keeps the activities, details and goals on both. The iPhone cannot tell the Mac, so before
+**Disconnect** keeps the activities, details, goals and training plans on both. The iPhone cannot tell the Mac, so before
 pairing again it has to be disconnected there, too. If it is disconnected on the Mac, the app says so
 at the next sync.
 
@@ -372,6 +386,10 @@ Local Network.
   totals.
 - `lib/goals/goals.dart`: the goals and their progress, calculated as `db/goals.rs` of the desktop
   app does; a change there belongs here, too.
+- `lib/training/matching.dart` and `paces.dart`: which run did which session, how it did, and the paces of a plan, calculated as
+  the files of the same name in `app/src-tauri/src/training` of the desktop app do; a change there belongs here, too.
+  `plan.dart`: plans and sessions as they are exchanged, `training.dart`: how a plan stands, `training_controller.dart`: all
+  of them with the runs that count.
 - `lib/goals/goals_controller.dart`: all goals and whose numbers count for them. `goal_draft.dart`: one while it is
   entered. `mac_names.dart`: the names the desktop app makes up, by its words.
 - `lib/health/health_store.dart`: the database, with [sqflite](https://pub.dev/packages/sqflite):

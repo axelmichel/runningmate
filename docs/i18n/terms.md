@@ -76,6 +76,20 @@ and of the desktop app says it alike. English and German come from the desktop a
 | Marathon | Marathon | Marathon |
 | Get in shape | Retrouver la forme | In Form kommen |
 | More fitness | Améliorer sa condition | Mehr Fitness |
+| Training plan | Plan d’entraînement | Trainingsplan |
+| Session (of a plan) | Séance | Einheit |
+| Easy run | Course facile | Lockerer Lauf |
+| Recovery run | Course de récupération | Regenerationslauf |
+| Long run | Sortie longue | Langer Lauf |
+| Tempo run | Course au seuil | Tempolauf |
+| Intervals | Fractionné | Intervalle |
+| Race | Compétition | Wettkampf |
+| Build (phase) | Développement | Aufbau |
+| Peak (phase) | Pic | Spitze |
+| Taper (phase) | Affûtage | Tapering |
+| Skipped | Sauté | Ausgelassen |
+| Archive | Archiver | Archivieren |
+| Restore | Restaurer | Wiederherstellen |
 | Method | Méthode | Methode |
 | Birthday | Date de naissance | Geburtstag |
 | Sex | Sexe | Geschlecht |
@@ -118,6 +132,10 @@ and of the desktop app says it alike. English and German come from the desktop a
 | Try, tries (passes over a segment) | Essai, essais | Versuch, Versuche |
 | Best (time) | Record | Bestzeit |
 | Place, 2 of 7 | Place, 2e sur 7 | Platz, 2. von 7 |
+| As planned | Comme prévu | Wie geplant |
+| Partly done | Fait en partie | Teilweise |
+| Harder than planned | Plus dur que prévu | Härter als geplant |
+| Easier than planned | Plus facile que prévu | Leichter als geplant |
 | Podium place | Place sur le podium | Podestplatz |
 | Grade | Pente | Steigung |
 | Ranking | Classement | Rangliste |

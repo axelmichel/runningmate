@@ -8,8 +8,8 @@ On the left you pick the source:
 - **Garmin Connect**: imports new Garmin activities and uploads activities from elsewhere.
 - **Folder sync**: imports new TCX, GPX and FIT files from a folder.
 - **TCX / GPX / FIT files**: imports files you pick.
-- **iPhone**: exchanges activities, goals, shoes and bikes, and your details with RunningMate on your iPhone, in both directions,
-  shows your segments there, and gets your daily values if you allow that.
+- **iPhone**: exchanges activities, goals, training plans, shoes and bikes, and your details with RunningMate on your
+  iPhone, in both directions, shows your segments there, and gets your daily values if you allow that.
 
 Strava and other services aren't supported yet; RunningMate on the iPhone can upload to Strava.
 
@@ -42,8 +42,8 @@ activities will go up: those since that date that weren't imported from Garmin a
 already has.
 
 ## iPhone
-RunningMate on the iPhone and on the Mac exchange activities, deletions, goals, shoes and bikes, and your details directly in
-the local Wi-Fi, without a server in between. Tick **Allow the connection with an iPhone**; until then RunningMate can't be found in the
+RunningMate on the iPhone and on the Mac exchange activities, deletions, goals, training plans, shoes and bikes, and your
+details directly in the local Wi-Fi, without a server in between. Tick **Allow the connection with an iPhone**; until then RunningMate can't be found in the
 network. The setting stays on when you open RunningMate the next time.
 
 To pair, tap **Connections > Pair** in RunningMate on the iPhone. It shows a six-digit code, and the Sync dialog asks for
@@ -54,7 +54,7 @@ and iOS may ask whether RunningMate may find devices in the local network.
 The iPhone starts every exchange: when its app is opened, and with **Sync now** there.
 
 The paired iPhone is listed with the date it was paired. **Disconnect** locks it out at once; activities,
-goals, shoes, bikes and details exchanged before stay on both, and the iPhone keeps the segments as of the last sync.
+goals, training plans, shoes, bikes and details exchanged before stay on both, and the iPhone keeps the segments as of the last sync.
 [Daily values](#daily-values) can be deleted with it. Only one iPhone can be paired at a time. The connection is encrypted, and the
 keys are kept in the system keychain. **Disconnect** on the iPhone only ends it there: disconnect it on the Mac, too,
 before you pair again.
@@ -74,6 +74,7 @@ before you pair again.
   next exchange, and of two changes the later one. Name, height and VO2max stay on the Mac.
 - Your [goals](goals.md#on-the-iphone) are synced in both directions, by the same rule as activities. A
   change on the iPhone is sent right away if the Mac is within reach.
+- Your [training plans](training.md#on-the-iphone) with their sessions are synced in both directions, by the same rule.
 - Your [shoes and bikes](user-settings.md#on-the-iphone) are synced in both directions, too, and which of them you
   used for an activity.
 - Your [segments](segments.md#on-the-iphone) go from the Mac to the iPhone.

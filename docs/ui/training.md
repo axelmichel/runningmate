@@ -145,6 +145,17 @@ Each session gets a verdict:
 The pace of a run is its moving pace, without pauses. Matching is worked out from your runs each time, so importing,
 editing or deleting a run updates it right away.
 
+## On the iPhone
+RunningMate on the [iPhone](sync.md#iphone) shows your plans under **More > Training** and matches and rates your runs by
+the same rules, with a Mac or without. There you can take an archived plan back and delete one; plans and sessions are
+made and changed on the Mac. Of a plan that hasn't started you see the first week, of one that ended only the result.
+
+In the calendars of the activities a dashed ring marks a day with a session ahead; you can tap it, also in the future.
+Afterwards each verdict has its own sign: on the day of the run, or on the planned day for a missed or skipped session.
+The page of a run compares it with its session, and says why it differed.
+
+Plans are synced in both directions. A run counts on each device once it is there, so both show the same after a sync.
+
 ## AI coach
 With AI turned on in the settings (a local Ollama model), the Training page has a **This week** note: **Explain** has
 the model explain the current week of the plan. In the session window, once a run did the session, **Comment** has it
