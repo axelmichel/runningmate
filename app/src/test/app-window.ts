@@ -10,7 +10,7 @@ import { vi } from "vitest";
 type Slot = { value?: unknown; deps?: unknown[]; cleanUp?: () => void };
 type Update = unknown | ((current: unknown) => unknown);
 type Props = Record<string, unknown> & { children?: ReactNode };
-export type Seen = { type: unknown; props: Props };
+export type Seen = { type: unknown; props: Props; key?: string };
 
 let slots: Slot[] = [];
 let next = 0;
@@ -35,6 +35,12 @@ export const hooks = {
       dirty = true;
     };
     return [own.value, set];
+  },
+  /** Of elements it stays empty: nothing is attached without a browser. */
+  useRef(initial: unknown) {
+    const own = slot();
+    own.value ??= { current: initial };
+    return own.value;
   },
   useEffect(effect: () => void | (() => void), deps?: unknown[]) {
     const own = slot();
@@ -63,9 +69,9 @@ export function record<T extends { jsxDEV: unknown }>(actual: T): T {
   const jsxDEV = actual.jsxDEV as (type: unknown, props: Props, ...rest: unknown[]) => unknown;
   return {
     ...actual,
-    jsxDEV: (type: unknown, props: Props, ...rest: unknown[]) => {
-      seen.push({ type, props });
-      return jsxDEV(type, props, ...rest);
+    jsxDEV: (type: unknown, props: Props, key?: string, ...rest: unknown[]) => {
+      seen.push({ type, props, key });
+      return jsxDEV(type, props, key, ...rest);
     },
   };
 }

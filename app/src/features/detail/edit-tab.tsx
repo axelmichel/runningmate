@@ -3,6 +3,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import type { ActivityDetail } from "@/bindings/ActivityDetail";
+import type { ActivityUpdate } from "@/bindings/ActivityUpdate";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -90,14 +91,9 @@ function EquipmentPicker({ activity }: { activity: ActivityDetail }) {
   );
 }
 
-/** Edit page. Unlike the Python app, every field shown here is saved. */
-export function EditTab({ activity, onSaved }: { activity: ActivityDetail; onSaved: () => void }) {
-  const queryClient = useQueryClient();
-  const { data: typeDetails = [] } = useQuery({
-    queryKey: ["typeDetails", activity.viewMode],
-    queryFn: () => api.activityTypeDetails(activity.viewMode),
-  });
-  const [initial] = useState(() => ({
+/** The fields of the form with what is saved for the activity. */
+function savedFields(activity: ActivityDetail) {
+  return {
     title: activity.title ?? "",
     comment: activity.comment ?? "",
     typeDetail: activity.typeDetail ?? "",
@@ -105,27 +101,54 @@ export function EditTab({ activity, onSaved }: { activity: ActivityDetail; onSav
     duration: durationText(activity.duration),
     distance: activity.distance?.toString() ?? "",
     elevation: activity.elevationGain?.toString() ?? "",
-  }));
-  const [form, setForm] = useState(initial);
-  const duration = parseDuration(form.duration);
-  const distance = Number(form.distance);
-  const elevation = Number(form.elevation);
-  const date = form.date ? Math.floor(new Date(form.date).getTime() / 1000) : null;
-  const valid =
-    form.title.trim() !== "" && duration != null && date != null && distance >= 0 && elevation >= 0;
+  };
+}
+type Fields = ReturnType<typeof savedFields>;
+
+/** What is saved for these fields; `null` while one of them can't be. */
+function updateOf(id: number, fields: Fields): ActivityUpdate | null {
+  const title = fields.title.trim();
+  const duration = parseDuration(fields.duration);
+  const distance = Number(fields.distance);
+  const elevationGain = Number(fields.elevation);
+  const date = fields.date ? Math.floor(new Date(fields.date).getTime() / 1000) : null;
+  if (title === "" || duration == null || date == null) return null;
+  if (!(distance >= 0 && elevationGain >= 0)) return null;
+  const { comment, typeDetail } = fields;
+  return {
+    id,
+    title,
+    comment,
+    typeDetail: typeDetail || null,
+    date,
+    duration,
+    distance,
+    elevationGain,
+  };
+}
+
+/** Edit page. Unlike the Python app, every field shown here is saved. */
+export function EditTab({ activity, onSaved }: { activity: ActivityDetail; onSaved: () => void }) {
+  const queryClient = useQueryClient();
+  const { data: typeDetails = [] } = useQuery({
+    queryKey: ["typeDetails", activity.viewMode],
+    queryFn: () => api.activityTypeDetails(activity.viewMode),
+  });
+  // Only what was edited is kept here: the rest follows the activity, which may change meanwhile
+  // (read again from its file, or saved in another window).
+  const [edits, setEdits] = useState<Partial<Fields>>({});
+  const saved = savedFields(activity);
+  const form = { ...saved, ...edits };
+  const valid = updateOf(activity.id, form) !== null;
 
   const save = useMutation({
-    mutationFn: () =>
-      api.updateActivity({
-        id: activity.id,
-        title: form.title.trim(),
-        comment: form.comment,
-        typeDetail: form.typeDetail || null,
-        date: date!,
-        duration: duration!,
-        distance,
-        elevationGain: elevation,
-      }),
+    mutationFn: async () => {
+      // Only what was edited replaces what is saved by now, such as from another window.
+      const latest = savedFields(await api.getActivity(activity.id));
+      const update = updateOf(activity.id, { ...latest, ...edits });
+      if (!update) throw new Error("invalid form");
+      return api.updateActivity(update);
+    },
     onSuccess: (updated) => {
       queryClient.setQueryData(["activity", activity.id], updated);
       queryClient.invalidateQueries({ queryKey: ["activities"] });
@@ -137,13 +160,19 @@ export function EditTab({ activity, onSaved }: { activity: ActivityDetail; onSav
     onError: (error) => toast.error(t("Could not save: {{error}}", { error: String(error) })),
   });
 
-  const dirty = (Object.keys(form) as (keyof typeof form)[]).some((k) => form[k] !== initial[k]);
+  const dirty = (Object.keys(edits) as (keyof Fields)[]).some((k) => edits[k] !== saved[k]);
   useUnsavedChanges(dirty, () =>
     valid ? save.mutateAsync() : Promise.reject(new Error("invalid form")),
   );
 
-  const set = (key: keyof typeof form) => (event: { target: { value: string } }) =>
-    setForm({ ...form, [key]: event.target.value });
+  const edit = (key: keyof Fields, value: string) => {
+    const next = { ...edits, [key]: value };
+    // Typed back to what is saved, it is no edit.
+    if (value === saved[key]) delete next[key];
+    setEdits(next);
+  };
+  const set = (key: keyof Fields) => (event: { target: { value: string } }) =>
+    edit(key, event.target.value);
 
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[1fr_16rem]">
@@ -174,7 +203,7 @@ export function EditTab({ activity, onSaved }: { activity: ActivityDetail; onSav
               <Label>{t("Type")}</Label>
               <Select
                 value={form.typeDetail || "default"}
-                onValueChange={(v) => setForm({ ...form, typeDetail: v === "default" ? "" : v })}
+                onValueChange={(v) => edit("typeDetail", v === "default" ? "" : v)}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue />
@@ -200,7 +229,7 @@ export function EditTab({ activity, onSaved }: { activity: ActivityDetail; onSav
                 id="duration"
                 value={form.duration}
                 onChange={set("duration")}
-                aria-invalid={duration == null}
+                aria-invalid={parseDuration(form.duration) == null}
               />
             </div>
             <div className="grid gap-2">
