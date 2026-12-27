@@ -27,6 +27,7 @@ class Split {
     required this.speed,
     required this.power,
     required this.seconds,
+    required this.kilometers,
   });
 
   /// The average heart rate as a whole number, 0 without any.
@@ -42,6 +43,9 @@ class Split {
   /// From its start to its end.
   final int seconds;
 
+  /// Along the ground; only the last split of an activity is shorter than the others.
+  final double kilometers;
+
   /// The average power of someone of [weight] kg, in whole watts.
   int watts(double weight) => roundEven(power.perKg * weight + power.fixed);
 }
@@ -53,15 +57,22 @@ class Summary {
     this.kilometers = 0,
     this.movingSeconds = 0,
     this.climbed = 0,
+    this.bpm = 0,
   });
 
   factory Summary.fromJson(String json) {
-    final [num kilometers, num moving, List<dynamic> splits, num climbed] =
-        jsonDecode(json) as List<dynamic>;
+    final [
+      num kilometers,
+      num moving,
+      List<dynamic> splits,
+      num climbed,
+      int bpm,
+    ] = jsonDecode(json) as List<dynamic>;
     return Summary(
       kilometers: kilometers.toDouble(),
       movingSeconds: moving.toDouble(),
       climbed: climbed.toDouble(),
+      bpm: bpm,
       splits: [
         for (final split in splits)
           if (split case [
@@ -71,6 +82,7 @@ class Summary {
             final num perKg,
             final num fixed,
             final int seconds,
+            final num kilometers,
           ])
             Split(
               bpm: bpm,
@@ -78,6 +90,7 @@ class Summary {
               speed: speed?.toDouble(),
               power: (perKg: perKg.toDouble(), fixed: fixed.toDouble()),
               seconds: seconds,
+              kilometers: kilometers.toDouble(),
             ),
       ],
     );
@@ -95,6 +108,9 @@ class Summary {
   /// Metres, 0 if there is no altitude.
   final double climbed;
 
+  /// The average heart rate as a whole number, 0 without any.
+  final int bpm;
+
   String toJson() => jsonEncode([
     kilometers,
     movingSeconds,
@@ -107,9 +123,11 @@ class Summary {
           split.power.perKg,
           split.power.fixed,
           split.seconds,
+          split.kilometers,
         ],
     ],
     climbed,
+    bpm,
   ]);
 }
 
@@ -127,7 +145,13 @@ List<Trackpoint>? trackOf(Workout activity) {
 /// [activity] needs its route and heart rate.
 Summary summaryOf(Workout activity) {
   final points = trackOf(activity);
-  if (points == null) return const Summary();
+  if (points == null) {
+    return Summary(
+      bpm: roundEven(
+        mean([for (final beat in activity.heartRate) beat.bpm]) ?? 0,
+      ),
+    );
+  }
   final family = familyOnMac(activity.sport);
   final track = Track([for (final point in points) point.position!], family);
   final pauses = track.seconds.nonNulls
@@ -139,6 +163,7 @@ Summary summaryOf(Workout activity) {
     kilometers: roundEven(_projectedMeters(points, track) / 10) / 100,
     movingSeconds: elapsed - pauses.roundToDouble(),
     climbed: elevationGain(activity.route) ?? 0,
+    bpm: roundEven(mean([for (final point in points) ?point.bpm]) ?? 0),
   );
 }
 
@@ -179,6 +204,7 @@ List<Split> _split(List<Trackpoint> points, Track track, SportFamily family) {
         ),
         // The desktop app stores the times in whole seconds.
         seconds: _unixSeconds(end) - _unixSeconds(start),
+        kilometers: kilometers,
       ),
     );
     start = end;

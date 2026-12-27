@@ -62,7 +62,7 @@ class HealthStore {
         ),
       );
 
-  static const version = 13;
+  static const version = 14;
 
   final Future<Database> Function() _open;
   final DateTime Function() now;
@@ -385,7 +385,8 @@ class HealthStore {
   /// version 7 the map, version 8 the providers, version 9 what is kept
   /// on both, version 10 the climb in the summaries, which are made again,
   /// version 11 what the activities were done with, version 12 the segments,
-  /// version 13 which daily values were sent to the Mac. sqflite runs this in a transaction.
+  /// version 13 which daily values were sent to the Mac, version 14 the heart rate and the length
+  /// of the splits in the summaries, which are made again. sqflite runs this in a transaction.
   static Future<void> upgrade(Database database, int from, int to) async {
     if (from < 2) await _addExchange(database);
     if (from < 3) await _createCourses(database);
@@ -395,7 +396,7 @@ class HealthStore {
     if (from < 7) await _createMap(database);
     if (from < 8) await _createProviders(database);
     if (from < 9) await _createEntries(database);
-    if (from >= 5 && from < 10) await database.delete('summaries');
+    if (from >= 5 && from < 14) await database.delete('summaries');
     if (from < 11) await _createGear(database);
     if (from < 12) await _createSegments(database);
     if (from < 13) await _createSentDays(database);

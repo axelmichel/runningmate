@@ -211,6 +211,7 @@ void main() {
 
   group('fitness', () {
     Split split(int bpm, double pace, double speed) => Split(
+      kilometers: 1,
       bpm: bpm,
       pace: pace,
       speed: speed,
@@ -302,6 +303,7 @@ void main() {
           speed: null,
           power: (perKg: 1.5, fixed: 2),
           seconds: 330,
+          kilometers: 1.01,
         ),
       ],
       kilometers: 1.02,

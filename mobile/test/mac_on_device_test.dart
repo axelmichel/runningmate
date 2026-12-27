@@ -104,6 +104,25 @@ void main() {
     expect((await store.summaries()).keys, ['a']);
   });
 
+  test('those from before the length of their splits, too', () async {
+    final folder = Directory.systemTemp.createTempSync('runningmate');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    databaseFactory = databaseFactoryFfiNoIsolate;
+    await databaseFactory.setDatabasesPath(folder.path);
+    final before = HealthStore.onDevice();
+    await before.mergeActivities(DateTime(2030), DateTime(2031), [
+      workout('a', DateTime(2030, 5, 20, 8)),
+    ]);
+    await before.summarize('a', isFinal: true);
+    final database = await before.database;
+    await database.setVersion(13);
+    await database.close();
+
+    final store = HealthStore.onDevice();
+    addTearDown(() async => (await store.database).close());
+    expect(await store.summaries(), isEmpty);
+  });
+
   test('the version before had no shoes and bikes', () async {
     final folder = Directory.systemTemp.createTempSync('runningmate');
     addTearDown(() => folder.deleteSync(recursive: true));
