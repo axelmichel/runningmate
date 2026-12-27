@@ -41,6 +41,7 @@ typedef DayCourse = ({
 
 /// What was read from Apple Health, in a database on the iPhone. `mac/mac_store.dart` keeps there
 /// what the paired Mac has, `mac/entry_store.dart` what is kept on both,
+/// `mac/daily_store.dart` which daily values it was sent,
 /// `gear/gear_store.dart` what the activities were done with, `segments/segment_store.dart` the segments of the Mac,
 /// `providers/provider_store.dart` what the providers have,
 /// `profile/profile_store.dart` what the user entered, `map/map_store.dart` the map.
@@ -61,7 +62,7 @@ class HealthStore {
         ),
       );
 
-  static const version = 12;
+  static const version = 13;
 
   final Future<Database> Function() _open;
   final DateTime Function() now;
@@ -127,6 +128,7 @@ class HealthStore {
         await _createEntries(transaction);
         await _createGear(transaction);
         await _createSegments(transaction);
+        await _createSentDays(transaction);
       });
 
   /// The segments of the Mac under the IDs they have there, the value as JSON, and the passes over
@@ -153,6 +155,13 @@ class HealthStore {
         rank INTEGER NOT NULL
       )''');
   }
+
+  /// The days whose values were sent to the paired Mac, and these as JSON; empty as long as it is
+  /// not known whether the Mac has them as they are now. See `mac/daily_store.dart`.
+  static Future<void> _createSentDays(DatabaseExecutor database) =>
+      database.execute(
+        'CREATE TABLE sent_days (day TEXT PRIMARY KEY, sent TEXT NOT NULL)',
+      );
 
   /// Which shoes or bike an activity was done with, null for none, and when the user said so, see
   /// `gear/gear_store.dart`.
@@ -375,7 +384,8 @@ class HealthStore {
   /// version 4 the profile, version 5 the summaries, version 6 the goals of the Mac,
   /// version 7 the map, version 8 the providers, version 9 what is kept
   /// on both, version 10 the climb in the summaries, which are made again,
-  /// version 11 what the activities were done with, version 12 the segments. sqflite runs this in a transaction.
+  /// version 11 what the activities were done with, version 12 the segments,
+  /// version 13 which daily values were sent to the Mac. sqflite runs this in a transaction.
   static Future<void> upgrade(Database database, int from, int to) async {
     if (from < 2) await _addExchange(database);
     if (from < 3) await _createCourses(database);
@@ -388,6 +398,7 @@ class HealthStore {
     if (from >= 5 && from < 10) await database.delete('summaries');
     if (from < 11) await _createGear(database);
     if (from < 12) await _createSegments(database);
+    if (from < 13) await _createSentDays(database);
   }
 
   static Future<void> _addExchange(Database database) async {
@@ -1218,7 +1229,8 @@ class HealthStore {
     for (final point in points) [point.time.millisecondsSinceEpoch, point.bpm],
   ]);
 
-  static String _dayKey(DateTime day) => day.toIso8601String().substring(0, 10);
+  /// The day as it is stored: `2030-05-20`.
+  static String dayKey(DateTime day) => day.toIso8601String().substring(0, 10);
 
   /// The stored days from [first] on and before [end], or all of them, by local midnight.
   Future<Map<DateTime, DailyValues>> days([
@@ -1230,8 +1242,8 @@ class HealthStore {
       where: 'day >= ? AND day < ?',
       // Texts: a digit comes after nothing and before a letter.
       whereArgs: [
-        first == null ? '' : _dayKey(first),
-        end == null ? 'z' : _dayKey(end),
+        first == null ? '' : dayKey(first),
+        end == null ? 'z' : dayKey(end),
       ],
     ))
       DateTime.parse(row['day']! as String): DailyValues(
@@ -1314,8 +1326,8 @@ class HealthStore {
       if (values.isEmpty) continue;
       final column = _columnOf[kind]!;
       final (where, whereArgs) = to == null
-          ? ('day >= ?', [_dayKey(from)])
-          : ('day >= ? AND day < ?', [_dayKey(from), _dayKey(to)]);
+          ? ('day >= ?', [dayKey(from)])
+          : ('day >= ? AND day < ?', [dayKey(from), dayKey(to)]);
       batch.update(
         'daily_values',
         {column: null},
@@ -1326,7 +1338,7 @@ class HealthStore {
         batch.rawInsert(
           'INSERT INTO daily_values (day, $column) VALUES (?, ?) '
           'ON CONFLICT (day) DO UPDATE SET $column = excluded.$column',
-          [_dayKey(day), value],
+          [dayKey(day), value],
         );
       }
       if (readAt == null) continue;
@@ -1336,7 +1348,7 @@ class HealthStore {
             'day_courses',
             const {'hours': null},
             where: 'day >= ?',
-            whereArgs: [_dayKey(from)],
+            whereArgs: [dayKey(from)],
           )
           ..delete(
             'stretch_steps',
@@ -1349,7 +1361,7 @@ class HealthStore {
           'day_courses',
           const {'asleep': null},
           where: 'day >= ?',
-          whereArgs: [_dayKey(DateTime(from.year, from.month, from.day - 1))],
+          whereArgs: [dayKey(DateTime(from.year, from.month, from.day - 1))],
         );
       }
     }
@@ -1376,7 +1388,7 @@ class HealthStore {
     for (final row in await (await database).query(
       'day_courses',
       where: 'day >= ? AND day <= ?',
-      whereArgs: [_dayKey(first), _dayKey(last)],
+      whereArgs: [dayKey(first), dayKey(last)],
     ))
       DateTime.parse(row['day']! as String): (
         hours: switch (row['hours']) {
@@ -1415,7 +1427,7 @@ class HealthStore {
   ) => batch.rawInsert(
     'INSERT INTO day_courses (day, $part) VALUES (?, ?) '
     'ON CONFLICT (day) DO UPDATE SET $part = excluded.$part',
-    [_dayKey(day), jsonEncode(json)],
+    [dayKey(day), jsonEncode(json)],
   );
 
   /// The steps per hour of some days, read for the values of [readAt].

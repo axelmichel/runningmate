@@ -102,6 +102,8 @@ class DailyHistory {
     null => null,
   };
 
+  DailyValues valuesOf(DateTime day) => _days[day] ?? DailyValues(day: day);
+
   int? stepsOn(DateTime day) => _days[day]?.steps;
 
   /// The steps of every day that has any, oldest first.

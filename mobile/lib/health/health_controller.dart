@@ -228,6 +228,10 @@ class HealthController extends ChangeNotifier {
   /// The course of [day]; what is not stored of it is read.
   Future<CourseOfDay> course(DateTime day) => _dayReader.course(day);
 
+  /// Each day from [first] to [last], also those without any value; what is not stored is read.
+  Future<List<WholeDay>> wholeDays(DateTime first, DateTime last) =>
+      _dayReader.wholeDays(first, last);
+
   /// The steps during activities on each day of [period] that has steps; none for a day they
   /// cannot be read for.
   Future<Map<DateTime, int>> trainingSteps(Period period) async {

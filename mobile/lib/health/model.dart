@@ -203,6 +203,17 @@ class DailyValues {
 /// From one moment up to another.
 typedef TimeRange = ({DateTime from, DateTime to});
 
+/// All that is known of a day.
+typedef WholeDay = ({
+  DailyValues values,
+
+  /// The steps of each hour that has any, by when it began.
+  Map<DateTime, int> hours,
+
+  /// When one was asleep for [DailyValues.sleep], oldest first. That begins on the evening before.
+  List<TimeRange> asleep,
+});
+
 /// As Apple Health and the desktop app name it. [other] only comes from Apple Health.
 enum Sex { female, male, other }
 

@@ -5,9 +5,9 @@ import 'health_store.dart';
 import 'model.dart';
 import 'period.dart';
 
-/// Reads what is only read of a day once it is shown: its hours, those of the days that say what is
-/// usual, and which steps were training. All of it is stored, up to when the daily values of
-/// [_history] were read, so that it fits them.
+/// Reads what is only read of a day once it is shown or sent to the Mac: its hours, those of the
+/// days that say what is usual, when one was asleep, and which steps were training. It is read up to
+/// when the daily values of [_history] were, so that it fits them, and what is shown is stored.
 ///
 /// Apple Health answers 0 both when there is nothing and when it may not be read. So nothing is
 /// stored of such an answer.
@@ -49,6 +49,31 @@ class DayReader {
           if (other != day) other: value,
       }),
     );
+  }
+
+  /// Each day from [first] to [last], also those without any value.
+  Future<List<WholeDay>> wholeDays(DateTime first, DateTime last) async {
+    final readAt = _history.readAt;
+    if (readAt == null) return const [];
+    final days = [
+      for (var day = first; !day.isAfter(last); day = daysAfter(day, 1)) day,
+    ];
+    final end = daysAfter(last, 1);
+    final hours = await _hours(first, last, readAt);
+    final nights = days.every((day) => _history.valuesOf(day).sleep == null)
+        ? const <DateTime, List<TimeRange>>{}
+        : await readNights(_source, first, end.isAfter(readAt) ? readAt : end);
+    return [
+      for (final day in days)
+        (
+          values: _history.valuesOf(day),
+          hours: {
+            for (final (index, steps) in (hours[day] ?? const <int>[]).indexed)
+              if (steps > 0) hourStarts(day)[index]: steps,
+          },
+          asleep: nights[day] ?? const [],
+        ),
+    ];
   }
 
   int? stepsOn(DateTime day) => _history.stepsOn(day);

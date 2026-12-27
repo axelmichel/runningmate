@@ -387,13 +387,7 @@ Future<Map<DateTime, num>> _daysOf(
     case HealthKind.hrv:
       return perDay(_mean);
     case HealthKind.sleep:
-      // From noon, to include the night before the first day.
-      final sleep = _sleepByDay(
-        await source.asleep(
-          DateTime(first.year, first.month, first.day - 1, 12),
-          end,
-        ),
-      );
+      final sleep = await _readSleep(source, first, end);
       // Not naps on the day before, of which only a part was read, nor the coming night.
       return {
         for (final day in days)
@@ -456,12 +450,7 @@ Future<List<TimeRange>> readAsleep(
 ) async {
   final next = daysAfter(day, 1);
   // Both nights as a whole, so that the same source is chosen as for the time asleep.
-  final sleep = _sleepByDay(
-    await source.asleep(
-      DateTime(day.year, day.month, day.day - 1, 12),
-      _earlier(daysAfter(day, 2), now),
-    ),
-  );
+  final sleep = await _readSleep(source, day, _earlier(daysAfter(day, 2), now));
   final parts = [
     for (final date in [day, next])
       for (final part in sleep[date]?.parts ?? const <TimeRange>[])
@@ -473,6 +462,34 @@ Future<List<TimeRange>> readAsleep(
   ];
   return joined(parts, gap: _shortlyAwake);
 }
+
+/// The sleep that counts for each day from [first] on, oldest first, of which some can be on the
+/// evening before. Read from Apple Health up to [end]; other days are not whole, see [_readSleep].
+Future<Map<DateTime, List<TimeRange>>> readNights(
+  HealthSource source,
+  DateTime first,
+  DateTime end,
+) async => {
+  for (final MapEntry(key: day, value: sleep) in (await _readSleep(
+    source,
+    first,
+    end,
+  )).entries)
+    day: joined(sleep.parts, gap: _shortlyAwake),
+};
+
+/// Reads from noon, to include the night before the [first] day. What it has of the day before, and
+/// of the one after [end], is only a part.
+Future<Map<DateTime, _Sleep>> _readSleep(
+  HealthSource source,
+  DateTime first,
+  DateTime end,
+) async => _sleepByDay(
+  await source.asleep(
+    DateTime(first.year, first.month, first.day - 1, 12),
+    end,
+  ),
+);
 
 /// The sleep of each day, each day from the source that recorded it in most detail among those that
 /// cover enough of it: a coarser one counts lying awake as sleep.
