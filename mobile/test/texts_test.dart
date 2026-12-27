@@ -315,14 +315,37 @@ void main() {
     test('is in the language of the app if the Mac made it up', () {
       expectNamed(
         (name) => goalOnMac(name: name),
-        ['3 activities every week', '3 Aktivitäten jede Woche'],
+        [
+          '3 activities every week',
+          '3 activités chaque semaine',
+          '3 Aktivitäten jede Woche',
+        ],
         ['3 runs a week', '3 courses par semaine', '3 Läufe pro Woche'],
       );
       expectNamed(
         (name) =>
             goalOnMac(name: name, sport: 'All', target: 1, period: 'year'),
-        ['1 activity every year', '1 Aktivität jedes Jahr'],
+        [
+          '1 activity every year',
+          '1 activité chaque année',
+          '1 Aktivität jedes Jahr',
+        ],
         ['1 activity a year', '1 activité par an', '1 Aktivität im Jahr'],
+      );
+      // French has a form of its own for whole millions.
+      expectNamed(
+        (name) => goalOnMac(
+          name: name,
+          sport: 'All',
+          target: 1000000,
+          period: 'year',
+        ),
+        ['1000000 activities every year', '1000000 d’activités chaque année'],
+        each(
+          (texts) => texts.goalInWords(
+            goal(goalOnMac(sport: 'All', target: 1000000, period: 'year')),
+          ),
+        ),
       );
       expectNamed(
         (name) => goalOnMac(
@@ -333,6 +356,8 @@ void main() {
         ),
         [
           '1,050.5 km every month',
+          '1\u202f050,5 km chaque mois',
+          // Made up in French before the desktop app was translated.
           '1\u202f050,5 km every month',
           '1.050,5 km jeden Monat',
         ],
@@ -350,7 +375,11 @@ void main() {
           period: 'days',
           days: 1,
         ),
-        ['500 m climbed every day', '500 m Anstieg jeden Tag'],
+        [
+          '500 m climbed every day',
+          '500 m de dénivelé chaque jour',
+          '500 m Anstieg jeden Tag',
+        ],
         [
           '500 m climbed running a day',
           '500 m de dénivelé en course par jour',
@@ -365,7 +394,11 @@ void main() {
           period: 'days',
           days: 10,
         ),
-        ['1 h 30 min every 10 days', '1 h 30 min alle 10 Tage'],
+        [
+          '1 h 30 min every 10 days',
+          '1 h 30 min tous les 10 jours',
+          '1 h 30 min alle 10 Tage',
+        ],
         [
           '1 h 30 min of running every 10 days',
           '1 h 30 min de course tous les 10 jours',
@@ -381,7 +414,7 @@ void main() {
           days: 30,
           repeats: false,
         ),
-        ['100 km in 30 days', '100 km in 30 Tagen'],
+        ['100 km in 30 days', '100 km en 30 jours', '100 km in 30 Tagen'],
         [
           '100 km of running in 30 days',
           '100 km de course en 30 jours',
@@ -400,6 +433,7 @@ void main() {
         ),
         [
           '10 km in under 0:50:00 in one activity',
+          '10 km en moins de 0:50:00 en une activité',
           '10 km in unter 0:50:00 in einer Aktivität',
         ],
         [
@@ -461,7 +495,11 @@ void main() {
           );
       expectNamed(
         (name) => race(name, 21.0975, 6300),
-        ['Half marathon in 1:45:00', 'Halbmarathon in 1:45:00'],
+        [
+          'Half marathon in 1:45:00',
+          'Semi-marathon en 1:45:00',
+          'Halbmarathon in 1:45:00',
+        ],
         [
           'Half marathon in 1:45:00',
           'Semi-marathon en 1:45:00',
@@ -475,7 +513,7 @@ void main() {
       );
       expectNamed(
         (name) => race(name, 10, 2700),
-        ['10 km in 0:45:00'],
+        ['10 km in 0:45:00', '10 km en 0:45:00'],
         ['10 km in 45:00', '10 km en 45:00', '10 km in 45:00'],
       );
       expectNamed(
@@ -487,12 +525,12 @@ void main() {
           goalOnMac(name: name, metric: 'distance', target: 24);
       expectNamed(
         weekly,
-        ['Get in shape', 'In Form kommen'],
+        ['Get in shape', 'Retrouver la forme', 'In Form kommen'],
         ['Get in shape', 'Retrouver la forme', 'In Form kommen'],
       );
       expectNamed(
         weekly,
-        ['More fitness', 'Mehr Fitness'],
+        ['More fitness', 'Améliorer sa condition', 'Mehr Fitness'],
         ['More fitness', 'Améliorer sa condition', 'Mehr Fitness'],
       );
     });
@@ -516,6 +554,7 @@ void main() {
         'Halbmarathon in 1:45:00',
       ];
       expect(names(race('Half marathon in 1:45:00', 21.0975, 6300)), words);
+      expect(names(race('Semi-marathon en 1:45:00', 21.0975, 6300)), words);
       expect(names(race('Halbmarathon in 1:45:00', 21.0975, 6300)), words);
       expect(names(race('10 km in 0:45:00', 10, 2700)), [
         '10 km in 45:00',
@@ -542,8 +581,8 @@ void main() {
         (TrainingTarget.race, 21.0975, 6300, 'de', 'Halbmarathon in 1:45:00'),
         (TrainingTarget.race, 5.0, null, 'en', '5 km'),
         (TrainingTarget.race, 15.5, null, 'de', '15,5 km'),
-        // The desktop app has no French.
-        (TrainingTarget.fitness, null, null, 'fr', 'More fitness'),
+        (TrainingTarget.race, 21.0975, 6300, 'fr', 'Semi-marathon en 1:45:00'),
+        (TrainingTarget.fitness, null, null, 'fr', 'Améliorer sa condition'),
       ]) {
         expect(macPlanName(target, kilometers, seconds, language), name);
       }
@@ -603,12 +642,10 @@ void main() {
     });
 
     test('is recognised by the words of the desktop app', () {
-      final translated = jsonDecode(
-        File('../app/src/i18n/de.json').readAsStringSync(),
-      ) as Map<String, dynamic>;
-      final plurals = jsonDecode(
-        File('../app/src/i18n/en.json').readAsStringSync(),
-      ) as Map<String, dynamic>;
+      Map<String, dynamic> words(String language) =>
+          jsonDecode(File('../app/src/i18n/$language.json').readAsStringSync())
+              as Map<String, dynamic>;
+      final plurals = words('en');
       final code =
           File('../app/src/features/goals/goal-math.ts').readAsStringSync() +
           File('../app/src/features/training/training-math.ts')
@@ -622,8 +659,15 @@ void main() {
         );
       }
       expect(macWords['de']!.keys, macWords['en']!.keys);
-      for (final MapEntry(:key, :value) in macWords['de']!.entries) {
-        expect(translated[key], value, reason: key);
+      expect(
+        macWords['fr']!.keys.where((key) => !key.endsWith('_many')),
+        macWords['en']!.keys,
+      );
+      for (final language in ['fr', 'de']) {
+        final translated = words(language);
+        for (final MapEntry(:key, :value) in macWords[language]!.entries) {
+          expect(translated[key], value, reason: '$language: $key');
+        }
       }
     });
   });

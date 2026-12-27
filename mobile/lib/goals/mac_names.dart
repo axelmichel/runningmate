@@ -113,10 +113,12 @@ String goalValueIn(String locale, GoalMetric metric, double value) {
 /// The languages of the desktop app.
 enum _MacLanguage {
   english('en', 'en'),
+  french('fr', 'fr'),
+  german('de', 'de'),
 
-  /// Its French has the numbers, but still the English words.
-  french('fr', 'en'),
-  german('de', 'de');
+  /// French before the desktop app was translated, which goals and plans of that time are still named
+  /// in: French numbers with the English words. Only recognised, as [of] finds [french] first.
+  untranslatedFrench('fr', 'en');
 
   const _MacLanguage(this.locale, this._language);
 
@@ -196,10 +198,19 @@ enum _MacLanguage {
 
   /// The number is written without separators.
   String _counted(String key, num count) =>
-      words['${key}_${count == 1 ? 'one' : 'other'}']!.replaceFirst(
+      words['${key}_${_pluralForm(count)}']!.replaceFirst(
         '{{count}}',
         count == count.roundToDouble() ? '${count.round()}' : '$count',
       );
+
+  /// As the desktop app picks it. French takes the singular below 2 and has a form of its own for whole
+  /// millions.
+  String _pluralForm(num count) => switch (_language) {
+    'fr' when count < 2 => 'one',
+    'fr' when count % 1000000 == 0 => 'many',
+    _ when count == 1 => 'one',
+    _ => 'other',
+  };
 
   /// `0:50:00`.
   static String _time(int seconds) {
@@ -208,7 +219,8 @@ enum _MacLanguage {
   }
 }
 
-/// The words of the desktop app for these names, by their key in its `en.json` and `de.json`.
+/// The words of the desktop app for these names, by their key in its `en.json`, `fr.json` and
+/// `de.json`.
 const macWords = {
   'en': {
     '{{count}} activities_one': '{{count}} activity',
@@ -232,6 +244,32 @@ const macWords = {
     'Half marathon': 'Half marathon',
     'Marathon': 'Marathon',
     '{{distance}} in {{time}}': '{{distance}} in {{time}}',
+  },
+  'fr': {
+    '{{count}} activities_one': '{{count}} activité',
+    '{{count}} activities_many': '{{count}} d’activités',
+    '{{count}} activities_other': '{{count}} activités',
+    '{{value}} climbed': '{{value}} de dénivelé',
+    '{{value}} steps': '{{value}} pas',
+    'in under {{time}}': 'en moins de {{time}}',
+    'in one activity': 'en une activité',
+    'every week': 'chaque semaine',
+    'every month': 'chaque mois',
+    'every year': 'chaque année',
+    'every {{count}} days_one': 'chaque jour',
+    'every {{count}} days_many': 'tous les {{count}} de jours',
+    'every {{count}} days_other': 'tous les {{count}} jours',
+    'in a week': 'en une semaine',
+    'in a month': 'en un mois',
+    'in a year': 'en un an',
+    'in {{count}} days_one': 'en {{count}} jour',
+    'in {{count}} days_many': 'en {{count}} de jours',
+    'in {{count}} days_other': 'en {{count}} jours',
+    'Get in shape': 'Retrouver la forme',
+    'More fitness': 'Améliorer sa condition',
+    'Half marathon': 'Semi-marathon',
+    'Marathon': 'Marathon',
+    '{{distance}} in {{time}}': '{{distance}} en {{time}}',
   },
   'de': {
     '{{count}} activities_one': '{{count}} Aktivität',
