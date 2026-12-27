@@ -62,6 +62,7 @@ impl Host for TestHost {
 struct MemoryStore {
     on: Arc<AtomicBool>,
     secrets: Arc<Mutex<Option<Secrets>>>,
+    last_sync: Arc<Mutex<Option<i64>>>,
     broken: Arc<AtomicBool>,
 }
 
@@ -81,6 +82,16 @@ impl Store for MemoryStore {
             return Err(AppError::Invalid("keychain: locked".into()));
         }
         *self.secrets.lock().unwrap() = Some(secrets.clone());
+        Ok(())
+    }
+    fn last_sync(&self) -> AppResult<Option<i64>> {
+        Ok(*self.last_sync.lock().unwrap())
+    }
+    fn set_last_sync(&self, time: i64) -> AppResult<()> {
+        if self.broken.load(Ordering::SeqCst) {
+            return Err(AppError::Invalid("sync.json: read-only".into()));
+        }
+        *self.last_sync.lock().unwrap() = Some(time);
         Ok(())
     }
 }
@@ -567,6 +578,36 @@ async fn disconnecting_locks_the_iphone_out() {
     );
     // Another one can be paired now.
     Iphone::paired(&mac).await;
+}
+
+#[tokio::test]
+async fn knows_when_the_iphone_last_synced() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+    let paired = || mac.service.status().unwrap().paired.unwrap();
+    assert_eq!(paired().last_sync, None);
+
+    // The start of a sync, which may still be interrupted.
+    iphone.changes(0).await;
+    assert_eq!(paired().last_sync, None);
+    iphone.segments().await;
+    assert!(paired().last_sync.unwrap() >= paired().paired_at);
+
+    // Nobody else's sync.
+    mac.service.disconnect(false).unwrap();
+    assert_eq!(
+        iphone.get("/v1/segments").await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let another = Iphone::paired(&mac).await;
+    let before = paired().paired_at - 1;
+    mac.store.set_last_sync(before).unwrap();
+    assert_eq!(paired().last_sync, None);
+
+    // The iPhone gets its segments even if the time can't be stored.
+    mac.store.broken.store(true, Ordering::SeqCst);
+    another.segments().await;
+    assert_eq!(mac.store.last_sync().unwrap(), Some(before));
 }
 
 #[tokio::test]

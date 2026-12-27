@@ -469,10 +469,15 @@ struct Segments {
     segments: Vec<HandedOver>,
 }
 
-/// The segments with every pass; they are kept on the Mac only (ADR-0015).
+/// The segments with every pass; they are kept on the Mac only (ADR-0015). The iPhone gets them at
+/// the end of every sync, after the activities, goals and training, so that counts as synced.
 async fn list_segments(State(shared): State<App>) -> ApiResult<Json<Segments>> {
     blocking(shared, move |shared| {
         let segments = route_segments::hand_over(&*shared.host.db().conn()?)?;
+        if let Err(e) = shared.store.set_last_sync(chrono::Utc::now().timestamp()) {
+            // Only the time shown on the Mac is older then.
+            eprintln!("noting the sync of the iPhone failed: {e}");
+        }
         Ok(Json(Segments { segments }))
     })
     .await

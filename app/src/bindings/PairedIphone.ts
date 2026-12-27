@@ -4,4 +4,8 @@ export type PairedIphone = { name: string,
 /**
  * Unix timestamp.
  */
-pairedAt: number, };
+pairedAt: number, 
+/**
+ * When it last synced, Unix timestamp; `None` until it did.
+ */
+lastSync: number | null, };

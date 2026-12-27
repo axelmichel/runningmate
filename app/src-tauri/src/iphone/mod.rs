@@ -120,6 +120,9 @@ pub struct PairedIphone {
     /// Unix timestamp.
     #[ts(type = "number")]
     pub paired_at: i64,
+    /// When it last synced, Unix timestamp; `None` until it did.
+    #[ts(type = "number | null")]
+    pub last_sync: Option<i64>,
 }
 
 /// An iPhone showing its code.
@@ -272,6 +275,7 @@ impl Service {
         let on = self.running()?.is_some();
         let mut state = self.shared.state()?;
         let request = state.pairing.waiting(Instant::now());
+        let last_sync = self.shared.store.last_sync()?;
         Ok(IphoneStatus {
             on,
             paired: state
@@ -281,6 +285,8 @@ impl Service {
                 .map(|d| PairedIphone {
                     name: d.name.clone(),
                     paired_at: d.paired_at,
+                    // An earlier one was that of another iPhone.
+                    last_sync: last_sync.filter(|time| *time >= d.paired_at),
                 }),
             request: request.map(|r| IphoneRequest {
                 id: r.id,

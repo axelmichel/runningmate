@@ -1,5 +1,6 @@
 //! What has to survive a restart: the Mac's certificate with its key and the paired iPhone, in
-//! the system keychain, and whether pairing is switched on, in `sync.json`.
+//! the system keychain, and whether pairing is switched on and when the iPhone last synced, in
+//! `sync.json`.
 
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use keyring::Entry;
@@ -15,6 +16,8 @@ const SERVICE: &str = "runningmate";
 const ENTRY: &str = "iphone_pairing";
 /// Key in `sync.json`: "on" or "off".
 const SWITCH_KEY: &str = "iphone_pairing";
+/// Key in `sync.json`: Unix seconds.
+const LAST_SYNC_KEY: &str = "last_iphone_sync";
 
 /// The Mac's certificate and private key, made once. The iPhone recognises the Mac by it.
 #[derive(Clone, Serialize, Deserialize)]
@@ -92,6 +95,9 @@ pub trait Store: Send + Sync {
     fn switch(&self, on: bool) -> AppResult<()>;
     fn secrets(&self) -> AppResult<Option<Secrets>>;
     fn save(&self, secrets: &Secrets) -> AppResult<()>;
+    /// When an iPhone last synced, Unix seconds.
+    fn last_sync(&self) -> AppResult<Option<i64>>;
+    fn set_last_sync(&self, time: i64) -> AppResult<()>;
 }
 
 /// The real one.
@@ -126,5 +132,13 @@ impl Store for System {
         entry()?
             .set_password(&serde_json::to_string(secrets)?)
             .map_err(keychain)
+    }
+
+    fn last_sync(&self) -> AppResult<Option<i64>> {
+        Ok(sync::value(LAST_SYNC_KEY)?.and_then(|time| time.parse().ok()))
+    }
+
+    fn set_last_sync(&self, time: i64) -> AppResult<()> {
+        sync::set_value(LAST_SYNC_KEY, &time.to_string())
     }
 }

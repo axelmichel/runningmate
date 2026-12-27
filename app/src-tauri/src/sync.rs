@@ -4,6 +4,7 @@
 use std::{
     fs,
     path::{Path, PathBuf},
+    sync::{Mutex, MutexGuard, PoisonError},
     time::SystemTime,
 };
 
@@ -35,7 +36,19 @@ fn sync_file() -> AppResult<PathBuf> {
     Ok(paths::appdata_dir()?.join("sync.json"))
 }
 
+/// One at a time: the iPhone syncs while the user does something else, and a value written in
+/// between would be lost.
+fn file_access() -> MutexGuard<'static, ()> {
+    static FILE: Mutex<()> = Mutex::new(());
+    FILE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 fn read(path: &Path) -> AppResult<Map<String, Value>> {
+    let _access = file_access();
+    read_unguarded(path)
+}
+
+fn read_unguarded(path: &Path) -> AppResult<Map<String, Value>> {
     match fs::read_to_string(path) {
         Ok(text) => Ok(serde_json::from_str(&text)?),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Map::new()),
@@ -44,7 +57,8 @@ fn read(path: &Path) -> AppResult<Map<String, Value>> {
 }
 
 fn write_value(path: &Path, key: &str, value: Value) -> AppResult<()> {
-    let mut map = read(path)?;
+    let _access = file_access();
+    let mut map = read_unguarded(path)?;
     map.insert(key.into(), value);
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
@@ -153,6 +167,23 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn values_written_at_the_same_time_are_all_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sync.json");
+        std::thread::scope(|scope| {
+            for writer in 0..8 {
+                let path = &path;
+                scope.spawn(move || {
+                    for i in 0..20 {
+                        write_value(path, &format!("{writer}-{i}"), Value::Bool(true)).unwrap();
+                    }
+                });
+            }
+        });
+        assert_eq!(read(&path).unwrap().len(), 160);
     }
 
     #[test]

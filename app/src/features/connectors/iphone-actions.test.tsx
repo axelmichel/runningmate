@@ -92,7 +92,7 @@ describe("the actions of the iPhone panel", () => {
   });
 
   it("disconnects the paired iPhone", () => {
-    show({ ...ON, paired: { name: "Test phone", pairedAt: 0 } });
+    show({ ...ON, paired: { name: "Test phone", pairedAt: 0, lastSync: null } });
     seen.controls[1].onClick();
     expect(seen.invoke).toHaveBeenLastCalledWith("iphone_disconnect", {
       deleteDailyValues: false,
@@ -101,7 +101,7 @@ describe("the actions of the iPhone panel", () => {
 
   it("asks what becomes of the daily values the iPhone sent", () => {
     seen.days = 3;
-    show({ ...ON, paired: { name: "Test phone", pairedAt: 0 } });
+    show({ ...ON, paired: { name: "Test phone", pairedAt: 0, lastSync: null } });
     seen.controls[1].onClick();
     expect(seen.invoke).not.toHaveBeenCalled();
     const [keep, remove] = seen.choices;

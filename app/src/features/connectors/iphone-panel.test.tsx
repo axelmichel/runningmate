@@ -9,7 +9,7 @@ import { IphonePanel } from "./iphone-panel";
 
 const OFF: IphoneStatus = { on: false, paired: null, request: null, failure: null };
 const ON: IphoneStatus = { ...OFF, on: true };
-const PAIRED = { name: "Test phone", pairedAt: 1_700_000_000 };
+const PAIRED = { name: "Test phone", pairedAt: 1_700_000_000, lastSync: null };
 const REQUEST = { id: "a", name: "Test phone", checking: false, triesLeft: 3, wrongCode: false };
 
 function panel(status: IphoneStatus): string {
