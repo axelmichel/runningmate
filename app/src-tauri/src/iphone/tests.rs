@@ -689,6 +689,21 @@ async fn lists_only_what_changed_since() {
 }
 
 #[tokio::test]
+async fn tells_the_time_without_pauses() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+    {
+        let conn = mac.host.db().conn().unwrap();
+        insert_activity(&conn, 1, "Running", 1_700_000_000, 5.0, "x");
+        conn.execute("UPDATE activities SET file_id = 'run'", [])
+            .unwrap();
+        conn.execute("UPDATE runs SET pause = '05:00'", []).unwrap();
+    }
+    let changes = iphone.changes(0).await;
+    assert_eq!(changes["activities"][0]["duration"], 3300);
+}
+
+#[tokio::test]
 async fn the_last_change_wins() {
     let mac = Mac::switched_on();
     let iphone = Iphone::paired(&mac).await;

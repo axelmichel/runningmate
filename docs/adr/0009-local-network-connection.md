@@ -64,7 +64,8 @@ key and the pairing fails.
 | `PUT /v1/details` with what is to change, each `{value, seen}` | `204`, or `422` if a value is impossible; then nothing is stored |
 | `GET /v1/goals` | `{goals: [{id, name, view, spec, start, end, archived, created}], activities: [{view, date, distance, duration, elevation}]}` |
 
-Times are Unix seconds, distances kilometres, durations seconds. Source and ID are percent-encoded. A file name can
+Times are Unix seconds, distances kilometres, durations seconds. The `duration` in the list of activities leaves out
+pauses, as in Apple Health, so that both show the same time; the one for the goals is the elapsed time. Source and ID are percent-encoded. A file name can
 belong to two activities, so the iPhone deletes one of its own only if it also starts within ten minutes of `start`.
 
 **Conflicts.** The last change wins; deleting beats changing, whichever came later. New activities go through the same

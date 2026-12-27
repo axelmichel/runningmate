@@ -15,6 +15,7 @@ use super::{
 };
 use crate::{
     activity_type::ViewMode,
+    analysis::cardio,
     error::{AppError, AppResult},
 };
 
@@ -171,6 +172,9 @@ pub struct ActivityRow {
     /// Seconds.
     #[ts(type = "number | null")]
     pub duration: Option<i64>,
+    /// Seconds without the pauses, as the iPhone counts them; known in every view.
+    #[ts(type = "number | null")]
+    pub moving_time: Option<i64>,
     /// Kilometres.
     pub distance: Option<f64>,
     /// Metres.
@@ -225,6 +229,29 @@ fn from_clause(view: ViewMode) -> String {
     }
 }
 
+/// Joins the pause of every activity as `known_pause`, whatever its type; other sports have none.
+const JOIN_PAUSES: &str = " LEFT JOIN (
+        SELECT activity_id, MAX(pause) AS known_pause
+        FROM (SELECT activity_id, pause FROM runs
+            UNION ALL SELECT activity_id, pause FROM cycling
+            UNION ALL SELECT activity_id, pause FROM walking)
+        GROUP BY activity_id
+    ) AS pauses ON pauses.activity_id = activities.id";
+
+/// `duration` without `known_pause`. A pause as long as the whole activity can't be right, such as
+/// after the duration was edited; it is left aside then.
+fn moving_time(row: &Row) -> rusqlite::Result<Option<i64>> {
+    let pause = opt_string(row, "known_pause")?.unwrap_or_default();
+    let pause = cardio::pause_seconds(&pause).round() as i64;
+    Ok(opt_i64(row, "duration")?.map(|duration| {
+        if pause < duration {
+            duration - pause
+        } else {
+            duration
+        }
+    }))
+}
+
 fn type_column(view: ViewMode, column: &str) -> String {
     match view.table() {
         Some(table) => format!("{table}.{column}"),
@@ -269,6 +296,7 @@ fn read_row(row: &Row) -> rusqlite::Result<ActivityRow> {
         activity_type,
         display_type: opt_string(row, "display_type")?,
         duration: opt_i64(row, "duration")?,
+        moving_time: moving_time(row)?,
         distance: opt_f64(row, "distance")?,
         elevation_gain: opt_f64(row, "elevation_gain")?,
         avg_speed: opt_f64(row, "avg_speed")?,
@@ -298,8 +326,8 @@ pub fn list(conn: &Connection, query: &ActivityQuery) -> AppResult<ActivityPage>
             COALESCE(NULLIF(activities.type_detail, ''), activities.activity_type) AS display_type,
             activities.duration, activities.distance, activities.elevation_gain,
             {} AS avg_speed, {} AS avg_pace, {} AS avg_heart_rate, {} AS avg_power,
-            {} AS avg_steps, {} AS total_steps, {} AS pause
-         {} WHERE 1=1",
+            {} AS avg_steps, {} AS total_steps, {} AS pause, known_pause
+         {}{JOIN_PAUSES} WHERE 1=1",
         type_column(view, "avg_speed"),
         type_column(view, "avg_pace"),
         type_column(view, "avg_heart_rate"),
@@ -814,7 +842,7 @@ pub struct ActivityStamp {
     pub sport: String,
     /// Kilometres.
     pub distance: f64,
-    /// Seconds.
+    /// Seconds without the pauses, as those of Apple Health.
     pub duration: i64,
     /// Last change, Unix seconds.
     pub changed: i64,
@@ -838,13 +866,13 @@ pub(crate) fn origin_of(row: &Row) -> rusqlite::Result<(String, String)> {
 /// Every activity with an archived file that changed at or after `since` (Unix seconds).
 /// Without a file there is no ID to name it by and nothing to fetch.
 pub fn changed_since(conn: &Connection, since: i64) -> AppResult<Vec<ActivityStamp>> {
-    let mut stmt = conn.prepare(
+    let mut stmt = conn.prepare(&format!(
         "SELECT source, source_id, file_id, date, activity_type, distance, duration,
-            COALESCE(changed_at, 0) AS changed
-         FROM activities
+            COALESCE(changed_at, 0) AS changed, known_pause
+         FROM activities{JOIN_PAUSES}
          WHERE COALESCE(changed_at, 0) >= ?1 AND file_id <> ''
-         ORDER BY changed, id",
-    )?;
+         ORDER BY changed, id"
+    ))?;
     let rows = stmt.query_map([since], |row| {
         let (source, id) = origin_of(row)?;
         Ok(ActivityStamp {
@@ -853,7 +881,7 @@ pub fn changed_since(conn: &Connection, since: i64) -> AppResult<Vec<ActivitySta
             start: opt_i64(row, "date")?.unwrap_or(0),
             sport: opt_string(row, "activity_type")?.unwrap_or_default(),
             distance: opt_f64(row, "distance")?.unwrap_or(0.0),
-            duration: opt_i64(row, "duration")?.unwrap_or(0),
+            duration: moving_time(row)?.unwrap_or(0),
             changed: row.get("changed")?,
         })
     })?;
@@ -1039,6 +1067,50 @@ pub(crate) mod tests {
         let rides = list(&conn, &query(ViewMode::Cycling)).unwrap();
         assert_eq!(ids(&rides), [2]);
         assert_eq!(rides.rows[0].total_steps, None);
+    }
+
+    #[test]
+    fn knows_the_time_without_pauses_in_every_view() {
+        let db = seeded();
+        let conn = db.conn().unwrap();
+        insert_activity(&conn, 5, "Walking", 1_700_400_000, 4.0, "Walk");
+        let moving = |view, id| {
+            let page = list(&conn, &query(view)).unwrap();
+            let row = page.rows.into_iter().find(|r| r.id == id).unwrap();
+            assert_eq!(row.duration, Some(3600), "{id}");
+            row.moving_time
+        };
+        for (table, view, id) in [
+            ("runs", ViewMode::Running, 1),
+            ("cycling", ViewMode::Cycling, 2),
+            ("walking", ViewMode::Walking, 5),
+        ] {
+            for (pause, expected) in [
+                (Some("05:00"), 3300),
+                (Some("59:59"), 1),
+                (Some("00:00"), 3600),
+                (Some(""), 3600),
+                (None, 3600),
+                // As long as the activity, or longer.
+                (Some("60:00"), 3600),
+                (Some("75:00"), 3600),
+            ] {
+                let sql = format!("UPDATE {table} SET pause = ?1 WHERE activity_id = ?2");
+                conn.execute(&sql, params![pause, id]).unwrap();
+                assert_eq!(moving(view, id), Some(expected), "{table} {pause:?}");
+                assert_eq!(
+                    moving(ViewMode::All, id),
+                    Some(expected),
+                    "{table} {pause:?}"
+                );
+            }
+        }
+        // Another sport has no pause.
+        assert_eq!(moving(ViewMode::All, 3), Some(3600));
+        conn.execute("UPDATE activities SET duration = NULL WHERE id = 1", [])
+            .unwrap();
+        let runs = list(&conn, &query(ViewMode::Running)).unwrap();
+        assert_eq!(runs.rows[1].moving_time, None);
     }
 
     #[test]

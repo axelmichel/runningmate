@@ -26,6 +26,10 @@ displayType: string | null,
  */
 duration: number | null, 
 /**
+ * Seconds without the pauses, as the iPhone counts them; known in every view.
+ */
+movingTime: number | null, 
+/**
  * Kilometres.
  */
 distance: number | null, 
