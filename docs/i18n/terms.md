@@ -132,6 +132,10 @@ and of the desktop app says it alike. English and German come from the desktop a
 | Overview (of an activity) | Vue d’ensemble | Überblick |
 | Kilometers (page of an activity) | Kilomètres | Kilometer |
 | Fix (page of an activity) | Corriger | Korrigieren |
+| Marks (kilometres on the map) | Repères | Marken |
+| Mark (a new segment) | Marquer | Markieren |
+| Redraw (a stretch) | Redessiner | Neu zeichnen |
+| Align (on an image) | Aligner | Ausrichten |
 | Further values | Autres valeurs | Weitere Werte |
 | Photos and note | Photos et note | Fotos und Notiz |
 | Synced with | Synchronisé avec | Synchronisiert mit |

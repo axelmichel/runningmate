@@ -6,10 +6,10 @@ already imported and in every activity imported later, for the same sport.
 
 ## Creating a segment
 Open an activity, go to its [**Segments** page](detail-window.md#segments) and click
-**New segment**. Click on the track where the segment starts, then where it ends; arrows along the track show the
+**Mark new segment**. Click on the track where the segment starts, then where it ends; arrows along the track show the
 direction you went. Where the track passes the same spot more than once, the start is the first pass and the end the
-next pass after the start. Use the slider to fine-tune both ends, check distance, average grade, elevation gain and the
-elevation profile, give the segment a title and click **Save segment**. A segment must be at least 100 m long.
+next pass after the start. Use the slider to fine-tune both ends, check length, average grade, elevation gain and the
+elevation profile, give the segment a name and click **Save**. A segment must be at least 100 m long.
 
 The app then looks for passes over the new segment in all your activities of the same sport, in the background.
 

@@ -20,7 +20,7 @@ The header shows the title, date and type, and the place the activity started (s
 - **Previous activity** and **Next activity** move through the activities in the order of the page you opened it from
   (only where that page has an order, and not in a window of its own).
 
-If a page has changes you haven't saved (the **Edit** page, split corrections or fixes on **Fix**) and you leave
+If a page has changes you haven't saved (the **Edit** page, corrected kilometres or fixes on **Fix**) and you leave
 it, move to another activity or close the window, the app asks **Save your changes?**: **Save** saves them and goes on,
 **Discard** drops them, **Cancel** stays.
 
@@ -109,65 +109,85 @@ a trend line, and dashed lines at the upper bounds of zones 1, 3 and 5 (**Min**,
 
 ![Activity: Map](../images/screens/detail_02.png)
 ## Map
-The map shows the track of the activity, with a light or dark map following the app's appearance. A dot marks the
-start and another the finish.
+The map shows the track of the activity, with a light or dark map following the app's appearance. A ring marks the
+start and a filled dot the finish.
 
 The buttons above the map:
 
-- **Track**, **Pace** and **Heart rate** colour the track: in one colour, or from slow to fast or low to high heart
-  rate, with a scale beside the buttons. Pace and heart rate are only available when they were recorded.
-- **Km markers** (**5 km markers** for rides) shows or hides numbered markers at each kilometre.
-- **Splits** shows or hides a list of the splits beside the map, with time and speed; click one to put a position dot
-  where it ends (the map moves there if needed, and the charts mark it).
-- **Charts** shows elevation, heart rate, speed and, for runs with cadence data, steps per minute over the distance below
-  the map (hidden at first). For runs and walks the speed chart has the grade-adjusted speed as a second, dashed
-  line. Moving the mouse over them moves the position dot along the track.
+- **Track**, **Pace** (**Speed** for rides), **Heart rate** and **Elevation** colour the track: in one colour, or from
+  slow to fast, from low to high heart rate or from low to high ground, with a scale beside the buttons. The ends of the
+  scale leave out the highest and lowest 5 % of the values, so single outliers don't count. Where a value is missing the
+  track is grey. What wasn't recorded can't be chosen.
+- **Marks** shows or hides numbered marks at each kilometre (every 5 km for rides).
+- **Kilometers** shows or hides the list of kilometres beside the map, with time and pace (km/h for rides). Click one to
+  see where it ends: the dot on the map and the line in the charts go there. Click it again to let go of it.
+- **Charts** shows or hides the curves of the [Analysis](#analysis) page below the map. Move the mouse over them, or use
+  the arrow keys, and the dot moves along the track.
 
-The app remembers which of these you turned on.
+The app remembers which of these you turned on and the colour you chose, also while an activity doesn't have the values
+for it.
 
 ![Activity: Kilometers](../images/screens/detail_05.png)
 ## Kilometers
-This page lists the splits of the activity: one per kilometre, or per 5 kilometres for rides. For each split you'll see
-the distance, time, pace, **GAP** (the [grade-adjusted pace](../metrics/pace.md#gap-of-a-split), not for rides),
-speed, heart rate, power, cadence (not for rides) and elevation gain, where recorded.
+This page lists the kilometres of the activity, or every 5 km for rides. Each row has the time, the pace with a bar (the
+longer the faster, and the fastest one in a colour of its own), **GAP** (the
+[grade-adjusted pace](../metrics/pace.md#gap-of-a-split)), heart rate, power, steps per minute and elevation gain. For
+rides there is the speed in km/h instead of the pace, and no GAP or steps. A dash stands for what wasn't recorded. A row
+that isn't a full kilometre, such as the last one, tells how long it is; it never counts as the fastest. The last line
+has the values of the whole activity.
 
 Click **Correct heart rate and steps** (only **Correct heart rate** for rides) to type in the average heart rate or steps
-per minute a split should have. On **Save and recompute**, the recorded values of that split are shifted so its average
-matches, and the activity is recomputed: the charts, zones, training effect and the other splits follow. The change is
-written into the stored activity file, so it also holds when the activity is processed again. **Reset to original** on
-the **Fix** page undoes it.
+per minute a kilometre should have. On **Save and recompute**, the recorded values of that kilometre are shifted so its
+average matches, and the activity is recomputed: the charts, zones, training effect and the other kilometres follow. The
+change is written into the stored activity file, so it also holds when the activity is processed again. **Reset to
+original** on the **Fix** page undoes it.
 
 ## Segments
 ![Activity: Segments](../images/screens/detail_07.png)
 
 Lists the [segments](segments.md) this activity passes, each with its distance, grade and climb, the time, pace (speed
 for rides) and its place among all tries, e.g. "2 of 7". A gold, silver or bronze trophy marks the three fastest places.
-Click a segment to highlight it on the map, or click **Open segment** to see its full ranking, where this activity's
-passes are marked.
+The numbers are the same as on the map. Click a segment in the list or on the map to select it; the first one is
+selected at the start. Then:
 
-Arrows along the track show the direction you went, and the numbered markers the kilometres (5 km for rides), so you can
-tell whether a stretch went up or down. Click **New segment** to mark one: click on the track where it starts, then where
-it ends. Where the track passes the same spot more than once, the start is the first pass and the end the next pass after
-the start. Use the slider to fine-tune both ends, check distance, average grade, elevation gain and the elevation
-profile, give it a title and click **Save segment**. A segment must be at least 100 m long. **Stop marking** or
-**Cancel** leaves without saving. The app then looks for passes over the new segment in all your activities of the same
-sport, in the background.
+- **Open** shows its full ranking, where this activity's passes are marked.
+- **Compare** puts this activity beside the fastest passes on the [Compare](compare.md) page. It needs a second pass, and
+  a window of its own doesn't have it.
+
+Arrows along the track show the direction you went, and the smaller numbers the kilometres (5 km for rides), so you can
+tell whether a stretch went up or down.
+
+Click **Mark new segment** to mark one: click on the track where it starts, then where it ends. A third click starts
+over. Where the track passes the same spot more than once, the start is the first pass and the end the next pass at least
+100 m after the start. Use the slider to fine-tune both ends, check length, average grade, elevation gain and the
+elevation profile, give it a name and click **Save**. A segment must be at least 100 m long; below that **Save** is off
+and the page says why. **Cancel** leaves without saving. The app then looks for passes over the new segment in all your
+activities of the same sport, in the background.
 
 ## Share
-Builds an image of the activity for social media. Pick a size: presets for an Instagram post (1:1) or portrait (4:5),
-a story (9:16), an X post (16:9) and a Facebook post, or any size of your own. Then pick a background: a gradient, a
-single colour, one of the activity's photos (or any image file), a light or dark map, or transparent. Photos and the
-map can be darkened so the text stays readable. Choose which facts to show (title, date, distance, duration, pace or
-speed, elevation, heart rate, calories) and the colours and sizes of the route and the text.
+![Activity: Share](../images/screens/detail_11.png)
+
+Builds an image of the activity for social media. The preview in the middle is the image itself; it looks the same
+whether the app is light or dark. The settings of the image stand on the left, those of what is selected on it on the
+right; in a narrow window both are on the right.
+
+- **Size**: a post (1:1), a portrait (4:5), a story (9:16), an X post (16:9), a Facebook post or a **Custom size**.
+- **Background**: a gradient, a single colour, one of the activity's photos (or any image file), a light or dark map, or
+  transparent. Photos and maps can be darkened (**Darken**) so the text stays readable.
+- **Details**: the route, and which facts to show (title, date, distance, duration, pace or average speed, elevation,
+  heart rate, calories).
 
 Each fact is its own element: the route, the title, the date and every figure can be placed anywhere. Click an
 element to select it, Shift-click to add more; drag to move the selection, or nudge it with the arrow keys (Shift for
-bigger steps). On a map, the map moves with the route, so it stays on its streets. The bar above the preview lines up
-the selection: one element (or group) on the image's left edge, centre or right edge, top, middle or bottom; several
-on each other. **Equal space** spreads three or more evenly between the outer two, or one or two evenly across the
-image. **Group** keeps elements together: clicking one selects the whole group, and it moves, lines up and spreads as
-one. Turn on **Grid** to see a grid over the preview (not in the image): dragged elements put their nearest edge or
-centre on its lines; hold Option (⌥) while dragging to place them freely. **Reset positions** puts everything back.
+bigger steps). On a map, the map moves with the route, so it stays on its streets. For the route you set its colour, size
+and line width, for the texts the colour and size of all of them. With nothing selected you see both.
+
+The buttons under **Align** line up the selection: one element (or group) on the image's left edge, centre or right edge,
+top, middle or bottom; several on each other. The two wider ones below spread three or more evenly between the outer two,
+or one or two evenly across the image. **Group** keeps elements together: clicking one selects the whole group, and it
+moves, lines up and spreads as one; **Ungroup** takes it apart. **Show the grid and snap to it** lays a grid over the
+preview (not in the image): dragged elements put their nearest edge or centre on its lines; hold Option (⌥) while
+dragging to place them freely. **Reset positions** puts everything back.
 
 **Save image…** writes a PNG; **Share…** opens the macOS share menu (Messages, Mail, AirDrop, Photos and any
 app that offers itself there). To post on Instagram, save the image and upload it from your phone or the website.
@@ -176,11 +196,11 @@ The editor remembers your last settings for the next activity.
 ## Edit
 ![Activity: Edit](../images/screens/detail_08.png)
 
-Change the **Title**, the **Comment**, the **Type** (e.g. **Trail**, **Interval** or **Long Run** for runs, **Hiking** for walks, **Gravel Biking** for
-rides), the **Start** time, the **Duration (h:mm:ss)**, the **Distance (km)** and the **Elevation (m)**, and click
-**Save**. The app then goes back to **Overview**. Changing distance, duration or elevation here doesn't change the
-recorded track, so the splits, charts and segment times stay as they were; to correct the track itself, use
-**Fix**.
+Change the **Title**, the **Comment**, the **Type** (e.g. **Trail**, **Interval** or **Long Run** for runs, **Hiking**
+for walks, **Gravel Biking** for rides), the **Start** time, the **Duration**, the **Distance** and the **Elevation**,
+and click **Save**. The app then goes back to **Overview**; **Cancel** goes there without saving. Changing distance,
+duration or elevation here doesn't change the recorded track, so the kilometres, charts and segment times stay as they
+were; to correct the track itself, use **Fix**.
 
 Fields you haven't touched follow the activity: if you choose **Re-import from TCX** or save it in another window
 meanwhile, they show the new values, and saving keeps those. What you typed stays until you save or discard it.
@@ -191,22 +211,23 @@ the distance from one item to the other. Retired items are only listed while the
 Below the form you can add and remove photos and videos, as on the [overview](#photos-and-videos); these changes
 apply right away.
 
-To process an activity again from its file or to delete it, use **Re-import from TCX** or **Delete…** in the **⋯** menu
-at the top.
+The same actions as in the **⋯** menu at the top stand beside the form, too: **Re-import from TCX** processes the
+activity again from its file, **Upload to Garmin Connect** sends it there, and **Delete…** deletes it after asking.
 
 ## Fix
 Corrects recording errors in the activity's track. Choose what to fix at the top: **Route**, **Heart rate** or
 **Steps** (not for rides). Fixes collect in the **Fixes** list, where you can remove them again; **Recorded** and
 **After the fixes** compare the distance (or the average heart rate or steps) before and after. **Save and recompute**
-writes the fixes into the stored activity file and recomputes the activity: distance, splits, charts, zones, training
+writes the fixes into the stored activity file and recomputes the activity: distance, kilometres, charts, zones, training
 effect, segments and goals follow. The original file is kept, so **Reset to original** drops all fixes of route,
-heart rate and steps (and split corrections) and recomputes the activity from the file as it was imported.
+heart rate and steps (and corrected kilometres) and recomputes the activity from the file as it was imported.
 
 ### Route
 ![Activity: fixing the route](../images/screens/detail_09.png)
 
-The map shows the track; **Problems found** lists **GPS spike** (positions far off the route, faster than the sport
-allows) and **GPS dropout** (stretches without a position, or a long jump in time and place), marked red on the map.
+The map shows the track; **Problems found** beside it lists **GPS spike** (positions far off the route, faster than the
+sport allows) and **GPS dropout** (stretches without a position, or a long jump in time and place), marked red on the
+map.
 
 - Drag the track to move it: the stretch around the point you grab (about 250 m either side) follows.
 - Click a problem, or **Pick a stretch on the map** and click where the stretch starts and where it ends. Then click the
@@ -222,7 +243,8 @@ An activity recorded without GPS (**No GPS**) starts with drawing the whole rout
 ### Heart rate and steps
 ![Activity: heart rate after estimating a missing start from the pace](../images/screens/detail_10.png)
 
-A chart shows the recorded values (heart rate in bpm, or steps per minute) over the distance, with your changes on top.
+A chart shows the recorded values (heart rate in bpm, or steps per minute) over the distance in red. Where you fixed
+something it shows the new values in blue and what was recorded as a dotted line.
 **Problems found** lists stretches that look wrong:
 
 - **No values recorded**: nothing at the start or the end, for example a chest strap that only connected after the
@@ -238,7 +260,7 @@ A chart shows the recorded values (heart rate in bpm, or steps per minute) over 
   lower.
 
 Click a problem or drag over the chart to select a stretch, also where nothing was recorded; you can fine-tune it in the
-**From (km)** and **To (km)** fields, and its average is shown. Then:
+**From** and **To** fields, and its average is shown. Then choose how to fix it and click **Apply**:
 
 - **Estimate from the pace** works out the values from how fast you went, which suits a longer stretch, such as a strap
   that only connected after the first kilometre. How your heart rate (or step rate) follows your speed is learned from
@@ -246,11 +268,12 @@ Click a problem or drag over the chart to select a stretch, also where nothing w
   point, while moving. Over the stretch the heart rate climbs towards that level with a delay of about 45 s, as it does
   when you start running; at the very start of the activity it begins at a low value, between 55 % and 75 % of the
   level the recording settles at. Finally the estimate is bent so it meets the recorded values on both sides. It needs at
-  least two minutes of recorded values elsewhere in the activity.
+  least two minutes of recorded values elsewhere in the activity; without them **Apply** is off and the page says why.
 - **Interpolate** replaces the values with a straight line from the level before the stretch to the level after it,
   each the median of the 30 s beside the stretch, so a single stray value next to it doesn't set the level. A stretch
   at the start or end gets the level of its one side.
-- **Set** sets them all to the value you type in,
+- **Set a fixed value** sets them all to the value you type in.
 - **Shift** moves them up or down by the value you type in.
 
-To correct the average of whole splits instead, use **Correct heart rate and steps** on the [Kilometers](#kilometers) page.
+To correct the average of whole kilometres instead, use **Correct heart rate and steps** on the
+[Kilometers](#kilometers) page.
