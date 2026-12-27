@@ -49,7 +49,7 @@ pub fn heart_rate_trend(db: State<'_, Db>, id: i64) -> AppResult<HeartRateTrend>
     analysis::heart_rate_trend(&*db.conn()?, id)
 }
 
-/// Fitness and heart rate between two Unix times, for the "Health data" page.
+/// Fitness and heart rate between two Unix times, for the "Fitness" page.
 #[tauri::command(async)]
 pub fn health_report(db: State<'_, Db>, from: i64, to: i64) -> AppResult<HealthReport> {
     analysis::health::report(&*db.conn()?, from, to)

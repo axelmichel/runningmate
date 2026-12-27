@@ -118,7 +118,7 @@ export const api = {
     invoke<TrainingEffect | null>("activity_training_effect", { id }),
   fitnessTrend: (id: number) => invoke<FitnessDay[]>("fitness_trend", { id }),
   heartRateTrend: (id: number) => invoke<HeartRateTrend>("heart_rate_trend", { id }),
-  /** Fitness and heart rate between two Unix times (the Health data page). */
+  /** Fitness and heart rate between two Unix times (the Fitness page). */
   healthReport: (from: number, to: number) => invoke<HealthReport>("health_report", { from, to }),
 
   // Import and folder sync (progress arrives as `import://progress` events)

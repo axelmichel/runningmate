@@ -1,4 +1,4 @@
-//! The "Health data" page: fitness and heart rate over a chosen period, across all activity
+//! The "Fitness" page: fitness and heart rate over a chosen period, across all activity
 //! types (the detail window shows the same for the 90 days up to one activity).
 
 use rusqlite::Connection;
