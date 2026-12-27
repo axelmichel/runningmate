@@ -119,7 +119,7 @@ pub fn training_link_candidates(db: State<'_, Db>, id: i64) -> AppResult<Vec<Mat
     training::link_candidates(&*db.conn()?, id)
 }
 
-/// Sessions from `from` to `to` ("YYYY-MM-DD", both included), for the dashboard.
+/// Sessions from `from` to `to` ("YYYY-MM-DD", both included), for the start page.
 #[tauri::command(async)]
 pub fn training_sessions_between(
     db: State<'_, Db>,

@@ -189,7 +189,7 @@ pub struct PlanDetail {
     pub goal: Option<PlanGoal>,
 }
 
-/// A session of a plan, for the dashboard and the activity panel.
+/// A session of a plan, for the start page and the activity panel.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]

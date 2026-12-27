@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// The views in the sidebar. Serialised with the Python `ViewMode` values.
+/// The sports to choose from. Serialised with the Python `ViewMode` values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub enum ViewMode {
