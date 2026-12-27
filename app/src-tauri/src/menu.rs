@@ -125,8 +125,49 @@ const DE: Labels = Labels {
     help_item: "RunningMate-Hilfe",
 };
 
+const FR: Labels = Labels {
+    about: "À propos de RunningMate",
+    settings: "Réglages…",
+    user: "Profil utilisateur…",
+    services: "Services",
+    hide: "Masquer RunningMate",
+    hide_others: "Masquer les autres",
+    show_all: "Tout afficher",
+    quit: "Quitter RunningMate",
+    file: "Fichier",
+    sync: "Synchroniser…",
+    close_window: "Fermer la fenêtre",
+    edit: "Édition",
+    undo: "Annuler",
+    redo: "Rétablir",
+    cut: "Couper",
+    copy: "Copier",
+    paste: "Coller",
+    select_all: "Tout sélectionner",
+    view: "Présentation",
+    search: "Rechercher",
+    dashboard: "Tableau de bord",
+    health: "Données de santé",
+    segments: "Segments",
+    goals: "Objectifs",
+    training: "Entraînement",
+    heatmap: "Carte de chaleur",
+    gallery: "Galerie",
+    compare: "Comparer",
+    fullscreen: "Activer le mode plein écran",
+    window: "Fenêtre",
+    minimize: "Placer dans le Dock",
+    zoom: "Réduire/agrandir",
+    help: "Aide",
+    help_item: "Aide RunningMate",
+};
+
 fn labels(language: &str) -> &'static Labels {
-    if language == "de" { &DE } else { &EN }
+    match language {
+        "de" => &DE,
+        "fr" => &FR,
+        _ => &EN,
+    }
 }
 
 fn build<R: Runtime, M: Manager<R>>(manager: &M, language: &str) -> tauri::Result<Menu<R>> {
@@ -231,5 +272,23 @@ fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
             let _ = app.emit(MENU_EVENT, id);
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_menu_follows_the_language() {
+        for (language, settings, edit) in [
+            ("en", "Settings…", "Edit"),
+            ("de", "Einstellungen…", "Bearbeiten"),
+            ("fr", "Réglages…", "Édition"),
+            ("it", "Settings…", "Edit"),
+        ] {
+            assert_eq!(labels(language).settings, settings);
+            assert_eq!(labels(language).edit, edit);
+        }
     }
 }
