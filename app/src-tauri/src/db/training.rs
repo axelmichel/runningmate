@@ -212,20 +212,20 @@ pub struct SessionInput {
     pub note: String,
 }
 
-fn enum_name<T: Serialize>(value: &T) -> AppResult<String> {
+pub(super) fn enum_name<T: Serialize>(value: &T) -> AppResult<String> {
     Ok(serde_json::to_value(value)?
         .as_str()
         .unwrap_or_default()
         .to_string())
 }
 
-fn parse_enum<T: for<'de> Deserialize<'de>>(name: &str) -> rusqlite::Result<T> {
+pub(super) fn parse_enum<T: for<'de> Deserialize<'de>>(name: &str) -> rusqlite::Result<T> {
     serde_json::from_value(serde_json::Value::String(name.into())).map_err(|e| {
         rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(e))
     })
 }
 
-fn parse_json<T: for<'de> Deserialize<'de>>(text: &str) -> rusqlite::Result<T> {
+pub(super) fn parse_json<T: for<'de> Deserialize<'de>>(text: &str) -> rusqlite::Result<T> {
     serde_json::from_str(text).map_err(|e| {
         rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(e))
     })
@@ -264,9 +264,12 @@ fn plan_from_row(row: &Row) -> rusqlite::Result<TrainingPlan> {
     })
 }
 
+/// Newest first. The iPhone goes through them in the same order, so a run two plans could take is that
+/// of the same one on both.
 fn plans(conn: &Connection) -> AppResult<Vec<TrainingPlan>> {
     let mut stmt = conn.prepare(&format!(
-        "SELECT {PLAN_COLUMNS} FROM training_plans ORDER BY start_date DESC, id DESC"
+        "SELECT {PLAN_COLUMNS} FROM training_plans
+            ORDER BY start_date DESC, created DESC, uid"
     ))?;
     Ok(stmt
         .query_map([], plan_from_row)?
@@ -286,7 +289,7 @@ pub fn get(conn: &Connection, id: i64) -> AppResult<TrainingPlan> {
 const SESSION_COLUMNS: &str = "id, plan_id, date, week, phase, kind, distance, pace_fast, \
     pace_slow, structure, note, edited, skipped, activity_id, unlinked";
 
-fn session_from_row(row: &Row) -> rusqlite::Result<TrainingSession> {
+pub(super) fn session_from_row(row: &Row) -> rusqlite::Result<TrainingSession> {
     let fast: Option<f64> = row.get("pace_fast")?;
     let slow: Option<f64> = row.get("pace_slow")?;
     let structure: Option<String> = row.get("structure")?;
@@ -308,9 +311,11 @@ fn session_from_row(row: &Row) -> rusqlite::Result<TrainingSession> {
     })
 }
 
+/// By day. Two on one day are in the order of the ID they share with the iPhone, as the first one takes
+/// its run first (`matching::assign`).
 fn sessions(conn: &Connection, plan_id: i64) -> AppResult<Vec<TrainingSession>> {
     let mut stmt = conn.prepare(&format!(
-        "SELECT {SESSION_COLUMNS} FROM training_sessions WHERE plan_id = ?1 ORDER BY date, id"
+        "SELECT {SESSION_COLUMNS} FROM training_sessions WHERE plan_id = ?1 ORDER BY date, uid"
     ))?;
     Ok(stmt
         .query_map([plan_id], session_from_row)?
@@ -459,10 +464,16 @@ pub fn set_archived(conn: &Connection, id: i64, archived: bool) -> AppResult<Tra
 /// Deletes the plan with its sessions and notes; a matching goal stays.
 pub fn delete(conn: &Connection, id: i64) -> AppResult<()> {
     let tx = conn.unchecked_transaction()?;
-    tx.execute("DELETE FROM training_sessions WHERE plan_id = ?1", [id])?;
-    tx.execute("DELETE FROM training_notes WHERE plan_id = ?1", [id])?;
-    tx.execute("DELETE FROM training_plans WHERE id = ?1", [id])?;
+    delete_rows(&tx, id)?;
     tx.commit()?;
+    Ok(())
+}
+
+/// As [`delete`], within the transaction of the caller.
+pub(super) fn delete_rows(conn: &Connection, id: i64) -> AppResult<()> {
+    conn.execute("DELETE FROM training_sessions WHERE plan_id = ?1", [id])?;
+    conn.execute("DELETE FROM training_notes WHERE plan_id = ?1", [id])?;
+    conn.execute("DELETE FROM training_plans WHERE id = ?1", [id])?;
     Ok(())
 }
 
@@ -1114,6 +1125,58 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(found.status.session.id, first.session.id);
+    }
+
+    #[test]
+    fn sessions_of_one_day_take_their_run_in_the_order_of_the_shared_id() {
+        let (db, id) = seeded();
+        let conn = db.conn().unwrap();
+        let first = sessions(&conn, id).unwrap()[0].clone();
+        conn.execute(
+            "INSERT INTO training_sessions (plan_id, date, week, phase, kind, distance)
+             VALUES (?1, ?2, 0, 'base', 'easy', 5)",
+            params![id, first.date],
+        )
+        .unwrap();
+        let second = conn.last_insert_rowid();
+        insert_activity(&conn, 100, "Running", at("2026-11-03", 7), 6.0, "Tuesday");
+        for (uids, taker) in [(["a", "b"], first.id), (["d", "c"], second)] {
+            for (session, uid) in [first.id, second].into_iter().zip(uids) {
+                conn.execute(
+                    "UPDATE training_sessions SET uid = ?2 WHERE id = ?1",
+                    params![session, uid],
+                )
+                .unwrap();
+            }
+            let found = activity_session(&conn, 100, at("2026-11-07", 12)).unwrap();
+            assert_eq!(found.unwrap().status.session.id, taker);
+        }
+    }
+
+    #[test]
+    fn plans_of_one_start_go_by_their_creation_then_the_shared_id() {
+        let (db, _) = seeded();
+        let conn = db.conn().unwrap();
+        conn.execute("DELETE FROM training_plans", []).unwrap();
+        for (uid, start, created) in [
+            ("newer", "2026-11-02", 2),
+            ("b", "2026-11-02", 1),
+            ("a", "2026-11-02", 1),
+            ("later", "2026-11-09", 0),
+        ] {
+            conn.execute(
+                "INSERT INTO training_plans (name, target, start_date, weeks, days, long_day,
+                    baseline, archived, created)
+                 VALUES (?1, 'shape', ?2, 1, '[]', 0, '{}', 0, ?3)",
+                params![uid, start, created],
+            )
+            .unwrap();
+            // A new one gets an ID of its own first.
+            conn.execute("UPDATE training_plans SET uid = ?1 WHERE name = ?1", [uid])
+                .unwrap();
+        }
+        let names: Vec<_> = plans(&conn).unwrap().into_iter().map(|p| p.name).collect();
+        assert_eq!(names, ["later", "newer", "a", "b"]);
     }
 
     #[test]

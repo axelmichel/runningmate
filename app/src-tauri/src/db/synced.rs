@@ -9,7 +9,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    db::{goals::Goals, users::EquipmentKind},
+    db::{
+        goals::Goals,
+        training_sync::{Plans, Sessions},
+        users::EquipmentKind,
+    },
     error::{AppError, AppResult},
 };
 
@@ -22,7 +26,7 @@ pub trait Synced: Sync {
     fn table(&self) -> &'static str;
 
     /// What is exchanged of an entry; `None` for one that can't be, which stays on the Mac.
-    fn value(&self, row: &Row) -> AppResult<Option<Value>>;
+    fn value(&self, conn: &Connection, row: &Row) -> AppResult<Option<Value>>;
 
     /// Stores `value` as the entry `id`, or as a new one, and returns its ID. What this version
     /// doesn't know has to be kept as it is, or refused.
@@ -36,6 +40,8 @@ pub trait Synced: Sync {
 pub fn kind(name: &str) -> AppResult<&'static dyn Synced> {
     match name {
         "goals" => Ok(&Goals),
+        "plans" => Ok(&Plans),
+        "sessions" => Ok(&Sessions),
         "shoes" => Ok(&EquipmentKind::Shoe),
         "bikes" => Ok(&EquipmentKind::Bike),
         _ => Err(AppError::NotFound(format!("kind {name}"))),
@@ -64,7 +70,7 @@ pub fn list(conn: &Connection, kind: &dyn Synced) -> AppResult<Entries> {
     let mut rows = stmt.query([])?;
     let mut entries = Vec::new();
     while let Some(row) = rows.next()? {
-        if let Some(value) = kind.value(row)? {
+        if let Some(value) = kind.value(conn, row)? {
             entries.push(Entry {
                 id: row.get("uid")?,
                 changed: row.get("changed_at")?,

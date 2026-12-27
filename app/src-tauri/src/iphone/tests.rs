@@ -20,6 +20,7 @@ use crate::{
         goals::{self, GoalInput},
         route_segments,
         sources::{self, Origin},
+        training,
         users::{self, EquipmentKind},
     },
     importer::{self, archive, segment_match},
@@ -1259,7 +1260,7 @@ async fn entries_that_are_not_as_agreed_are_refused() {
         StatusCode::PAYLOAD_TOO_LARGE
     );
     // A kind this version doesn't sync.
-    let response = iphone.get("/v1/entries/plans").await;
+    let response = iphone.get("/v1/entries/segments").await;
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }
 
@@ -1783,4 +1784,187 @@ async fn daily_values_are_deleted_when_asked_for() {
     mac.service.disconnect(true).unwrap();
     assert_eq!(counts(), (0, 0));
     assert_eq!(mac.service.status().unwrap().paired, None);
+}
+
+/// Eight weeks up to a race over 10 km, as the iPhone sends it.
+fn plan(name: &str) -> Value {
+    json!({
+        "name": name, "target": "race", "distance": 10.0, "targetTime": 2700,
+        "start": "2023-11-13", "weeks": 8, "days": [1, 3, 6], "longDay": 6,
+        "baseline": { "weeklyKm": 20.5, "vdot": 45.0, "later": 1 }, "goal": null,
+        "archived": false, "created": 42
+    })
+}
+
+fn session(plan: &str, date: &str) -> Value {
+    json!({
+        "plan": plan, "date": date, "week": 0, "phase": "base", "kind": "intervals",
+        "distance": 5.0, "pace": { "fast": 230.0, "slow": 240.0 },
+        "structure": { "reps": 4, "metres": 1000, "rest": 90 }, "note": "", "edited": false,
+        "skipped": false, "activity": null, "unlinked": false
+    })
+}
+
+#[tokio::test]
+async fn plans_and_sessions_are_exchanged_with_goal_and_linked_run() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+    let conn = || mac.host.db().conn().unwrap();
+    let ok = StatusCode::NO_CONTENT;
+    iphone.put_status("healthkit/A1", run_start(), RUN).await;
+    let run = mac.seen()[0].1;
+    iphone.put_goal("g1", 5, &weekly("Weekly")).await;
+
+    let mut sent = plan("Autumn");
+    sent["goal"] = json!("g1");
+    assert_eq!(iphone.put_gear("plans/p1", 5, &sent).await, ok);
+    let mut linked = session("p1", "2023-11-14");
+    linked["activity"] = json!({ "source": "healthkit", "id": "A1" });
+    assert_eq!(iphone.put_gear("sessions/s1", 6, &linked).await, ok);
+    assert_eq!(
+        iphone.gear("plans").await,
+        json!({ "entries": [{ "id": "p1", "changed": 5, "value": sent }], "deleted": [] })
+    );
+    assert_eq!(
+        iphone.gear("sessions").await,
+        json!({ "entries": [{ "id": "s1", "changed": 6, "value": linked }], "deleted": [] })
+    );
+    let detail = || {
+        let id = training::list(&conn(), now(), true).unwrap()[0].plan.id;
+        training::detail(&conn(), id, now()).unwrap()
+    };
+    assert_eq!(detail().goal.unwrap().name, "Weekly");
+    assert_eq!(detail().sessions[0].run.as_ref().unwrap().id, run);
+
+    // Only a later change counts, for each session on its own.
+    let mut skipped = session("p1", "2023-11-15");
+    skipped["skipped"] = json!(true);
+    for (changed, kept) in [(6, &linked), (7, &skipped)] {
+        assert_eq!(iphone.put_gear("sessions/s1", changed, &skipped).await, ok);
+        assert_eq!(&iphone.gear("sessions").await["entries"][0]["value"], kept);
+    }
+    assert_eq!(iphone.put_gear("plans/p1", 8, &plan("Renamed")).await, ok);
+    assert_eq!(detail().summary.plan.name, "Renamed");
+    assert!(detail().goal.is_none());
+
+    // With the run its link goes, as a change the iPhone gets.
+    assert_eq!(iphone.put_gear("sessions/s1", 9, &linked).await, ok);
+    activities::delete(&mut conn(), run).unwrap();
+    let unlinked = iphone.gear("sessions").await["entries"][0].clone();
+    assert_eq!(unlinked["value"]["activity"], Value::Null);
+    assert!(unlinked["changed"].as_i64() > Some(9));
+}
+
+#[tokio::test]
+async fn a_linked_run_without_a_name_keeps_no_session_from_the_iphone() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+    iphone.put_status("healthkit/A1", run_start(), RUN).await;
+    iphone.put_gear("plans/p1", 5, &plan("Autumn")).await;
+    let other = session("p1", "2023-11-16");
+    iphone.put_gear("sessions/s2", 5, &other).await;
+    let mut linked = session("p1", "2023-11-14");
+    linked["activity"] = json!({ "source": "healthkit", "id": "A1" });
+    iphone.put_gear("sessions/s1", 6, &linked).await;
+    // As one entered by hand in the Python app. The connection is given back at once.
+    let changed = mac.host.db().conn().unwrap().execute(
+        "UPDATE activities SET source = 'file', source_id = NULL, file_id = NULL",
+        [],
+    );
+    assert_eq!(changed.unwrap(), 1);
+    let entries = iphone.gear("sessions").await["entries"].clone();
+    let value = |id: &str| {
+        let all = entries.as_array().unwrap();
+        all.iter().find(|entry| entry["id"] == id).unwrap()["value"].clone()
+    };
+    linked["activity"] = Value::Null;
+    assert_eq!((value("s1"), value("s2")), (linked, other));
+}
+
+#[tokio::test]
+async fn a_deleted_plan_takes_its_sessions_along() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+    let conn = || mac.host.db().conn().unwrap();
+    for deleted_on_the_mac in [true, false] {
+        let name = if deleted_on_the_mac { "m" } else { "i" };
+        iphone
+            .put_gear(&format!("plans/{name}"), 5, &plan("Autumn"))
+            .await;
+        for day in ["2023-11-14", "2023-11-16"] {
+            let path = format!("sessions/{name}{day}");
+            let sent = iphone.put_gear(&path, 5, &session(name, day)).await;
+            assert_eq!(sent, StatusCode::NO_CONTENT);
+        }
+        if deleted_on_the_mac {
+            let id = training::list(&conn(), now(), true).unwrap()[0].plan.id;
+            training::delete(&conn(), id).unwrap();
+        } else {
+            let path = format!("/v1/entries/plans/{name}");
+            let gone = iphone.send(Method::DELETE, &path).send().await.unwrap();
+            assert_eq!(gone.status(), StatusCode::NO_CONTENT);
+        }
+        assert_eq!(count(&conn(), "training_sessions"), 0);
+    }
+    assert_eq!(iphone.gear("plans").await["deleted"], json!(["m", "i"]));
+    assert_eq!(
+        iphone.gear("sessions").await,
+        json!({
+            "entries": [],
+            "deleted": ["m2023-11-14", "m2023-11-16", "i2023-11-14", "i2023-11-16"]
+        })
+    );
+}
+
+#[tokio::test]
+async fn sessions_wait_for_their_plan_and_run_and_unknown_training_is_refused() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+    let waits = StatusCode::NOT_FOUND;
+    let refused = StatusCode::UNPROCESSABLE_ENTITY;
+    let mut linked = session("p1", "2023-11-14");
+    linked["activity"] = json!({ "source": "healthkit", "id": "unknown" });
+    assert_eq!(iphone.put_gear("sessions/s1", 5, &linked).await, waits);
+    iphone.put_gear("plans/p1", 5, &plan("Autumn")).await;
+    assert_eq!(iphone.put_gear("sessions/s1", 5, &linked).await, waits);
+
+    for (field, value) in [
+        ("added", json!(1)),
+        ("target", json!("triathlon")),
+        ("name", json!(" ")),
+        ("start", json!("2023-11-1")),
+        ("weeks", json!(0)),
+        ("weeks", json!(53)),
+        ("days", json!([7])),
+        ("distance", json!(0)),
+    ] {
+        let mut sent = plan("Autumn");
+        sent[field] = value;
+        assert_eq!(
+            iphone.put_gear("plans/p2", 5, &sent).await,
+            refused,
+            "{field}"
+        );
+    }
+    for (field, value) in [
+        ("added", json!(1)),
+        ("kind", json!("hills")),
+        ("phase", json!("rest")),
+        ("date", json!("today")),
+        ("week", json!(52)),
+        ("distance", json!(0)),
+        ("pace", json!({ "fast": 300, "slow": 200 })),
+        ("structure", json!({ "reps": 1, "rest": 0, "added": 1 })),
+    ] {
+        let mut sent = session("p1", "2023-11-14");
+        sent[field] = value;
+        assert_eq!(
+            iphone.put_gear("sessions/s2", 5, &sent).await,
+            refused,
+            "{field}"
+        );
+    }
+    let conn = mac.host.db().conn().unwrap();
+    assert_eq!(count(&conn, "training_plans"), 1);
+    assert_eq!(count(&conn, "training_sessions"), 0);
 }

@@ -34,7 +34,7 @@ impl Synced for EquipmentKind {
         EquipmentKind::table(*self)
     }
 
-    fn value(&self, row: &Row) -> AppResult<Option<Value>> {
+    fn value(&self, _: &Connection, row: &Row) -> AppResult<Option<Value>> {
         let name = opt_string(row, "name")?.unwrap_or_default();
         if name.trim().is_empty() {
             return Ok(None);

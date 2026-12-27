@@ -400,7 +400,7 @@ impl Synced for Goals {
         "goals"
     }
 
-    fn value(&self, row: &Row) -> AppResult<Option<Value>> {
+    fn value(&self, _: &Connection, row: &Row) -> AppResult<Option<Value>> {
         // As `Parameters`, for any kind. Rows of the Python app have no start.
         let parameters: String = row.get("parameters")?;
         let Ok(mut spec) = serde_json::from_str::<Map<String, Value>>(&parameters) else {

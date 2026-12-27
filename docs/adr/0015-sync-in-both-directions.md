@@ -24,8 +24,7 @@ something else on every device, and nothing tells when one was changed or that o
 | 4 | Training plans, then their sessions | both |
 | 5 | Route segments with their efforts | only from the Mac |
 
-What refers to something else comes after it. Goals, shoes, bikes and segments are exchanged now; training follows with its
-screens, by the same rules and requests. The kilometres of gear and the run that did a session are never exchanged: both devices work
+What refers to something else comes after it. The kilometres of gear and the run that did a session are never exchanged: both devices work
 them out from the activities. The personal details keep their own rules (ADR-0009).
 
 **An entry** is a goal, plan, session, shoe or bike. All of them have
@@ -49,9 +48,10 @@ them out from the activities. The personal details keep their own rules (ADR-000
 
 The last row is for goals set on both by hand and for a Mac restored from a backup. It counts only if neither side knows
 the other's ID, and one entry stands for one only. Goals are the same if name, sport, target and dates are; gear if name
-and kind are.
+and kind are; plans if name, target and schedule are; sessions if plan, day and kind are. What refers to an entry that
+takes the ID of the Mac follows it.
 
-**Requests.** `{kind}` is `goals`, `shoes` or `bikes`; later also `plans` and `sessions`. Each exchange compares
+**Requests.** `{kind}` is `goals`, `shoes`, `bikes`, `plans` or `sessions`. Each exchange compares
 everything there is: these are few and small, and nobody has to remember what the other side had. The iPhone compares
 and decides; the Mac checks again when something arrives, as it can have changed meanwhile.
 
@@ -70,6 +70,23 @@ adds goes into `spec`.
 **Shoes and bikes.** `value` is `{name, weight, inUse}`, the weight in kg and only for bikes, else `null`. Names are the
 same if they are letter for letter, without spaces around them. The Mac refuses fields it doesn't know with `422`, as it
 has no place to keep them: a later version has to add a way for that first.
+
+**Training plans.** `value` is `{name, target, distance, targetTime, start, weeks, days, longDay, baseline, goal, archived,
+created}`: the distance in km and the time in seconds, only for a race, else `null`; `goal` is the ID of the matching goal.
+A deleted plan takes its sessions along on both. The notes of the AI coach stay on the Mac.
+
+**Sessions.** `value` is `{plan, date, week, phase, kind, distance, pace, structure, note, edited, skipped, activity,
+unlinked}`, with a time of change for each session. `activity` is `{source, id}` of a run linked by hand, `unlinked` says
+that it is to have none. Which run did a session otherwise is worked out by both, by the rules of
+[Matching runs to sessions](../ui/training.md#matching-runs-to-sessions). For the same result both go through plans by
+start, then by the time they were made, the newest first, and through sessions of one day by their ID.
+
+| Case | Then |
+|---|---|
+| the Mac lacks the plan or the linked run of a session | `404`: the session waits on the iPhone, without an error |
+| a session came before its plan | the iPhone keeps it, and shows it once the plan is there |
+| the linked run is deleted | the Mac removes the link, as a change; until then the iPhone matches as if there was none |
+| a field, target or kind the Mac doesn't know | `422`, as with shoes |
 
 **What an activity was done with** is a choice with the time it was made, by the clock rules above. It is no entry: it
 belongs to the activity and goes with it.
@@ -145,7 +162,9 @@ a Mac, and until its numbers are there, the iPhone counts its own activities.
 - `route_segments::hand_over` in `db/` makes the answer with the segments, `mobile/lib/segments/` keeps it.
 - The kilometres of gear are no change: every run would be one otherwise.
 - `db/synced.rs` has the rules of the Mac, `mobile/lib/mac/entry_store.dart` and `entry_sync.dart` those of the iPhone. A
-  kind only says how its value is read and stored, and what makes two of them the same.
+  kind only says how its value is read and stored, and what makes two of them the same. `db/training_sync.rs` says it for
+  plans and sessions.
+- `training/matching.rs` and `mobile/lib/training/matching.dart` have the same rules and the same tests.
 - Changes made on both between two exchanges are compared by the clocks of both devices.
 - `deleted_entries` only grows, by 32 characters for each deletion.
 

@@ -18,6 +18,7 @@ pub mod sources;
 pub mod synced;
 pub mod tracks;
 pub mod training;
+pub mod training_sync;
 pub mod users;
 pub mod value;
 pub mod weather;
