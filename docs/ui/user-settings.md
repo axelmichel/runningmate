@@ -1,7 +1,7 @@
 # User Settings
 
-The user settings hold your profile, your heart-rate zones and your shoes and bikes. Open them with **User** at the
-bottom of the sidebar or with **RunningMate → User Profile…**. Pick a page on the left. **Heart rate zones**, **Shoes**
+The user settings hold your profile, your heart-rate zones and your shoes and bikes. Open them with
+**User settings…** in the [settings](settings.md) or with **RunningMate → User Profile…**. Pick a page on the left. **Heart rate zones**, **Shoes**
 and **Bikes** become available once you have saved a profile or your iPhone has sent your details.
 
 
@@ -45,7 +45,7 @@ Karvonen, a resting heart rate) in the profile the page asks you to enter them a
 custom bounds are kept when you switch to another method, so switching back brings them back.
 
 Until zones are saved, no time in zones is shown. With zones, you see **Time in heart-rate zones** on the **Heart
-rate zones** page of the [detail window](detail-window.md) and on the Health Data page. In the **Heart-rate trend**
+rate zones** page of the [detail window](detail-window.md) and on the [Fitness](health.md) page. In the **Heart-rate trend**
 on that page, the tops of zones 1, 3 and 5 are drawn as **Min**, **Ideal** and **Max** lines.
 See [Heart rate zones](../metrics/heart-rate-zones.md) for the methods and how the time in zones is worked out.
 

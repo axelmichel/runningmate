@@ -19,6 +19,9 @@ and of the desktop app says it alike. English and German come from the desktop a
 | English | French | German |
 |---|---|---|
 | Activity, activities | Activité, activités | Aktivität, Aktivitäten |
+| Daily values | Valeurs du jour | Tageswerte |
+| Connections | Connexions | Verbindungen |
+| Routes (the segments of the Mac) | Parcours | Strecken |
 | Goals | Objectifs | Ziele |
 | Target (of a goal) | Valeur cible | Zielwert |
 | Period (of a goal) | Période | Zeitraum |
@@ -110,12 +113,11 @@ and of the desktop app says it alike. English and German come from the desktop a
 
 | English | French | German |
 |---|---|---|
-| Dashboard | Tableau de bord | Übersicht |
-| Health data | Données de santé | Gesundheitsdaten |
-| Heat map | Carte de chaleur | Heatmap |
+| Plan (group of pages) | Planifier | Planen |
+| Analyse (group of pages) | Analyser | Auswerten |
+| Heatmap | Carte de chaleur | Heatmap |
 | Gallery | Galerie | Galerie |
 | Compare | Comparer | Vergleichen |
-| Connectors | Connexions | Verbindungen |
 | Folder sync | Dossier synchronisé | Ordner-Synchronisierung |
 | User settings | Réglages utilisateur | Benutzereinstellungen |
 | Activity panel | Panneau d’activité | Aktivitätsübersicht |
@@ -139,8 +141,6 @@ Where "Elevation" names the height above the sea, as in charts, French says **Al
 
 | English | French | German |
 |---|---|---|
-| Daily values | Valeurs du jour | Tageswerte |
-| Connections | Connexions | Verbindungen |
 | More | Plus | Mehr |
 | Analysis | Analyse | Auswertung |
 | Curves | Courbes | Verlauf |
@@ -166,7 +166,6 @@ Where "Elevation" names the height above the sea, as in charts, French says **Al
 | Bike | Vélo | Rad |
 | In use | En service | In Gebrauch |
 | Equipment | Équipement | Ausrüstung |
-| Routes (the segments of the Mac) | Parcours | Strecken |
 | Segment | Segment | Abschnitt |
 | Try, tries (passes over a segment) | Essai, essais | Versuch, Versuche |
 | Best (time) | Record | Bestzeit |

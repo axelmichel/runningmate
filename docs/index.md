@@ -32,15 +32,15 @@ Download the latest release from [GitHub](https://github.com/axelmichel/runningm
 (on macOS the `.dmg`). The app is not code-signed yet, so macOS asks for confirmation the first time you open it.
 
 All data stays on your computer in the `RunningData` folder in your home directory: the database, the archived activity files and your photos and videos.
-Activities come in through [**Sync**](ui/sync.md): TCX, GPX and FIT files, a watched folder (e.g. an iCloud export) or Garmin Connect, which also works in the other direction.
+Activities come in through [**Connections**](ui/sync.md): TCX, GPX and FIT files, a watched folder (e.g. an iCloud export) or Garmin Connect, which also works in the other direction.
 
 ## What's in the app
-- [Dashboard](ui/dashboard.md): latest photos, the last four weeks, goals, the training week, volume and an activity feed.
+- [Start page](ui/dashboard.md): latest photos, the last four weeks, goals, the training week, volume and an activity feed.
 - [Activities](ui/main-window.md): lists per sport with search, filters and a panel with the key figures.
 - [Detail view](ui/detail-window.md): maps, charts, splits, zones, training effect, an AI summary, a social-share image and
   editors to fix GPS, heart rate and steps.
-- [Health data](ui/health.md), [Segments](ui/segments.md), [Goals](ui/goals.md), [Training plans](ui/training.md),
-  the [Heat map](ui/heat-map.md) and the [Gallery](ui/gallery.md).
+- [Fitness](ui/health.md), [Routes](ui/segments.md) (your segments), [Goals](ui/goals.md), [Training plans](ui/training.md),
+  the [Heatmap](ui/heat-map.md) and the [Gallery](ui/gallery.md).
 - [Compare](ui/compare.md): up to ten activities side by side, including a virtual race and the passes of a segment.
 - [Settings](ui/settings.md) and [User settings](ui/user-settings.md).
 

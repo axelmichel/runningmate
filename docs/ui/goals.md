@@ -39,8 +39,8 @@ Each goal has one of these states:
 - **Missed**: a goal without repeat whose period is over without reaching it.
 - **Ended**: a repeating goal past its end date.
 
-## Progress on the dashboard
-The dashboard shows a row of chips, one per goal that is upcoming, active or reached; missed and ended goals are left
+## Progress on the start page
+The start page shows chips, one per goal that is upcoming, active or reached; missed and ended goals are left
 out. A chip shows the current period's progress against the target with a bar, and below it what is left to do and
 the days left, "Starts …" for an upcoming goal or "Reached …" once done. A goal in one activity shows **Best so far**
 until it is reached. From two periods reached in a row on, the chip adds the streak, for example "3 in a row".
@@ -49,9 +49,9 @@ A goal for a distance in one activity (for example 10 km, or 10 km in under 50 m
 reached, large, and below it **Best time**: the fastest of those activities scaled to the goal's distance. A 12 km run
 in 57:36 counts as 48:00 for a 10 km goal. Before the first hit it says **Not reached yet**.
 
-Click a chip to open the Goals page. Without any goal, the row has a **Set a goal** button.
+Click a chip to open the Goals page. Without any goal, there is a **Set a goal** button.
 
-When you move the dashboard back in time (the arrows and date field below the photos, four weeks a step), the chips
+When you move the start page back in time (the arrows and date field at the top left, four weeks a step), the chips
 show the goals as they stood on that day: later activities don't count yet.
 
 ## The Goals page
@@ -68,7 +68,7 @@ value. Below the bars:
 - **Activities with a star**, and the latest of them; click it to open the activity.
 
 Filter by sport at the top. You can edit, archive or delete a goal from its card. Archived goals are hidden from the
-dashboard and the list unless you tick **Show archived**, and keep their stars. **Restore** brings an archived goal
+start page and the list unless you tick **Show archived**, and keep their stars. **Restore** brings an archived goal
 back. Deleting a goal removes its stars; the activities stay as they are.
 
 ## On the iPhone
@@ -104,7 +104,7 @@ restore them. A goal of a kind only a newer version on the iPhone knows is kept,
 updated.
 
 ## Stars
-An activity that hit a goal shows a star, on the dashboard feed and in the activity panel, with the number of goals
+An activity that hit a goal shows a star, in the feed of the start page and in the activity panel, with the number of goals
 when it hit several. Hover it to see which goals it hit.
 
 - For a goal in one activity, every activity that reaches it gets a star.

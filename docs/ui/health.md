@@ -1,9 +1,9 @@
-# Health Data
-![Health data](../images/screens/health_01.png)
+# Fitness
+![Fitness](../images/screens/health_01.png)
 
 
-The Health data page shows how your fitness, form and heart rate develop over a period, across all your activities.
-Open it from the sidebar or with ⇧⌘H, or click **Fitness** or **Form** on the [dashboard](dashboard.md). How the values
+The Fitness page shows how your fitness, form and heart rate develop over a period, across all your activities.
+Open it from the sidebar or with ⇧⌘H, or click **Fitness** or **Form** on the [start page](dashboard.md). How the values
 are calculated is explained in [Fitness and form](../metrics/fitness.md).
 
 ## Period

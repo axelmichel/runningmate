@@ -2,7 +2,7 @@
 
 The detail window shows everything about one activity. Open it by double-clicking an activity in the list, with
 **View details** in the activity's **⋮** menu, with **Open details** in the activity panel, or by clicking an activity on
-the dashboard, in the gallery, on the goals or training pages or in a segment's ranking.
+the start page, in the gallery, on the goals or training pages or in a segment's ranking.
 
 It opens on **General**. An activity you haven't reviewed yet (no edit, comment, photo or video) opens on **Edit**
 instead, so you can give it a title and a comment right away. The page you pick stays selected when you move to another

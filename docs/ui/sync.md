@@ -1,7 +1,7 @@
-# Sync
+# Connections
 
-The Sync dialog is where activities come in, and where they go out to Garmin Connect. Open it with **Sync** in the
-sidebar, with **File → Sync…** or with ⌘O. It opens on the source you used last.
+The Connections dialog is where activities come in, and where they go out to Garmin Connect. Open it with **Connections** in
+the sidebar, with **File → Connections…** or with ⌘O. It opens on the source you used last.
 
 On the left you pick the source:
 
@@ -46,12 +46,13 @@ RunningMate on the iPhone and on the Mac exchange activities, deletions, goals, 
 details directly in the local Wi-Fi, without a server in between. Tick **Allow the connection with an iPhone**; until then RunningMate can't be found in the
 network. The setting stays on when you open RunningMate the next time.
 
-To pair, tap **Connections > Pair** in RunningMate on the iPhone. It shows a six-digit code, and the Sync dialog asks for
+To pair, tap **Connections > Pair** in RunningMate on the iPhone. It shows a six-digit code, and the Connections dialog asks for
 it. Enter the code and click **Connect**. The code is valid for five minutes and can be used once. After three wrong
 entries it no longer counts and the iPhone has to create a new one. Both devices must be in the same Wi-Fi, and macOS
 and iOS may ask whether RunningMate may find devices in the local network.
 
-The iPhone starts every exchange: when its app is opened, and with **Sync now** there.
+The iPhone starts every exchange: when its app is opened, and with **Sync now** there. The bottom of the
+[sidebar](main-window.md#sidebar) shows when it last did.
 
 The paired iPhone is listed with the date it was paired. **Disconnect** locks it out at once; activities,
 goals, training plans, shoes, bikes and details exchanged before stay on both, and the iPhone keeps the segments as of the last sync.
@@ -91,7 +92,7 @@ They stay in the `RunningData` folder on this computer. They aren't sent to any 
 
 When you turn the switch off, the iPhone asks whether the values on the Mac are to be deleted; if the Mac isn't within reach,
 that is done with the next sync. On the Mac you delete them under [Settings > Storage](settings.md#daily-values-from-the-iphone).
-**Disconnect** in the Sync dialog asks, too, if there are any.
+**Disconnect** in the Connections dialog asks, too, if there are any.
 
 ## Limiting the period
 Folder sync, Garmin Connect and TCX / GPX / FIT files have optional **From** and **To** dates. With dates set, only activities in that period are imported;
@@ -125,7 +126,7 @@ file; what was imported so far stays. While a sync runs, the dialog can't be clo
 
 ## Files without GPS
 A file with times but no GPS positions, such as a treadmill run or a watch with GPS off, isn't imported straight away.
-It is listed under **Waiting for a route** at the bottom of the Sync dialog, with its date, sport, duration and the
+It is listed under **Waiting for a route** at the bottom of the Connections dialog, with its date, sport, duration and the
 distance the device measured. Click **Draw route**, then click the route you ran on the map, from start to finish, and
 save. Only then does it become an activity, with the same duplicate check as above; a file of an activity you deleted
 is refused and removed from the list. The bin icon removes a file from the
@@ -157,6 +158,6 @@ Everything lives in the `RunningData` folder in your home directory:
 | `imports/pending/` | Files waiting for a route. |
 | `media/` | Photos and videos copied into RunningMate, photos scaled down to the [photo size](settings.md#photo-size). |
 | `appdata/settings.json` | The [settings](settings.md). |
-| `appdata/sync.json` | The sync folder, the last folder and Garmin sync, and whether an iPhone may connect. |
+| `appdata/sync.json` | The sync folder, the last sync with the folder, Garmin and the iPhone, and whether an iPhone may connect. |
 
 The archives are what RunningMate goes back to when an activity is recomputed, so don't delete the `imports` folder.

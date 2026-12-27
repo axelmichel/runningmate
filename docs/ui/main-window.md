@@ -1,41 +1,59 @@
 # Main Window
 
-The main window has a title bar at the top, the sidebar on the left and the current page beside it. On the activity
-pages a details panel on the right shows one activity.
+The main window has the sidebar on the left and the current page beside it, with its name at the top. The lists of
+activities show the details of one activity on the right.
 
 ![Main Screen](../images/screens/main_01.png)
 
-## Title bar
-The title bar shows the name of the current page. The button on the left collapses the sidebar to its icons and opens
-it again (also ⌘B). On the activity pages, the button on the right (**Toggle details panel**) shows or hides the details
-panel; the choice is kept.
-
 ## Sidebar
-The sidebar has three groups of pages. Hover an entry to see its shortcut; the same pages are in the **View** menu.
+The entries are named and ordered as in the iPhone app. Hover one to see its shortcut; the same pages are in the
+**View** menu.
 
 | Entry | Shortcut | Page |
 |---|---|---|
-| **Dashboard** | ⇧⌘D | The start page, see [Dashboard](dashboard.md) |
-| **All**, **Runs**, **Rides**, **Walks** | | The activities of all sports or of one sport (below) |
-| **Health data** | ⇧⌘H | Fitness, form and heart rate, see [Health data](health.md) |
-| **Segments** | ⇧⌘G | See [Segments](segments.md) |
+| **Activities** | ⇧⌘D | The start page, see [Start page](dashboard.md) |
+| **All**, **Runs**, **Rides**, **Walks** (small, below **Activities**) | | The list of all activities or those of one sport (below) |
+| **Daily values** | ⇧⌘V | See [Daily values](#daily-values) |
+| **Connections** | ⌘O | Imports activities from files, a folder, Garmin Connect or the iPhone, see [Connections](sync.md) |
 | **Goals** | ⇧⌘O | See [Goals](goals.md) |
 | **Training** | ⇧⌘T | See [Training](training.md) |
-| **Heat map** | ⇧⌘M | See [Heat map](heat-map.md) |
+| **Routes** | ⇧⌘G | The segments, see [Routes](segments.md) |
+| **Fitness** | ⇧⌘H | Fitness, form and heart rate, see [Fitness](health.md) |
+| **Heatmap** | ⇧⌘M | See [Heatmap](heat-map.md) |
 | **Gallery** | ⇧⌘P | See [Gallery](gallery.md) |
+| **Compare** | ⇧⌘C | See [Compare](compare.md) |
 
 At the bottom:
 
-- **Sync** (⌘O) imports activities from files, a folder or Garmin Connect, see [Sync](sync.md).
-- **Search** (⌘F) opens the activities with the search bar, see [Search and filters](#search-and-filters).
-- **User** opens your profile, shoes, bikes and heart-rate zones, see [User settings](user-settings.md).
-- **Settings** (⌘,) opens the app settings, see [Settings](settings.md).
+- **Search** (⌘F) opens the list of activities with the search bar, see [Search and filters](#search-and-filters).
+- **Settings** (⌘,) opens the app settings, see [Settings](settings.md). Your profile, shoes, bikes and heart-rate zones
+  open from there, see [User settings](user-settings.md).
+- The last line tells when the iPhone last synced, or that it hasn't yet or that none is paired. In the collapsed sidebar
+  it is an icon, with a green dot if the last sync was less than a day ago; hover it to read the line.
 
-The app opens on the dashboard.
+The button at the top (also ⌘B) collapses the sidebar to its icons and opens it again.
 
-Lists, the dashboard and the details update by themselves when activities are added, changed or deleted, also in the
+## Window sizes
+The pages adapt to the width of the window:
+
+- With at least 1200 px beside the sidebar, pages have three columns, otherwise two. The third column then moves below
+  the first. The map of the heatmap and the photos of the gallery always take the whole width.
+- In a window of at least 1200 px, the sidebar stands beside the page, collapsed or open as you left it. Until you choose,
+  it is open where three columns fit beside it, which takes 1432 px.
+- In a narrower window it is collapsed. Opened, it lies over the page and closes again when you pick an entry, click beside
+  it or press Escape. That doesn't change your choice for wide windows.
+
+The app opens on the start page.
+
+Lists, the start page and the details update by themselves when activities are added, changed or deleted, also in the
 background. Open windows stay open. The editor for fixing a route or its values is left as it is, so nothing you haven't
 saved is lost.
+
+## Daily values
+The iPhone can send your steps, sleep, resting heart rate, HRV, weight and VO2max, see
+[Daily values](sync.md#daily-values). The page tells how many days are stored and as of when, or how to get them here;
+**Pair iPhone** opens the connection with the iPhone. The values themselves aren't shown there yet. Steps count towards
+[goals](goals.md).
 
 ## Activities
 **All**, **Runs**, **Rides** and **Walks** show the activities of that sport. Switching sport keeps a search or filter,
@@ -74,7 +92,7 @@ between pages.
     - **View details** opens the detail window.
     - **Re-import from TCX** processes the stored activity file again, for example after an update of RunningMate
       changed how something is calculated.
-    - **Upload to Garmin Connect** uploads the activity (sign in under [Sync](sync.md) first).
+    - **Upload to Garmin Connect** uploads the activity (sign in under [Connections](sync.md) first).
     - **Delete…** deletes the activity, see [Deleting](#deleting).
 
 ## Search and filters
@@ -107,7 +125,9 @@ and **Reset** clears the search text and all filters.
 The info cards, the training calendar and the table all follow the search and the filters.
 
 ## Details panel
-The details panel shows the activity you clicked, or else the latest activity of the sport shown. From top to bottom:
+The details panel shows the activity you clicked, or else the latest activity of the sport shown. The button at the top
+right (**Toggle details panel**) shows or hides it. Where the page has three columns, the panel is the third and the choice
+is kept; with two it is hidden at first and lies over the list when you show it. From top to bottom:
 
 - **Overview**: title, date and time, the type, where the activity came from (**Source**: a file import, Garmin Connect
   or Apple Health), the place it started in (once looked up), **Duration**, **Pace (/km)**, for runs and walks **GAP (/km)** (the

@@ -1,28 +1,33 @@
-# Dashboard
-![Dashboard](../images/screens/dashboard_01.png)
+# Start Page
+![Start page](../images/screens/dashboard_01.png)
 
 
-The dashboard is the start page: your latest photos, goals and planned sessions, the last four weeks at a glance, your
-volume over time and a feed of your activities, with your statistics on the side. Open it from the sidebar or with ⇧⌘D.
+The app opens on the start page, **Activities** in the sidebar (⇧⌘D). On the left it shows the last four weeks with your
+goals and planned sessions, in the middle your latest photos, your volume over time and a feed of your activities, and on
+the right your fitness, form and statistics. In a narrow window the right column moves below the left one, see
+[Window sizes](main-window.md#window-sizes).
 
-Wherever an activity shows on the dashboard (a photo, a day in the calendar, a feed entry, a record), click it to open it
+Below the title you see when the iPhone last synced, once it has. The button at the top right opens the
+[Connections](sync.md).
+
+Wherever an activity shows on the start page (a photo, a day in the calendar, a feed entry, a record), click it to open it
 in the [detail window](detail-window.md). Previous and next in the detail window walk through the feed, as far as it is
 loaded.
 
 ## Recent photos
-The top row shows the 24 latest photos of all activities, newest first. Scroll it sideways. The row is left out while
+The row at the top of the middle column shows the 24 latest photos of all activities, newest first. Scroll it sideways. The row is left out while
 no activity has photos.
 
 ## Moving back in time
-Below the photos, the arrows move the dashboard four weeks back or forward, and the date field jumps to the four weeks up
-to a day you pick. The period shown is written beside them. **Back to today** returns to the current four weeks. You
+At the top left, the arrows move the page four weeks back or forward, and the date field jumps to the four weeks up
+to a day you pick. The period shown is written below them. **Back to today** returns to the current four weeks. You
 can't move past today.
 
 The goals, the training sessions, the overview boxes, the training calendar, the volume chart and the feed follow the
-chosen day. The photos and the statistics on the side always show the present.
+chosen day. The photos and the statistics on the right always show the present.
 
 ## Goals
-A row of chips, one for each goal that is running or reached, see [Goals](goals.md). Each chip shows the goal's name with
+Chips, one for each goal that is running or reached, see [Goals](goals.md). Each chip shows the goal's name with
 the sport's icon, a star once it is reached, and the progress of the current period as value / target with a bar. Below
 that, the days left and what is left to do, or the day it was reached, and the number of periods reached in a row. For a
 goal in one activity that hasn't been reached yet, the value is the **Best so far**.
@@ -31,25 +36,25 @@ A goal for a distance in one activity (for example 10 km, or 10 km in under 50 m
 reached (**times reached**), large, and below it the **Best time**: the fastest of those activities, scaled to the goal's
 distance.
 
-Click a chip, or the box at the end of the row (**Goals**, or **Set a goal** while you have none), to open the Goals page.
+Click a chip, or the box after the last one (**Goals**, or **Set a goal** while you have none), to open the Goals page.
 
 ## Training week
-If a [training plan](training.md) has sessions in the week shown or the week after, they show in a row below the goals:
+If a [training plan](training.md) has sessions in the week shown or the week after, they show below the goals:
 the day, the kind of session, its distance or content, and once done or past, how it went. Today's session is
-highlighted. Click a session, or the calendar button at the start of the row, to open the Training page.
+highlighted. Click a session, or the calendar button above them, to open the Training page.
 
 ## Overview
-Three boxes on the left:
+Three boxes, the first below the training calendar, the other two at the top right:
 
 - **Activities in the last 4 weeks** (**Activities in these 4 weeks** when you moved back in time): the number of
   activities of all sports, with their distance and time.
 - **Fitness**: your fitness as a share of your best so far (**of your best**) and how much it changed in the four weeks.
 - **Form**: your form as a share of your fitness, with its zone (for example **Optimal** or **Fresh**).
 
-Click **Fitness** or **Form** to open the [Health data](health.md) page, which explains both.
+Click **Fitness** or **Form** to open the [Fitness](health.md) page, which explains both.
 
 ### Training calendar
-Beside the boxes, the **Training calendar** shows the current week and the three before it, Monday first. A day you
+At the top left, the **Training calendar** shows the current week and the three before it, Monday first. A day you
 trained has a circle that grows with the time trained, measured against the longest day of the four weeks; today has a
 slightly larger dot. Hover a circle to see the day's activities with distance and time; click it to open the day's first
 activity.

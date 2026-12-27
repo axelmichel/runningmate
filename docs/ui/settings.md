@@ -1,9 +1,9 @@
 # Settings
 
 The Settings dialog holds the settings for the app itself. Your profile, heart-rate zones, shoes and bikes are in the
-[user settings](user-settings.md). Open it with **Settings** at the bottom of the sidebar, with **RunningMate →
-Settings…** or with ⌘,. Changes are saved as soon as you make them. They are stored in
-`~/RunningData/appdata/settings.json`.
+[user settings](user-settings.md), which **User settings…** on the left opens. Open the dialog with **Settings** at the
+bottom of the sidebar, with **RunningMate → Settings…** or with ⌘,. Changes are saved as soon as you make them. They are
+stored in `~/RunningData/appdata/settings.json`.
 
 ## General
 ![Settings: General](../images/screens/settings_01.png)

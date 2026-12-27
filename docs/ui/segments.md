@@ -30,10 +30,10 @@ segment count towards the time.
 Passes are looked for again whenever an activity is imported, re-imported or its route is fixed on the
 [Fix data](detail-window.md#fix-data) page.
 
-## The Segments page
-![Segments page](../images/screens/segments_01.png)
+## The Routes page
+![Routes page](../images/screens/segments_01.png)
 
-Open it from the sidebar or with ⇧⌘G. Segments are shown as cards, grouped by sport, each with a small map, the
+Open **Routes** from the sidebar or with ⇧⌘G. Segments are shown as cards, grouped by sport, each with a small map, the
 distance, average grade, climb and number of tries. Below these, the card lists the three fastest passes, your
 latest pass and your fastest pass this year (**Best this year**), each with its time and place overall.
 
@@ -51,7 +51,7 @@ heart rate, 20 per page.
 **Progress** charts every pass by date with its time: the three fastest in gold, silver and bronze, the latest
 outlined, and the best time as a dashed line. Hover over a point to see its place.
 
-On the Segments page, click a row of the ranking, a highlight or a point of the chart to open that activity. When you
+On the Routes page, click a row of the ranking, a highlight or a point of the chart to open that activity. When you
 open a segment from an activity's **Segments** page, that activity's passes are marked in the ranking, which opens on
 the page of its first pass.
 
@@ -62,8 +62,8 @@ Click the pencil beside the title to rename the segment. **Delete segment** remo
 activities stay as they are.
 
 ## Trophies
-An activity that is among the three fastest passes on a segment shows a trophy with the number of such segments, on the
-dashboard feed and in the activity panel (e.g. "2 × Top 3"). On the activity's **Segments** page and in the rankings,
+An activity that is among the three fastest passes on a segment shows a trophy with the number of such segments, in the
+feed of the start page and in the activity panel (e.g. "2 × Top 3"). On the activity's **Segments** page and in the rankings,
 a gold, silver or bronze trophy marks the place. Ranks are always current: when a faster pass is imported, or an
 activity is deleted, the places move.
 
