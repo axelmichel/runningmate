@@ -1,45 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
-import { convertFileSrc } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import {
-  AlignCenterHorizontal,
-  AlignCenterVertical,
-  AlignEndHorizontal,
-  AlignEndVertical,
-  AlignHorizontalSpaceAround,
-  AlignStartHorizontal,
-  AlignStartVertical,
-  AlignVerticalSpaceAround,
-  Group,
-  ImagePlus,
-  Loader2,
-  RotateCcw,
-  Save,
-  Share,
-  Ungroup,
-  type LucideIcon,
-} from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Loader2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import type { ActivityDetail } from "@/bindings/ActivityDetail";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Slider } from "@/components/ui/slider";
 import { useSeries } from "@/features/detail/use-series";
-import { t, tk } from "@/i18n";
+import { useColumns } from "@/hooks/use-frame";
+import { t } from "@/i18n";
 import { api } from "@/lib/api";
-import { cn } from "@/lib/utils";
 
+import { ImagePanel } from "./image-panel";
+import { SelectionPanel } from "./selection-panel";
 import {
   align,
   applyMoves,
@@ -48,40 +21,23 @@ import {
   snapMove,
   unionBox,
   unitsOf,
-  type Alignment,
-  type Axis,
   type Moves,
 } from "./share-arrange";
 import { drawShareImage, type Box, type Layout } from "./share-render";
 import {
   DEFAULT_POSITIONS,
   DEFAULT_SCENE,
-  GRID_DIVISIONS,
-  MAX_SIZE,
-  MIN_SIZE,
-  SIZE_PRESETS,
-  STAT_KEYS,
-  STAT_LABELS,
   gridLines,
   gridStep,
   infoItems,
   routeOf,
   shareFileName,
-  type BackgroundKind,
   type ElementId,
   type Scene,
 } from "./share-scene";
 import { useBitmaps } from "./use-bitmaps";
 
 const STORAGE_KEY = "runningmate-share-scene";
-
-const BACKGROUNDS: { value: BackgroundKind; label: string }[] = [
-  { value: "gradient", label: tk("Gradient") },
-  { value: "color", label: tk("Single colour") },
-  { value: "image", label: tk("Photo") },
-  { value: "map", label: tk("Map") },
-  { value: "transparent", label: tk("Transparent") },
-];
 
 /** The last settings, so the next image starts from them (the photo is per activity). */
 function storedScene(): Scene {
@@ -104,197 +60,6 @@ function storedScene(): Scene {
   } catch {
     return DEFAULT_SCENE;
   }
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="grid gap-3 border-b pb-4 last:border-b-0">
-      <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-        {title}
-      </h3>
-      {children}
-    </section>
-  );
-}
-
-function Range({
-  label,
-  value,
-  min,
-  max,
-  step,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  onChange: (value: number) => void;
-}) {
-  return (
-    <div className="grid gap-2">
-      <Label className="font-normal">{label}</Label>
-      <Slider
-        min={min}
-        max={max}
-        step={step}
-        value={[value]}
-        onValueChange={([next]) => onChange(next)}
-        aria-label={label}
-      />
-    </div>
-  );
-}
-
-function ColorField({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <label className="flex items-center justify-between gap-3 text-sm">
-      {label}
-      <input
-        type="color"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="h-7 w-12 cursor-pointer rounded border bg-transparent"
-      />
-    </label>
-  );
-}
-
-/** Pixel size, applied on leaving the field or Enter (clamping while typing would fight it). */
-function SizeInput({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  onChange: (value: number) => void;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const commit = () => {
-    const size = Number(draft);
-    if (draft !== null && Number.isFinite(size) && size > 0) {
-      onChange(Math.round(Math.min(MAX_SIZE, Math.max(MIN_SIZE, size))));
-    }
-    setDraft(null);
-  };
-  return (
-    <Input
-      type="number"
-      aria-label={label}
-      min={MIN_SIZE}
-      max={MAX_SIZE}
-      value={draft ?? value}
-      onChange={(event) => setDraft(event.target.value)}
-      onBlur={commit}
-      onKeyDown={(event) => event.key === "Enter" && commit()}
-    />
-  );
-}
-
-/** Arranging the selection: alignment, equal spacing and grouping. */
-function ArrangeBar({
-  units,
-  selected,
-  grouped,
-  onAlign,
-  onDistribute,
-  onGroup,
-  onUngroup,
-}: {
-  units: ElementId[][];
-  selected: number;
-  grouped: boolean;
-  onAlign: (alignment: Alignment) => void;
-  onDistribute: (axis: Axis) => void;
-  onGroup: () => void;
-  onUngroup: () => void;
-}) {
-  // One unit lines up on the image, several with each other.
-  const onImage = units.length === 1;
-  const tool = (label: string, Icon: LucideIcon, onClick: () => void, disabled = false) => (
-    <Button
-      key={label}
-      variant="ghost"
-      size="icon-sm"
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      <Icon />
-    </Button>
-  );
-  const none = units.length === 0;
-  return (
-    <div className="flex flex-wrap items-center gap-1 rounded-lg border px-1.5 py-1">
-      {tool(
-        onImage ? t("Left edge of the image") : t("Align left edges"),
-        AlignStartVertical,
-        () => onAlign("left"),
-        none,
-      )}
-      {tool(
-        onImage ? t("Centre horizontally on the image") : t("Align centres horizontally"),
-        AlignCenterVertical,
-        () => onAlign("centre"),
-        none,
-      )}
-      {tool(
-        onImage ? t("Right edge of the image") : t("Align right edges"),
-        AlignEndVertical,
-        () => onAlign("right"),
-        none,
-      )}
-      <span className="mx-1 h-5 w-px bg-border" />
-      {tool(
-        onImage ? t("Top edge of the image") : t("Align top edges"),
-        AlignStartHorizontal,
-        () => onAlign("top"),
-        none,
-      )}
-      {tool(
-        onImage ? t("Centre vertically on the image") : t("Align centres vertically"),
-        AlignCenterHorizontal,
-        () => onAlign("middle"),
-        none,
-      )}
-      {tool(
-        onImage ? t("Bottom edge of the image") : t("Align bottom edges"),
-        AlignEndHorizontal,
-        () => onAlign("bottom"),
-        none,
-      )}
-      <span className="mx-1 h-5 w-px bg-border" />
-      {tool(
-        t("Equal space horizontally"),
-        AlignHorizontalSpaceAround,
-        () => onDistribute("horizontal"),
-        none,
-      )}
-      {tool(
-        t("Equal space vertically"),
-        AlignVerticalSpaceAround,
-        () => onDistribute("vertical"),
-        none,
-      )}
-      <span className="mx-1 h-5 w-px bg-border" />
-      {tool(t("Group"), Group, onGroup, selected < 2 || (units.length === 1 && grouped))}
-      {tool(t("Ungroup"), Ungroup, onUngroup, !grouped)}
-      <span className="ml-auto pr-1 text-xs text-muted-foreground">
-        {none ? t("Nothing selected") : t("{{count}} selected", { count: selected })}
-      </span>
-    </div>
-  );
 }
 
 /**
@@ -406,12 +171,13 @@ export function ShareTab({ activity }: { activity: ActivityDetail }) {
     ids: ElementId[];
     box: Box | null;
   } | null>(null);
-  const [selection, setSelection] = useState<ElementId[]>([]);
+  const [selection, setSelection] = useState<ElementId[]>(["route"]);
   const shareRef = useRef<HTMLButtonElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState({ width: 0, height: 0 });
   const [layout, setLayout] = useState<Layout>({});
   const { bitmap, version } = useBitmaps();
+  const three = useColumns() === 3;
 
   const { data: points } = useSeries(activity.id);
   const route = useMemo(() => (points ? routeOf(points) : null), [points]);
@@ -477,14 +243,6 @@ export function ShareTab({ activity }: { activity: ActivityDetail }) {
   };
 
   const set = (patch: Partial<Scene>) => setScene((current) => ({ ...current, ...patch }));
-  const setRoute = (patch: Partial<Scene["route"]>) =>
-    setScene((current) => ({ ...current, route: { ...current.route, ...patch } }));
-  const setInfo = (patch: Partial<Scene["info"]>) =>
-    setScene((current) => ({ ...current, info: { ...current.info, ...patch } }));
-
-  const preset =
-    SIZE_PRESETS.find((p) => p.width === scene.width && p.height === scene.height)?.id ?? "custom";
-
   /** Pointer position in image pixels. */
   const at = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -628,336 +386,98 @@ export function ShareTab({ activity }: { activity: ActivityDetail }) {
     if (typeof path === "string") setImagePath(path);
   };
 
+  const isRide = activity.viewMode === "Cycling";
+  const image = (
+    <ImagePanel
+      scene={scene}
+      set={set}
+      hasRoute={route !== null}
+      isRide={isRide}
+      photos={photos}
+      photo={photo}
+      onPhoto={setImagePath}
+      onChoosePhoto={() => void chooseImage()}
+    />
+  );
+
   return (
-    <div className="flex h-full min-h-[32rem] gap-4">
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <ArrangeBar
+    <div
+      className={
+        three
+          ? "grid grid-cols-[300px_minmax(0,1fr)_300px] items-start gap-x-6"
+          : "grid grid-cols-[minmax(0,1fr)_300px] items-start gap-x-6"
+      }
+    >
+      {three && image}
+      <div
+        ref={stageRef}
+        className="sticky top-0 flex h-[min(640px,calc(100vh-13rem))] items-center justify-center overflow-hidden rounded-[18px] border bg-muted"
+      >
+        {/* Sized in script, so the overlay covers exactly the scaled-down image. Focusable,
+            for the arrow keys. */}
+        <div
+          tabIndex={0}
+          onKeyDown={onKeyDown}
+          className="relative shadow-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          style={{ width: display.width, height: display.height }}
+        >
+          <canvas
+            ref={canvasRef}
+            width={scene.width}
+            height={scene.height}
+            aria-label={t("Share image preview")}
+            // A checkerboard shows through where the image is transparent.
+            className="block size-full touch-none bg-[conic-gradient(#ccc_25%,#fff_0_50%,#ccc_0_75%,#fff_0)] bg-[length:16px_16px]"
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+          />
+          <Overlay scene={scene} layout={layout} selection={selected} />
+        </div>
+      </div>
+      <div className="grid gap-3.5">
+        {!three && image}
+        <SelectionPanel
+          scene={scene}
+          set={set}
+          shown={Object.keys(layout) as ElementId[]}
+          selected={selected}
           units={units}
-          selected={selected.length}
-          grouped={grouped}
+          isGrouped={grouped}
+          isRide={isRide}
           onAlign={(alignment) => arrange(align(units, layout, alignment, size))}
           onDistribute={(axis) => arrange(distribute(units, layout, axis, size))}
           onGroup={group}
           onUngroup={ungroup}
-        />
-        <div
-          ref={stageRef}
-          className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-lg border bg-muted/40"
-        >
-          {/* Sized in script, so the overlay covers exactly the scaled-down image. Focusable,
-              for the arrow keys. */}
-          <div
-            tabIndex={0}
-            onKeyDown={onKeyDown}
-            className="relative shadow-md outline-none"
-            style={{ width: display.width, height: display.height }}
-          >
-            <canvas
-              ref={canvasRef}
-              width={scene.width}
-              height={scene.height}
-              aria-label={t("Share image preview")}
-              // A checkerboard shows through where the image is transparent.
-              className="block size-full touch-none bg-[conic-gradient(#ccc_25%,#fff_0_50%,#ccc_0_75%,#fff_0)] bg-[length:16px_16px]"
-              onPointerDown={onPointerDown}
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={onPointerUp}
-            />
-            <Overlay scene={scene} layout={layout} selection={selected} />
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground">
-            {complete
-              ? t("Click to select, Shift-click to add more; drag to move, arrow keys to nudge.")
-              : t("Loading the map and photo…")}
-          </p>
-          <div className="flex gap-2">
-            <Button variant="outline" disabled={busy || !complete} onClick={() => void saveImage()}>
-              <Save />
-              {t("Save image…")}
-            </Button>
-            <Button ref={shareRef} disabled={busy || !complete} onClick={() => void share()}>
-              {busy ? <Loader2 className="animate-spin" /> : <Share />}
-              {t("Share…")}
-            </Button>
-          </div>
-        </div>
-      </div>
-
-      <div className="scrollbar-visible grid w-72 shrink-0 content-start gap-4 overflow-y-auto pr-1">
-        <Section title={t("Size")}>
-          <Select
-            value={preset}
-            onValueChange={(id) => {
-              const next = SIZE_PRESETS.find((p) => p.id === id);
-              if (next) set({ width: next.width, height: next.height });
-            }}
-          >
-            <SelectTrigger className="w-full" aria-label={t("Size")}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {SIZE_PRESETS.map((p) => (
-                <SelectItem key={p.id} value={p.id}>
-                  {t(p.label)}
-                </SelectItem>
-              ))}
-              <SelectItem value="custom">{t("Custom size")}</SelectItem>
-            </SelectContent>
-          </Select>
-          <div className="flex items-center gap-2 text-sm">
-            <SizeInput
-              label={t("Width (px)")}
-              value={scene.width}
-              onChange={(width) => set({ width })}
-            />
-            ×
-            <SizeInput
-              label={t("Height (px)")}
-              value={scene.height}
-              onChange={(height) => set({ height })}
-            />
-            px
-          </div>
-        </Section>
-
-        <Section title={t("Background")}>
-          <Select
-            value={scene.background}
-            onValueChange={(v) => set({ background: v as BackgroundKind })}
-          >
-            <SelectTrigger className="w-full" aria-label={t("Background")}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {BACKGROUNDS.map((b) => (
-                <SelectItem key={b.value} value={b.value} disabled={b.value === "map" && !route}>
-                  {t(b.label)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {scene.background === "color" && (
-            <ColorField
-              label={t("Colour")}
-              value={scene.color}
-              onChange={(color) => set({ color })}
-            />
-          )}
-          {scene.background === "gradient" && (
-            <>
-              <ColorField
-                label={t("From")}
-                value={scene.gradientFrom}
-                onChange={(gradientFrom) => set({ gradientFrom })}
-              />
-              <ColorField
-                label={t("To")}
-                value={scene.gradientTo}
-                onChange={(gradientTo) => set({ gradientTo })}
-              />
-              <Range
-                label={t("Direction")}
-                min={0}
-                max={360}
-                step={5}
-                value={scene.gradientAngle}
-                onChange={(gradientAngle) => set({ gradientAngle })}
-              />
-            </>
-          )}
-          {scene.background === "image" && (
-            <>
-              <div className="grid grid-cols-4 gap-1.5">
-                {photos.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    title={m.filePath}
-                    className={cn(
-                      "aspect-square overflow-hidden rounded-md border-2",
-                      photo === m.filePath ? "border-primary" : "border-transparent",
-                    )}
-                    onClick={() => setImagePath(m.filePath)}
-                  >
-                    <img
-                      src={convertFileSrc(m.filePath)}
-                      alt=""
-                      className="size-full object-cover"
-                    />
-                  </button>
-                ))}
-              </div>
-              <Button variant="outline" size="sm" onClick={() => void chooseImage()}>
-                <ImagePlus />
-                {t("Choose image…")}
-              </Button>
-              {!photo && (
-                <p className="text-xs text-muted-foreground">
-                  {t("This activity has no photos; choose an image.")}
-                </p>
-              )}
-            </>
-          )}
-          {scene.background === "map" && (
-            <div className="flex gap-2">
-              {[false, true].map((dark) => (
-                <Button
-                  key={String(dark)}
-                  size="sm"
-                  variant={scene.mapDark === dark ? "default" : "outline"}
-                  onClick={() => set({ mapDark: dark })}
-                >
-                  {dark ? t("Dark") : t("Light")}
-                </Button>
-              ))}
-            </div>
-          )}
-          {(scene.background === "image" || scene.background === "map") && (
-            <Range
-              label={t("Darken")}
-              min={0}
-              max={0.8}
-              step={0.05}
-              value={scene.dim}
-              onChange={(dim) => set({ dim })}
-            />
-          )}
-        </Section>
-
-        <Section title={t("Route")}>
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox
-              checked={scene.route.show && route !== null}
-              disabled={!route}
-              onCheckedChange={(checked) => setRoute({ show: checked === true })}
-            />
-            {route ? t("Show the route") : t("This activity has no GPS track.")}
-          </label>
-          {route && scene.route.show && (
-            <>
-              <ColorField
-                label={t("Colour")}
-                value={scene.route.color}
-                onChange={(color) => setRoute({ color })}
-              />
-              <Range
-                label={t("Size")}
-                min={0.2}
-                max={1.2}
-                step={0.05}
-                value={scene.route.size}
-                onChange={(size) => setRoute({ size })}
-              />
-              <Range
-                label={t("Line width")}
-                min={0.3}
-                max={3}
-                step={0.1}
-                value={scene.route.lineWidth}
-                onChange={(lineWidth) => setRoute({ lineWidth })}
-              />
-            </>
-          )}
-        </Section>
-
-        <Section title={t("Activity info")}>
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox
-              checked={scene.info.show}
-              onCheckedChange={(checked) => setInfo({ show: checked === true })}
-            />
-            {t("Show the facts")}
-          </label>
-          {scene.info.show && (
-            <>
-              <div className="grid grid-cols-2 gap-x-3 gap-y-2">
-                {STAT_KEYS.map((key) => (
-                  <label key={key} className="flex items-center gap-2 text-sm">
-                    <Checkbox
-                      checked={scene.info.fields.includes(key)}
-                      onCheckedChange={(checked) =>
-                        setInfo({
-                          // Kept in the fixed order, whatever order they're ticked in.
-                          fields: STAT_KEYS.filter((k) =>
-                            k === key ? checked === true : scene.info.fields.includes(k),
-                          ),
-                        })
-                      }
-                    />
-                    {key === "pace" && activity.viewMode === "Cycling"
-                      ? t("Average speed")
-                      : t(STAT_LABELS[key])}
-                  </label>
-                ))}
-              </div>
-              <ColorField
-                label={t("Text colour")}
-                value={scene.info.color}
-                onChange={(color) => setInfo({ color })}
-              />
-              <Range
-                label={t("Text size")}
-                min={0.4}
-                max={2}
-                step={0.05}
-                value={scene.info.size}
-                onChange={(size) => setInfo({ size })}
-              />
-            </>
-          )}
-        </Section>
-
-        <Section title={t("Grid")}>
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox
-              checked={scene.grid.show}
-              onCheckedChange={(checked) =>
-                set({ grid: { ...scene.grid, show: checked === true } })
-              }
-            />
-            {t("Show the grid and snap to it")}
-          </label>
-          {scene.grid.show && (
-            <>
-              <Select
-                value={String(scene.grid.divisions)}
-                onValueChange={(v) => set({ grid: { ...scene.grid, divisions: Number(v) } })}
-              >
-                <SelectTrigger className="w-full" aria-label={t("Grid size")}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {GRID_DIVISIONS.map((n) => (
-                    <SelectItem key={n} value={String(n)}>
-                      {t("{{count}} squares across", { count: n })}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">
-                {t("Hold Option (⌥) while dragging to place freely.")}
-              </p>
-            </>
-          )}
-        </Section>
-
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() =>
+          onReset={() =>
             setScene((current) => ({
               ...current,
               route: { ...current.route, x: DEFAULT_SCENE.route.x, y: DEFAULT_SCENE.route.y },
               info: { ...current.info, positions: DEFAULT_POSITIONS },
             }))
           }
-        >
-          <RotateCcw />
-          {t("Reset positions")}
-        </Button>
+        />
+        <div className="grid grid-cols-2 gap-2">
+          <Button size="xl" disabled={busy || !complete} onClick={() => void saveImage()}>
+            {t("Save image…")}
+          </Button>
+          <Button
+            ref={shareRef}
+            variant="outline"
+            size="xl"
+            disabled={busy || !complete}
+            onClick={() => void share()}
+          >
+            {busy && <Loader2 className="animate-spin" />}
+            {t("Share…")}
+          </Button>
+        </div>
+        {!complete && (
+          <p role="status" className="text-[13px] text-muted-foreground">
+            {t("Loading the map and photo…")}
+          </p>
+        )}
       </div>
     </div>
   );

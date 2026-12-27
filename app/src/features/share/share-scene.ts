@@ -5,11 +5,11 @@ import { formatDateTime, formatDuration, formatMinSec, formatNumber } from "@/li
 
 /** Output sizes in pixels, after the platforms' recommended upload sizes. */
 export const SIZE_PRESETS = [
-  { id: "instagram-square", label: tk("Instagram post (1:1)"), width: 1080, height: 1080 },
-  { id: "instagram-portrait", label: tk("Instagram portrait (4:5)"), width: 1080, height: 1350 },
-  { id: "story", label: tk("Instagram / Facebook story (9:16)"), width: 1080, height: 1920 },
-  { id: "x", label: tk("X post (16:9)"), width: 1600, height: 900 },
-  { id: "facebook", label: tk("Facebook post"), width: 1200, height: 630 },
+  { id: "instagram-square", label: tk("Post 1:1"), width: 1080, height: 1080 },
+  { id: "instagram-portrait", label: tk("Portrait 4:5"), width: 1080, height: 1350 },
+  { id: "story", label: tk("Story 9:16"), width: 1080, height: 1920 },
+  { id: "x", label: tk("X 16:9"), width: 1600, height: 900 },
+  { id: "facebook", label: tk("Facebook"), width: 1200, height: 630 },
 ] as const;
 
 export const MIN_SIZE = 200;
