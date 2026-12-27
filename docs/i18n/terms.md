@@ -2,7 +2,7 @@
 
 The words the apps use for the same thing, so that every screen of the [iPhone app](https://github.com/axelmichel/runningmate/tree/main/mobile)
 and of the desktop app says it alike. English and German come from the desktop app (`app/src/i18n/en.json` and
-`de.json`); French was added for the iPhone app. A new term goes here first, then into the texts.
+`de.json`); French was added for the iPhone app, and the desktop app has it in `fr.json`. A new term goes here first, then into the texts.
 
 ## How French is written
 
@@ -10,6 +10,7 @@ and of the desktop app says it alike. English and German come from the desktop a
 - A protected space (`U+00A0`) stands before `:`, `%`, `?`, `!` and within « ». The apostrophe is `’`.
 - 0 is singular: 0 activité, 1 activité, 2 activités. `intl` decides this, as it writes numbers and dates.
 - Heart rate is **FC** where the full words are too long: FC au repos, FC maximale.
+- Whole millions take `de`: 1000000 d’activités. The desktop app has a form of its own for them, `_many`.
 - Names stay as they are: RunningMate, Apple Health, Garmin Connect, Strava, VO2max, EPOC, GAP, Karvonen. The Apple app
   is **Santé**, and its paths in iOS are named as iOS names them.
 
@@ -46,7 +47,7 @@ and of the desktop app says it alike. English and German come from the desktop a
 | Map | Carte | Karte |
 | Steps | Pas | Schritte |
 | Calories | Calories | Kalorien |
-| Heart rate zones | Zones de fréquence cardiaque | Herzfrequenzzonen |
+| Heart rate zones | Zones de fréquence cardiaque, short Zones de FC | Herzfrequenzzonen |
 | Training effect | Effet d’entraînement | Trainingseffekt |
 | Aerobic | Aérobie | Aerob |
 | Anaerobic | Anaérobie | Anaerob |
@@ -104,6 +105,35 @@ and of the desktop app says it alike. English and German come from the desktop a
 | Sex | Sexe | Geschlecht |
 | Female | Féminin | Weiblich |
 | Male | Masculin | Männlich |
+
+## Only in the desktop app
+
+| English | French | German |
+|---|---|---|
+| Dashboard | Tableau de bord | Übersicht |
+| Health data | Données de santé | Gesundheitsdaten |
+| Heat map | Carte de chaleur | Heatmap |
+| Gallery | Galerie | Galerie |
+| Compare | Comparer | Vergleichen |
+| Connectors | Connexions | Verbindungen |
+| Folder sync | Dossier synchronisé | Ordner-Synchronisierung |
+| User settings | Réglages utilisateur | Benutzereinstellungen |
+| Activity panel | Panneau d’activité | Aktivitätsübersicht |
+| AI summary | Résumé par IA | KI-Zusammenfassung |
+| Splits | Intervalles | Abschnitte |
+| Stretch (of a track) | Portion | Abschnitt |
+| Pass (over a segment) | Passage | Durchgang |
+| Personal records | Records personnels | Persönliche Bestleistungen |
+| Climb, elevation (metres climbed) | Dénivelé | Höhenmeter |
+| Cadence | Cadence | Trittfrequenz |
+| Steps per minute (spm) | Pas par minute (pas/min) | Schritte pro Minute (spm) |
+| Power | Puissance | Leistung |
+| Gradient (of colours) | Dégradé | Verlauf |
+| Social share | Partager | Teilen |
+| Fix data | Corriger les données | Daten korrigieren |
+| KB, MB, GB | Ko, Mo, Go | KB, MB, GB |
+
+Where "Elevation" names the height above the sea, as in charts, French says **Altitude**.
 
 ## Only on the iPhone, or worded differently there
 
