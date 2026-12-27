@@ -82,11 +82,12 @@ before you pair again.
 - Your daily values go from the iPhone to the Mac, but only with your consent.
 
 ### Daily values
-RunningMate on the iPhone asks right after pairing whether it may send your daily values: steps per day and hour, sleep,
-resting heart rate, HRV, weight and VO2max. **Send daily values to the Mac** under **Connections** on the iPhone turns that on
+RunningMate on the iPhone asks right after pairing whether it may send your daily values: steps per day and hour, and which
+of them belong to training, sleep, resting heart rate, HRV, weight and VO2max. **Send daily values to the Mac** under **Connections** on the iPhone turns that on
 and off at any time; it is off until you say yes. The first time the last year is sent, or everything since the
 start of your oldest goal for steps if that is longer ago, and with every further sync the last seven days and whatever is
-missing or changed before them. The Mac uses them for your [goals for steps](goals.md).
+missing or changed before them. The Mac shows them on the page [Daily values](main-window.md#daily-values) and uses them for your [goals for
+steps](goals.md). After an update that adds something to them, such as the steps of your training, all days are sent once more.
 
 They stay in the `RunningData` folder on this computer. They aren't sent to any service, nor given to the AI model.
 

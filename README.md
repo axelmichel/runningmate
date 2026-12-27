@@ -40,6 +40,8 @@ The documentation can be found [here](https://axelmichel.github.io/runningmate).
 - **Fitness**: fitness, fatigue and form, a cardio-fitness (VO2max) estimate, heart rate and
   time in zones over a period.
 - A **heatmap** of all GPS tracks and a **gallery** of all photos and videos.
+- **Daily values** from the iPhone, if you allow that: steps, sleep, resting heart rate, HRV, weight and VO2max by day, week
+  and month, with your usual range and trends.
 - **Compare** up to ten activities in charts: key figures, pace and heart rate over distance, a
   virtual race, splits, training effect and zones, also limited to the passes of a segment.
 - **Social share**: an image of an activity for Instagram, stories, X or Facebook, with the route

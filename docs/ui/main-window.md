@@ -37,7 +37,7 @@ The button at the top (also ⌘B) collapses the sidebar to its icons and opens i
 The pages adapt to the width of the window:
 
 - With at least 1200 px beside the sidebar, pages have three columns, otherwise two. The third column then moves below
-  the first. The year always has two. The map of the heatmap and the photos of the gallery always take the whole width.
+  the first, or below the second in the month of the daily values. The year always has two. The map of the heatmap and the photos of the gallery always take the whole width.
 - In a window of at least 1200 px, the sidebar stands beside the page, collapsed or open as you left it. Until you choose,
   it is open where three columns fit beside it, which takes 1432 px.
 - In a narrower window it is collapsed. Opened, it lies over the page and closes again when you pick an entry, click beside
@@ -50,10 +50,56 @@ background. Open windows stay open. The editor for fixing a route or its values 
 saved is lost.
 
 ## Daily values
-The iPhone can send your steps, sleep, resting heart rate, HRV, weight and VO2max, see
-[Daily values](sync.md#daily-values). The page tells how many days are stored and as of when, or how to get them here;
-**Pair iPhone** opens the connection with the iPhone. The values themselves aren't shown there yet. Steps count towards
-[goals](goals.md).
+Your steps, sleep, resting heart rate, HRV, weight and VO2max as the iPhone sent them, see
+[Daily values](sync.md#daily-values). They can only be looked at here. The numbers are the same as in RunningMate on the
+iPhone, calculated by the same rules.
+
+![Daily values of a day, with made-up numbers](../images/screens/daily_values_01.png)
+
+The line below the title says how old they are. Without a sync the last ones stay, also once no iPhone is paired any more.
+The page opens on the last day the iPhone sent, and later days can't be chosen. As long as there are no values, it says how
+to get them; **Pair iPhone** opens the connection with the iPhone. The button at the top right opens the **Connections**.
+
+**Your usual range** is the middle 80 percent of the last 60 days before the day shown, or before the week shown. It needs
+at least 14 values; with fewer there is no range, and nothing is called usual. A day that isn't over counts in totals, but
+not in averages, the lowest value or a change.
+
+### Day
+- **Steps** of the day beside the usual ones; as long as the day isn't over, those usual until then. The chart shows when
+  you slept, the steps of each hour against the usual ones, and your activities. Steps while running or walking are part
+  of the total, but not of the **Everyday** bars.
+- **Measurements**: each value with its place in your usual range. One that wasn't measured on that day is the last one
+  before, with its date.
+- **Trend** of the value you click, or choose above it.
+
+### Week
+- The steps of each day, split into **Everyday** and **Training**, with a line for the usual day, and their average and
+  total. A day the iPhone hasn't told the split of yet has one grey bar.
+- **Measurements**: the average of each value, its days in the usual range, and the change to the week before.
+- **Trend**, as for the day.
+
+### Month
+![Daily values of a month, with made-up numbers](../images/screens/daily_values_02.png)
+
+Choose a value at the top. Each day is filled the higher, the higher its value; click a day to read it below the calendar.
+Below are the highest and lowest value and the change of the average to the month before. The change is left out if the
+iPhone hasn't sent that month completely. Beside it are the trend and what the value means.
+
+### Trend
+The line is the average over the 7 days up to each day (14 for weight and VO2max, which are measured less often), the dots
+are the single days. **1 month**, **3 months**, **6 months** and **1 year** end with the last day sent. Move the line
+with the mouse or the arrow keys to read another day. **Change** compares the end of the line with its beginning. The
+bars below are the kilometres you ran and walked in each week, if there are any. The usual range here is that of the time
+shown.
+
+### What a value means
+**Values explained** opens it beside the day or week, for the value of the trend or any other. In the month it is on the
+page, and the button scrolls to it. The texts are those of the iPhone app.
+
+### Goals below the values
+A goal for each day, week or month is shown with the period on the page, as it stands or as it ended; **Show all** leads
+to the [goals](goals.md). A steps goal of a past period says **As of** with the date instead of missed until the iPhone
+has sent all of its days.
 
 ## Activities
 **List** on the [start page](dashboard.md) shows all activities, or those of the sport chosen at the top right. Switching

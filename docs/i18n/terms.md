@@ -49,6 +49,18 @@ and of the desktop app says it alike. English and German come from the desktop a
 | Route | Parcours | Strecke |
 | Map | Carte | Karte |
 | Steps | Pas | Schritte |
+| Resting heart rate | FC au repos | Ruhepuls |
+| HRV | VFC | HRV |
+| Sleep | Sommeil | Schlaf |
+| Weight | Poids | Gewicht |
+| Everyday | Quotidien | Alltag |
+| usual | habituel | üblich |
+| Measurements | Mesures | Messwerte |
+| Usual range | Plage habituelle | Üblicher Bereich |
+| Highest | Maximum | Höchster |
+| Lowest | Minimum | Niedrigster |
+| Change (against an earlier time) | Évolution | Veränderung |
+| Values explained | Valeurs expliquées | Werte erklärt |
 | Calories | Calories | Kalorien |
 | Heart rate zones | Zones de fréquence cardiaque, short Zones de FC | Herzfrequenzzonen |
 | Training effect | Effet d’entraînement | Trainingseffekt |
@@ -134,6 +146,7 @@ and of the desktop app says it alike. English and German come from the desktop a
 | In motion (time without pauses) | En mouvement | In Bewegung |
 | Other sports | Autres sports | Andere Sportarten |
 | Open session | Ouvrir la séance | Einheit öffnen |
+| Last synced day | Dernier jour envoyé | Letzter gesendeter Tag |
 | Climb, elevation (metres climbed) | Dénivelé | Höhenmeter |
 | Cadence | Cadence | Trittfrequenz |
 | Steps per minute (spm) | Pas par minute (pas/min) | Schritte pro Minute (spm) |
@@ -154,17 +167,10 @@ Where "Elevation" names the height above the sea, as in charts, French says **Al
 | Curves | Courbes | Verlauf |
 | Speed | Vitesse | Geschwindigkeit |
 | Heart rate (short) | FC | Puls |
-| Resting heart rate | FC au repos | Ruhepuls |
 | Maximum heart rate | FC maximale | Maximalpuls |
-| HRV | VFC | HRV |
-| Sleep | Sommeil | Schlaf |
-| Weight | Poids | Gewicht |
 | Elevation | Altitude | Höhe |
 | Climb | Montée | Aufstieg |
-| Everyday | Quotidien | Alltag |
-| usual | habituel | üblich |
 | Average | Moyenne | Schnitt |
-| Measurements | Mesures | Messwerte |
 | Fitness trend | Tendance de la condition | Fitness-Trend |
 | Details (birthday, weight and so on) | Données | Angaben |
 | Own limits | Limites personnelles | Eigene Grenzen |

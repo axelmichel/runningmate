@@ -96,6 +96,9 @@ With a paired Mac both show the same: the iPhone takes the numbers of the activi
 once it was synced. Without one, or as long as the Mac hasn't counted yet, the iPhone counts its own activities. Steps always
 come from the iPhone; the Mac shows the state of the last sync if it gets your [daily values](sync.md#daily-values).
 
+The page [Daily values](main-window.md#goals-below-the-values) of the Mac shows the goals for a day, week or month below
+that period, too, also on the way.
+
 Goals are synced in both directions with every exchange, and a change on the iPhone right away if the Mac is within reach:
 the last change wins, and a goal deleted on one device is deleted on the other, even if it was changed there afterwards. A
 goal without a name of its own is named after what it asks for, in the language of the app that shows it. One you named keeps

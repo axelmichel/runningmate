@@ -373,12 +373,14 @@ screen of an activity lists what it passed, with a trophy for the first three pl
 
 ### Daily values on the Mac
 **Send daily values to the Mac** under **Connections** is off until you turn it on, and the app asks once after pairing
-([ADR-0016](../docs/adr/0016-daily-values-from-the-iphone.md)). Then steps in total and per hour, sleep, resting heart rate,
+([ADR-0016](../docs/adr/0016-daily-values-from-the-iphone.md)). Then steps in total and per hour, those in training per hour, sleep, resting heart rate,
 HRV, weight and VO2max go to the paired Mac at the end of each sync, with the numbers shown here.
 
 - The first time it is the last year, or all days since the start of the oldest goal for steps if that is earlier, so that
   the Mac counts the same. The newest days go first. After that it is the last seven days, those that are missing
   and those whose values changed, such as one that arrived late.
+- After the update that added the steps in training, all days go once more. Steps of an activity that arrives late
+  follow, too.
 - Turned off, nothing more is sent. A question offers to delete what the Mac has. If it is not within reach, that is done
   with the next sync, and the switch says so until then.
 - If RunningMate on the Mac is too old, the switch says so. They are sent once it is updated.
@@ -413,7 +415,10 @@ Local Network.
   which activities are new and which were deleted.
 - `lib/health/health_reader.dart`: what is read from Apple Health, and when it is read again.
 - `lib/health/daily.dart`: what is calculated from the daily values: what is usual, averages, everyday
-  and training steps, trends. `day_reader.dart` reads the course of a day.
+  and training steps, trends. `day_reader.dart` reads the course of a day. The desktop app calculates the same in
+  `app/src-tauri/src/analysis/daily.rs`; a change to a rule belongs there, too. `test/shared_examples_test.dart` checks both
+  against the made-up days in `app/src-tauri/tests/fixtures/daily_values`, and writes what is expected of them with
+  `flutter test --dart-define=write_examples=true test/shared_examples_test.dart`.
 - `lib/health/health_controller.dart`: what the screens show, and when the app reads.
 - `lib/health/values.dart`: pace, speed, elevation gain, heart rate range and the gaps of a route.
 - `lib/health/course.dart`: which curves an activity has and their points. `track.dart` and
