@@ -6,29 +6,67 @@ import '../theme/theme.dart';
 import '../widgets/app_sheet.dart';
 import 'settings_parts.dart';
 
-/// Asks before something is deleted: the question [title], and in [hint] what goes with it.
-class DeleteSheet extends StatelessWidget {
-  const DeleteSheet({super.key, required this.title, required this.hint});
-
-  final String title;
-  final String hint;
-
-  /// Whether the user is sure.
+/// Asks before something is deleted.
+abstract final class DeleteSheet {
+  /// Whether the user is sure. [keep] is the other answer, if it is not to cancel.
   static Future<bool> isSure(
     BuildContext context, {
     required String title,
     required String hint,
+    String? keep,
+  }) => QuestionSheet.ask(
+    context,
+    title: title,
+    hint: hint,
+    yes: Texts.of(context).delete,
+    no: keep ?? Texts.of(context).cancel,
+    deletes: true,
+  );
+}
+
+/// The question [title], in [hint] what goes with it, and the answers [yes] and [no].
+class QuestionSheet extends StatelessWidget {
+  const QuestionSheet({
+    super.key,
+    required this.title,
+    required this.hint,
+    required this.yes,
+    required this.no,
+    this.deletes = false,
+  });
+
+  final String title;
+  final String hint;
+  final String yes;
+  final String no;
+
+  /// Whether something is gone after [yes].
+  final bool deletes;
+
+  /// Whether the answer is [yes]; closing the sheet is [no].
+  static Future<bool> ask(
+    BuildContext context, {
+    required String title,
+    required String hint,
+    required String yes,
+    required String no,
+    bool deletes = false,
   }) async =>
       await showAppSheet<bool>(
         context,
-        barrierLabel: Texts.of(context).cancel,
-        builder: (_) => DeleteSheet(title: title, hint: hint),
+        barrierLabel: no,
+        builder: (_) => QuestionSheet(
+          title: title,
+          hint: hint,
+          yes: yes,
+          no: no,
+          deletes: deletes,
+        ),
       ) ??
       false;
 
   @override
   Widget build(BuildContext context) {
-    final texts = Texts.of(context);
     final theme = Theme.of(context);
     final colors = theme.extension<AppColors>()!;
     return SingleChildScrollView(
@@ -64,11 +102,13 @@ class DeleteSheet extends StatelessWidget {
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            style: largeButton.copyWith(
-              backgroundColor: WidgetStatePropertyAll(colors.newLabel),
-              foregroundColor: WidgetStatePropertyAll(colors.onNewLabel),
-            ),
-            child: Text(texts.delete),
+            style: deletes
+                ? largeButton.copyWith(
+                    backgroundColor: WidgetStatePropertyAll(colors.newLabel),
+                    foregroundColor: WidgetStatePropertyAll(colors.onNewLabel),
+                  )
+                : largeButton,
+            child: Text(yes),
           ),
           OutlinedButton(
             onPressed: () => Navigator.of(context).pop(),
@@ -77,7 +117,7 @@ class DeleteSheet extends StatelessWidget {
               foregroundColor: WidgetStatePropertyAll(colors.text),
               side: WidgetStatePropertyAll(BorderSide(color: colors.border)),
             ),
-            child: Text(texts.cancel),
+            child: Text(no),
           ),
         ],
       ),

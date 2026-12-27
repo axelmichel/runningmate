@@ -10,7 +10,6 @@ import '../profile/profile_controller.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../widgets/app_card.dart';
-import '../widgets/app_switch.dart';
 import '../widgets/line_icon.dart';
 import '../widgets/name_and_detail.dart';
 import 'about_section.dart';
@@ -203,7 +202,7 @@ class SettingsScreen extends StatelessWidget {
             ),
             Section(
               texts.matching,
-              child: _SwitchCard(
+              child: SwitchCard(
                 texts.fillFromHealth,
                 texts.fillFromHealthHint,
                 value: known.fillsFromHealth,
@@ -212,7 +211,7 @@ class SettingsScreen extends StatelessWidget {
             ),
             if (mac.isPaired) ...[
               _Ticking(
-                builder: (context) => _SwitchCard(
+                builder: (context) => SwitchCard(
                   texts.matchWithMac,
                   texts.matchState(
                     known.matching,
@@ -273,7 +272,7 @@ class SettingsScreen extends StatelessWidget {
               ),
             Section(
               texts.map,
-              child: _SwitchCard(
+              child: SwitchCard(
                 texts.loadMap,
                 texts.loadMapHint,
                 value: map.loads == true,
@@ -338,43 +337,6 @@ class _DetailRow extends StatelessWidget {
       onTap: onTap,
     );
   }
-}
-
-class _SwitchCard extends StatelessWidget {
-  const _SwitchCard(
-    this.name,
-    this.detail, {
-    required this.value,
-    required this.onChanged,
-  });
-
-  final String name;
-  final String detail;
-  final bool value;
-  final ValueChanged<bool>? onChanged;
-
-  @override
-  Widget build(BuildContext context) => MergeSemantics(
-    child: AppCard(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 68),
-        child: Row(
-          spacing: 12,
-          children: [
-            Expanded(
-              child: Padding(
-                // For a detail of several lines.
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: NameAndDetail(name, detail),
-              ),
-            ),
-            AppSwitch(value: value, onChanged: onChanged),
-          ],
-        ),
-      ),
-    ),
-  );
 }
 
 /// Builds again now and then, which keeps "… ago" true while the screen stays open.

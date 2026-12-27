@@ -10,6 +10,8 @@ import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
 import '../widgets/app_back_button.dart';
+import '../widgets/app_card.dart';
+import '../widgets/app_switch.dart';
 import '../widgets/line_icon.dart';
 import '../widgets/name_and_detail.dart';
 
@@ -259,6 +261,45 @@ class SettingsRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A card with a switch: its [name], and in [detail] what it does.
+class SwitchCard extends StatelessWidget {
+  const SwitchCard(
+    this.name,
+    this.detail, {
+    required this.value,
+    required this.onChanged,
+    super.key,
+  });
+
+  final String name;
+  final String detail;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 68),
+        child: Row(
+          spacing: 12,
+          children: [
+            Expanded(
+              child: Padding(
+                // For a detail of several lines.
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: NameAndDetail(name, detail),
+              ),
+            ),
+            AppSwitch(value: value, onChanged: onChanged),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// The zones side by side, each as wide as its range.
