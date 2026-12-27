@@ -6,22 +6,23 @@ import '../mac/mac_controller.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
+import '../training/adapted_plan.dart';
 import '../training/matching.dart';
 import '../training/paces.dart';
 import '../training/plan.dart';
 import '../training/training.dart';
 import '../widgets/app_card.dart';
 import '../widgets/line_icon.dart';
-import '../widgets/without_function.dart';
 import 'delete_sheet.dart';
 import 'empty_card.dart';
 import 'first_read_card.dart';
 import 'new_plan_screen.dart';
+import 'plan_sheets.dart';
+import 'session_screen.dart';
 import 'settings_parts.dart';
 import 'training_parts.dart';
 
-/// The training plans: one of them with its phases, how it stands and its weeks. Changing them is still
-/// without function.
+/// The training plans: one of them with its phases, how it stands and its weeks.
 class TrainingScreen extends StatefulWidget {
   const TrainingScreen(this.mac, {super.key, this.plan});
 
@@ -52,6 +53,24 @@ class _TrainingScreenState extends State<TrainingScreen> {
   Future<void> _create() async {
     final plan = await NewPlanScreen.open(context, widget.mac);
     if (plan != null && mounted) setState(() => _picked = plan);
+  }
+
+  Future<void> _rename(PlanProgress progress) async {
+    final before = Texts.of(context).planName(progress.plan);
+    final name = await RenameSheet.open(context, before);
+    if (name == null || !mounted) return;
+    await saying(context, widget.mac.training.rename(progress.plan, name));
+  }
+
+  Future<void> _adapt(PlanProgress progress) async {
+    final mac = widget.mac;
+    final done = Texts.of(context).planAdapted;
+    final messenger = ScaffoldMessenger.of(context);
+    final baseline = await AdaptSheet.open(context, mac.health, progress.state);
+    if (baseline == null || !mounted) return;
+    if (await saying(context, mac.training.adapt(progress.plan, baseline))) {
+      messenger.showSnackBar(SnackBar(content: Text(done)));
+    }
   }
 
   Future<void> _delete(PlanProgress progress) async {
@@ -111,9 +130,12 @@ class _TrainingScreenState extends State<TrainingScreen> {
             else ...[
               _PlanCard(shown),
               if (shown.state != PlanState.finished)
-                _WeekCard(shown, key: ValueKey(shown.plan.id)),
+                _WeekCard(mac, shown, key: ValueKey(shown.plan.id)),
               _ManageCard(
                 shown,
+                onAdapt: () => _adapt(shown),
+                onRename: () => _rename(shown),
+                onArchive: () => saying(context, training.archive(shown.plan)),
                 onRestore: () => saying(context, training.restore(shown.plan)),
               ),
               Center(
@@ -628,8 +650,9 @@ class _Pointer extends CustomPainter {
 
 /// The sessions of a week, with buttons to the others. Of a plan that has not begun only the first.
 class _WeekCard extends StatefulWidget {
-  const _WeekCard(this.progress, {super.key});
+  const _WeekCard(this.mac, this.progress, {super.key});
 
+  final MacController mac;
   final PlanProgress progress;
 
   @override
@@ -704,7 +727,12 @@ class _WeekCardState extends State<_WeekCard> {
             ),
           ),
           for (final (index, status) in week.sessions.indexed)
-            SessionRow(status, isFirst: index == 0, isBrief: !isActive),
+            SessionRow(
+              status,
+              isFirst: index == 0,
+              isBrief: !isActive,
+              onOpen: () => SessionScreen.open(context, widget.mac, status),
+            ),
           if (isActive)
             Container(
               constraints: const BoxConstraints(minHeight: 56),
@@ -720,12 +748,24 @@ class _WeekCardState extends State<_WeekCard> {
                 runAlignment: WrapAlignment.center,
                 spacing: 12,
                 children: [
-                  WithoutFunction(
-                    child: Text(
-                      texts.addSession,
-                      style: text.titleSmall!.copyWith(
-                        fontSize: 15,
-                        color: colors.primary,
+                  Semantics(
+                    button: true,
+                    child: InkWell(
+                      onTap: () => SessionScreen.add(
+                        context,
+                        widget.mac,
+                        progress,
+                        week.number,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 9),
+                        child: Text(
+                          texts.addSession,
+                          style: text.titleSmall!.copyWith(
+                            fontSize: 15,
+                            color: colors.primary,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -745,11 +785,20 @@ class _WeekCardState extends State<_WeekCard> {
   }
 }
 
-/// What can be done with a plan. Only taking an archived one back has its function yet.
+/// What can be done with a plan.
 class _ManageCard extends StatelessWidget {
-  const _ManageCard(this.progress, {required this.onRestore});
+  const _ManageCard(
+    this.progress, {
+    required this.onAdapt,
+    required this.onRename,
+    required this.onArchive,
+    required this.onRestore,
+  });
 
   final PlanProgress progress;
+  final VoidCallback onAdapt;
+  final VoidCallback onRename;
+  final VoidCallback onArchive;
   final VoidCallback onRestore;
 
   @override
@@ -757,12 +806,12 @@ class _ManageCard extends StatelessWidget {
     final texts = Texts.of(context);
     final PlanProgress(:plan, :state) = progress;
     final rows = [
-      if (state != PlanState.finished)
-        (texts.adaptPlan, texts.adaptPlanHint(state), null),
-      (texts.rename, texts.planName(plan), null),
+      if (canAdapt(progress))
+        (texts.adaptPlan, texts.adaptPlanHint(state), onAdapt),
+      (texts.rename, texts.planName(plan), onRename),
       plan.isArchived
           ? (texts.restore, texts.restorePlanHint, onRestore)
-          : (texts.archive, texts.archiveHint, null),
+          : (texts.archive, texts.archiveHint, onArchive),
     ];
     return AppCard(
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -770,22 +819,12 @@ class _ManageCard extends StatelessWidget {
         children: [
           for (final (index, (name, detail, onTap))
               in (state == PlanState.finished ? rows.reversed : rows).indexed)
-            if (onTap == null)
-              WithoutFunction(
-                child: SettingsRow(
-                  name,
-                  detail: detail,
-                  isFirst: index == 0,
-                  leadsOn: true,
-                ),
-              )
-            else
-              SettingsRow(
-                name,
-                detail: detail,
-                isFirst: index == 0,
-                onTap: onTap,
-              ),
+            SettingsRow(
+              name,
+              detail: detail,
+              isFirst: index == 0,
+              onTap: onTap,
+            ),
         ],
       ),
     );

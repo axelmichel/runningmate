@@ -35,6 +35,7 @@ import 'messages.dart';
 import 'no_activity.dart';
 import 'segment_screen.dart';
 import 'segments_card.dart';
+import 'session_screen.dart';
 import 'synced_with.dart';
 import 'training_card.dart';
 
@@ -276,6 +277,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
                     : TrainingCard(
                         _sessionsOn(_day),
                         zoneTwo: widget.mac.training.zoneTwo,
+                        onOpen: _openSession,
                       ),
               )
             else if (error == null)
@@ -285,6 +287,9 @@ class _ActivityScreenState extends State<ActivityScreen> {
       ),
     );
   }
+
+  void _openSession(SessionStatus session) =>
+      SessionScreen.open(context, widget.mac, session);
 
   void _openMap(Workout details) => Navigator.of(context).push(
     MaterialPageRoute<void>(
@@ -337,7 +342,11 @@ class _ActivityScreenState extends State<ActivityScreen> {
         ),
       if (widget.mac.training.sessionOf(activity.id, widget.health.now())
           case final session?)
-        TrainingCard([session], zoneTwo: widget.mac.training.zoneTwo),
+        TrainingCard(
+          [session],
+          zoneTwo: widget.mac.training.zoneTwo,
+          onOpen: _openSession,
+        ),
       if (details != null)
         details.hasRoute
             ? AppCard(

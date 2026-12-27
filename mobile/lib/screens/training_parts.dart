@@ -10,7 +10,6 @@ import '../training/matching.dart';
 import '../training/training.dart';
 import '../widgets/app_card.dart';
 import '../widgets/training_mark.dart';
-import '../widgets/without_function.dart';
 
 /// What a calendar shows of the [sessions] of a day.
 class DayMark {
@@ -77,12 +76,13 @@ class TrainingLegend extends StatelessWidget {
   }
 }
 
-/// A session with its sign, what it asks for and what was run. Opening it is still without function.
+/// A session with its sign, what it asks for and what was run.
 class SessionRow extends StatelessWidget {
   const SessionRow(
     this.status, {
     super.key,
     required this.isFirst,
+    required this.onOpen,
     this.isBrief = false,
   });
 
@@ -90,6 +90,8 @@ class SessionRow extends StatelessWidget {
 
   /// The first one has no line above it.
   final bool isFirst;
+
+  final VoidCallback onOpen;
 
   /// Only day and distance, of a plan that has not begun.
   final bool isBrief;
@@ -102,62 +104,68 @@ class SessionRow extends StatelessWidget {
     final session = status.session;
     final strong = text.titleSmall!.copyWith(fontSize: 15, height: 20 / 15);
     final muted = text.bodySmall!.copyWith(height: 18 / 13);
-    return WithoutFunction(
-      child: Container(
-        constraints: BoxConstraints(minHeight: isBrief ? 60 : 64),
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        decoration: BoxDecoration(
-          border: isFirst
-              ? null
-              : Border(top: BorderSide(color: colors.border)),
-        ),
-        child: Row(
-          spacing: 12,
-          children: [
-            TrainingMark(status.verdict),
-            // With large text the values move below the name.
-            Expanded(
-              child: Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          onTap: onOpen,
+          child: Container(
+            constraints: BoxConstraints(minHeight: isBrief ? 60 : 64),
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            decoration: BoxDecoration(
+              border: isFirst
+                  ? null
+                  : Border(top: BorderSide(color: colors.border)),
+            ),
+            child: Row(
+              spacing: 12,
+              children: [
+                TrainingMark(status.verdict),
+                // With large text the values move below the name.
+                Expanded(
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
                     children: [
-                      Text(texts.sessionKind(session.kind), style: strong),
-                      Text(
-                        [
-                          texts.shortDay(session.day),
-                          if (!isBrief)
-                            ?texts.sessionTask(session, status.plan),
-                        ].join(' · '),
-                        style: muted,
-                      ),
-                    ],
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        '${texts.plannedKilometers(session.kilometers)} km',
-                        style: strong,
-                      ),
-                      if (!isBrief)
-                        ExcludeSemantics(
-                          // The sign says it already.
-                          excluding: status.run == null,
-                          child: Text(
-                            texts.sessionResult(status),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(texts.sessionKind(session.kind), style: strong),
+                          Text(
+                            [
+                              texts.shortDay(session.day),
+                              if (!isBrief)
+                                ?texts.sessionTask(session, status.plan),
+                            ].join(' · '),
                             style: muted,
                           ),
-                        ),
+                        ],
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            '${texts.plannedKilometers(session.kilometers)} km',
+                            style: strong,
+                          ),
+                          if (!isBrief)
+                            ExcludeSemantics(
+                              // The sign says it already.
+                              excluding: status.run == null,
+                              child: Text(
+                                texts.sessionResult(status),
+                                style: muted,
+                              ),
+                            ),
+                        ],
+                      ),
                     ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -166,12 +174,20 @@ class SessionRow extends StatelessWidget {
 
 /// The sessions of a day or a week, with a link to their plan; nothing without any.
 class TrainingSection extends StatelessWidget {
-  const TrainingSection(this.sessions, {super.key, required this.onShowPlan});
+  const TrainingSection(
+    this.sessions, {
+    super.key,
+    required this.onShowPlan,
+    required this.onOpen,
+  });
 
   final List<SessionStatus> sessions;
 
   /// Called with the first session.
   final ValueChanged<SessionStatus> onShowPlan;
+
+  /// Called with the session to change.
+  final ValueChanged<SessionStatus> onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -211,7 +227,11 @@ class TrainingSection extends StatelessWidget {
           child: Column(
             children: [
               for (final (index, status) in sessions.indexed)
-                SessionRow(status, isFirst: index == 0),
+                SessionRow(
+                  status,
+                  isFirst: index == 0,
+                  onOpen: () => onOpen(status),
+                ),
             ],
           ),
         ),

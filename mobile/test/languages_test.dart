@@ -17,6 +17,7 @@ import 'package:runningmate_companion/profile/profile.dart';
 import 'package:runningmate_companion/profile/profile_store.dart';
 import 'package:runningmate_companion/profile/zones.dart';
 import 'package:runningmate_companion/texts.dart';
+import 'package:runningmate_companion/training/matching.dart';
 import 'package:runningmate_companion/training/plan.dart';
 import 'package:runningmate_companion/training/plan_draft.dart';
 import 'package:runningmate_companion/widgets/app_back_button.dart';
@@ -297,6 +298,33 @@ void main() {
     await at('training');
     await tap(tester, find.byTooltip(texts.nextWeek));
     await at('week of a plan');
+    await tap(tester, text(texts.sessionKind(SessionKind.tempo)));
+    await at('session');
+    await tap(tester, text(texts.kindInShort(SessionKind.intervals)));
+    await tap(tester, text(texts.date));
+    await at('day of a session');
+    await tap(tester, find.byTooltip(texts.closeUnchanged));
+    await tap(tester, text(texts.deleteSession));
+    await at('deleting a session');
+    await tap(tester, text(texts.cancel));
+    await back(tester);
+    await tap(tester, find.byTooltip(texts.previousWeek));
+    await tap(tester, text(texts.sessionKind(SessionKind.easy)));
+    await at('session with a run');
+    await back(tester);
+    await tap(tester, text(texts.addSession));
+    await at('new session');
+    await tap(tester, text(texts.kindInShort(SessionKind.intervals)));
+    await tester.enterText(find.byType(TextField).first, '201');
+    await tester.pumpAndSettle();
+    await at('new session that is too long');
+    await back(tester);
+    await tap(tester, text(texts.adaptPlan));
+    await at('adapting a plan');
+    await tap(tester, find.byTooltip(texts.closeUnchanged));
+    await tap(tester, text(texts.rename));
+    await at('renaming a plan');
+    await tap(tester, find.byTooltip(texts.closeUnchanged));
     await tap(tester, text(texts.deletePlan));
     await at('deleting a plan');
     await tap(tester, text(texts.cancel));
@@ -454,7 +482,14 @@ void main() {
       'Watch', //
       'Apple Watch', 'Geist · SIL Open Font License', 'VO2max', 'GAP',
       'Karvonen', 'Import', 'Version', 'Distance', 'Source', 'Pause',
-      'Segments', '2 segments', 'Base', '1 plan', 'Marathon',
+      'Segments',
+      '2 segments',
+      'Base',
+      '1 plan',
+      'Marathon',
+      'Date',
+      'Note',
+      'Structure',
     };
     final onlyValues = RegExp(
       r'^([\d\s.,:·/+−–()%]|km|kg|kcal|ml|ms|min|bpm|max|Max|Zone|h|m|k)*$',
@@ -474,6 +509,7 @@ void main() {
           'Form',
           'Name',
           'Training',
+          'Tempo',
           'HRV',
           'Start',
           'Status',

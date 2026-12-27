@@ -80,6 +80,7 @@ class StepperRow extends StatefulWidget {
     required this.value,
     required this.step,
     this.first,
+    this.least,
     this.most,
     this.isInCard = false,
     this.unit = '',
@@ -97,6 +98,9 @@ class StepperRow extends StatefulWidget {
 
   /// Where the button for more begins without a value, instead of a [step].
   final double? first;
+
+  /// Down there the button for less is off. Without it, it goes on to no value.
+  final double? least;
 
   /// Whether it stands in a card with others, and does not make its own.
   final bool isInCard;
@@ -178,7 +182,7 @@ class _StepperRowState extends State<StepperRow> {
     final texts = Texts.of(context);
     final theme = Theme.of(context);
     final colors = theme.extension<AppColors>()!;
-    final StepperRow(:name, :value, :most, :unit) = widget;
+    final StepperRow(:name, :value, :least, :most, :unit) = widget;
     Widget button(String sign, String label, double by, bool possible) =>
         IconButton(
           tooltip: label,
@@ -209,7 +213,12 @@ class _StepperRowState extends State<StepperRow> {
       spacing: 8,
       children: [
         Expanded(child: NameAndDetail(name, widget.detail)),
-        button('−', texts.lessOf(name), -widget.step, value != null),
+        button(
+          '−',
+          texts.lessOf(name),
+          -widget.step,
+          value != null && (least == null || value > least),
+        ),
         GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: _focus.requestFocus,

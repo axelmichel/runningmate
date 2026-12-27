@@ -28,6 +28,7 @@ import 'month_calendar.dart';
 import 'more_view.dart';
 import 'no_activity.dart';
 import 'route_preview.dart';
+import 'session_screen.dart';
 import 'tab_header.dart';
 import 'training_parts.dart';
 import 'training_screen.dart';
@@ -358,6 +359,8 @@ class _HomeScreenState extends State<HomeScreen> {
             sessions,
             onShowPlan: (session) =>
                 TrainingScreen.open(context, widget.mac, plan: session.plan.id),
+            onOpen: (session) =>
+                SessionScreen.open(context, widget.mac, session),
           ),
         );
 

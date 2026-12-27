@@ -3960,7 +3960,7 @@ class Texts {
   /// `24 sessions until Sun, January 24`.
   String sessionsUntil(int sessions, DateTime end) {
     final all = '${number(sessions)} ${sessionsUnit(sessions)}';
-    final day = _weekdayAndDate(end);
+    final day = weekdayAndDate(end);
     return _text('$all until $day', '$all jusqu’au $day', '$all bis $day');
   }
 
@@ -4179,7 +4179,7 @@ class Texts {
             '${first.state == PlanState.active ? _planStand(first) : planInShort(first)}';
 
   /// `Sun, January 24`.
-  String _weekdayAndDate(DateTime day) {
+  String weekdayAndDate(DateTime day) {
     final date = DateFormat.MMMMd(_locale).format(day);
     return _text(
       '${weekday(day)}, $date',
@@ -4195,7 +4195,7 @@ class Texts {
       final dates = _fromTo(_dayInYear(plan.start, now), _dayInYear(end, now));
       return '$dates · ${planWeeks(plan.weeks)}';
     }
-    final day = _weekdayAndDate(end);
+    final day = weekdayAndDate(end);
     final left = daysBetween(end, now);
     if (left == 0) return '$day · $today';
     final n = number(left);
@@ -4369,6 +4369,149 @@ class Texts {
       '$n Pläne',
     ));
   }
+
+  // Changing a session or a plan.
+
+  String get newSession =>
+      _text('New session', 'Nouvelle séance', 'Neue Einheit');
+  String get kindOfSession => _text('Kind', 'Type', 'Art');
+
+  /// `Easy`, where it is clear that it is a run.
+  String kindInShort(SessionKind kind) => switch (kind) {
+    SessionKind.easy => easyPace,
+    SessionKind.recovery => _text('Recovery', 'Récupération', 'Regeneration'),
+    SessionKind.long => _text('Long', 'Longue', 'Lang'),
+    SessionKind.tempo => _text('Tempo', 'Seuil', 'Tempolauf'),
+    SessionKind.intervals || SessionKind.race => sessionKind(kind),
+  };
+  String get task => _text('Task', 'Consigne', 'Aufgabe');
+  String get date => _text('Date', 'Date', 'Datum');
+
+  /// The faster end of a pace.
+  String get paceFrom => _text('Pace from', 'Allure de', 'Tempo von');
+  String get paceTo => _text('Pace to', 'Allure à', 'Tempo bis');
+
+  /// Of a value that has to be entered.
+  String get stillMissing =>
+      _text('Still missing', 'Manque encore', 'Fehlt noch');
+  String atMostKilometers(double most) {
+    final km = '${number(most)} km';
+    return _text('At most $km', '$km au plus', 'Höchstens $km');
+  }
+
+  /// The fast parts of a session.
+  String get structure => _text('Structure', 'Structure', 'Aufbau');
+  String get repetitions =>
+      _text('Repetitions', 'Répétitions', 'Wiederholungen');
+  String get timeEach => _text('Time each', 'Durée chacune', 'Dauer je');
+  String get distanceEach =>
+      _text('Distance each', 'Distance chacune', 'Distanz je');
+  String get rest => _text('Rest', 'Pause', 'Pause');
+  String get note => _text('Note', 'Note', 'Notiz');
+  String get noteHint => _text(
+    'For example: a lap in the park',
+    'Par exemple\u00a0: un tour au parc',
+    'Zum Beispiel: Runde im Park',
+  );
+  String get skipSession => _text('Skip', 'Sauter', 'Auslassen');
+  String get notSkipped =>
+      _text('Not skipped', 'Ne pas sauter', 'Nicht ausgelassen');
+  String get deleteSession =>
+      _text('Delete session', 'Supprimer la séance', 'Einheit löschen');
+  String get deleteSessionQuestion => _text(
+    'Delete session?',
+    'Supprimer la séance\u00a0?',
+    'Einheit löschen?',
+  );
+
+  /// As [deletePlanHint].
+  String deleteSessionHint({required bool isShared}) => isShared
+      ? _text(
+          'It disappears from the plan, on the Mac, too. Your runs stay.',
+          'Elle disparaît du plan, sur le Mac aussi. Tes courses restent.',
+          'Sie verschwindet aus dem Plan, auch auf dem Mac. Deine Läufe bleiben.',
+        )
+      : _text(
+          'It disappears from the plan. Your runs stay.',
+          'Elle disparaît du plan. Tes courses restent.',
+          'Sie verschwindet aus dem Plan. Deine Läufe bleiben.',
+        );
+
+  /// The run that did a session.
+  String get sessionRun => _text('Run', 'Course', 'Lauf');
+  String get matchAutomatically => _text(
+    'Match automatically',
+    'Associer automatiquement',
+    'Automatisch zuordnen',
+  );
+
+  /// `Run of Dec 24, 8.42 km`.
+  String runOf(DateTime day, double kilometers) {
+    final run = '${dayAndMonth(day)}, ${number(kilometers, decimals: 2)} km';
+    return _text('Run of $run', 'Course du $run', 'Lauf vom $run');
+  }
+
+  String get noMatchingRun => _text(
+    'No matching run',
+    'Aucune course correspondante',
+    'Kein passender Lauf',
+  );
+
+  /// `Mon, Dec 21 · 6.05 km`.
+  String runOnDay(DateTime day, double kilometers) =>
+      '${shortDay(day)} · ${number(kilometers, decimals: 2)} km';
+
+  /// Of a run that did the session of another [day].
+  String belongsTo(DateTime day) {
+    final other = shortDay(day);
+    return _text(
+      'Already belongs to $other',
+      'Déjà pour la séance du $other',
+      'Gehört schon zu $other',
+    );
+  }
+
+  String get noRunForSession => _text(
+    'No run for this session',
+    'Aucune course pour cette séance',
+    'Kein Lauf für diese Einheit',
+  );
+  String noRunHint({required bool isOver}) => isOver
+      ? _text(
+          'Then counts as missed',
+          'Compte alors comme manquée',
+          'Zählt dann als verpasst',
+        )
+      : _text(
+          'Counts as missed after its day',
+          'Compte comme manquée après ce jour',
+          'Zählt nach diesem Tag als verpasst',
+        );
+
+  String get renamePlan =>
+      _text('Rename plan', 'Renommer le plan', 'Plan umbenennen');
+  String get adaptPlanQuestion =>
+      _text('Adapt plan?', 'Adapter le plan\u00a0?', 'Plan anpassen?');
+  String adaptPlanText(PlanState state) {
+    final what = state == PlanState.planned
+        ? _text(
+            'The sessions are planned again from your recent runs.',
+            'Les séances sont recalculées à partir de tes dernières courses.',
+            'Die Einheiten werden aus deinen letzten Läufen neu geplant.',
+          )
+        : _text(
+            'The sessions from today on are planned again from your recent runs.',
+            'Les séances à partir d’aujourd’hui sont recalculées à partir de tes dernières courses.',
+            'Die Einheiten ab heute werden aus deinen letzten Läufen neu geplant.',
+          );
+    return '$what ${_text('Those you changed, skipped or matched with a run yourself stay.', 'Celles que tu as modifiées, sautées ou associées toi-même à une course restent.', 'Die du geändert, ausgelassen oder selbst einem Lauf zugeordnet hast, bleiben.')}';
+  }
+
+  String get planAdapted => _text(
+    'Plan adapted to your recent runs',
+    'Plan adapté à tes dernières courses',
+    'Plan an deine letzten Läufe angepasst',
+  );
 }
 
 class _TextsDelegate extends LocalizationsDelegate<Texts> {

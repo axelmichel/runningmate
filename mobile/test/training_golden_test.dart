@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/main.dart';
+import 'package:runningmate_companion/widgets/app_back_button.dart';
 import 'package:runningmate_companion/widgets/app_switch.dart';
 
 import 'fake_health.dart';
@@ -105,6 +106,54 @@ void main() {
       await expectScreen('22-training-next-week');
       await tap(tester, 'Plan löschen');
       await expectScreen('22b-training-delete');
+    });
+
+    testWidgets('screen 25 in ${brightness.name}', (tester) async {
+      await open(
+        tester,
+        height: 1033,
+        plans: (mac) => addTenKilometers(onMac(mac)),
+      );
+      await openTraining(tester);
+      await tester.tap(find.byTooltip('Nächste Woche'));
+      await tester.pumpAndSettle();
+      await tap(tester, 'Tempolauf');
+      // As in the draft: 9 km with three parts.
+      for (final button in [
+        'Distanz erhöhen',
+        'Distanz erhöhen',
+        'Wiederholungen erhöhen',
+      ]) {
+        await tester.tap(find.byTooltip(button));
+        await tester.pumpAndSettle();
+      }
+      await expectScreen('25-session');
+      await tap(tester, 'Einheit löschen');
+      await expectScreen('25-session-delete');
+    });
+
+    testWidgets('screen 26 in ${brightness.name}', (tester) async {
+      await open(
+        tester,
+        height: 1266,
+        plans: (mac) => addTenKilometers(onMac(mac)),
+      );
+      await openTraining(tester);
+      await tester.tap(find.textContaining('Do, 24. Dez.'));
+      await tester.pumpAndSettle();
+      await expectScreen('26-session-with-run');
+      await tester.tap(find.byType(AppBackButton));
+      await tester.pumpAndSettle();
+      await tap(tester, 'Einheit hinzufügen');
+      await expectScreen('session-new');
+      await tester.tap(find.byType(AppBackButton));
+      await tester.pumpAndSettle();
+      await tap(tester, 'Plan anpassen');
+      await expectScreen('plan-adapt');
+      await tester.tapAt(const Offset(195, 60));
+      await tester.pumpAndSettle();
+      await tap(tester, 'Umbenennen');
+      await expectScreen('plan-rename');
     });
 
     testWidgets('screen 23 in ${brightness.name}', (tester) async {
