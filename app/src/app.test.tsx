@@ -3,6 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DailyValuesInfo } from "@/bindings/DailyValuesInfo";
 import type { IphoneStatus } from "@/bindings/IphoneStatus";
+import type { useOpenCompare } from "@/features/compare/compare-context";
+import type { ActivitySlot } from "@/features/detail/activity-slot";
+import { GuardContext } from "@/features/detail/use-unsaved-guard";
+import i18n, { setLanguage } from "@/i18n";
 import { close, element, elements, openWindow, show } from "@/test/app-window";
 
 vi.mock("react", async (original) => ({
@@ -12,21 +16,41 @@ vi.mock("react", async (original) => ({
 vi.mock("react/jsx-dev-runtime", async (original) =>
   (await import("@/test/app-window")).record(await original()),
 );
-const backend = vi.hoisted(() => ({ listeners: {} as Record<string, (event: object) => void> }));
+const backend = vi.hoisted(() => ({
+  listeners: {} as Record<string, (event: object) => void>,
+  settings: { layout: "light", language: "en" },
+  setTheme: vi.fn(),
+}));
 vi.mock("@tauri-apps/api/event", () => ({
   listen: async (name: string, callback: (event: object) => void) => {
     backend.listeners[name] = callback;
     return () => {};
   },
 }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke: () => new Promise(() => {}) }));
-vi.mock("@/hooks/use-theme", () => ({ useTheme: () => ({ setTheme: () => {} }) }));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: (command: string) =>
+    command === "get_settings" ? Promise.resolve(backend.settings) : new Promise(() => {}),
+}));
+vi.mock("@/hooks/use-theme", () => ({ useTheme: () => ({ setTheme: backend.setTheme }) }));
+
+/** What the pages get to show an activity over them. */
+const over = vi.hoisted(
+  () => ({}) as { props: object; slot: ActivitySlot; compare: ReturnType<typeof useOpenCompare> },
+);
 
 // The pages only tell which one is shown, and in how many columns.
 const page = vi.hoisted(() => (name: string) => async () => {
   const { useColumns } = await import("@/hooks/use-frame");
   const { createElement } = await import("react");
-  const Page = () => createElement("main", null, `${name}, ${useColumns()} columns`);
+  const { ActivitySlotContext } = await import("@/features/detail/activity-slot");
+  const { OpenCompareContext } = await import("@/features/compare/compare-context");
+  const { useContext } = await import("react");
+  const Page = (props: object) => {
+    over.props = props;
+    over.slot = useContext(ActivitySlotContext);
+    over.compare = useContext(OpenCompareContext);
+    return createElement("main", null, `${name}, ${useColumns()} columns`);
+  };
   return { [`${name}Page`]: Page };
 });
 vi.mock("@/features/calendar/calendar-page", page("Calendar"));
@@ -55,6 +79,15 @@ const { DailyValuesPage } = await import("@/features/daily-values/daily-values-p
 const { SystemSettingsDialog } = await import("@/features/settings/system-settings-dialog");
 const { UserSettingsDialog } = await import("@/features/settings/user-settings-dialog");
 
+let queries: QueryClient;
+/** What unsaved changes hold back, while there are any. */
+let held: (() => void)[] | null = null;
+const guard = {
+  register: () => {},
+  guard: (action: () => void) => void (held ? held.push(action) : action()),
+  asking: false,
+};
+
 const paired = (lastSync: number | null): IphoneStatus => ({
   on: true,
   paired: { name: "iPhone", pairedAt: 1, lastSync },
@@ -74,10 +107,13 @@ function start(
   client.setQueryData(["iphone"], status);
   client.setQueryData(["dailyValues"], dailyValues);
   client.setQueryData(["appInfo"], { dataDir: "/data" });
+  queries = client;
   show(
     <QueryClientProvider client={client}>
       <TooltipProvider>
-        <App />
+        <GuardContext value={guard}>
+          <App />
+        </GuardContext>
       </TooltipProvider>
     </QueryClientProvider>,
   );
@@ -125,6 +161,7 @@ let press: ReturnType<typeof openWindow>["press"];
 const isOpen = (dialog: unknown) => element((e) => e.type === dialog).props.open;
 
 beforeEach(() => {
+  held = null;
   press = start(1440).press;
 });
 
@@ -211,6 +248,111 @@ describe("every page", () => {
     menu("calendar");
     // Its entry leads back from the list to the year shown before.
     expect(calendar()).toMatchObject({ ...kept, isList: false });
+  });
+});
+
+describe("an activity over the page", () => {
+  const closeIt = vi.fn();
+  const openOne = () => {
+    closeIt.mockClear();
+    over.slot.onOpened(closeIt);
+  };
+  const ways: [string, () => unknown][] = [
+    ["the entry of the page itself", () => click(entry("Activities"))],
+    ["another entry", () => click(entry("Goals"))],
+    ["the search", () => menu("search")],
+    ["the comparison", () => over.compare!({ items: [], segment: null })],
+  ];
+
+  it.each(ways)("is closed by %s", (_, go) => {
+    openOne();
+    go();
+    expect(closeIt).toHaveBeenCalledOnce();
+  });
+
+  it.each(ways)("is left by %s only after asking about unsaved changes", (_, go) => {
+    openOne();
+    held = [];
+    go();
+    show();
+    expect(closeIt).not.toHaveBeenCalled();
+    expect(shown()[0]).toBe("Calendar");
+    expect(calendar().isList).toBe(false);
+    held[0]();
+    expect(closeIt).toHaveBeenCalledOnce();
+  });
+
+  it("stays below the settings and other windows", () => {
+    openOne();
+    held = [];
+    for (const id of ["settings", "user", "about", "sync"]) menu(id);
+    expect(isOpen(SystemSettingsDialog)).toBe(true);
+    expect(closeIt).not.toHaveBeenCalled();
+    expect(held).toEqual([]);
+  });
+
+  it("takes what is to be compared along", () => {
+    const selection = { items: [{ id: 7, slot: 0 }], segment: null };
+    over.compare!(selection);
+    show();
+    expect(over.props).toMatchObject({ selection });
+  });
+
+  it("has its place beside the page", () => {
+    const place = {} as HTMLElement;
+    const { ref } = element((e) => e.type === "div" && typeof e.props.ref === "function").props;
+    (ref as (element: HTMLElement) => void)(place);
+    show();
+    expect(over.slot.element).toBe(place);
+  });
+
+  it("has nothing to do with what is edited under the connections", () => {
+    const { children } = element((e) => e.type === GuardContext && e.props.value === null).props;
+    expect((children as { type: unknown }).type).toBe(ConnectorsDialog);
+  });
+
+  it("isn't closed once it is gone", () => {
+    openOne();
+    over.slot.onOpened(null);
+    click(entry("Goals"));
+    expect(closeIt).not.toHaveBeenCalled();
+  });
+
+  it("hides the page below it, whose maps would show through", () => {
+    expect(show()).toContain("group-has-data-[slot=activity-page]/inset:invisible");
+  });
+});
+
+describe("what the backend tells", () => {
+  const known = (key: unknown[]) => {
+    queries.setQueryData(key, []);
+    return () => queries.getQueryState(key)?.isInvalidated;
+  };
+
+  it("loads again what was fetched, found or fixed in the background", () => {
+    const others = [known(["weather", 2]), known(["aiSummary", 2]), known(["series", 2])];
+    const fetched = [known(["weather", 1]), known(["aiSummary", 1])];
+    backend.listeners["activity://updated"]({ payload: 1 });
+    expect(fetched.map((isStale) => isStale())).toEqual([true, true]);
+    const track = known(["series", 1]);
+    backend.listeners["track://changed"]({ payload: 1 });
+    expect(track()).toBe(true);
+    const passes = known(["segmentEfforts", 1]);
+    backend.listeners["segments://updated"]({ payload: 1 });
+    expect(passes()).toBe(true);
+    expect(others.map((isStale) => isStale())).toEqual([false, false, false]);
+  });
+
+  it("goes by settings changed in another window", async () => {
+    const settings = known(["settings"]);
+    await vi.waitFor(() => expect(backend.setTheme).toHaveBeenLastCalledWith("light"));
+    backend.settings = { layout: "dark", language: "de" };
+    backend.listeners["settings://changed"]({});
+    expect(settings()).toBe(true);
+    await vi.waitFor(() => expect(backend.setTheme).toHaveBeenLastCalledWith("dark"));
+    await vi.waitFor(() => expect(i18n.language).toBe("de"));
+    setLanguage("en");
+    backend.settings = { layout: "light", language: "en" };
   });
 });
 

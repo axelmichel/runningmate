@@ -23,8 +23,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { atTime, clock, dayTitle } from "@/features/calendar/period-texts";
 import { localDay } from "@/features/dashboard/dashboard";
-import { RouteMap } from "@/features/dashboard/route-map";
+import { RouteMap, type Pass } from "@/features/dashboard/route-map";
 import { useToday } from "@/features/dashboard/use-today";
+import { clickActivity } from "@/features/detail/open-activity";
 import { useSeries } from "@/features/detail/use-series";
 import { useGoalHits } from "@/features/goals/use-goals";
 import { trophyCount } from "@/features/segments/segment-math";
@@ -50,7 +51,7 @@ function Metric({ label, value, title }: { label: string; value: string; title?:
 }
 
 /** A value with its name, below others. */
-function Line({ label, value }: { label: string; value: string }) {
+export function Line({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex min-h-[39px] items-center justify-between gap-3 text-sm">
       <span className="text-muted-foreground">{label}</span>
@@ -59,7 +60,7 @@ function Line({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Titled({ title, children }: { title: string; children: ReactNode }) {
+export function Titled({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Card className="gap-1.5 rounded-[18px] px-4 pt-3.5 pb-2">
       <h3 className="text-[17px] leading-6 font-semibold">{title}</h3>
@@ -84,10 +85,27 @@ function TrackImage({ dataDir, fileId }: { dataDir: string; fileId: string }) {
   );
 }
 
-/** The route on a map; without the archived file the Python image. */
-function Route({ activity, dataDir }: { activity: ActivityDetail; dataDir?: string }) {
+/**
+ * The route on a map, with a button that saves it as an image; without the archived file the
+ * Python image.
+ */
+export function RouteCard({
+  activity,
+  dataDir,
+  height = 150,
+  passes,
+  children,
+}: {
+  activity: ActivityDetail;
+  dataDir?: string;
+  height?: number;
+  /** Passes over segments, numbered on the map. */
+  passes?: Pass[];
+  /** Over the map. */
+  children?: ReactNode;
+}) {
   const { data: points, isPending } = useSeries(activity.id);
-  if (isPending) return <Skeleton className="h-[150px] w-full rounded-none" />;
+  if (isPending) return <Skeleton className="w-full rounded-none" style={{ height }} />;
   if (!points || points.length < 2) {
     return dataDir && activity.fileId ? (
       <TrackImage dataDir={dataDir} fileId={activity.fileId} />
@@ -110,8 +128,8 @@ function Route({ activity, dataDir }: { activity: ActivityDetail; dataDir?: stri
     }
   };
   return (
-    <div className="group relative h-[150px] bg-muted">
-      <RouteMap points={points} />
+    <div className="group relative bg-muted" style={{ height }}>
+      <RouteMap points={points} passes={passes} />
       {/* White on transparent, for sharing or laying over photos (Python's _track.png). */}
       <Button
         variant="secondary"
@@ -123,6 +141,7 @@ function Route({ activity, dataDir }: { activity: ActivityDetail; dataDir?: stri
       >
         <Download />
       </Button>
+      {children}
     </div>
   );
 }
@@ -170,7 +189,7 @@ function Overview({
           )}
         </div>
       </div>
-      {shown("map") && <Route activity={activity} dataDir={dataDir} />}
+      {shown("map") && <RouteCard activity={activity} dataDir={dataDir} />}
       <div className="grid grid-cols-3 gap-x-3 gap-y-2 px-4 py-3.5">
         <Metric label={t("Distance")} value={`${formatNumber(activity.distance, 2)} km`} />
         <Metric
@@ -205,11 +224,9 @@ function Overview({
   );
 }
 
-/** The goals the activity reached, the session it did and its places on segments. */
-function Achievements({ activityId }: { activityId: number }) {
+/** The goals the activity reached and the session it did. */
+export function GoalsAndSession({ activityId }: { activityId: number }) {
   const { data: hits = [] } = useGoalHits(activityId);
-  const { data: efforts = [] } = useSegmentEfforts(activityId);
-  const trophies = trophyCount(efforts);
   return (
     <>
       {hits.map((hit) => (
@@ -224,6 +241,17 @@ function Achievements({ activityId }: { activityId: number }) {
         </Card>
       ))}
       <SessionCard key={activityId} activityId={activityId} />
+    </>
+  );
+}
+
+/** Beside those its places on segments, in short. */
+function Achievements({ activityId }: { activityId: number }) {
+  const { data: efforts = [] } = useSegmentEfforts(activityId);
+  const trophies = trophyCount(efforts);
+  return (
+    <>
+      <GoalsAndSession activityId={activityId} />
       {trophies > 0 && (
         <Card className="flex-row items-center gap-3 rounded-[16px] px-4 py-3.5">
           <Trophy className="size-5 shrink-0 text-[#b8890a] dark:text-[#f0c53a]" />
@@ -279,8 +307,7 @@ function Excerpt({ icon: Icon, label, text }: { icon: LucideIcon; label: string;
 }
 
 /**
- * Photos, comment and AI summary at a glance, for the panel beside the list; opens the detail window, where
- * they are in full (so the detail window's own panel leaves this out).
+ * Photos, comment and AI summary at a glance; opens the activity, where they are in full.
  */
 function NotesCard({
   activity,
@@ -307,7 +334,7 @@ function NotesCard({
         type="button"
         title={t("Open details")}
         className="rounded-[inherit] py-3.5 text-left transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-        onClick={() => onOpenDetails(activity.id)}
+        onClick={() => clickActivity(activity.id, onOpenDetails)}
       >
         <CardContent className="grid gap-2.5">
           {photos > 0 && (
@@ -324,7 +351,7 @@ function NotesCard({
   );
 }
 
-function WeatherCard({ activityId }: { activityId: number }) {
+export function WeatherCard({ activityId }: { activityId: number }) {
   const { data: weather } = useQuery({
     queryKey: ["weather", activityId],
     queryFn: () => api.getWeather(activityId),
@@ -356,7 +383,7 @@ function WeatherCard({ activityId }: { activityId: number }) {
   );
 }
 
-function BestPerformances({ activityId }: { activityId: number }) {
+export function BestPerformances({ activityId }: { activityId: number }) {
   const { data: performances } = useQuery({
     queryKey: ["bestPerformances", activityId],
     queryFn: () => api.activityBestPerformances(activityId),
@@ -375,7 +402,7 @@ function BestPerformances({ activityId }: { activityId: number }) {
   );
 }
 
-/** The figures of an activity: beside the list, and in its detail window. */
+/** The figures of an activity, beside the list. */
 export function ActivityPanel({
   activityId,
   dataDir,
@@ -383,10 +410,14 @@ export function ActivityPanel({
 }: {
   activityId?: number;
   dataDir?: string;
-  /** Shows a button that opens the detail window. */
+  /** Shows a button that opens the activity. */
   onOpenDetails?: (id: number) => void;
 }) {
-  const { data: activity, isPending } = useQuery({
+  const {
+    data: activity,
+    isPending,
+    isError,
+  } = useQuery({
     queryKey: ["activity", activityId],
     queryFn: () => api.getActivity(activityId!),
     enabled: activityId != null,
@@ -395,6 +426,12 @@ export function ActivityPanel({
 
   if (activityId == null) {
     return <p className="p-2 text-sm text-muted-foreground">{t("No activity yet.")}</p>;
+  }
+  // Deleted meanwhile, such as in a window of its own.
+  if (isError) {
+    return (
+      <p className="p-2 text-sm text-muted-foreground">{t("This activity no longer exists.")}</p>
+    );
   }
   if (isPending || !activity) {
     return <Skeleton className="h-80 w-full" />;
@@ -407,7 +444,7 @@ export function ActivityPanel({
       {onOpenDetails && (
         <Button
           className="h-11 rounded-[13px] text-[15px] font-semibold"
-          onClick={() => onOpenDetails(activity.id)}
+          onClick={() => clickActivity(activity.id, onOpenDetails)}
         >
           <Maximize2 />
           {t("Open activity")}

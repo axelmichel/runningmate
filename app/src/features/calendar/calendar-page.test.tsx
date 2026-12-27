@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ActivityFilter } from "@/bindings/ActivityFilter";
 import type { ActivityQuery } from "@/bindings/ActivityQuery";
@@ -8,6 +8,7 @@ import type { GoalProgress } from "@/bindings/GoalProgress";
 import type { PlanSession } from "@/bindings/PlanSession";
 import type { Verdict } from "@/bindings/Verdict";
 import type { ViewMode } from "@/bindings/ViewMode";
+import { DOUBLE_CLICK } from "@/features/detail/open-activity";
 import { close, element, elements, openWindow, show } from "@/test/app-window";
 
 import type { Shown } from "./period";
@@ -41,6 +42,7 @@ vi.mock("@tanstack/react-query", () => ({
     const key = JSON.stringify(query.queryKey);
     if (query.enabled !== false) backend.loaded.set(key, query.queryFn());
     const data = backend.loaded.get(key);
+    if (data instanceof Error) return { isError: true, isPending: false };
     return { data, isPending: data === undefined };
   },
 }));
@@ -50,9 +52,9 @@ vi.mock("@/hooks/use-in-view", () => ({ useInView: () => [null, true] }));
 vi.mock("@/features/dashboard/route-map", () => ({ RouteMap: () => "map" }));
 // Its hooks come and go with it, which the ones standing in for React's can't follow.
 vi.mock("@/features/activities/filter-dialog", () => ({ FilterDialog: () => null }));
-vi.mock("@/features/detail/activity-detail-dialog", () => ({ ActivityDetailDialog: () => null }));
+vi.mock("@/features/detail/activity-page", () => ({ ActivityPage: () => null }));
 
-const { ActivityDetailDialog } = await import("@/features/detail/activity-detail-dialog");
+const { ActivityPage } = await import("@/features/detail/activity-page");
 const { Button } = await import("@/components/ui/button");
 const { Popover } = await import("@/components/ui/popover");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
@@ -67,7 +69,9 @@ const { PeriodCard } = await import("./period-card");
 const { THIS_MONTH } = await import("./period");
 const { FilterDialog } = await import("@/features/activities/filter-dialog");
 const { ActivityTable } = await import("@/features/activities/activity-table");
+const { TableCell, TableRow } = await import("@/components/ui/table");
 
+type Open = (id: number) => void;
 const time = (month: number, day: number, hour = 12, minute = 0, year = 2026) =>
   new Date(year, month - 1, day, hour, minute).getTime() / 1000;
 let rows: ActivityRow[] = [];
@@ -115,8 +119,20 @@ const matching = (view: ViewMode, filter: ActivityFilter) =>
     .filter(({ viewMode }) => view === "All" || viewMode === view)
     .sort((a, b) => b.date! - a.date!);
 
+/** Once is a click, twice a double click; and what is shown after it. */
+const press = (open: () => void, times: 1 | 2 = 1) => {
+  open();
+  if (times === 2) open();
+  vi.advanceTimersByTime(DOUBLE_CLICK);
+  return show();
+};
+
 let answers: Record<string, unknown> = {};
+afterEach(() => {
+  vi.useRealTimers();
+});
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   close();
   openWindow(1440);
   app = start();
@@ -124,6 +140,7 @@ beforeEach(() => {
   today.now = new Date(2026, 11, 24, 18);
   answers = {
     new_activities: [],
+    open_activity_window: Promise.resolve(),
     training_sessions_between: [],
     goal_progress: [],
     recent_photos: [],
@@ -295,12 +312,13 @@ describe("the same activities", () => {
     expect(size("Wednesday, December 23")).toBe(38);
   });
 
-  it("open in the detail window, which walks through those listed", () => {
+  it("open in this window, which walks through those listed", () => {
     open();
-    const dialog = () => element((e) => e.type === ActivityDetailDialog).props;
-    (elements((e) => e.type === ActivityCard)[2].props.onOpen as (id: number) => void)(4);
-    show();
+    const dialog = () => element((e) => e.type === ActivityPage).props;
+    press(() => (elements((e) => e.type === ActivityCard)[2].props.onOpen as Open)(4));
     expect(dialog().activityId).toBe(4);
+    press(() => (elements((e) => e.type === ActivityCard)[2].props.onOpen as Open)(4), 2);
+    expect(asked("open_activity_window")).toEqual([{ id: 4 }]);
     (dialog().onNext as () => void)();
     show();
     expect(dialog().activityId).toBe(7);
@@ -308,15 +326,11 @@ describe("the same activities", () => {
     (dialog().onPrevious as () => void)();
     show();
     expect(dialog()).toMatchObject({ activityId: 4, dataDir: "/data" });
-    const mapsHidden = () => show().includes("leaflet-container]:invisible");
-    expect(mapsHidden()).toBe(true);
     (dialog().onClose as () => void)();
     show();
     expect(dialog().activityId).toBeNull();
-    expect(mapsHidden()).toBe(false);
     pick("Monday, December 21");
-    (elements((e) => e.type === ActivityCard)[0].props.onOpen as (id: number) => void)(3);
-    show();
+    press(() => (elements((e) => e.type === ActivityCard)[0].props.onOpen as Open)(3));
     expect([dialog().onPrevious, dialog().onNext]).toEqual([undefined, undefined]);
   });
 });
@@ -467,16 +481,19 @@ describe("the year and the list", () => {
     expect(new Set(Object.values(figures()))).toEqual(new Set(["–"]));
   });
 
-  it("open a record in the detail window, without neighbours", () => {
+  it("open a record in this window, without neighbours", () => {
     answers.top_best_performances = [{ activityId: 4, distance: 5, pace: 4.64, startTime: null }];
     open();
     click("Year");
     const record = element((e) => e.type === "button" && /4:38 \/km/.test(String(e.props.title)));
-    (record.props.onClick as () => void)();
-    show();
-    const { props } = element((e) => e.type === ActivityDetailDialog);
+    press(record.props.onClick as () => void);
+    const { props } = element((e) => e.type === ActivityPage);
     expect(props).toMatchObject({ activityId: 4, dataDir: "/data" });
     expect(props.onNext).toBeUndefined();
+    (props.onClose as () => void)();
+    press(record.props.onClick as () => void, 2);
+    expect(asked("open_activity_window")).toEqual([{ id: 4 }]);
+    expect(element((e) => e.type === ActivityPage).props.activityId).toBeNull();
   });
 });
 
@@ -598,11 +615,9 @@ describe("the list", () => {
     expect(elements((e) => e.props.title === "Goal reached: Far").length).toBeGreaterThan(20);
     const title = element((e) => e.type === "button" && e.props.title === "No. 30");
     const stopPropagation = vi.fn();
-    (title.props.onClick as (event: object) => void)({ stopPropagation });
-    show();
+    press(() => (title.props.onClick as (event: object) => void)({ stopPropagation }));
     expect(stopPropagation).toHaveBeenCalled();
-    expect(element((e) => e.type === ActivityDetailDialog).props.activityId).toBe(30);
-    expect(show()).toContain("leaflet-container]:invisible");
+    expect(element((e) => e.type === ActivityPage).props.activityId).toBe(30);
   });
 
   it("takes the cursor to the search field, and opens the activity from the details", () => {
@@ -613,9 +628,67 @@ describe("the list", () => {
     const button = element(
       (e) => e.type === Button && [e.props.children].flat().includes("Open activity"),
     );
-    (button.props.onClick as () => void)();
-    show();
-    expect(element((e) => e.type === ActivityDetailDialog).props.activityId).toBe(30);
+    press(button.props.onClick as () => void);
+    expect(element((e) => e.type === ActivityPage).props.activityId).toBe(30);
+  });
+
+  it("opens the activity from its note in the details, too", () => {
+    answers.get_activity = { id: 30, viewMode: "Cycling", date: time(12, 24), comment: "Windy." };
+    open();
+    const note = () =>
+      element((e) => e.type === "button" && e.props.title === "Open details").props;
+    press(note().onClick as () => void, 2);
+    expect(asked("open_activity_window")).toEqual([{ id: 30 }]);
+    expect(element((e) => e.type === ActivityPage).props.activityId).toBeNull();
+    press(note().onClick as () => void);
+    expect(element((e) => e.type === ActivityPage).props.activityId).toBe(30);
+  });
+
+  it("says so when the selected one was deleted in another window", () => {
+    answers.get_activity = new Error();
+    open();
+    expect(body()).toContain("|This activity no longer exists.|");
+  });
+
+  it("selects an activity by a click on its row, and opens it in a window of its own by two", () => {
+    open();
+    const row = element((e) => e.type === TableRow && String(e.key) === "7");
+    press(row.props.onClick as () => void);
+    const table = () => element((e) => e.type === ActivityTable).props;
+    expect(table().activeId).toBe(7);
+    const opened = () => element((e) => e.type === ActivityPage).props.activityId;
+    expect(opened()).toBeNull();
+    (row.props.onDoubleClick as () => void)();
+    expect(asked("open_activity_window")).toEqual([{ id: 7 }]);
+    expect(opened()).toBeNull();
+    // The two clicks on the title are counted there, not by the row once more.
+    const title = element((e) => e.type === "button" && e.props.title === "No. 7");
+    const stopPropagation = vi.fn();
+    (title.props.onDoubleClick as (event: object) => void)({ stopPropagation });
+    expect(stopPropagation).toHaveBeenCalled();
+    // Nor do two clicks on its menu open anything.
+    const menus = elements((e) => e.type === TableCell && "onDoubleClick" in e.props);
+    (menus[0].props.onDoubleClick as (event: object) => void)({ stopPropagation });
+    expect(stopPropagation).toHaveBeenCalledTimes(2);
+    press(() => (title.props.onClick as (event: object) => void)({ stopPropagation }), 2);
+    expect(asked("open_activity_window")).toHaveLength(2);
+    expect(opened()).toBeNull();
+  });
+
+  it("forgets the selected one once it is deleted", () => {
+    open();
+    const table = () => element((e) => e.type === ActivityTable).props;
+    for (const deleted of [table, () => element((e) => e.type === ActivityPage).props]) {
+      (table().onActivate as Open)(7);
+      show();
+      (deleted().onDeleted as Open)(8);
+      show();
+      expect(table().activeId).toBe(7);
+      (deleted().onDeleted as Open)(7);
+      show();
+      // The latest one again.
+      expect(table().activeId).toBe(30);
+    }
   });
 
   it("shows and hides the details with the button beside the filter", () => {
@@ -641,14 +714,16 @@ describe("the photos and the records", () => {
     answers.recent_photos = [{ activityId: 7, media }];
     answers.top_best_performances = [{ activityId: 8, distance: 5, pace: 4.64, startTime: null }];
     const html = open();
-    const opened = () => element((e) => e.type === ActivityDetailDialog).props.activityId;
+    const opened = () => element((e) => e.type === ActivityPage).props.activityId;
     const photo = element((e) => e.type === "button" && e.props.title === "Open details");
-    (photo.props.onClick as () => void)();
-    show();
+    press(photo.props.onClick as () => void);
     expect(opened()).toBe(7);
     const record = element((e) => e.type === "button" && /4:38 \/km/.test(String(e.props.title)));
-    (record.props.onClick as () => void)();
-    show();
+    press(record.props.onClick as () => void);
+    expect(opened()).toBe(8);
+    press(photo.props.onClick as () => void, 2);
+    press(record.props.onClick as () => void, 2);
+    expect(asked("open_activity_window")).toEqual([{ id: 7 }, { id: 8 }]);
     expect(opened()).toBe(8);
     expect(text(html)).toContain("|5 km|23:12|");
     // A week has no room for the photos.

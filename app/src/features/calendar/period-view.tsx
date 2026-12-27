@@ -10,14 +10,14 @@ import { FitnessAndForm } from "@/features/dashboard/fitness-and-form";
 import { RecentPhotos } from "@/features/dashboard/recent-photos";
 import { SideStats } from "@/features/dashboard/side-stats";
 import { useToday } from "@/features/dashboard/use-today";
-import { ActivityDetailDialog } from "@/features/detail/activity-detail-dialog";
+import { ActivityPage } from "@/features/detail/activity-page";
+import { clickActivity } from "@/features/detail/open-activity";
 import { useGoalProgress } from "@/features/goals/use-goals";
 import { addDays } from "@/features/training/training-math";
 import { useTrainingSessions } from "@/features/training/use-training";
 import { useColumns } from "@/hooks/use-frame";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
-import { cn } from "@/lib/utils";
 
 import { ActivityCards } from "./activity-cards";
 import { DayBand } from "./day-band";
@@ -86,6 +86,7 @@ export function PeriodView({
   onTraining: () => void;
 }) {
   const [detailId, setDetailId] = useState<number | null>(null);
+  const open = (id: number) => clickActivity(id, setDetailId);
   const now = useToday();
   const today = localDay(now);
   const three = useColumns() === 3;
@@ -118,7 +119,7 @@ export function PeriodView({
   const listed = picked ? rows && (contents.rows.get(picked) ?? []) : rows;
   const reached = goals && !picked ? reachedGoals(goals, period, view) : [];
 
-  // Previous and next in the detail window walk through what is listed.
+  // Previous and next in the open activity walk through what is listed.
   const index = listed?.findIndex(({ id }) => id === detailId) ?? -1;
   const neighbour = (delta: -1 | 1) => {
     const id = index < 0 ? undefined : listed?.[index + delta]?.id;
@@ -152,17 +153,13 @@ export function PeriodView({
       today={today}
       empty={emptyText(picked ? periodOf("day", picked) : period, today, isNarrowed)}
       onUnpick={() => onShownChange({ ...shown, picked: null })}
-      onOpen={setDetailId}
+      onOpen={open}
     />
   );
 
   return (
     <>
-      <PageBody
-        // WebKit paints Leaflet's GPU-composited tiles above the dialog's blurred backdrop
-        // and even its content, whatever the z-index; the maps aren't needed behind it.
-        className={cn(detailId !== null && "[&_.leaflet-container]:invisible")}
-      >
+      <PageBody>
         {toolbar}
         {kind === "day" ? (
           <>
@@ -213,7 +210,7 @@ export function PeriodView({
             second={
               <>
                 {kind === "month" && !picked && (
-                  <RecentPhotos view={view} filter={filter} until={end} onOpen={setDetailId} />
+                  <RecentPhotos view={view} filter={filter} until={end} onOpen={open} />
                 )}
                 {kind === "week"
                   ? training(t("Training"), picked ? ofPicked : sessions)
@@ -230,13 +227,13 @@ export function PeriodView({
                   moment={end === undefined ? now : new Date(end * 1000)}
                   onHealth={onHealth}
                 />
-                <SideStats sport={view} onOpen={setDetailId} />
+                <SideStats sport={view} onOpen={open} />
               </>
             }
           />
         )}
       </PageBody>
-      <ActivityDetailDialog
+      <ActivityPage
         activityId={detailId}
         onClose={() => setDetailId(null)}
         onPrevious={neighbour(-1)}

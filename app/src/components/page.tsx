@@ -8,10 +8,16 @@ import { cn } from "@/lib/utils";
 export function PageHeader({
   title,
   subtitle,
+  leading,
+  isPrivate,
   children,
 }: {
   title: string;
   subtitle?: string;
+  /** Before the title, such as the way back. */
+  leading?: ReactNode;
+  /** Whether title and subtitle are the user's own, which screenshots blur. */
+  isPrivate?: boolean;
   children?: ReactNode;
 }) {
   return (
@@ -19,9 +25,11 @@ export function PageHeader({
       data-tauri-drag-region
       className="flex shrink-0 items-center gap-3.5 px-7 pt-[26px] pb-[18px] select-none"
     >
+      {leading}
       <div data-tauri-drag-region className="min-h-14 min-w-0 flex-1">
         <h1
           data-tauri-drag-region
+          data-private={isPrivate}
           className="truncate text-[28px] leading-[34px] font-semibold tracking-[-0.02em]"
         >
           {title}
@@ -29,6 +37,7 @@ export function PageHeader({
         {subtitle && (
           <p
             data-tauri-drag-region
+            data-private={isPrivate}
             className="mt-px truncate text-[13px] leading-[18px] text-muted-foreground"
           >
             {subtitle}
@@ -53,7 +62,7 @@ export function PageAction({
       title={label}
       aria-label={label}
       className={cn(
-        "flex size-11 shrink-0 items-center justify-center rounded-xl border bg-card text-primary outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-muted",
+        "flex size-11 shrink-0 items-center justify-center rounded-xl border bg-card text-primary outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40 aria-pressed:bg-muted",
         className,
       )}
       {...props}

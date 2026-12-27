@@ -1,7 +1,15 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { listen } from "@tauri-apps/api/event";
 import { RefreshCw } from "lucide-react";
-import { useEffect, useEffectEvent, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { AppSidebar } from "@/components/app-sidebar";
@@ -22,19 +30,20 @@ import { ComparePage } from "@/features/compare/compare-page";
 import { DailyValuesPage } from "@/features/daily-values/daily-values-page";
 import { useDailyValuesInfo } from "@/features/daily-values/use-daily-values";
 import { sourceText } from "@/features/daily-values/value-texts";
+import { ActivitySlotContext } from "@/features/detail/activity-slot";
+import { GuardContext, useGuard } from "@/features/detail/use-unsaved-guard";
 import { GalleryPage } from "@/features/gallery/gallery-page";
 import { GoalsPage } from "@/features/goals/goals-page";
 import { HealthPage } from "@/features/health/health-page";
 import { RouteHeatmapPage } from "@/features/route-heatmap/route-heatmap-page";
-import { invalidateSegments } from "@/features/segments/segment-math";
 import { SegmentsPage } from "@/features/segments/segments-page";
 import { SystemSettingsDialog } from "@/features/settings/system-settings-dialog";
 import { UserSettingsDialog } from "@/features/settings/user-settings-dialog";
 import { TrainingPage } from "@/features/training/training-page";
+import { useBackendEvents } from "@/hooks/use-backend-events";
 import { ColumnsContext, useFrame } from "@/hooks/use-frame";
 import { useNow } from "@/hooks/use-now";
-import { useTheme, type Theme } from "@/hooks/use-theme";
-import { setLanguage, t } from "@/i18n";
+import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { SIDEBAR_WIDTH, SIDEBAR_WIDTH_COLLAPSED } from "@/lib/frame";
 import { cn } from "@/lib/utils";
@@ -47,7 +56,6 @@ const SIDEBAR_SIZES = {
 } as CSSProperties;
 
 function App() {
-  const queryClient = useQueryClient();
   const [viewMode, setViewMode] = useState<ViewMode>("All");
   const [page, setPage] = useState<Page>("calendar");
   // Lives here so another page doesn't take it back to today.
@@ -64,7 +72,15 @@ function App() {
   const [comparison, setComparison] = useState<CompareSelection>(() =>
     parseSelection(localStorage.getItem(COMPARE_STORAGE_KEY)),
   );
-  const { setTheme } = useTheme();
+  // The open activity lies over the page it was opened from.
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const closeActivity = useRef<(() => void) | null>(null);
+  const onOpened = useCallback((close: (() => void) | null) => {
+    closeActivity.current = close;
+  }, []);
+  const activitySlot = useMemo(() => ({ element: slot, onOpened }), [slot, onOpened]);
+  const guard = useGuard();
+  useBackendEvents();
   // Re-renders the whole app when the language changes (see src/i18n).
   useTranslation();
   const frame = useFrame();
@@ -76,10 +92,14 @@ function App() {
     localStorage.setItem(COMPARE_STORAGE_KEY, JSON.stringify(next));
     setComparison(next);
   };
-  const openComparison = (next: CompareSelection) => {
-    changeComparison(next);
-    setPage("compare");
-  };
+  /** Goes to a page, and away from the open activity; with unsaved edits there it asks first. */
+  const goTo = (next: Page, before?: () => void) =>
+    guard(() => {
+      closeActivity.current?.();
+      before?.();
+      setPage(next);
+    });
+  const openComparison = (next: CompareSelection) => goTo("compare", () => changeComparison(next));
 
   /** The one way everything opens, from the sidebar, the menu and its shortcuts. */
   const open = (destination: Destination) => {
@@ -87,13 +107,13 @@ function App() {
       case "sync":
         return setConnector(lastConnector());
       case "search":
-        setSearching(true);
-        setList(true);
-        return setPage("calendar");
+        return goTo("calendar", () => {
+          setSearching(true);
+          setList(true);
+        });
       case "calendar":
         // Back to the period shown last.
-        setList(false);
-        return setPage(destination);
+        return goTo(destination, () => setList(false));
       case "settings":
         return setSettingsOpen(true);
       case "user":
@@ -101,20 +121,9 @@ function App() {
       case "about":
         return setAboutOpen(true);
       default:
-        return setPage(destination);
+        return goTo(destination);
     }
   };
-
-  // settings.json is the source of truth for the theme (shared with the Python app).
-  useEffect(() => {
-    api
-      .getSettings()
-      .then((settings) => {
-        setTheme(settings.layout as Theme);
-        setLanguage(settings.language);
-      })
-      .catch(() => {});
-  }, [setTheme]);
 
   // Native menu items (src-tauri/src/menu.rs) arrive as `menu` events.
   const onMenu = useEffectEvent(open);
@@ -124,25 +133,6 @@ function App() {
       unlisten.then((stop) => stop());
     };
   }, []);
-
-  // Weather and the AI summary are fetched in the background after an import.
-  useEffect(() => {
-    const unlisten = listen<number>("activity://updated", ({ payload }) => {
-      queryClient.invalidateQueries({ queryKey: ["weather", payload] });
-      queryClient.invalidateQueries({ queryKey: ["aiSummary", payload] });
-    });
-    return () => {
-      unlisten.then((stop) => stop());
-    };
-  }, [queryClient]);
-
-  // Passes over a new segment are found in the background.
-  useEffect(() => {
-    const unlisten = listen<number>("segments://updated", () => invalidateSegments(queryClient));
-    return () => {
-      unlisten.then((stop) => stop());
-    };
-  }, [queryClient]);
 
   const isStart = page === "calendar";
   const isDaily = page === "daily-values";
@@ -165,61 +155,74 @@ function App() {
       >
         <AppSidebar page={page} onOpen={open} sync={sync} panel={frame.sidebar} />
         {/* Isolated, so maps with their high layers stay below the sidebar. */}
-        <SidebarInset className="isolate h-svh min-w-0 overflow-hidden bg-page">
-          <PageHeader title={t(pageTitle(page))} subtitle={subtitle}>
-            {(isStart || (isDaily && dailyValues)) && (
-              <PageAction label={t("Connections")} icon={RefreshCw} onClick={() => open("sync")} />
-            )}
-          </PageHeader>
-          <div className="min-h-0 flex-1">
-            <ColumnsContext value={frame.columns}>
-              {page === "calendar" ? (
-                <CalendarPage
-                  shown={shown}
-                  onShownChange={setShown}
-                  isList={isList}
-                  onListChange={setList}
-                  view={viewMode}
-                  onViewChange={setViewMode}
-                  filter={filter}
-                  onFilterChange={setFilter}
-                  isSearching={isSearching}
-                  onSearched={() => setSearching(false)}
-                  details={frame.details}
-                  dataDir={info?.dataDir}
-                  onHealth={() => setPage("health")}
-                  onGoals={() => setPage("goals")}
-                  onTraining={() => setPage("training")}
-                />
-              ) : page === "daily-values" ? (
-                <DailyValuesPage
-                  isPaired={sync?.isPaired}
-                  onConnect={() => setConnector("iphone")}
-                  onGoals={() => setPage("goals")}
-                />
-              ) : page === "health" ? (
-                <HealthPage />
-              ) : page === "segments" ? (
-                <SegmentsPage dataDir={info?.dataDir} />
-              ) : page === "goals" ? (
-                <GoalsPage dataDir={info?.dataDir} />
-              ) : page === "training" ? (
-                <TrainingPage dataDir={info?.dataDir} />
-              ) : page === "heatmap" ? (
-                <RouteHeatmapPage />
-              ) : page === "gallery" ? (
-                <GalleryPage dataDir={info?.dataDir} />
-              ) : (
-                <ComparePage
-                  selection={comparison}
-                  onSelectionChange={changeComparison}
-                  dataDir={info?.dataDir}
+        <SidebarInset className="group/inset isolate h-svh min-w-0 overflow-hidden bg-page">
+          {/* Kept below an open activity, but unseen: WebKit paints maps above what lies over them. */}
+          <div className="flex min-h-0 flex-1 flex-col group-has-data-[slot=activity-page]/inset:invisible">
+            <PageHeader title={t(pageTitle(page))} subtitle={subtitle}>
+              {(isStart || (isDaily && dailyValues)) && (
+                <PageAction
+                  label={t("Connections")}
+                  icon={RefreshCw}
+                  onClick={() => open("sync")}
                 />
               )}
-            </ColumnsContext>
+            </PageHeader>
+            <div className="min-h-0 flex-1">
+              <ActivitySlotContext value={activitySlot}>
+                <ColumnsContext value={frame.columns}>
+                  {page === "calendar" ? (
+                    <CalendarPage
+                      shown={shown}
+                      onShownChange={setShown}
+                      isList={isList}
+                      onListChange={setList}
+                      view={viewMode}
+                      onViewChange={setViewMode}
+                      filter={filter}
+                      onFilterChange={setFilter}
+                      isSearching={isSearching}
+                      onSearched={() => setSearching(false)}
+                      details={frame.details}
+                      dataDir={info?.dataDir}
+                      onHealth={() => setPage("health")}
+                      onGoals={() => setPage("goals")}
+                      onTraining={() => setPage("training")}
+                    />
+                  ) : page === "daily-values" ? (
+                    <DailyValuesPage
+                      isPaired={sync?.isPaired}
+                      onConnect={() => setConnector("iphone")}
+                      onGoals={() => setPage("goals")}
+                    />
+                  ) : page === "health" ? (
+                    <HealthPage />
+                  ) : page === "segments" ? (
+                    <SegmentsPage dataDir={info?.dataDir} />
+                  ) : page === "goals" ? (
+                    <GoalsPage dataDir={info?.dataDir} />
+                  ) : page === "training" ? (
+                    <TrainingPage dataDir={info?.dataDir} />
+                  ) : page === "heatmap" ? (
+                    <RouteHeatmapPage />
+                  ) : page === "gallery" ? (
+                    <GalleryPage dataDir={info?.dataDir} />
+                  ) : (
+                    <ComparePage
+                      selection={comparison}
+                      onSelectionChange={changeComparison}
+                      dataDir={info?.dataDir}
+                    />
+                  )}
+                </ColumnsContext>
+              </ActivitySlotContext>
+            </div>
           </div>
+          <div ref={setSlot} />
         </SidebarInset>
-        <ConnectorsDialog connector={connector} onConnectorChange={setConnector} />
+        {/* Its editor of routes has nothing to do with leaving a page. */}
+        <GuardContext value={null}>
+          <ConnectorsDialog connector={connector} onConnectorChange={setConnector} />
+        </GuardContext>
         <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} />
         <UserSettingsDialog open={userSettingsOpen} onOpenChange={setUserSettingsOpen} />
         <SystemSettingsDialog

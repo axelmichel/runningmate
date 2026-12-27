@@ -11,7 +11,7 @@ vi.mock("./use-goals", () => ({
 }));
 
 // Its map needs a browser.
-vi.mock("@/features/detail/activity-detail-dialog", () => ({ ActivityDetailDialog: () => null }));
+vi.mock("@/features/detail/activity-page", () => ({ ActivityPage: () => null }));
 
 const { GoalsPage } = await import("./goals-page");
 

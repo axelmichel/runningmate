@@ -16,7 +16,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
-import { ActivityDetailDialog } from "@/features/detail/activity-detail-dialog";
+import { ActivityPage } from "@/features/detail/activity-page";
+import { clickActivity } from "@/features/detail/open-activity";
 import { useSegmentEfforts } from "@/features/segments/use-segment-efforts";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
@@ -43,6 +44,7 @@ type Order = "fastest" | "latest";
 function Chip({
   entry,
   full,
+  onClick,
   onOpen,
   onRemove,
   onSimilar,
@@ -50,6 +52,8 @@ function Chip({
 }: {
   entry: CompareEntry;
   full: boolean;
+  onClick: () => void;
+  /** From the menu, where a second click means nothing. */
   onOpen: () => void;
   onRemove: () => void;
   onSimilar: () => void;
@@ -86,7 +90,7 @@ function Chip({
         type="button"
         title={t("Open details")}
         className="flex h-full min-w-0 items-center gap-2 rounded-l-md pr-1 pl-2.5 hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-        onClick={onOpen}
+        onClick={onClick}
       >
         <Swatch color={entry.color} />
         <span className="shrink-0 text-muted-foreground">{entry.label}</span>
@@ -148,8 +152,9 @@ export function ComparePage({
   const queryClient = useQueryClient();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [detailId, setDetailId] = useState<number | null>(null);
+  const open = (id: number) => clickActivity(id, setDetailId);
   const [onlySegment, setOnlySegment] = useState(true);
-  // A new comparison from the segment window (opened within the detail window) closes it.
+  // A new comparison from the segment window (opened within an activity) closes it.
   const [current, setCurrent] = useState(selection);
   if (current !== selection) {
     setCurrent(selection);
@@ -223,6 +228,7 @@ export function ComparePage({
               key={entry.id}
               entry={entry}
               full={full}
+              onClick={() => open(entry.id)}
               onOpen={() => setDetailId(entry.id)}
               onRemove={() => onSelectionChange(removeActivity(selection, entry.id))}
               onSimilar={() => void addSimilar(entry.id)}
@@ -284,9 +290,9 @@ export function ComparePage({
               </p>
             )}
             <KeyFigures entries={shown} stretched={stretched} />
-            <OverlayCharts entries={shown} stretched={stretched} onOpen={setDetailId} />
-            <RaceChart entries={shown} stretched={stretched} onOpen={setDetailId} />
-            <SplitsChart entries={shown} stretched={stretched} onOpen={setDetailId} />
+            <OverlayCharts entries={shown} stretched={stretched} onOpen={open} />
+            <RaceChart entries={shown} stretched={stretched} onOpen={open} />
+            <SplitsChart entries={shown} stretched={stretched} onOpen={open} />
             <EffectFigures entries={shown} />
             <ZoneFigures entries={shown} />
           </>
@@ -298,7 +304,7 @@ export function ComparePage({
           selected={ids}
           onToggle={toggle}
         />
-        <ActivityDetailDialog
+        <ActivityPage
           activityId={detailId}
           onClose={() => setDetailId(null)}
           onPrevious={neighbour(-1)}

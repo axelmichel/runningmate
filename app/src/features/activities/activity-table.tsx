@@ -6,9 +6,6 @@ import {
   Columns3,
   Ellipsis,
   Eye,
-  RotateCcw,
-  Trash2,
-  Upload,
 } from "lucide-react";
 import { useState, type CSSProperties } from "react";
 
@@ -17,16 +14,6 @@ import type { ActivityRow } from "@/bindings/ActivityRow";
 import type { SortDirection } from "@/bindings/SortDirection";
 import type { SortField } from "@/bindings/SortField";
 import type { ViewMode } from "@/bindings/ViewMode";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -34,7 +21,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -45,6 +31,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { ActivityMenuItems, DeleteActivityDialog } from "@/features/detail/activity-actions";
+import { clickActivity, openActivityWindow } from "@/features/detail/open-activity";
 import { t } from "@/i18n";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -119,11 +107,9 @@ type ActivityTableProps = {
   /** Activity shown in the side panel. */
   activeId: number | null;
   onActivate: (id: number) => void;
-  onDelete: (row: ActivityRow) => void;
-  /** Recompute from the archived TCX file. */
-  onReimport: (row: ActivityRow) => void;
+  onDeleted: (id: number) => void;
+  /** Opens the activity in this window. */
   onOpenDetails: (row: ActivityRow) => void;
-  onUploadGarmin: (row: ActivityRow) => void;
 };
 
 export function ActivityTable({
@@ -137,10 +123,8 @@ export function ActivityTable({
   onSortChange,
   activeId,
   onActivate,
-  onDelete,
-  onReimport,
+  onDeleted,
   onOpenDetails,
-  onUploadGarmin,
 }: ActivityTableProps) {
   const [pendingDelete, setPendingDelete] = useState<ActivityRow | null>(null);
   const [optionalColumns, toggleColumn] = useOptionalColumns();
@@ -243,7 +227,7 @@ export function ActivityTable({
                 data-state={row.id === activeId ? "selected" : undefined}
                 className="group/row cursor-pointer"
                 onClick={() => onActivate(row.id)}
-                onDoubleClick={() => onOpenDetails(row)}
+                onDoubleClick={() => openActivityWindow(row.id)}
               >
                 {columns.map((column, index) => (
                   <TableCell
@@ -255,10 +239,15 @@ export function ActivityTable({
                       pinClass(pins[index], PINNED_CELL),
                     )}
                   >
-                    {column.render(row, today, () => onOpenDetails(row))}
+                    {column.render(row, today, () =>
+                      clickActivity(row.id, () => onOpenDetails(row)),
+                    )}
                   </TableCell>
                 ))}
-                <TableCell onClick={(event) => event.stopPropagation()}>
+                <TableCell
+                  onClick={(event) => event.stopPropagation()}
+                  onDoubleClick={(event) => event.stopPropagation()}
+                >
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button
@@ -275,22 +264,7 @@ export function ActivityTable({
                         <Eye />
                         {t("View details")}
                       </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => onReimport(row)}>
-                        <RotateCcw />
-                        {t("Re-import from TCX")}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => onUploadGarmin(row)}>
-                        <Upload />
-                        {t("Upload to Garmin Connect")}
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        variant="destructive"
-                        onSelect={() => setPendingDelete(row)}
-                      >
-                        <Trash2 />
-                        {t("Delete…")}
-                      </DropdownMenuItem>
+                      <ActivityMenuItems id={row.id} onDelete={() => setPendingDelete(row)} />
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </TableCell>
@@ -344,31 +318,11 @@ export function ActivityTable({
         </div>
       </div>
 
-      <AlertDialog
-        open={pendingDelete !== null}
-        onOpenChange={(open) => !open && setPendingDelete(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("Delete activity?")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t(
-                "“{{title}}” is removed with everything that belongs to it: its file, splits, weather, best performances, segment passes and summary, and the photos and videos copied into RunningMate. Linked originals stay where they are. This can't be undone.",
-                { title: pendingDelete?.title },
-              )}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => pendingDelete && onDelete(pendingDelete)}
-            >
-              {t("Delete")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DeleteActivityDialog
+        activity={pendingDelete}
+        onClose={() => setPendingDelete(null)}
+        onDeleted={onDeleted}
+      />
     </div>
   );
 }

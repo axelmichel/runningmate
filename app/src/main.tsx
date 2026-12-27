@@ -7,6 +7,8 @@ import App from "./App";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { ActivityWindow } from "@/features/detail/activity-window";
+import { UnsavedGuardProvider } from "@/features/detail/unsaved-guard";
 import { reloadOnDataChanges } from "@/lib/data-changed";
 import { startPrivacyMode } from "@/lib/privacy";
 import "./index.css";
@@ -23,12 +25,17 @@ const queryClient = new QueryClient({
 // What arrives in the background is announced by the backend instead.
 reloadOnDataChanges(queryClient);
 
+// A window of its own for an activity (src-tauri/src/commands/windows.rs) names it in its address.
+const activityId = Number(new URLSearchParams(location.search).get("activity"));
+
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <TooltipProvider>
-          <App />
+          <UnsavedGuardProvider>
+            {activityId ? <ActivityWindow activityId={activityId} /> : <App />}
+          </UnsavedGuardProvider>
           <Toaster />
         </TooltipProvider>
       </ThemeProvider>

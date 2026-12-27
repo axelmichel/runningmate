@@ -10,7 +10,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { SportChoices } from "@/features/activities/sport-choices";
 import { SPORT_COLORS, VIEW_MODES, type ViewMode } from "@/features/activities/view-mode";
 import { RouteMap } from "@/features/dashboard/route-map";
-import { ActivityDetailDialog } from "@/features/detail/activity-detail-dialog";
+import { ActivityPage } from "@/features/detail/activity-page";
+import { clickActivity } from "@/features/detail/open-activity";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
@@ -141,16 +142,12 @@ export function SegmentsPage({ dataDir }: { dataDir?: string }) {
         )}
       </PageBody>
       <SegmentDetailDialog
-        segmentId={segmentId}
+        // Over the open activity it would be in the way; it is back with the page.
+        segmentId={activityId === null ? segmentId : null}
         onClose={() => setSegmentId(null)}
-        onOpenActivity={setActivityId}
-        covered={activityId !== null}
+        onOpenActivity={(id) => clickActivity(id, setActivityId)}
       />
-      <ActivityDetailDialog
-        activityId={activityId}
-        onClose={() => setActivityId(null)}
-        dataDir={dataDir}
-      />
+      <ActivityPage activityId={activityId} onClose={() => setActivityId(null)} dataDir={dataDir} />
     </>
   );
 }

@@ -14,7 +14,8 @@ import { FitnessAndForm } from "@/features/dashboard/fitness-and-form";
 import { SideStats } from "@/features/dashboard/side-stats";
 import { useToday } from "@/features/dashboard/use-today";
 import { VolumeChart } from "@/features/dashboard/volume-chart";
-import { ActivityDetailDialog } from "@/features/detail/activity-detail-dialog";
+import { ActivityPage } from "@/features/detail/activity-page";
+import { clickActivity } from "@/features/detail/open-activity";
 import { t } from "@/i18n";
 import { formatNumber } from "@/lib/format";
 
@@ -42,6 +43,7 @@ export function YearView({
   onHealth: () => void;
 }) {
   const [detailId, setDetailId] = useState<number | null>(null);
+  const open = (id: number) => clickActivity(id, setDetailId);
   const now = useToday();
   const today = localDay(now);
   const day = shown.day ?? today;
@@ -107,16 +109,12 @@ export function YearView({
           side={
             <>
               <FitnessAndForm moment={isCurrent ? now : end} onHealth={onHealth} />
-              <SideStats sport={view} onOpen={setDetailId} />
+              <SideStats sport={view} onOpen={open} />
             </>
           }
         />
       </PageBody>
-      <ActivityDetailDialog
-        activityId={detailId}
-        onClose={() => setDetailId(null)}
-        dataDir={dataDir}
-      />
+      <ActivityPage activityId={detailId} onClose={() => setDetailId(null)} dataDir={dataDir} />
     </>
   );
 }

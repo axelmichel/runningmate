@@ -9,7 +9,8 @@ import { MediaLightbox, type LightboxItem } from "@/components/media-lightbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SportChoices } from "@/features/activities/sport-choices";
 import { VIEW_MODES, type ViewMode } from "@/features/activities/view-mode";
-import { ActivityDetailDialog } from "@/features/detail/activity-detail-dialog";
+import { ActivityPage } from "@/features/detail/activity-page";
+import { clickActivity } from "@/features/detail/open-activity";
 import { t, tk } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/format";
@@ -151,7 +152,7 @@ export function GalleryPage({ dataDir }: { dataDir?: string }) {
                   type="button"
                   title={t("Open details")}
                   className="flex w-fit items-baseline gap-2 rounded-md text-left hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-                  onClick={() => setDetailId(group.activityId)}
+                  onClick={() => clickActivity(group.activityId, setDetailId)}
                 >
                   <Icon className="size-4 shrink-0 self-center text-primary" />
                   <span data-private className="font-semibold">
@@ -180,12 +181,14 @@ export function GalleryPage({ dataDir }: { dataDir?: string }) {
         items={slides}
         index={viewing}
         onIndexChange={setViewing}
-        onOpenActivity={(id) => {
-          setViewing(null);
-          setDetailId(id);
-        }}
+        onOpenActivity={(clicked) =>
+          clickActivity(clicked, (id) => {
+            setViewing(null);
+            setDetailId(id);
+          })
+        }
       />
-      <ActivityDetailDialog
+      <ActivityPage
         activityId={detailId}
         onClose={() => setDetailId(null)}
         onPrevious={neighbour(-1)}

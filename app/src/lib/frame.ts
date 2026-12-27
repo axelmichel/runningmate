@@ -13,10 +13,13 @@ export type PanelChoice = "open" | "closed" | null;
 
 export const hasRoomForSidebar = (windowWidth: number) => windowWidth >= ROOM_FOR_SIDEBAR;
 
+/** Columns with this much room for them. */
+export const columnsIn = (width: number): Columns => (width >= ROOM_FOR_THREE_COLUMNS ? 3 : 2);
+
 /** Columns of the pages. Where the open sidebar lies over the content there are two either way. */
 export function columnsBeside(windowWidth: number, sidebarOpen: boolean): Columns {
   const sidebar = sidebarOpen ? SIDEBAR_WIDTH : SIDEBAR_WIDTH_COLLAPSED;
-  return windowWidth - sidebar >= ROOM_FOR_THREE_COLUMNS ? 3 : 2;
+  return columnsIn(windowWidth - sidebar);
 }
 
 /** Until the user chooses, the sidebar is open where three columns fit beside it. */

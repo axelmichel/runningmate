@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -7,12 +7,8 @@ import type { ViewMode } from "@/bindings/ViewMode";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { localDay } from "@/features/dashboard/dashboard";
 import { useToday } from "@/features/dashboard/use-today";
-import { ActivityDetailDialog } from "@/features/detail/activity-detail-dialog";
-import { invalidateGoals } from "@/features/goals/goal-math";
-import { invalidateTraining } from "@/features/training/training-math";
-import { invalidateSegments } from "@/features/segments/segment-math";
+import { ActivityPage } from "@/features/detail/activity-page";
 import type { SidePanel } from "@/hooks/use-frame";
-import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -101,54 +97,7 @@ export function ActivityList({
       }),
   });
 
-  const remove = useMutation({
-    mutationFn: (id: number) => api.deleteActivity(id),
-    onSuccess: (_, id) => {
-      toast.success(t("Activity deleted"));
-      if (activeId === id) setActiveId(null);
-      queryClient.invalidateQueries({ queryKey: ["activities"] });
-      invalidateSegments(queryClient);
-      invalidateGoals(queryClient);
-      invalidateTraining(queryClient);
-      // Its photos and videos are gone too.
-      queryClient.invalidateQueries({ queryKey: ["gallery"] });
-      queryClient.invalidateQueries({ queryKey: ["recentPhotos"] });
-    },
-    onError: (error) =>
-      toast.error(t("Could not delete the activity: {{error}}", { error: String(error) })),
-  });
-
-  const reimport = useMutation({
-    mutationFn: (id: number) => api.reimportActivity(id),
-    onSuccess: (_, id) => {
-      toast.success(t("Activity recomputed from its TCX file"));
-      queryClient.invalidateQueries({ queryKey: ["activities"] });
-      queryClient.invalidateQueries({ queryKey: ["activity", id] });
-      queryClient.invalidateQueries({ queryKey: ["bestPerformances", id] });
-      invalidateSegments(queryClient);
-      invalidateGoals(queryClient);
-      invalidateTraining(queryClient);
-    },
-    onError: (error) => toast.error(t("Could not re-import: {{error}}", { error: String(error) })),
-  });
-
-  const uploadGarmin = useMutation({
-    mutationFn: (id: number) => api.garminUpload([id]),
-    onSuccess: (summary, id) => {
-      if (summary.imported > 0) toast.success(t("Uploaded to Garmin Connect"));
-      else if (summary.duplicates > 0) toast.info(t("Garmin Connect already has this activity"));
-      else toast.error(t("The upload to Garmin Connect failed"));
-      queryClient.invalidateQueries({ queryKey: ["links", id] });
-    },
-    onError: (error) =>
-      toast.error(
-        String(error).includes("garmin-sign-in-required")
-          ? t("Sign in to Garmin Connect under Connections first.")
-          : t("The upload to Garmin Connect failed"),
-      ),
-  });
-
-  // Previous/next in the detail window follow the table order across pages: within the page
+  // Previous/next in the open activity follow the table order across pages: within the page
   // the neighbour is at hand, at a page edge it's fetched and the table turns the page too.
   const rows = page.data?.rows ?? [];
   const total = page.data?.total ?? 0;
@@ -215,6 +164,9 @@ export function ActivityList({
       toast.error(String(error));
     }
   };
+  const onDeleted = (id: number) => {
+    if (activeId === id) setActiveId(null);
+  };
   const canStep = (delta: -1 | 1) =>
     detailPosition >= 0 && detailPosition + delta >= 0 && detailPosition + delta < total;
 
@@ -222,13 +174,7 @@ export function ActivityList({
   const panelId = activeId ?? latest.data?.rows[0]?.id;
 
   return (
-    <div
-      className={cn(
-        "h-full overflow-y-auto",
-        // WebKit paints the map's tiles above the dialog, as on the other views.
-        detailId !== null && "[&_.leaflet-container]:invisible",
-      )}
-    >
+    <div className="h-full overflow-y-auto">
       <div className="flex h-full min-h-[640px] flex-col gap-[18px] px-7 pt-px pb-8">
         {toolbar}
         <SearchBar
@@ -256,10 +202,8 @@ export function ActivityList({
             }}
             activeId={panelId ?? null}
             onActivate={setActiveId}
-            onDelete={(row) => remove.mutate(row.id)}
-            onReimport={(row) => reimport.mutate(row.id)}
+            onDeleted={onDeleted}
             onOpenDetails={(row) => showActivity(row.id)}
-            onUploadGarmin={(row) => uploadGarmin.mutate(row.id)}
           />
           {/* Slides in and out like the sidebar; the inner width stays fixed while animating. */}
           <aside
@@ -277,11 +221,12 @@ export function ActivityList({
           </aside>
         </div>
       </div>
-      <ActivityDetailDialog
+      <ActivityPage
         activityId={detailId}
         onClose={() => setDetailId(null)}
         onPrevious={canStep(-1) ? () => void step(-1) : undefined}
         onNext={canStep(1) ? () => void step(1) : undefined}
+        onDeleted={onDeleted}
         dataDir={dataDir}
       />
     </div>

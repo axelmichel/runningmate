@@ -21,6 +21,9 @@ vi.mock("react-dom/client", () => ({
   },
 }));
 vi.mock("../App", () => ({ default: () => null }));
+vi.mock("@/features/detail/activity-window", () => ({ ActivityWindow: () => null }));
+vi.mock("@/features/detail/unsaved-guard", () => ({ UnsavedGuardProvider: () => null }));
+vi.stubGlobal("location", { search: "" });
 vi.mock("@/components/theme-provider", () => ({ ThemeProvider: () => null }));
 vi.mock("@/components/ui/sonner", () => ({ Toaster: () => null }));
 vi.mock("@/components/ui/tooltip", () => ({ TooltipProvider: () => null }));

@@ -38,7 +38,8 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { localDay, parseLocalDay } from "@/features/dashboard/dashboard";
-import { ActivityDetailDialog } from "@/features/detail/activity-detail-dialog";
+import { ActivityPage } from "@/features/detail/activity-page";
+import { clickActivity } from "@/features/detail/open-activity";
 import { useColumns } from "@/hooks/use-frame";
 import { t, tk, withLabel } from "@/i18n";
 import { api } from "@/lib/api";
@@ -617,7 +618,7 @@ export function TrainingPage({ dataDir }: { dataDir?: string }) {
                 key={detail.summary.plan.id}
                 detail={detail}
                 onDeleted={() => setPicked(null)}
-                onOpenRun={setActivityId}
+                onOpenRun={(id) => clickActivity(id, setActivityId)}
               />
             ) : (
               <Skeleton className="h-64 w-full" />
@@ -632,11 +633,7 @@ export function TrainingPage({ dataDir }: { dataDir?: string }) {
           if (plan) setPicked(plan.id);
         }}
       />
-      <ActivityDetailDialog
-        activityId={activityId}
-        onClose={() => setActivityId(null)}
-        dataDir={dataDir}
-      />
+      <ActivityPage activityId={activityId} onClose={() => setActivityId(null)} dataDir={dataDir} />
     </>
   );
 }

@@ -79,6 +79,8 @@ const COLUMNS: Record<ColumnKey, Column> = {
             event.stopPropagation();
             onOpen();
           }}
+          // Counted by the clicks, and the row would open it once more.
+          onDoubleClick={(event) => event.stopPropagation()}
         >
           {row.title || t("Activity")}
         </button>

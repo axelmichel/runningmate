@@ -194,7 +194,7 @@ function GeneralPage() {
   );
 }
 
-/** Which boxes the panel beside the activity list and in the detail window shows, per sport. */
+/** Which boxes the panel beside the activity list and in the overview of an activity shows, per sport. */
 function PanelPage() {
   const { settings, save } = useSettings();
   if (!settings) return null;
@@ -203,7 +203,7 @@ function PanelPage() {
   return (
     <div className="grid max-w-xl gap-4">
       <p className="text-sm text-muted-foreground">
-        {t("Boxes shown beside the activity list and in the detail window.")}
+        {t("Boxes shown beside the activity list and in the overview of an activity.")}
       </p>
       {/* A grid rather than a table: every cell of a sport column centred on the same line. */}
       <div role="table" className="grid grid-cols-[1fr_repeat(3,5rem)] text-sm">

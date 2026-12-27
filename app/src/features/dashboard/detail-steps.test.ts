@@ -92,8 +92,8 @@ type Dialog = {
   onNext?: () => void;
 };
 let dialog: Dialog;
-vi.mock("@/features/detail/activity-detail-dialog", () => ({
-  ActivityDetailDialog: (props: Dialog) => {
+vi.mock("@/features/detail/activity-page", () => ({
+  ActivityPage: (props: Dialog) => {
     dialog = props;
     return null;
   },

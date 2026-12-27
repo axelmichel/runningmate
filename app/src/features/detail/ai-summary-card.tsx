@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Sparkles } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { MoreLink } from "@/features/calendar/section";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
+
+import { SectionCard } from "./section-card";
 
 /**
  * Summary of the activity against similar and recent ones, written by a local Ollama model.
@@ -29,42 +30,33 @@ export function AiSummaryCard({ activityId }: { activityId: number }) {
   if (!enabled || isPending) return null;
 
   return (
-    <Card size="sm">
-      <CardHeader className="flex flex-row items-center justify-between gap-2">
-        <CardTitle className="flex items-center gap-1.5">
-          <Sparkles className="size-4" />
-          {t("Summary")}
-        </CardTitle>
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={generate.isPending}
-          onClick={() => generate.mutate()}
-        >
-          {generate.isPending && <Loader2 className="animate-spin" />}
-          {summary ? t("Rewrite") : t("Write summary")}
-        </Button>
-      </CardHeader>
-      <CardContent className="grid gap-2">
-        {summary ? (
-          <>
-            <p data-private className="text-sm whitespace-pre-wrap">
-              {summary.text}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {t("Written by {{model}} on this computer. AI can be wrong.", {
-                model: summary.model,
-              })}
-            </p>
-          </>
+    <SectionCard
+      title={t("Summary")}
+      aside={
+        generate.isPending ? (
+          <Loader2 className="size-4 animate-spin text-primary" />
         ) : (
-          <p className="text-sm text-muted-foreground">
-            {generate.isPending
-              ? t("Comparing with your earlier activities…")
-              : t("No summary yet.")}
+          <MoreLink
+            label={summary ? t("Rewrite") : t("Write summary")}
+            onClick={() => generate.mutate()}
+          />
+        )
+      }
+    >
+      {summary ? (
+        <>
+          <p data-private className="text-[15px] leading-[22px] whitespace-pre-wrap">
+            {summary.text}
           </p>
-        )}
-      </CardContent>
-    </Card>
+          <p className="text-[13px] text-muted-foreground">
+            {t("Written by {{model}} on this computer. AI can be wrong.", { model: summary.model })}
+          </p>
+        </>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {generate.isPending ? t("Comparing with your earlier activities…") : t("No summary yet.")}
+        </p>
+      )}
+    </SectionCard>
   );
 }

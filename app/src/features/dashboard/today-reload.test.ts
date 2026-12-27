@@ -14,7 +14,7 @@ vi.mock("@/features/activities/activity-heatmap", () => ({
 vi.mock("@/features/calendar/period-head", () => ({ PeriodHead: () => null }));
 vi.mock("@/features/dashboard/fitness-and-form", () => ({ FitnessAndForm: () => null }));
 vi.mock("@/features/dashboard/volume-chart", () => ({ VolumeChart: () => null }));
-vi.mock("@/features/detail/activity-detail-dialog", () => ({ ActivityDetailDialog: () => null }));
+vi.mock("@/features/detail/activity-page", () => ({ ActivityPage: () => null }));
 
 const { YearView } = await import("@/features/calendar/year-view");
 const { SideStats } = await import("./side-stats");

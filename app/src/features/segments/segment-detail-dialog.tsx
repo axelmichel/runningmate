@@ -32,7 +32,6 @@ import { pickPasses, segmentSelection } from "@/features/compare/compare-math";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatDate, formatNumber } from "@/lib/format";
-import { cn } from "@/lib/utils";
 
 import { Leaderboard } from "./leaderboard";
 import { formatGrade, formatSegmentDistance, invalidateSegments } from "./segment-math";
@@ -296,7 +295,6 @@ export function SegmentDetailDialog({
   onClose,
   highlight,
   onOpenActivity,
-  covered = false,
 }: {
   segmentId: number | null;
   onClose: () => void;
@@ -304,17 +302,12 @@ export function SegmentDetailDialog({
   highlight?: number;
   /** Makes the ranking rows open their activity. */
   onOpenActivity?: (activityId: number) => void;
-  /** Another dialog is open on top: WebKit would paint the map's tiles over it. */
-  covered?: boolean;
 }) {
   return (
     <Dialog open={segmentId !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         showCloseButton={false}
-        className={cn(
-          "flex h-[85vh] max-w-5xl flex-col gap-4 sm:max-w-5xl",
-          covered && "[&_.leaflet-container]:invisible",
-        )}
+        className="flex h-[85vh] max-w-5xl flex-col gap-4 sm:max-w-5xl"
       >
         {segmentId !== null && (
           <Content

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { close, element, elements, openWindow, show } from "@/test/app-window";
 
@@ -38,13 +38,18 @@ vi.mock("@/features/activities/activity-panel", nothing("ActivityPanel"));
 vi.mock("@/features/activities/activity-table", nothing("ActivityTable"));
 vi.mock("@/features/compare/activity-picker", nothing("ActivityPicker"));
 vi.mock("@/features/dashboard/route-map", nothing("RouteMap"));
-vi.mock("@/features/detail/activity-detail-dialog", nothing("ActivityDetailDialog"));
+vi.mock("@/features/detail/activity-page", nothing("ActivityPage"));
 vi.mock("react-leaflet", () => ({ MapContainer: () => null, useMap: () => {} }));
 vi.mock("leaflet", () => ({ default: {} }));
 vi.mock("@/features/detail/basemap", () => ({ Basemap: () => null, MapCredit: () => null }));
 vi.mock("@/components/media-lightbox", nothing("MediaLightbox"));
 vi.mock("@/features/goals/goal-form-dialog", nothing("GoalFormDialog"));
 vi.mock("@/features/segments/segment-detail-dialog", nothing("SegmentDetailDialog"));
+vi.mock("@/features/compare/compare-charts", () => {
+  const chart = () => () => null;
+  return { OverlayCharts: chart(), RaceChart: chart(), SplitsChart: chart() };
+});
+vi.mock("@/features/compare/use-compare-data", () => ({ useCompareData: () => [run(1), run(2)] }));
 vi.mock("@/features/segments/segment-highlights", nothing("SegmentHighlights"));
 vi.mock("@/features/training/coach-note", nothing("CoachNote"));
 vi.mock("@/features/training/plan-wizard-dialog", nothing("PlanWizardDialog"));
@@ -60,6 +65,11 @@ vi.mock("@/features/training/use-training", () => ({
   useTrainingSessions: () => ({ data: [] }),
 }));
 
+const { MediaLightbox } = await import("@/components/media-lightbox");
+const { OverlayCharts, RaceChart, SplitsChart } = await import("@/features/compare/compare-charts");
+const { ComparePage } = await import("@/features/compare/compare-page");
+const { ActivityPage } = await import("@/features/detail/activity-page");
+const { SegmentDetailDialog } = await import("@/features/segments/segment-detail-dialog");
 const { ColumnsContext } = await import("@/hooks/use-frame");
 const { PageColumns } = await import("@/components/page");
 const { Choices } = await import("@/components/choice");
@@ -237,6 +247,118 @@ describe("a training plan", () => {
     (dialog()[0].props.onSubmit as () => void)();
     const plan = { id: 1, name: "Race" };
     expect(backend.invoke).toHaveBeenCalledExactlyOnceWith("rename_training_plan", plan);
+  });
+});
+
+describe("an activity on a page", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  const opened = () => element((e) => e.type === ActivityPage).props.activityId;
+  const windows = () =>
+    (backend.invoke.mock.calls as unknown[][]).filter(([name]) => name === "open_activity_window");
+  const wait = () => {
+    vi.advanceTimersByTime(300);
+    return show();
+  };
+  /** Two clicks open activity `id` in a window of its own, one in this window. */
+  const opens = (id: number, press: () => void) => {
+    press();
+    press();
+    wait();
+    expect(opened()).toBeNull();
+    expect(windows()).toEqual([["open_activity_window", { id }]]);
+    press();
+    wait();
+    expect(opened()).toBe(id);
+    expect(windows()).toHaveLength(1);
+    (element((e) => e.type === ActivityPage).props.onClose as () => void)();
+    show();
+    expect(opened()).toBeNull();
+    backend.invoke.mockClear();
+  };
+  const button = (index = 0) => {
+    const { onClick } = elements((e) => e.type === "button" && e.props.title === "Open details")[
+      index
+    ].props;
+    return onClick as () => void;
+  };
+  const open = (type: unknown, name = "onOpen") =>
+    element((e) => e.type === type).props[name] as (id: number) => void;
+
+  it("opens from a goal it reached", () => {
+    backend.data = { goals: [{ ...goal, lastHit: { id: 7, title: "Tour", date: 1 } }] };
+    show(<GoalsPage />);
+    opens(7, () => button()());
+  });
+
+  it("opens from the session it did", () => {
+    const session = { id: 1, date: "2026-12-02", kind: "easy", distance: 5, skipped: false };
+    const check = { verdict: "done" };
+    const status = { session, check, run: { id: 7, distance: 5, duration: 1500 } };
+    const { sessions } = plan;
+    plan.sessions = [status] as never[];
+    show(<TrainingPage />);
+    opens(7, () => button()());
+    plan.sessions = sessions;
+  });
+
+  it("opens from a segment, whose window is back after it", () => {
+    backend.data = { routeSegments: [segment] };
+    show(<SegmentsPage />);
+    const dialog = () => element((e) => e.type === SegmentDetailDialog).props;
+    (
+      element((e) => "segments" in e.props && "onOpen" in e.props).props.onOpen as (
+        n: number,
+      ) => void
+    )(1);
+    show();
+    expect(dialog().segmentId).toBe(1);
+    opens(7, () => open(SegmentDetailDialog, "onOpenActivity")(7));
+    open(SegmentDetailDialog, "onOpenActivity")(7);
+    wait();
+    expect(dialog().segmentId).toBeNull();
+    open(ActivityPage, "onClose")(7);
+    show();
+    expect(dialog().segmentId).toBe(1);
+  });
+
+  it("opens from the comparison and its charts", () => {
+    const items = [1, 2].map((id, slot) => ({ id, slot }));
+    show(<ComparePage selection={{ items, segment: null }} onSelectionChange={() => {}} />);
+    opens(2, () => button(1)());
+    // From its menu at once, where a second click means nothing.
+    const entry = elements(
+      (e) => e.props.children === "Open details" && typeof e.props.onSelect === "function",
+    )[1];
+    (entry.props.onSelect as () => void)();
+    show();
+    expect(opened()).toBe(2);
+    open(ActivityPage, "onClose")(2);
+    show();
+    for (const chart of [OverlayCharts, RaceChart, SplitsChart]) opens(2, () => open(chart)(2));
+  });
+
+  it("opens from the gallery and its photos", () => {
+    openWindow(1440, { "runningmate-gallery-layout": "activities" });
+    const media = { id: 1, mediaType: "image", filePath: "a.jpg", linked: false, missing: false };
+    const item = { activityTitle: "Tour", activityDate: 1, viewMode: "Running", media };
+    backend.data = { gallery: [{ activityId: 7, ...item }] };
+    show(<GalleryPage />);
+    opens(7, () => button()());
+    const lightbox = () => element((e) => e.type === MediaLightbox).props;
+    (lightbox().onIndexChange as (index: number) => void)(0);
+    show();
+    const press = () => open(MediaLightbox, "onOpenActivity")(7);
+    press();
+    press();
+    wait();
+    expect(lightbox().index).toBe(0);
+    backend.invoke.mockClear();
+    opens(7, press);
+    // Not over the activity.
+    expect(lightbox().index).toBeNull();
+    vi.unstubAllGlobals();
   });
 });
 

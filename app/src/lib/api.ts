@@ -289,6 +289,9 @@ export const api = {
   deleteEquipment: (kind: EquipmentKind, id: number) =>
     invoke<Equipment[]>("delete_equipment", { kind, id }),
 
+  /** Opens an activity in a window of its own, or brings that to the front. */
+  openActivityWindow: (id: number) => invoke<void>("open_activity_window", { id }),
+
   // AI summaries (a local Ollama server; a finished summary also emits `activity://updated`)
   /** Models installed on the Ollama server; fails when it can't be reached. */
   aiModels: (url: string) => invoke<string[]>("ai_models", { url }),

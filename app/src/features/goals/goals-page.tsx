@@ -26,7 +26,8 @@ import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SportChoices } from "@/features/activities/sport-choices";
 import { SPORT_COLORS, VIEW_MODES, type ViewMode } from "@/features/activities/view-mode";
-import { ActivityDetailDialog } from "@/features/detail/activity-detail-dialog";
+import { ActivityPage } from "@/features/detail/activity-page";
+import { clickActivity } from "@/features/detail/open-activity";
 import { t, tk, withLabel } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatDate, formatDuration, formatNumber } from "@/lib/format";
@@ -301,7 +302,7 @@ export function GoalsPage({ dataDir }: { dataDir?: string }) {
                   setFormOpen(true);
                 }}
                 onDelete={() => setDeleting(progress.goal)}
-                onOpenActivity={setActivityId}
+                onOpenActivity={(id) => clickActivity(id, setActivityId)}
               />
             ))}
           </CardGrid>
@@ -329,11 +330,7 @@ export function GoalsPage({ dataDir }: { dataDir?: string }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <ActivityDetailDialog
-        activityId={activityId}
-        onClose={() => setActivityId(null)}
-        dataDir={dataDir}
-      />
+      <ActivityPage activityId={activityId} onClose={() => setActivityId(null)} dataDir={dataDir} />
     </>
   );
 }
