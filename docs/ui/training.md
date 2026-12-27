@@ -127,7 +127,7 @@ Every run is matched to a session automatically: a run on the session's day firs
 after that no other session took; between two runs, the one closer to the planned distance. In the session window,
 under **Run**, you can link another run from the three days either side by hand, choose **No run for this session**,
 or go back with **Match automatically**. An activity that did a session shows how it went, as a sign on the
-start page and as a small coloured calendar mark in the activity panel; hover it for the plan, the kind of session and the result.
+start page and in the list. The details panel sets what was planned beside what was run and says why they differ.
 
 Each session gets a verdict:
 

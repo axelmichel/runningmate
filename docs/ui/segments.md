@@ -63,7 +63,7 @@ activities stay as they are.
 
 ## Trophies
 An activity that is among the three fastest passes on a segment shows a trophy with the number of such segments, on its
-card on the start page and in the activity panel (e.g. "2 × Top 3"). On the activity's **Segments** page and in the rankings,
+card on the start page, in the list and in the details panel (e.g. "2 × Top 3"). On the activity's **Segments** page and in the rankings,
 a gold, silver or bronze trophy marks the place. Ranks are always current: when a faster pass is imported, or an
 activity is deleted, the places move.
 

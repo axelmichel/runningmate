@@ -1,7 +1,7 @@
 # Detail Window
 
 The detail window shows everything about one activity. Open it by double-clicking an activity in the list, with
-**View details** in the activity's **⋮** menu, with **Open details** in the activity panel, or by clicking an activity on
+**View details** in the activity's **⋯** menu, with **Open activity** in the activity panel, or by clicking an activity on
 the start page, in the gallery, on the goals or training pages or in a segment's ranking.
 
 It opens on **General**. An activity you haven't reviewed yet (no edit, comment, photo or video) opens on **Edit**
@@ -23,10 +23,9 @@ it, move to another activity or close the window, the app asks **Save your chang
 
 ![Detail window: General](../images/screens/detail_01.png)
 ## General
-On the left is the same panel as beside the activity list: duration, pace (for runs and walks also the
-[grade-adjusted pace](../metrics/pace.md#grade-adjusted-pace-gap)), the route, distance and elevation, the
-Garmin Connect link, goals, training session and trophies, the weather and the best segments. Which boxes it shows is
-set per sport in the settings under **Activity panel**.
+On the left is the same panel as [beside the activity list](main-window.md#details-panel): a map of the route, distance,
+duration, pace or speed, elevation and heart rate, the Garmin Connect link, goals, training session and trophies, the
+weather and the best segments. Which boxes it shows is set per sport in the settings under **Activity panel**.
 
 On the right you'll find:
 
@@ -180,7 +179,7 @@ Below the form you can add and remove photos and videos, as on the [General](#ph
 apply right away.
 
 To process an activity again from its file or to delete it, use **Re-import from TCX** or **Delete…** in the activity's
-**⋮** menu in the [activity list](main-window.md).
+**⋯** menu in the [activity list](main-window.md).
 
 ## Fix data
 Corrects recording errors in the activity's track. Choose what to fix at the top: **Route**, **Heart rate** or

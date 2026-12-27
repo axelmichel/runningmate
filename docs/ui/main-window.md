@@ -1,7 +1,7 @@
 # Main Window
 
-The main window has the sidebar on the left and the current page beside it, with its name at the top. The lists of
-activities show the details of one activity on the right.
+The main window has the sidebar on the left and the current page beside it, with its name at the top. The list of
+activities shows the details of one activity on the right.
 
 ![Main Screen](../images/screens/main_01.png)
 
@@ -11,9 +11,7 @@ The entries are named and ordered as in the iPhone app. Hover one to see its sho
 
 | Entry | Shortcut | Page |
 |---|---|---|
-| **Activities** | ⇧⌘D | The start page, see [Start page](dashboard.md) |
-| **All**, **Runs**, **Rides**, **Walks** (small, below **Activities**) | | The list of all activities or those of one sport (below) |
-| **Dashboard** (small, below **Activities**) | | The [former start page](dashboard.md#the-former-start-page) |
+| **Activities** | ⇧⌘D | The start page, by day, week, month or year, see [Start page](dashboard.md), or as a [list](#activities) |
 | **Daily values** | ⇧⌘V | See [Daily values](#daily-values) |
 | **Connections** | ⌘O | Imports activities from files, a folder, Garmin Connect or the iPhone, see [Connections](sync.md) |
 | **Goals** | ⇧⌘O | See [Goals](goals.md) |
@@ -26,7 +24,8 @@ The entries are named and ordered as in the iPhone app. Hover one to see its sho
 
 At the bottom:
 
-- **Search** (⌘F) opens the list of activities with the search bar, see [Search and filters](#search-and-filters).
+- **Search** (⌘F) opens the list of activities with the cursor in the search field, see
+  [Search and filters](#search-and-filters).
 - **Settings** (⌘,) opens the app settings, see [Settings](settings.md). Your profile, shoes, bikes and heart-rate zones
   open from there, see [User settings](user-settings.md).
 - The last line tells when the iPhone last synced, or that it hasn't yet or that none is paired. In the collapsed sidebar
@@ -38,7 +37,7 @@ The button at the top (also ⌘B) collapses the sidebar to its icons and opens i
 The pages adapt to the width of the window:
 
 - With at least 1200 px beside the sidebar, pages have three columns, otherwise two. The third column then moves below
-  the first. The map of the heatmap and the photos of the gallery always take the whole width.
+  the first. The year always has two. The map of the heatmap and the photos of the gallery always take the whole width.
 - In a window of at least 1200 px, the sidebar stands beside the page, collapsed or open as you left it. Until you choose,
   it is open where three columns fit beside it, which takes 1432 px.
 - In a narrower window it is collapsed. Opened, it lies over the page and closes again when you pick an entry, click beside
@@ -46,7 +45,7 @@ The pages adapt to the width of the window:
 
 The app opens on the start page.
 
-Lists, the start page and the details update by themselves when activities are added, changed or deleted, also in the
+The list, the start page and the details update by themselves when activities are added, changed or deleted, also in the
 background. Open windows stay open. The editor for fixing a route or its values is left as it is, so nothing you haven't
 saved is lost.
 
@@ -57,39 +56,39 @@ The iPhone can send your steps, sleep, resting heart rate, HRV, weight and VO2ma
 [goals](goals.md).
 
 ## Activities
-**All**, **Runs**, **Rides** and **Walks** show the activities of that sport. Switching sport keeps a search or filter,
-but goes back to the first page and to sorting by date. **List** on the [start page](dashboard.md) opens them, too.
+**List** on the [start page](dashboard.md) shows all activities, or those of the sport chosen at the top right. Switching
+sport keeps a search or filter, but goes back to the first page and to sorting by date. **Activities** in the sidebar leads
+back to the view shown before.
 
-### Info cards and training calendar
-At the top, four cards add up the activities shown: **Activities**, **Distance**, **Duration** and **Elevation**.
-
-Below them is a calendar of the last 52 weeks, one square per day and one column per week (Monday at the top). The more
-time you trained that day, the stronger the colour, measured against the busiest day in the calendar. Hover a square to
-see the date and the training time. With a date filter, the calendar ends on the **To** date (or a year after the
-**From** date).
-
-Both follow the sport and any search or filter.
+### Info cards
+Four cards add up the activities shown, following the sport and any search or filter: **Activities**, **Distance**, **Time**
+and **Elevation**. The time is without pauses, see [How activities are
+counted](dashboard.md#how-activities-are-counted). The calendar of the last 52 weeks is in the
+[year](dashboard.md#year).
 
 ### The table
 The columns depend on the sport:
 
-- **All**: **Type**, **Date**, **Title**, **Duration**, **Distance (km)**.
-- **Runs**: **Date**, **Title**, **Duration**, **Distance (km)**, **Elevation (m)**, **Speed (km/h)**, **Pace (/km)**,
+- **All**: **Type** (as a symbol; hover it for the name), **Date**, **Title**, **Duration**, **Distance**.
+- **Running**: **Date**, **Title**, **Duration**, **Distance**, **Elevation (m)**, **Speed (km/h)**, **Pace (/km)**,
   **HR (bpm)**, **Steps**, **Pause**.
-- **Rides**: as runs, with **Power (W)** instead of **Steps**.
-- **Walks**: as runs, without **Pause**.
+- **Cycling**: as running, with **Power (W)** instead of **Steps**.
+- **Walking**: as running, without **Pause**.
+
+After the title are a star if the activity reached a [goal](goals.md), the sign of its training session, and a trophy if it is
+in the top 3 of a [segment](segments.md); hover them for the details. The duration is with pauses.
 
 The button at the right end of the header row (**Columns**) adds optional columns: **Location**, the place the activity
 started in (see [Settings](settings.md)), shown after the title. The choice is kept.
 
-Click a column header to sort by it, and again to reverse the order; an arrow marks the sorted column. The first two
-columns stay in place when you scroll the table sideways. The table shows 25 activities a page; the arrows below it move
-between pages.
+Click a column header to sort by it, and again to reverse the order; an arrow marks the sorted column. The columns up
+to the title stay in place when you scroll the table sideways. The table shows 25 activities a page; the arrows below it
+move between pages.
 
 - **Click** a row to show the activity in the details panel.
-- **Double-click** a row to open it in the [detail window](detail-window.md). Previous and next in the detail window
-  follow the order of the table, across pages.
-- The **⋮** button at the end of a row opens a menu:
+- **Double-click** a row, or click its title, to open it in the [detail window](detail-window.md). Previous and next
+  in the detail window follow the order of the table, across pages.
+- The **⋯** button at the end of a row opens a menu:
     - **View details** opens the detail window.
     - **Re-import from TCX** processes the stored activity file again, for example after an update of RunningMate
       changed how something is calculated.
@@ -99,13 +98,13 @@ between pages.
 ## Search and filters
 ![Search and Filters](../images/screens/main_04.png)
 
-Click **Search** in the sidebar, choose **View → Search** or press ⌘F to show the search bar above the activities; the
-same again hides it. Type to search: the list updates after a short pause. The search ignores upper and lower case and
-looks in the title, the comment and the place the activity started in. With several words, every word has to appear,
-each in any of them and in any order: `Freiburg morning` finds the morning runs from Freiburg. Escape closes the search
-bar.
+The search field is above the list. Click **Search** in the sidebar, choose **View → Search** or press ⌘F to open the list
+with the cursor in it, from any page. Type to search: the list updates after a short pause. The search ignores upper and
+lower case and looks in the title, the comment and the place the activity started in. With several words, every word has to
+appear, each in any of them and in any order: `Freiburg morning` finds the morning runs from Freiburg. Escape or the cross
+clears the field.
 
-Distances can be typed into the search box too (in km, with `.` or `,` for decimals); the other words are still searched
+Distances can be typed into the search field too (in km, with `.` or `,` for decimals); the other words are still searched
 for:
 
 | Type | Finds activities of |
@@ -118,30 +117,34 @@ for:
 A number without `km` or `<`/`>` (like `2024`) is searched for as text. Together with a distance range from **Filter**,
 both apply: `<15km` with a filter from 5 to 20 km shows 5 to 15 km.
 
-**Filter** opens a dialog with ranges for **Date**, **Distance** (km), **Duration** (min) and **Elevation** (m), each
-with **From** and **To**. Leave a field empty to not filter by it. Both ends are included; a **To** below its **From**
-is raised to the **From**. **Apply** sets the filter. The active filters show as small labels next to the search box,
-and **Reset** clears the search text and all filters.
+**Filter** opens a dialog. Click **This week**, **This month**, **This year** or **Last year** for the dates of that time, or
+enter ranges for **Date**, **Distance** (km), **Duration** (minutes, with pauses) and **Elevation** (m). Empty fields don't
+filter. Both limits are included; an upper limit below the lower one is raised to it. The button tells how many activities
+match, together with the search and the sport, and shows them. **Reset** in the dialog clears its fields.
 
-The info cards, the training calendar and the table all follow the search and the filters.
+Each part of the filter shows beside the search field; click it to take it out. With more than one, or a search, **Reset**
+clears everything. The search and the filter stay when you change the view or the page, and apply to every view of the
+[start page](dashboard.md).
 
 ## Details panel
-The details panel shows the activity you clicked, or else the latest activity of the sport shown. The button at the top
-right (**Toggle details panel**) shows or hides it. Where the page has three columns, the panel is the third and the choice
-is kept; with two it is hidden at first and lies over the list when you show it. From top to bottom:
+The details panel shows the activity you clicked, or else the latest activity of the sport shown. The button
+beside **Filter** (**Toggle details panel**) shows or hides it. Where the page has three columns, the panel is the
+third and the choice is kept; with two it is hidden at first and lies over the list when you show it. From top to bottom:
 
-- **Overview**: title, date and time, the type, where the activity came from (**Source**: a file import, Garmin Connect
-  or Apple Health), the place it started in (once looked up), **Duration**, **Pace (/km)**, for runs and walks **GAP (/km)** (the
-  [grade-adjusted pace](../metrics/pace.md#grade-adjusted-pace-gap)), the route map, **Distance** and
-  **Elevation**. The button at the top right opens the [detail window](detail-window.md). Hover the route to get a
-  button that saves it as an image (PNG or SVG, white lines on a transparent background). If the activity came from or
+- **Overview**: the sport, title, date and time, the type, where the activity came from (**Source**: a file import, Garmin
+  Connect or Apple Health) and the place it started in (once looked up), a map of the route, **Distance**, **Duration**,
+  **Pace** (**Speed** for rides), for runs and walks **GAP** (the
+  [grade-adjusted pace](../metrics/pace.md#grade-adjusted-pace-gap)), **Elevation** and **Heart rate**. Hover the map to get a
+  button that saves the route as an image (PNG or SVG, white lines on a transparent background). If the activity came from or
   went to Garmin Connect, a line says so, with a button that opens it there.
-- **Goals, sessions and trophies**: a star with the number of [goals](goals.md) the activity hit, the kind of
-  [training](training.md) session it did, and a trophy with the number of [segments](segments.md) where it is in the
-  top 3. Hover them for the details. The box is left out when there is none of them.
+- **Open activity** opens the [detail window](detail-window.md).
+- **Goals, sessions and trophies**: each [goal](goals.md) the activity reached, the [training](training.md) session it did,
+  and the number of [segments](segments.md) where it is in the top 3. For the session, the distance, the pace and, for easy,
+  recovery and long runs, the heart rate stand beside what was planned, each with a sign, and a sentence says why the run
+  wasn't as planned. **Open session** opens the session to change it.
 - **Photos, comment and summary**: the number of photos and the start of the comment and the AI summary. Click it to
   open the detail window, where they are in full.
-- **Weather**: the conditions, the average temperature, the strongest wind and the rain.
+- **Weather**: the conditions with the average temperature, the strongest wind and the precipitation.
 - **Best segments**: the fastest pace over set distances within the activity (1, 5, 10, 21 and 42 km for runs; 5 to
   200 km for rides; 1 to 50 km for walks).
 
@@ -151,7 +154,7 @@ Which boxes are shown can be chosen separately for runs, rides and walks in [Set
 window (except photos, comment and summary, which only show in the details panel). Other activity types show every box.
 
 ## Deleting
-Choose **Delete…** in a row's **⋮** menu and confirm. The activity is removed with everything that belongs to it: its
+Choose **Delete…** in a row's **⋯** menu and confirm. The activity is removed with everything that belongs to it: its
 archived file (and the original kept by a fix), splits, weather, best performances, segment passes, heat-map track, AI
 summary and Garmin link, and the photos and videos copied into RunningMate. Linked photos and videos stay where they
 are; only the link to them is removed. Goals and the distance of its shoe or bike are updated, and a training session it

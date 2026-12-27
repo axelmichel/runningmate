@@ -64,6 +64,8 @@ value. Below the bars:
 - **In a row**, for a repeating goal: the streak of periods reached in a row up to now. A running period that isn't
   reached yet doesn't break it.
 - **Activities with a star**, and the latest of them; click it to open the activity.
+- **Best time**, for a distance in one activity once it was reached: the fastest of these activities, worked out for the
+  distance of the goal. A 12 km run in 57:36 counts as 48:00 for a 10 km goal.
 
 Filter by sport at the top. You can edit, archive or delete a goal from its card. Archived goals are hidden from the
 start page and the list unless you tick **Show archived**, and keep their stars. **Restore** brings an archived goal
@@ -102,8 +104,8 @@ restore them. A goal of a kind only a newer version on the iPhone knows is kept,
 updated.
 
 ## Stars
-An activity that hit a goal shows a star, on its card on the start page and in the activity panel, with the number of goals
-when it hit several. Hover it to see which goals it hit.
+An activity that hit a goal shows a star, on its card on the start page and in the list, with the number of goals
+when it hit several. Hover it to see which goals it hit. The details panel names each of them.
 
 - For a goal in one activity, every activity that reaches it gets a star.
 - For a total, the activity that took the total past the target in its period gets the star.

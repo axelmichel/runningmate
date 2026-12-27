@@ -118,7 +118,6 @@ and of the desktop app says it alike. English and German come from the desktop a
 | English | French | German |
 |---|---|---|
 | Plan (group of pages) | Planifier | Planen |
-| Dashboard (the former start page) | Tableau de bord | Dashboard |
 | Analyse (group of pages) | Analyser | Auswerten |
 | Heatmap | Carte de chaleur | Heatmap |
 | Gallery | Galerie | Galerie |
@@ -131,6 +130,10 @@ and of the desktop app says it alike. English and German come from the desktop a
 | Stretch (of a track) | Portion | Abschnitt |
 | Pass (over a segment) | Passage | Durchgang |
 | Personal records | Records personnels | Persönliche Bestleistungen |
+| Volume (bar chart) | Volume | Umfang |
+| In motion (time without pauses) | En mouvement | In Bewegung |
+| Other sports | Autres sports | Andere Sportarten |
+| Open session | Ouvrir la séance | Einheit öffnen |
 | Climb, elevation (metres climbed) | Dénivelé | Höhenmeter |
 | Cadence | Cadence | Trittfrequenz |
 | Steps per minute (spm) | Pas par minute (pas/min) | Schritte pro Minute (spm) |

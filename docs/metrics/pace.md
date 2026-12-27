@@ -16,7 +16,7 @@ when you stop. The **Pause** value on the detail view is the sum of those gaps. 
 device still recording every second is not a pause.
 
 **Moving time** (duration minus pauses) is used for the cardio fitness estimate, the training plan and the times on
-the [start page](../ui/dashboard.md#how-activities-are-counted). The detail view shows the duration and the pause.
+the [start page](../ui/dashboard.md#how-activities-are-counted). The detail view and the table of the list show the duration and the pause.
 
 ## Pace per point
 Every trackpoint gets a pace from the distance and the time to the point before it. Points with a pace outside the
