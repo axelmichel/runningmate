@@ -1,5 +1,5 @@
-/** Zone colours from dark to light, after `ui/widget_heart_rate_zones.py`. */
-export const ZONE_COLORS = ["#35193e", "#701f57", "#ad1759", "#f37651", "#f6b48f"];
+/** Colours of the zones 1 to 5, in steps of their own on the dark card (`index.css`). */
+export const ZONE_COLORS = [1, 2, 3, 4, 5].map((zone) => `var(--zone-${zone})`);
 
 /** One colour band of a vertical gradient: `from`–`to` are offsets 0 (top) to 1 (bottom). */
 export type GradientBand = { zone: number; from: number; to: number };

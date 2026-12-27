@@ -124,6 +124,17 @@
   --compare-8: #e34948;
   --compare-9: #0e95b5;
   --compare-10: #9c6b00;
+  /* Heart-rate zones 1 to 5. */
+  --zone-1: #35193e;
+  --zone-2: #701f57;
+  --zone-3: #ad1759;
+  --zone-4: #e13342;
+  --zone-5: #f37651;
+  /* Curves of an activity: one alone, and those behind or beside another. */
+  --curve: #ad1759;
+  --curve-behind: #a1a1a1;
+  --curve-beside: #f37651;
+  --pass: #f37651;
   --radius: 0.625rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-muted: #5e5e5e;
@@ -195,6 +206,15 @@
   --compare-8: #e66767;
   --compare-9: #159fbf;
   --compare-10: #a87510;
+  --zone-1: #ad1759;
+  --zone-2: #e13342;
+  --zone-3: #f37651;
+  --zone-4: #f6b48f;
+  --zone-5: #fde8dc;
+  --curve: #f6b48f;
+  --curve-behind: #8a8a8a;
+  --curve-beside: #fde8dc;
+  --pass: #fde8dc;
   --sidebar: #35193e;
   --sidebar-muted: #d3c8d7;
   --sidebar-foreground: oklch(0.985 0 0);
@@ -278,6 +298,14 @@
   display: block;
 }
 
+/* WebKit paints the tiles of a map above a dialog and its blurred backdrop, whatever the z-index:
+   those of an open activity (features/detail/activity-view.tsx) aren't needed behind it. */
+body:has([data-slot="dialog-content"], [data-slot="alert-dialog-content"])
+  [data-slot="activity-content"]
+  .leaflet-container {
+  visibility: hidden;
+}
+
 /* Kilometre numbers drawn inside the map markers (features/detail/map-tab.tsx). */
 .leaflet-tooltip.km-label {
   border: 0;
@@ -287,6 +315,11 @@
   color: #fff;
   font-size: 10px;
   font-weight: 600;
+}
+/* On the passes over segments, which are light (features/dashboard/route-map.tsx). */
+.leaflet-tooltip.pass-label {
+  color: #35193e;
+  font-size: 13px;
 }
 .leaflet-tooltip.km-label::before {
   display: none;
