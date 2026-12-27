@@ -29,6 +29,7 @@ const page = vi.hoisted(() => (name: string) => async () => {
   return { [`${name}Page`]: Page };
 });
 vi.mock("@/features/activities/activities-page", page("Activities"));
+vi.mock("@/features/calendar/calendar-page", page("Calendar"));
 vi.mock("@/features/compare/compare-page", page("Compare"));
 vi.mock("@/features/daily-values/daily-values-page", page("DailyValues"));
 vi.mock("@/features/dashboard/dashboard-page", page("Dashboard"));
@@ -51,6 +52,7 @@ const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { AboutDialog } = await import("@/features/about-dialog");
 const { ActivitiesPage } = await import("@/features/activities/activities-page");
 const { ConnectorsDialog } = await import("@/features/connectors/connectors-dialog");
+const { CalendarPage } = await import("@/features/calendar/calendar-page");
 const { DailyValuesPage } = await import("@/features/daily-values/daily-values-page");
 const { DashboardPage } = await import("@/features/dashboard/dashboard-page");
 const { SystemSettingsDialog } = await import("@/features/settings/system-settings-dialog");
@@ -68,6 +70,7 @@ function start(width: number, stored: Record<string, string> = {}, status = pair
   const window = openWindow(width, stored);
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
   client.setQueryData(["iphone"], status);
+  client.setQueryData(["appInfo"], { dataDir: "/data" });
   show(
     <QueryClientProvider client={client}>
       <TooltipProvider>
@@ -118,7 +121,7 @@ beforeEach(() => {
 
 const PAGES = [
   // entry and title, menu item, page
-  ["Activities", "dashboard", "Dashboard"],
+  ["Activities", "calendar", "Calendar"],
   ["Daily values", "daily-values", "DailyValues"],
   ["Goals", "goals", "Goals"],
   ["Training", "training", "Training"],
@@ -175,16 +178,50 @@ describe("every page", () => {
     }
   });
 
-  it("opens from the start page", () => {
-    for (const [prop, name] of [
-      ["onHealth", "Health"],
-      ["onGoals", "Goals"],
-      ["onTraining", "Training"],
-    ]) {
-      menu("dashboard");
-      (element((e) => e.type === DashboardPage).props[prop] as () => void)();
-      expect(shown()[0]).toBe(name);
+  it("opens from the start page, and from the former one", () => {
+    expect(shown()[0]).toBe("Calendar");
+    for (const [id, start] of [
+      ["calendar", CalendarPage],
+      ["dashboard", DashboardPage],
+    ] as const) {
+      for (const [prop, name] of [
+        ["onHealth", "Health"],
+        ["onGoals", "Goals"],
+        ["onTraining", "Training"],
+      ]) {
+        menu(id);
+        (element((e) => e.type === start).props[prop] as () => void)();
+        expect(shown()[0]).toBe(name);
+      }
     }
+  });
+
+  it("of the former start page is still there, below the entry of the new one", () => {
+    expect(button("Dashboard").props["aria-current"]).toBeUndefined();
+    click(button("Dashboard"));
+    expect(shown()[0]).toBe("Dashboard");
+    expect(title()).toBe("Dashboard");
+    expect(button("Dashboard").props["aria-current"]).toBe("page");
+    expect(elements((e) => e.type === SidebarMenuButton && e.props.isActive)).toEqual([]);
+    expect(button("Connections")).toBeDefined();
+  });
+
+  it("of the activities keeps what it shows, and shares the sport with the list", () => {
+    const calendar = () => element((e) => e.type === CalendarPage).props;
+    expect(calendar().shown).toEqual({ kind: "month", day: null, picked: null });
+    expect(calendar().dataDir).toBe("/data");
+    const week = { kind: "week", day: "2026-12-20", picked: null };
+    (calendar().onShownChange as (shown: object) => void)(week);
+    show();
+    (calendar().onViewChange as (view: string) => void)("Cycling");
+    show();
+    expect(calendar().view).toBe("Cycling");
+    (calendar().onList as () => void)();
+    expect(shown()[0]).toBe("Activities");
+    expect(element((e) => e.type === ActivitiesPage).props.view).toBe("Cycling");
+    click(button("Walks"));
+    menu("calendar");
+    expect(calendar()).toMatchObject({ shown: week, view: "Walking" });
   });
 });
 

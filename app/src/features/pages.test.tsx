@@ -166,7 +166,7 @@ describe("the columns of the frame", () => {
     const none = () => {};
     backend.data = { goals: [goal], routeSegments: [segment] };
     const pages = {
-      start: <DashboardPage onHealth={none} onGoals={none} onTraining={none} />,
+      dashboard: <DashboardPage onHealth={none} onGoals={none} onTraining={none} />,
       goals: <GoalsPage />,
       training: <TrainingPage />,
       routes: <SegmentsPage />,
@@ -345,7 +345,7 @@ describe("the choices on the pages", () => {
   });
 });
 
-describe("the start page", () => {
+describe("the former start page", () => {
   it("keeps the figures in view beside the feed, in a column of their own", () => {
     const figures = (columns: 2 | 3) => {
       close();

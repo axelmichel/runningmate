@@ -21,7 +21,7 @@ const APP_ITEMS: [(&str, Option<&str>); 14] = [
     ("user", None),
     ("sync", Some("CmdOrCtrl+O")),
     ("search", Some("CmdOrCtrl+F")),
-    ("dashboard", Some("CmdOrCtrl+Shift+D")),
+    ("calendar", Some("CmdOrCtrl+Shift+D")),
     ("daily-values", Some("CmdOrCtrl+Shift+V")),
     ("goals", Some("CmdOrCtrl+Shift+O")),
     ("training", Some("CmdOrCtrl+Shift+T")),
@@ -220,7 +220,7 @@ fn build<R: Runtime, M: Manager<R>>(manager: &M, language: &str) -> tauri::Resul
     // One entry for every way of getting activities in or out (see the Connections dialog).
     let connections = item("sync", l.connections)?;
     let search = item("search", l.search)?;
-    let activities = item("dashboard", l.activities)?;
+    let activities = item("calendar", l.activities)?;
     let daily_values = item("daily-values", l.daily_values)?;
     let goals = item("goals", l.goals)?;
     let training = item("training", l.training)?;

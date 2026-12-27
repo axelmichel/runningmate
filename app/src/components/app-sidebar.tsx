@@ -1,4 +1,4 @@
-import { Smartphone } from "lucide-react";
+import { LayoutDashboard, Smartphone, type LucideIcon } from "lucide-react";
 import { useEffect, useEffectEvent } from "react";
 
 import {
@@ -18,7 +18,7 @@ import { t } from "@/i18n";
 import { isMac } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 
-import { FOOTER, GROUPS, type Destination, type Entry, type Page } from "./navigation";
+import { FOOTER, GROUPS, pageTitle, type Destination, type Entry, type Page } from "./navigation";
 
 function EntryButton({
   entry: { label, icon: Icon, shortcut },
@@ -49,44 +49,70 @@ function EntryButton({
   );
 }
 
-/** The list of activities, per sport, below their entry. */
-function SportButtons({
-  viewMode,
-  onChange,
+/** A small button below an entry, for a page without one of its own. */
+function SubButton({
+  label,
+  icon: Icon,
+  isActive,
+  onClick,
 }: {
-  /** `null` while another page is shown. */
-  viewMode: ViewMode | null;
-  onChange: (mode: ViewMode) => void;
+  label: string;
+  icon: LucideIcon;
+  isActive: boolean;
+  onClick: () => void;
 }) {
   return (
-    <div
-      role="group"
-      aria-label={t("List of activities")}
-      className="grid grid-cols-4 gap-0.5 py-0.5 pl-8 group-data-[collapsible=icon]:grid-cols-2 group-data-[collapsible=icon]:pl-0"
-    >
-      {VIEW_MODES.map(({ mode, label, icon: Icon }) => {
-        const isActive = viewMode === mode;
-        return (
-          <Tooltip key={mode}>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label={t(label)}
-                aria-current={isActive ? "page" : undefined}
-                className={cn(
-                  "flex h-8 items-center justify-center rounded-[8px] text-sidebar-muted ring-sidebar-ring outline-none hover:bg-sidebar-foreground/5 hover:text-sidebar-foreground focus-visible:ring-2 group-data-[collapsible=icon]:h-6",
-                  isActive &&
-                    "bg-sidebar-active text-white hover:bg-sidebar-active hover:text-white",
-                )}
-                onClick={() => onChange(mode)}
-              >
-                <Icon className="size-[18px]" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="right">{t(label)}</TooltipContent>
-          </Tooltip>
-        );
-      })}
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={label}
+          aria-current={isActive ? "page" : undefined}
+          className={cn(
+            "flex h-8 items-center justify-center rounded-[8px] text-sidebar-muted ring-sidebar-ring outline-none hover:bg-sidebar-foreground/5 hover:text-sidebar-foreground focus-visible:ring-2 group-data-[collapsible=icon]:h-6",
+            isActive && "bg-sidebar-active text-white hover:bg-sidebar-active hover:text-white",
+          )}
+          onClick={onClick}
+        >
+          <Icon className="size-[18px]" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="right">{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** Below the entry of the activities: their list, per sport, and the former start page. */
+function ActivityButtons({
+  page,
+  viewMode,
+  onViewModeChange,
+  onDashboard,
+}: {
+  page: Page;
+  viewMode: ViewMode;
+  onViewModeChange: (mode: ViewMode) => void;
+  onDashboard: () => void;
+}) {
+  return (
+    <div className="grid grid-cols-5 gap-0.5 py-0.5 pl-8 group-data-[collapsible=icon]:grid-cols-2 group-data-[collapsible=icon]:pl-0">
+      <div role="group" aria-label={t("List of activities")} className="contents">
+        {VIEW_MODES.map(({ mode, label, icon }) => (
+          <SubButton
+            key={mode}
+            label={t(label)}
+            icon={icon}
+            isActive={page === "activities" && viewMode === mode}
+            onClick={() => onViewModeChange(mode)}
+          />
+        ))}
+      </div>
+      <SubButton
+        label={t(pageTitle("dashboard"))}
+        icon={LayoutDashboard}
+        isActive={page === "dashboard"}
+        onClick={onDashboard}
+      />
     </div>
   );
 }
@@ -203,12 +229,14 @@ export function AppSidebar({
               )}
               <SidebarMenu className="gap-0.5">
                 {group.entries.map((entry) =>
-                  entry.id === "dashboard" ? (
+                  entry.id === "calendar" ? (
                     <li key={entry.id} className="list-none">
                       <ul>{button(entry)}</ul>
-                      <SportButtons
-                        viewMode={page === "activities" ? viewMode : null}
-                        onChange={(mode) => andClose(() => onViewModeChange(mode))()}
+                      <ActivityButtons
+                        page={page}
+                        viewMode={viewMode}
+                        onViewModeChange={(mode) => andClose(() => onViewModeChange(mode))()}
+                        onDashboard={andClose(() => onOpen("dashboard"))}
                       />
                     </li>
                   ) : (

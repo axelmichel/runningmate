@@ -17,6 +17,8 @@ import { tk } from "@/i18n";
 
 /** The pages of the main window; the names are those of their menu items (src-tauri/src/menu.rs). */
 export type Page =
+  | "calendar"
+  /** The former start page, below the entry of the new one until that has all of it. */
   | "dashboard"
   | "activities"
   | "daily-values"
@@ -39,7 +41,7 @@ export type Entry = { id: Destination; label: string; icon: LucideIcon; shortcut
 export const GROUPS: { label?: string; entries: Entry[] }[] = [
   {
     entries: [
-      { id: "dashboard", label: tk("Activities"), icon: Activity, shortcut: "⇧⌘D" },
+      { id: "calendar", label: tk("Activities"), icon: Activity, shortcut: "⇧⌘D" },
       { id: "daily-values", label: tk("Daily values"), icon: HeartPulse, shortcut: "⇧⌘V" },
       { id: "sync", label: tk("Connections"), icon: Link2, shortcut: "⌘O" },
     ],
@@ -72,7 +74,8 @@ export const FOOTER: Entry[] = [
 
 /** Translation key of a page's title, the name of its entry. */
 export function pageTitle(page: Page): string {
+  if (page === "dashboard") return tk("Dashboard");
   // The list of activities has no entry of its own, only those per sport.
-  const id = page === "activities" ? "dashboard" : page;
+  const id = page === "activities" ? "calendar" : page;
   return GROUPS.flatMap((group) => group.entries).find((entry) => entry.id === id)!.label;
 }

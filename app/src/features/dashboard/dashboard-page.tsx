@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { convertFileSrc } from "@tauri-apps/api/core";
 import { useCallback, useState } from "react";
 
 import { PageBody, PageColumns } from "@/components/page";
@@ -9,7 +8,6 @@ import { ActivityDetailDialog } from "@/features/detail/activity-detail-dialog";
 import { GoalChips } from "@/features/goals/goal-chips";
 import { TrainingWeek } from "@/features/training/training-week";
 import { useTrainingSessions } from "@/features/training/use-training";
-import { FORM_SCALE, changeOf, formPercent, segmentOf, shareOf } from "@/features/health/scales";
 import { useColumns } from "@/hooks/use-frame";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
@@ -19,91 +17,12 @@ import { cn } from "@/lib/utils";
 import { ActivityCalendar } from "./activity-calendar";
 import { ActivityFeed } from "./activity-feed";
 import { calendarWeeks, dashboardMoment, localDay, periodStart, queryEnd } from "./dashboard";
+import { FitnessAndForm } from "./fitness-and-form";
 import { PeriodNav } from "./period-nav";
+import { RecentPhotos } from "./recent-photos";
 import { SideStats } from "./side-stats";
 import { useToday } from "./use-today";
 import { VolumeChart } from "./volume-chart";
-
-/** Photos in the top row. */
-const PHOTOS = 24;
-
-function RecentPhotos({ onOpen }: { onOpen: (id: number) => void }) {
-  const { data: photos = [] } = useQuery({
-    queryKey: ["recentPhotos", PHOTOS],
-    queryFn: () => api.recentPhotos(PHOTOS),
-  });
-  if (photos.length === 0) return null;
-  return (
-    <div className="flex gap-2 overflow-x-auto pb-1">
-      {photos.map(({ activityId, media }) => (
-        <button
-          key={media.id}
-          type="button"
-          title={t("Open details")}
-          className="size-32 shrink-0 overflow-hidden rounded-lg bg-muted transition-opacity hover:opacity-85 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-          onClick={() => onOpen(activityId)}
-        >
-          <img
-            src={convertFileSrc(media.filePath)}
-            alt=""
-            loading="lazy"
-            className="size-full object-cover"
-          />
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** Fitness and form at the end of the four weeks up to `moment`. */
-function FitnessAndForm({ moment, onHealth }: { moment: Date; onHealth: () => void }) {
-  const from = periodStart(moment);
-  const to = queryEnd(moment);
-  const { data: report } = useQuery({
-    queryKey: ["health", from, to],
-    queryFn: () => api.healthReport(from, to),
-  });
-
-  // As on the Fitness page: fitness against the personal best, form against fitness.
-  const latest = report?.fitness.at(-1);
-  const first = report?.fitness.at(0);
-  const peak = report?.fitnessPeak ?? null;
-  const fitnessShare = latest && peak ? shareOf(latest.fitness, peak.fitness) : null;
-  const change =
-    latest && first && first !== latest ? changeOf(first.fitness, latest.fitness) : null;
-  // Rounded first, so a small drop doesn't show as "-0 %".
-  const fitnessChange = change === null ? null : Math.round(change) || 0;
-  const formShare = latest ? formPercent(latest.form, latest.fitness) : null;
-
-  return (
-    <div className="grid grid-cols-2 gap-2">
-      <StatCard
-        label={t("Fitness")}
-        value={fitnessShare === null ? "–" : `${formatNumber(fitnessShare)} %`}
-        hint={
-          fitnessShare === null
-            ? undefined
-            : [
-                t("of your best"),
-                fitnessChange !== null &&
-                  t("{{change}} % in 4 weeks", {
-                    change: `${fitnessChange > 0 ? "+" : ""}${formatNumber(fitnessChange)}`,
-                  }),
-              ]
-                .filter(Boolean)
-                .join(" · ")
-        }
-        onClick={onHealth}
-      />
-      <StatCard
-        label={t("Form")}
-        value={formShare === null ? "–" : `${formatNumber(formShare)} %`}
-        hint={formShare === null ? undefined : t(segmentOf(FORM_SCALE, formShare).label)}
-        onClick={onHealth}
-      />
-    </div>
-  );
-}
 
 /** The training calendar of the four weeks up to `moment`, and what they add up to. */
 function FourWeeks({
@@ -173,7 +92,7 @@ function FourWeeks({
 }
 
 /**
- * The start page: the last four weeks with goals and training, then photos, volume and the feed,
+ * The former start page, until the views of the activities have all it has: the last four weeks with goals and training, then photos, volume and the feed,
  * then fitness, form and the statistics.
  */
 export function DashboardPage({
@@ -227,7 +146,7 @@ export function DashboardPage({
           }
           second={
             <>
-              <RecentPhotos onOpen={setDetailId} />
+              <RecentPhotos view="All" onOpen={setDetailId} />
               <VolumeChart today={moment} />
               <ActivityFeed onOpen={setDetailId} onLoaded={onLoaded} until={at} keep={detailId} />
             </>

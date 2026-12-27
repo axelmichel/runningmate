@@ -81,6 +81,8 @@ export const api = {
 
   // Activities
   listActivities: (query: ActivityQuery) => invoke<ActivityPage>("list_activities", { query }),
+  /** The ids of the activities added since the app was last opened. */
+  newActivities: () => invoke<number[]>("new_activities"),
   activitySummary: (viewMode: ViewMode, filter?: ActivityFilter) =>
     invoke<ActivitySummary>("activity_summary", { viewMode, filter }),
   activityHeatmap: (viewMode: ViewMode, filter?: ActivityFilter) =>
@@ -178,10 +180,11 @@ export const api = {
 
   // Media, weather, best performances
   listMedia: (activityId: number) => invoke<Media[]>("list_media", { activityId }),
-  /** The latest photos of all activities, newest activity first. */
   /** Every photo and video with its activity, newest activity first. */
   galleryMedia: () => invoke<GalleryItem[]>("gallery_media"),
-  recentPhotos: (limit: number) => invoke<ActivityPhoto[]>("recent_photos", { limit }),
+  /** The latest photos of a view's activities up to `until`, newest activity first. */
+  recentPhotos: (limit: number, view: ViewMode, until?: number) =>
+    invoke<ActivityPhoto[]>("recent_photos", { limit, view, until: until ?? null }),
   /** Copies the file into the media folder, or links to it when `link` is set. */
   addMedia: (activityId: number, sourcePath: string, link: boolean) =>
     invoke<Media>("add_media", { activityId, sourcePath, link }),

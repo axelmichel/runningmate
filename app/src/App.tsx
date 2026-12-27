@@ -11,6 +11,8 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { AboutDialog } from "@/features/about-dialog";
 import { ActivitiesPage } from "@/features/activities/activities-page";
 import { VIEW_MODES, type ViewMode } from "@/features/activities/view-mode";
+import { CalendarPage } from "@/features/calendar/calendar-page";
+import { THIS_MONTH, type Shown } from "@/features/calendar/period";
 import { lastConnector, type Connector } from "@/features/connectors/connector";
 import { ConnectorsDialog } from "@/features/connectors/connectors-dialog";
 import { useSyncState } from "@/features/connectors/sync-state";
@@ -45,7 +47,9 @@ const SIDEBAR_SIZES = {
 function App() {
   const queryClient = useQueryClient();
   const [viewMode, setViewMode] = useState<ViewMode>("All");
-  const [page, setPage] = useState<Page>("dashboard");
+  const [page, setPage] = useState<Page>("calendar");
+  // Lives here so another page doesn't take it back to today.
+  const [shown, setShown] = useState<Shown>(THIS_MONTH);
   const [searchOpen, setSearchOpen] = useState(false);
   const [connector, setConnector] = useState<Connector | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -133,8 +137,8 @@ function App() {
   // The list names the sport it shows, unless it is all of them.
   const sport = activities && viewMode !== "All" && VIEW_MODES.find((v) => v.mode === viewMode);
   const title = t(sport ? sport.label : pageTitle(page));
-  const subtitle =
-    page === "daily-values" || (page === "dashboard" && sync?.hasSynced) ? sync?.text : undefined;
+  const isStart = page === "calendar" || page === "dashboard";
+  const subtitle = page === "daily-values" || (isStart && sync?.hasSynced) ? sync?.text : undefined;
 
   return (
     <OpenCompareContext.Provider value={openComparison}>
@@ -162,7 +166,7 @@ function App() {
         {/* Isolated, so maps with their high layers stay below the sidebar. */}
         <SidebarInset className="isolate h-svh min-w-0 overflow-hidden bg-page">
           <PageHeader title={title} subtitle={subtitle}>
-            {page === "dashboard" && (
+            {isStart && (
               <PageAction label={t("Connections")} icon={RefreshCw} onClick={() => open("sync")} />
             )}
             {activities && (
@@ -176,7 +180,19 @@ function App() {
           </PageHeader>
           <div className="min-h-0 flex-1">
             <ColumnsContext value={frame.columns}>
-              {page === "dashboard" ? (
+              {page === "calendar" ? (
+                <CalendarPage
+                  shown={shown}
+                  onShownChange={setShown}
+                  view={viewMode}
+                  onViewChange={setViewMode}
+                  dataDir={info?.dataDir}
+                  onList={() => setPage("activities")}
+                  onHealth={() => setPage("health")}
+                  onGoals={() => setPage("goals")}
+                  onTraining={() => setPage("training")}
+                />
+              ) : page === "dashboard" ? (
                 <DashboardPage
                   dataDir={info?.dataDir}
                   onHealth={() => setPage("health")}

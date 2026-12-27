@@ -21,3 +21,15 @@ it.each([
   (buttons[2].props.onClick as () => void)();
   expect(onChange).toHaveBeenCalledExactlyOnceWith("month");
 });
+
+it("a placeholder does nothing, and says so", () => {
+  const options = [
+    { value: "month", label: "Month" },
+    { value: "year", label: "Year", isPlaceholder: true },
+  ];
+  show(<Switch label="View" options={options} value="month" onChange={vi.fn()} />);
+  const [month, year] = elements((e) => e.type === "button").map(({ props }) => props);
+  expect(year["aria-disabled"]).toBe(true);
+  expect(year.onClick).toBeUndefined();
+  expect(month["aria-disabled"]).toBeUndefined();
+});

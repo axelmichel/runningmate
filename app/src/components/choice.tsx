@@ -2,7 +2,13 @@ import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
-export type Option<T> = { value: T; label: string; icon?: ReactNode };
+export type Option<T> = {
+  value: T;
+  label: string;
+  icon?: ReactNode;
+  /** Can't be chosen yet: it looks like the others and does nothing. */
+  isPlaceholder?: boolean;
+};
 
 type ChoiceProps<T> = {
   /** What is chosen here, for screen readers. */
@@ -32,12 +38,13 @@ function Buttons<T extends string | number>({
           key={option.value}
           type="button"
           aria-pressed={option.value === value}
+          aria-disabled={option.isPlaceholder}
           className={cn(
             "flex h-10 items-center justify-center gap-2 font-medium whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
             buttonClassName,
             option.value === value && pressedClassName,
           )}
-          onClick={() => onChange(option.value)}
+          onClick={option.isPlaceholder ? undefined : () => onChange(option.value)}
         >
           {option.icon}
           {option.label}
