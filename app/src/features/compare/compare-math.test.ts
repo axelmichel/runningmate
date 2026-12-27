@@ -40,6 +40,7 @@ function track(km: number, pace: number, extra: Partial<TrackPoint> = {}): Track
     pace,
     gap: pace,
     cadence: 170,
+    power: null,
     ...extra,
   }));
 }

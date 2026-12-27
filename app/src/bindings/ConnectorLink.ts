@@ -4,4 +4,9 @@ import type { Direction } from "./Direction";
 /**
  * A link between an activity and a service.
  */
-export type ConnectorLink = { connector: string, remoteId: string | null, direction: Direction, };
+export type ConnectorLink = { connector: string, remoteId: string | null, direction: Direction, 
+/**
+ * When it was imported or uploaded (Unix seconds); `None` where that isn't known, such as
+ * for one the service already had.
+ */
+linkedAt: number | null, };

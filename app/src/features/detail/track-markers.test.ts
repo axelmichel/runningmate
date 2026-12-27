@@ -14,6 +14,7 @@ const point = (distance: number, latitude: number, longitude: number): TrackPoin
   pace: null,
   gap: null,
   cadence: null,
+  power: null,
 });
 
 /** 2 km due north, a point every 100 m. */

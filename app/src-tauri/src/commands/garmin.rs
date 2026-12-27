@@ -242,7 +242,7 @@ fn known_activity(
 
 /// Links a synced Garmin activity to the one it became or matched. A similar activity recorded
 /// at another time is not linked, or deleting it would take this one with it; an upload that
-/// comes back stays an upload.
+/// comes back stays an upload, and keeps its time.
 fn link_synced(
     conn: &Connection,
     activity_id: i64,
@@ -257,7 +257,12 @@ fn link_synced(
     let uploaded = connectors::links(conn, activity_id)?
         .iter()
         .any(|l| l.connector == connectors::GARMIN && l.direction == Direction::Export);
-    connectors::link(
+    let link = if matches!(outcome, ImportOutcome::Imported { .. }) {
+        connectors::link
+    } else {
+        connectors::link_known
+    };
+    link(
         conn,
         activity_id,
         connectors::GARMIN,
@@ -267,6 +272,23 @@ fn link_synced(
         } else {
             Direction::Import
         },
+    )
+}
+
+/// Links an activity to its upload. When one got there that Garmin already had isn't known here,
+/// unless it was uploaded before.
+fn link_uploaded(conn: &Connection, activity_id: i64, upload: &Upload) -> AppResult<()> {
+    let (link, remote): (fn(_, _, _, _, _) -> _, _) = match upload {
+        Upload::Created(remote) => (connectors::link, remote),
+        Upload::Duplicate(remote) => (connectors::link_known, remote),
+    };
+    let remote = remote.map(|r| r.to_string());
+    link(
+        conn,
+        activity_id,
+        connectors::GARMIN,
+        remote.as_deref(),
+        Direction::Export,
     )
 }
 
@@ -314,18 +336,8 @@ pub async fn garmin_upload(app: AppHandle, ids: Vec<i64>) -> AppResult<ImportSum
         .await;
         let outcome = match result {
             Ok(upload) => {
-                let remote = match upload {
-                    Upload::Created(remote) | Upload::Duplicate(remote) => remote,
-                };
                 let db = app.state::<Db>();
-                let conn = db.conn()?;
-                connectors::link(
-                    &conn,
-                    *id,
-                    connectors::GARMIN,
-                    remote.map(|r| r.to_string()).as_deref(),
-                    Direction::Export,
-                )?;
+                link_uploaded(&*db.conn()?, *id, &upload)?;
                 match upload {
                     Upload::Created(_) => ImportOutcome::Imported { activity_id: *id },
                     Upload::Duplicate(_) => ImportOutcome::Duplicate { activity_id: *id },
@@ -487,6 +499,42 @@ mod tests {
             known_activity(&conn, &evening).unwrap(),
             Some(ImportOutcome::Deleted)
         );
+    }
+
+    #[test]
+    fn only_a_transfer_sets_the_time_of_a_link() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        let run = synced(99, "2025-05-06 08:00:00");
+        for id in 1..=3 {
+            insert_activity(&conn, id, "Running", run.start().unwrap(), 5.0, "x");
+        }
+        let link = |id| connectors::links(&conn, id).unwrap().remove(0);
+        let monday = 1_746_600_000;
+
+        link_uploaded(&conn, 1, &Upload::Created(Some(99))).unwrap();
+        assert!(link(1).linked_at > Some(monday));
+        conn.execute("UPDATE connector_links SET linked_at = ?1", [monday])
+            .unwrap();
+        // The next syncs find it again, and Garmin turns down a second upload.
+        for outcome in [
+            ImportOutcome::Similar { activity_id: 1 },
+            ImportOutcome::Duplicate { activity_id: 1 },
+        ] {
+            link_synced(&conn, 1, &run, &outcome).unwrap();
+        }
+        link_uploaded(&conn, 1, &Upload::Duplicate(None)).unwrap();
+        assert_eq!(link(1).linked_at, Some(monday));
+        assert_eq!(link(1).direction, Direction::Export);
+        assert_eq!(link(1).remote_id.as_deref(), Some("99"));
+
+        // Garmin had it before the first upload from here.
+        link_uploaded(&conn, 2, &Upload::Duplicate(Some(99))).unwrap();
+        assert_eq!(link(2).linked_at, None);
+        assert_eq!(link(2).remote_id.as_deref(), Some("99"));
+
+        link_synced(&conn, 3, &run, &ImportOutcome::Imported { activity_id: 3 }).unwrap();
+        assert!(link(3).linked_at > Some(monday));
     }
 
     #[test]

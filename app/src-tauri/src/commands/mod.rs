@@ -17,3 +17,4 @@ pub mod settings;
 pub mod share;
 pub mod training;
 pub mod users;
+pub mod windows;

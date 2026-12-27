@@ -98,6 +98,11 @@ fn note_presence<R: Runtime>(app: &AppHandle<R>, is_used: bool, now: i64) -> App
 }
 
 fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
+    if let WindowEvent::Destroyed = event
+        && window.label() == commands::windows::MAIN_WINDOW
+    {
+        commands::windows::close_others(window.app_handle());
+    }
     if let WindowEvent::Focused(is_used) = event
         && let Ok(sender) = window.state::<Presence>().0.lock()
     {
@@ -151,6 +156,7 @@ pub fn run() {
         .on_window_event(on_window_event)
         .invoke_handler(tauri::generate_handler![
             commands::app::app_info,
+            commands::windows::open_activity_window,
             commands::activities::list_activities,
             commands::activities::activity_summary,
             commands::activities::route_heatmap,
@@ -374,6 +380,39 @@ mod tests {
         let again = tauri::test::mock_app();
         open_database(&again, &path).unwrap();
         assert_eq!(new(&again.state::<Db>()), Vec::<i64>::new());
+    }
+
+    // Without the mock app on Windows, see Cargo.toml.
+    #[cfg(not(windows))]
+    #[test]
+    fn the_windows_of_activities_close_with_the_main_one() {
+        let app = tauri::test::mock_app();
+        for label in ["main", "activity-1", "activity-2"] {
+            tauri::WebviewWindowBuilder::new(&app, label, Default::default())
+                .build()
+                .unwrap();
+        }
+        let (sender, asked) = mpsc::channel();
+        app.run(move |app, event| match event {
+            RunEvent::Ready => {
+                let window = |label| app.get_webview_window(label).unwrap().as_ref().window();
+                // That of an activity takes no other along.
+                on_window_event(&window("activity-1"), &WindowEvent::Destroyed);
+                sender.send("main".to_string()).unwrap();
+                on_window_event(&window("main"), &WindowEvent::Destroyed);
+                window("main").destroy().unwrap();
+            }
+            RunEvent::WindowEvent {
+                label,
+                event: WindowEvent::CloseRequested { .. },
+                ..
+            } => sender.send(label).unwrap(),
+            _ => {}
+        });
+        let mut asked: Vec<_> = asked.iter().collect();
+        assert_eq!(asked.remove(0), "main");
+        asked.sort_unstable();
+        assert_eq!(asked, ["activity-1", "activity-2"]);
     }
 
     #[test]

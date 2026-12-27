@@ -969,4 +969,13 @@ END"#,
             "ALTER TABLE daily_values ADD COLUMN training_steps TEXT",
         ],
     ),
+    // When an activity was added; NULL: before this was noted, or by the Python app. When it was
+    // uploaded isn't known any more either: each sync wrote its own time over that of the upload.
+    (
+        75,
+        &[
+            "ALTER TABLE activities ADD COLUMN added_at INTEGER",
+            "UPDATE connector_links SET linked_at = 0 WHERE direction = 'export'",
+        ],
+    ),
 ];

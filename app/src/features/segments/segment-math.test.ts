@@ -16,6 +16,7 @@ const points: TrackPoint[] = Array.from({ length: 11 }, (_, i) => ({
   pace: null,
   gap: null,
   cadence: null,
+  power: null,
 }));
 
 function effort(segmentId: number, rank: number): ActivitySegmentEffort {

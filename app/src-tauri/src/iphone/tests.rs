@@ -621,6 +621,9 @@ async fn an_activity_from_the_iphone_arrives_once() {
     assert_eq!(seen.len(), 1);
     assert_eq!(seen[0].0, "imported");
 
+    let detail = activities::get(&mac.host.db().conn().unwrap(), 1).unwrap();
+    assert!(detail.from_iphone && detail.added_at.is_some());
+
     let changes = iphone.changes(0).await;
     let activity = &changes["activities"][0];
     assert_eq!(activity["source"], "healthkit");

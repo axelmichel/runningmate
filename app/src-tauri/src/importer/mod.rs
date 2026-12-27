@@ -898,8 +898,9 @@ pub(crate) fn store(
         None => {
             tx.execute(
                 "INSERT INTO activities (distance, activity_type, comment, title, duration, date,
-                    calories, file_id, elevation_gain, edited, new, source, source_id, file_start)
-                 VALUES (?1, ?2, '', ?3, ?4, ?5, ?6, ?7, ?8, 0, 1, ?9, ?10, ?11)",
+                    calories, file_id, elevation_gain, edited, new, source, source_id, file_start,
+                    added_at)
+                 VALUES (?1, ?2, '', ?3, ?4, ?5, ?6, ?7, ?8, 0, 1, ?9, ?10, ?11, ?12)",
                 params![
                     m.distance,
                     p.sport,
@@ -911,7 +912,8 @@ pub(crate) fn store(
                     m.elevation_gain,
                     p.origin.source,
                     p.origin.id,
-                    p.file_start
+                    p.file_start,
+                    chrono::Utc::now().timestamp()
                 ],
             )?;
             tx.last_insert_rowid()

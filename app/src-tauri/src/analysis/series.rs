@@ -27,6 +27,8 @@ pub struct TrackPoint {
     pub gap: Option<f64>,
     /// Steps per minute (both feet), `None` without cadence or when standing still.
     pub cadence: Option<f64>,
+    /// Watts, `None` without a power meter.
+    pub power: Option<f64>,
 }
 
 pub fn series(track: &Track) -> Vec<TrackPoint> {
@@ -50,6 +52,7 @@ pub fn series(track: &Track) -> Vec<TrackPoint> {
                 gap: gap.is_finite().then_some(gap),
                 // TCX cadence counts one foot.
                 cadence: point.cadence.filter(|c| *c > 0.0).map(|c| c * 2.0),
+                power: point.power,
             }
         })
         .collect()
@@ -61,7 +64,7 @@ mod tests {
     use crate::{activity_type::ViewMode, importer::tcx::RawPoint};
 
     #[test]
-    fn cadence_counts_both_feet_and_drops_standstills() {
+    fn cadence_counts_both_feet_and_drops_standstills_and_power_stays() {
         let points: Vec<RawPoint> = [Some(80.0), Some(0.0), None]
             .into_iter()
             .enumerate()
@@ -72,13 +75,16 @@ mod tests {
                 elevation: 50.0,
                 heart_rate: None,
                 cadence,
-                power: None,
+                power: cadence,
             })
             .collect();
-        let cadence: Vec<_> = series(&Track::new(points, ViewMode::Running, 70.0))
-            .into_iter()
-            .map(|p| p.cadence)
-            .collect();
+        let (cadence, power): (Vec<_>, Vec<_>) =
+            series(&Track::new(points, ViewMode::Running, 70.0))
+                .into_iter()
+                .map(|p| (p.cadence, p.power))
+                .unzip();
         assert_eq!(cadence, [Some(160.0), None, None]);
+        // Nothing is what coasting takes.
+        assert_eq!(power, [Some(80.0), Some(0.0), None]);
     }
 }

@@ -15,6 +15,12 @@ pub const FILE: &str = "file";
 /// Starts the `file_id` of an activity the iPhone sent, followed by `{source}.{id}`.
 const IPHONE_PREFIX: &str = "iphone-sync.";
 
+/// Whether the iPhone sent the activity with this `file_id`. Garmin's own downloads keep their name,
+/// so one the iPhone passed on isn't told apart.
+pub fn is_from_iphone(file_id: &str) -> bool {
+    file_id.starts_with(IPHONE_PREFIX)
+}
+
 /// Recordings starting this far apart (seconds) or closer count as the same one. File names say
 /// less than a service's IDs (another activity may come as `activity.tcx` again), and the same
 /// distance on the same day may be the way to work and back.

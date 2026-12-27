@@ -152,7 +152,7 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         let conn = db.conn().unwrap();
 
-        assert_eq!(current_version(&conn).unwrap(), 74);
+        assert_eq!(current_version(&conn).unwrap(), 75);
         assert_eq!(
             columns(&conn, "activities"),
             [
@@ -176,7 +176,8 @@ mod tests {
                 "source_id",
                 "file_start",
                 "changed_at",
-                "gear_changed"
+                "gear_changed",
+                "added_at"
             ]
         );
         assert_eq!(
@@ -264,7 +265,7 @@ mod tests {
                 (5, 'empty', 1700400000, '');
              UPDATE activities SET edited = 1 WHERE id = 3;
              UPDATE activities SET edited = NULL WHERE id = 4;
-             INSERT INTO connector_links VALUES (1, 'garmin', '555', 'export', 0);
+             INSERT INTO connector_links VALUES (1, 'garmin', '555', 'export', 1700000000);
              INSERT INTO users (name, weight) VALUES ('Me', 70);
              INSERT INTO goals (name, goal_type, activity_types, parameters, archived, created)
              VALUES
@@ -310,7 +311,10 @@ mod tests {
                 row("empty", "file", None),
             ]
         );
-        assert_eq!(connectors::links(&conn, 1).unwrap().len(), 1);
+        let links = connectors::links(&conn, 1).unwrap();
+        assert_eq!(links.len(), 1);
+        // It may be the time of a later sync.
+        assert_eq!(links[0].linked_at, None);
         // Edited by hand at an unknown time: as if just now.
         let changed = |id| activities::changed_at(&conn, id).unwrap();
         assert_eq!(changed(2), 1_700_100_000);
@@ -377,7 +381,7 @@ mod tests {
 
             let db = Db::from_connection(conn).unwrap();
             let mut conn = db.conn().unwrap();
-            assert_eq!(current_version(&conn).unwrap(), 74);
+            assert_eq!(current_version(&conn).unwrap(), 75);
             let source: (String, String) = conn
                 .query_row("SELECT source, source_id FROM activities", [], |row| {
                     Ok((row.get(0)?, row.get(1)?))

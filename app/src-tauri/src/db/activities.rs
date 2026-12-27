@@ -429,6 +429,11 @@ pub struct ActivityDetail {
     pub source: Option<String>,
     /// The source's own ID of the activity (for a file its name without extension).
     pub source_id: Option<String>,
+    /// Sent by the iPhone, whatever its source.
+    pub from_iphone: bool,
+    /// When it was added here (Unix seconds); not known of those from before this was noted.
+    #[ts(type = "number | null")]
+    pub added_at: Option<i64>,
     /// Imported but not yet reviewed.
     pub is_new: bool,
     pub edited: bool,
@@ -638,6 +643,8 @@ pub fn get(conn: &Connection, id: i64) -> AppResult<ActivityDetail> {
             distance: opt_f64(row, "distance")?,
             elevation_gain: opt_f64(row, "elevation_gain")?,
             calories: opt_i64(row, "calories")?,
+            from_iphone: opt_string(row, "file_id")?.is_some_and(|id| sources::is_from_iphone(&id)),
+            added_at: opt_i64(row, "added_at")?,
             file_id: opt_string(row, "file_id")?,
             source: source.clone(),
             source_id: source_id.clone(),

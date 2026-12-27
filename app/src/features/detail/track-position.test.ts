@@ -30,6 +30,7 @@ const points = [0, 0.4, 1, 1.6, 2.05].map((distance): TrackPoint => ({
   pace: null,
   gap: null,
   cadence: null,
+  power: null,
 }));
 
 describe("track position", () => {

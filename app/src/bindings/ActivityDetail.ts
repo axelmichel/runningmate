@@ -20,6 +20,14 @@ source: string | null,
  */
 sourceId: string | null, 
 /**
+ * Sent by the iPhone, whatever its source.
+ */
+fromIphone: boolean, 
+/**
+ * When it was added here (Unix seconds); not known of those from before this was noted.
+ */
+addedAt: number | null, 
+/**
  * Imported but not yet reviewed.
  */
 isNew: boolean, edited: boolean, 

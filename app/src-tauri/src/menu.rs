@@ -8,7 +8,7 @@ use tauri::{
 };
 use tauri_plugin_opener::OpenerExt;
 
-use crate::settings;
+use crate::{commands::windows, settings};
 
 pub const MENU_EVENT: &str = "menu";
 const HELP_URL: &str = "https://axelmichel.github.io/runningmate/";
@@ -307,6 +307,7 @@ fn handle<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
     if id == "help" {
         let _ = app.opener().open_url(HELP_URL, None::<&str>);
     } else if let Some((id, _)) = app_item(id) {
+        windows::show_main(app);
         let _ = app.emit(MENU_EVENT, id);
     }
 }

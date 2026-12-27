@@ -242,6 +242,9 @@ fn import_stores_activity_and_reimport_keeps_edits() {
     assert_eq!(detail.pause.as_deref(), Some("00:45"));
     assert_eq!(detail.total_steps, Some(2928));
     assert!(detail.is_new);
+    assert!(!detail.from_iphone);
+    let ago = chrono::Utc::now().timestamp() - detail.added_at.unwrap();
+    assert!((0..600).contains(&ago));
     let segments: i64 = conn
         .query_row(
             "SELECT COUNT(*) FROM activity_details WHERE activity_id = ?1",
