@@ -21,10 +21,14 @@ DateTime? _day(Object? value) {
   }
   final day = DateTime.tryParse(value);
   // It takes February 30 for March 2.
-  return day == null || day.toIso8601String().substring(0, 10) != value
-      ? null
-      : dayOf(day);
+  return day == null || storedDay(day) != value ? null : dayOf(day);
 }
+
+/// How a [day] is stored: `2026-12-24`.
+String storedDay(DateTime day) => day.toIso8601String().substring(0, 10);
+
+/// How a session names the run that is linked by hand.
+Map<String, String> linkTo(Origin run) => {'source': run.source, 'id': run.id};
 
 double? _above0(Object? value) => switch (value) {
   final num value when value > 0 && value.isFinite => value.toDouble(),
@@ -130,6 +134,7 @@ class TrainingPlan {
 class TrainingSession {
   const TrainingSession._({
     required this.id,
+    required this.value,
     required this.plan,
     required this.day,
     required this.week,
@@ -138,6 +143,8 @@ class TrainingSession {
     required this.kilometers,
     required this.pace,
     required this.structure,
+    required this.note,
+    required this.isEdited,
     required this.isSkipped,
     required this.activityKey,
     required this.isUnlinked,
@@ -157,6 +164,7 @@ class TrainingSession {
             kilometers != null) {
       return TrainingSession._(
         id: entry.id,
+        value: value,
         plan: plan,
         day: day,
         week: week,
@@ -184,6 +192,11 @@ class TrainingSession {
           ),
           _ => null,
         },
+        note: switch (value['note']) {
+          final String note => note,
+          _ => '',
+        },
+        isEdited: value['edited'] == true,
         isSkipped: value['skipped'] == true,
         activityKey: switch (value['activity']) {
           {'source': final String source, 'id': final String id} => Origin(
@@ -200,6 +213,9 @@ class TrainingSession {
 
   final String id;
 
+  /// As [TrainingPlan.value].
+  final Map<String, dynamic> value;
+
   /// The ID of its plan.
   final String plan;
 
@@ -213,6 +229,10 @@ class TrainingSession {
   final double kilometers;
   final PaceRange? pace;
   final Structure? structure;
+  final String note;
+
+  /// Changed by hand.
+  final bool isEdited;
   final bool isSkipped;
 
   /// Under what the Mac has the run that was linked by hand.
@@ -220,6 +240,9 @@ class TrainingSession {
 
   /// No run is matched automatically.
   final bool isUnlinked;
+
+  /// Whether it stays as it is when its plan is adapted: the user decided something about it.
+  bool get isKept => isEdited || isSkipped || activityKey != null || isUnlinked;
 
   /// By day, those of one day by the ID that is the same on the Mac: the first takes its run first.
   static int inOrder(TrainingSession a, TrainingSession b) {

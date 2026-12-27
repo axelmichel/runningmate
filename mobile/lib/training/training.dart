@@ -6,13 +6,39 @@ import '../health/period.dart';
 import 'matching.dart';
 import 'plan.dart';
 
+/// So many days before and after a session a run can be linked to it by hand.
+const linkDays = 3;
+
+/// [session] as it is matched, with the runs that are [linked] by hand by the key the Mac has them under.
+Planned plannedOf(TrainingSession session, Map<String, String> linked) =>
+    Planned(
+      day: session.day,
+      kind: session.kind,
+      kilometers: session.kilometers,
+      pace: session.pace,
+      structure: session.structure,
+      isSkipped: session.isSkipped,
+      // A run that is gone leaves no link, as on the Mac.
+      activity: linked[session.activityKey],
+      isUnlinked: session.isUnlinked,
+    );
+
 /// A session with the run that did it.
 class SessionStatus {
-  const SessionStatus(this.plan, this.session, this.run, this._check);
+  const SessionStatus(
+    this.plan,
+    this.session,
+    this.run,
+    this._check, {
+    this.linkedRun,
+  });
 
   final TrainingPlan plan;
   final TrainingSession session;
   final MatchedRun? run;
+
+  /// The id of the run that was linked by hand, unless it is gone.
+  final String? linkedRun;
 
   /// Null as long as it would look missed, but not all runs that could have done it are known.
   final SessionCheck? _check;
@@ -81,20 +107,7 @@ class PlanProgress {
     required int? zoneTwo,
   }) {
     final sorted = [...sessions]..sort(TrainingSession.inOrder);
-    final planned = [
-      for (final session in sorted)
-        Planned(
-          day: session.day,
-          kind: session.kind,
-          kilometers: session.kilometers,
-          pace: session.pace,
-          structure: session.structure,
-          isSkipped: session.isSkipped,
-          // A run that is gone leaves no link, as on the Mac.
-          activity: linked[session.activityKey],
-          isUnlinked: session.isUnlinked,
-        ),
-    ];
+    final planned = [for (final session in sorted) plannedOf(session, linked)];
 
     /// Whether all runs that could have done a session of [day] are known, up to the day after it.
     /// Of today those since the last read are left out, as they come with the next one.
@@ -129,6 +142,7 @@ class PlanProgress {
             result.verdict == Verdict.missed && !isKnown(session.day)
                 ? null
                 : result,
+            linkedRun: wanted.activity,
           );
         }(),
     ], today);

@@ -12,6 +12,9 @@ import '../health/values.dart';
 const _recentWeeks = 8;
 const _allWeeks = 26;
 
+/// Weeks of runs a plan that is adapted takes its volume from.
+const _lastWeeks = 3;
+
 /// The distances in km the fastest stretch of a run is taken over. The desktop app also has 1 km, which
 /// is too short for a VO2max.
 const _stretches = [5.0, 10.0, 21.0, 42.0];
@@ -32,6 +35,7 @@ class Baseline {
   const Baseline({
     this.weekly = 0,
     this.weeklyLong = 0,
+    this.weeklyNow = 0,
     this.runsPerWeek = 0,
     this.longest = 0,
     this.runs = 0,
@@ -60,6 +64,7 @@ class Baseline {
       for (final (index, run) in runs.indexed)
         if (run.activity.start.isAfter(recentFrom)) all[index],
     ];
+    final lastFrom = now.subtract(const Duration(days: 7 * _lastWeeks));
     double sum(List<double> values) => values.fold(0, (sum, km) => sum + km);
     final longestRecent = recent.fold(0.0, max);
     // Whole runs are rarely run at full effort, so what they say is too low for someone who mostly runs
@@ -75,6 +80,12 @@ class Baseline {
     return Baseline(
       weekly: sum(recent) / _recentWeeks,
       weeklyLong: sum(all) / _allWeeks,
+      weeklyNow:
+          sum([
+            for (final (index, run) in runs.indexed)
+              if (!run.activity.start.isBefore(lastFrom)) all[index],
+          ]) /
+          _lastWeeks,
       runsPerWeek: recent.length / _recentWeeks,
       longest: longestRecent > 0 ? longestRecent : all.fold(0.0, max),
       runs: runs.length,
@@ -83,9 +94,33 @@ class Baseline {
     );
   }
 
+  /// What was stored with a plan by [toJson]. What is missing counts as nothing, as in the desktop app.
+  factory Baseline.fromJson(Object? json) {
+    final values = json is Map ? json : const <String, Object?>{};
+    double number(String name) => switch (values[name]) {
+      final num value => value.toDouble(),
+      _ => 0,
+    };
+    return Baseline(
+      weekly: number('weeklyKm'),
+      weeklyLong: number('weeklyKmLong'),
+      runsPerWeek: number('runsPerWeek'),
+      longest: number('longestKm'),
+      runs: number('runs').round(),
+      vo2max: switch (values['vdot']) {
+        final num value => value.toDouble(),
+        _ => null,
+      },
+      isMeasured: values['vdotFromProfile'] == true,
+    );
+  }
+
   /// Km a week over the last 8 weeks, and over the last 26.
   final double weekly;
   final double weeklyLong;
+
+  /// Km a week over the last 3 weeks. Only for a plan that is adapted, so it is not stored.
+  final double weeklyNow;
 
   /// Over the last 8 weeks.
   final double runsPerWeek;

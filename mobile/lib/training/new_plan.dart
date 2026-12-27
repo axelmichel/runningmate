@@ -5,10 +5,42 @@ import '../health/health_store.dart';
 import '../mac/entry_store.dart';
 import 'baseline.dart';
 import 'generator.dart';
+import 'matching.dart';
 import 'plan.dart';
 import 'training.dart';
 
-String _day(DateTime day) => day.toIso8601String().substring(0, 10);
+/// A session as it is stored with the [plan] of this ID, not changed by hand yet.
+Map<String, dynamic> newSession(SessionDraft session, {required String plan}) =>
+    {
+      'plan': plan,
+      'date': storedDay(session.day),
+      'week': session.week,
+      'phase': session.phase.name,
+      'kind': session.kind.name,
+      'distance': session.kilometers,
+      'pace': storedPace(session.pace),
+      'structure': storedStructure(session.structure),
+      'note': '',
+      'edited': false,
+      'skipped': false,
+      'activity': null,
+      'unlinked': false,
+    };
+
+Map<String, double>? storedPace(PaceRange? pace) => switch (pace) {
+  (:final fast, :final slow) => {'fast': fast, 'slow': slow},
+  null => null,
+};
+
+Map<String, int>? storedStructure(Structure? structure) => switch (structure) {
+  (:final reps, :final metres, :final seconds, :final rest) => {
+    'reps': reps,
+    'metres': ?metres,
+    'seconds': ?seconds,
+    'rest': rest,
+  },
+  null => null,
+};
 
 /// A plan that is not stored yet: what [input] gives from the [baseline] on.
 class NewPlan {
@@ -30,7 +62,7 @@ class NewPlan {
     TrainingPlan.tryParse(_entry(_plan(name: '-', created: 0)))!,
     [
       for (final session in preview.sessions)
-        TrainingSession.tryParse(_entry(_session(session, plan: '')))!,
+        TrainingSession.tryParse(_entry(newSession(session, plan: '')))!,
     ],
     const [],
     readAt: null,
@@ -73,7 +105,7 @@ class NewPlan {
     'target': input.target.name,
     'distance': input.kilometers,
     'targetTime': input.targetSeconds,
-    'start': _day(input.start),
+    'start': storedDay(input.start),
     'weeks': input.weeks,
     'days': input.days,
     'longDay': input.longDay,
@@ -81,36 +113,6 @@ class NewPlan {
     'goal': goal,
     'archived': false,
     'created': created,
-  };
-
-  static Map<String, dynamic> _session(
-    SessionDraft session, {
-    required String plan,
-  }) => {
-    'plan': plan,
-    'date': _day(session.day),
-    'week': session.week,
-    'phase': session.phase.name,
-    'kind': session.kind.name,
-    'distance': session.kilometers,
-    'pace': switch (session.pace) {
-      (:final fast, :final slow) => {'fast': fast, 'slow': slow},
-      null => null,
-    },
-    'structure': switch (session.structure) {
-      (:final reps, :final metres, :final seconds, :final rest) => {
-        'reps': reps,
-        'metres': ?metres,
-        'seconds': ?seconds,
-        'rest': rest,
-      },
-      null => null,
-    },
-    'note': '',
-    'edited': false,
-    'skipped': false,
-    'activity': null,
-    'unlinked': false,
   };
 
   /// What to store under the ID [plan], each after what it refers to. Plan and goal are named after the
@@ -141,7 +143,11 @@ class NewPlan {
         _plan(name: name, created: HealthStore.seconds(now), goal: goal),
       ),
       for (final session in preview.sessions)
-        (EntryKind.sessions, EntryStore.newId(), _session(session, plan: plan)),
+        (
+          EntryKind.sessions,
+          EntryStore.newId(),
+          newSession(session, plan: plan),
+        ),
     ];
   }
 }
