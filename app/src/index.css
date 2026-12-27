@@ -135,6 +135,15 @@
   --curve-behind: #a1a1a1;
   --curve-beside: #f37651;
   --pass: #f37651;
+  /* On the maps of an activity (features/detail/map-frame.tsx): the track and what lies on it. */
+  --track: #701f57;
+  --map-casing: #ffffff;
+  --map-mark: #ffffff;
+  --on-map-mark: #0a0a0a;
+  --map-arrow: #ffffff;
+  /* What is being marked or drawn, on maps and in charts, and what is wrong with a recording. */
+  --selection: #3f7fbf;
+  --problem: #e13342;
   --radius: 0.625rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-muted: #5e5e5e;
@@ -215,6 +224,11 @@
   --curve-behind: #8a8a8a;
   --curve-beside: #fde8dc;
   --pass: #fde8dc;
+  --track: #f37651;
+  --map-casing: #0a0a0a;
+  --map-mark: #484848;
+  --on-map-mark: #fafafa;
+  --map-arrow: #35193e;
   --sidebar: #35193e;
   --sidebar-muted: #d3c8d7;
   --sidebar-foreground: oklch(0.985 0 0);
@@ -290,12 +304,68 @@
   }
 }
 
-/* Direction of travel along the track (features/detail/route-segments-tab.tsx). */
-.leaflet-marker-icon.direction-arrow {
+/* Marks on the maps of an activity (features/detail/map-frame.tsx). */
+.leaflet-marker-icon.map-still {
   pointer-events: none;
+}
+.map-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: var(--map-mark);
+  color: var(--on-map-mark);
+  font: 600 13px/1 var(--font-sans);
+}
+.map-mark.map-pass {
+  background: var(--pass);
+  color: #35193e;
+}
+.map-mark.map-position {
+  border: 2px solid var(--map-casing);
+  background: var(--foreground);
+}
+.map-mark.map-handle {
+  border: 4px solid var(--selection);
+  background: var(--card);
+}
+.map-mark.map-filled {
+  border-color: var(--card);
+  background: var(--selection);
+}
+.map-mark.map-grab {
+  border: 3px solid #fff;
+  background: var(--selection);
+  cursor: grab;
 }
 .direction-arrow svg {
   display: block;
+  stroke: var(--map-arrow);
+}
+
+/* The zoom buttons in the look of the other buttons. */
+.map-frame .leaflet-control-zoom {
+  margin: 14px 0 0 14px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  background-clip: border-box;
+}
+.map-frame .leaflet-control-zoom a {
+  width: 42px;
+  height: 42px;
+  border-radius: 0;
+  border-color: var(--border);
+  background: var(--card);
+  color: var(--card-foreground);
+  font: 400 24px/40px var(--font-sans);
+}
+.map-frame .leaflet-control-zoom a:hover {
+  background: var(--muted);
+}
+.map-frame .leaflet-control-zoom a.leaflet-disabled {
+  color: var(--muted-foreground);
 }
 
 /* WebKit paints the tiles of a map above a dialog and its blurred backdrop, whatever the z-index:
@@ -306,7 +376,7 @@ body:has([data-slot="dialog-content"], [data-slot="alert-dialog-content"])
   visibility: hidden;
 }
 
-/* Kilometre numbers drawn inside the map markers (features/detail/map-tab.tsx). */
+/* Numbers drawn inside the marks of a small map (features/dashboard/route-map.tsx). */
 .leaflet-tooltip.km-label {
   border: 0;
   padding: 0;
@@ -316,7 +386,7 @@ body:has([data-slot="dialog-content"], [data-slot="alert-dialog-content"])
   font-size: 10px;
   font-weight: 600;
 }
-/* On the passes over segments, which are light (features/dashboard/route-map.tsx). */
+/* On the passes over segments, which are light. */
 .leaflet-tooltip.pass-label {
   color: #35193e;
   font-size: 13px;

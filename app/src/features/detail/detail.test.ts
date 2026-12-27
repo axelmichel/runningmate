@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { TrainingEffect } from "@/bindings/TrainingEffect";
 
-import { PACE_RAMP, rampColor, robustRange } from "./color-scale";
+import { COLOR_STEPS, robustRange, runsOf, scaleOf, stepColor, stepOf } from "./color-scale";
 import {
   basisNotes,
   effectDescription,
@@ -12,11 +12,39 @@ import {
 } from "./training-effect";
 
 describe("colour scale", () => {
-  it("interpolates and clamps", () => {
-    expect(rampColor(PACE_RAMP, 0)).toBe("rgb(240 249 33)");
-    expect(rampColor(PACE_RAMP, 1)).toBe("rgb(13 8 135)");
-    expect(rampColor(PACE_RAMP, 2)).toBe(rampColor(PACE_RAMP, 1));
-    expect(rampColor(PACE_RAMP, Number.NaN)).toBe(rampColor(PACE_RAMP, 0));
+  it("mixes the colours of the zones and ends in the first and last", () => {
+    expect(stepColor(0)).toContain("var(--zone-1) 100%");
+    expect(stepColor(COLOR_STEPS - 1)).toContain("0%, var(--zone-5)");
+    expect(stepColor(4)).toBe("color-mix(in srgb, var(--zone-2) 55%, var(--zone-3))");
+    expect(stepColor(null)).toBe("var(--curve-behind)");
+  });
+
+  it("has a step for each value, those beyond the scale at its ends", () => {
+    const scale = scaleOf(Array.from({ length: 101 }, (_, i) => i))!;
+    expect(scale).toEqual({ low: 5, high: 95 });
+    expect([-3, 5, 50, 95, 200].map((value) => stepOf(scale, value))).toEqual([0, 0, 6, 11, 11]);
+    expect(stepOf(scale, null)).toBeNull();
+  });
+
+  it("goes from the slowest pace to the fastest", () => {
+    const scale = scaleOf([4, null, 5, 6], true)!;
+    expect(scale).toEqual({ low: 6, high: 4 });
+    expect([6, 5, 4].map((pace) => stepOf(scale, pace))).toEqual([0, 6, 11]);
+  });
+
+  it("is in the middle where all is the same, and nowhere without values", () => {
+    expect(stepOf(scaleOf([140])!, 140)).toBe(6);
+    expect(scaleOf([null, null])).toBeNull();
+    expect(scaleOf([])).toBeNull();
+  });
+
+  it("cuts the way where the colour changes, without gaps", () => {
+    expect(runsOf([9, 1, 1, null, 2])).toEqual([
+      { from: 0, to: 2, step: 1 },
+      { from: 2, to: 3, step: null },
+      { from: 3, to: 4, step: 2 },
+    ]);
+    expect(runsOf([1])).toEqual([]);
   });
 
   it("ignores outliers for the range", () => {

@@ -6,6 +6,8 @@ export type Option<T> = {
   value: T;
   label: string;
   icon?: ReactNode;
+  /** Not to be chosen now, such as a value that wasn't recorded. */
+  isDisabled?: boolean;
 };
 
 type ChoiceProps<T> = {
@@ -36,8 +38,9 @@ function Buttons<T extends string | number>({
           key={option.value}
           type="button"
           aria-pressed={option.value === value}
+          disabled={option.isDisabled}
           className={cn(
-            "flex h-10 items-center justify-center gap-2 font-medium whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+            "flex h-10 items-center justify-center gap-2 font-medium whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-40",
             buttonClassName,
             option.value === value && pressedClassName,
           )}
@@ -75,5 +78,33 @@ export function Choices<T extends string | number>({ className, ...props }: Choi
       buttonClassName="rounded-[13px] border bg-card px-3.5 text-sm hover:bg-muted"
       pressedClassName="border-primary bg-primary text-primary-foreground hover:bg-primary/90"
     />
+  );
+}
+
+/** Shows or hides a part of the page. */
+export function Toggle({
+  label,
+  icon,
+  isOn,
+  onChange,
+}: {
+  label: string;
+  icon?: ReactNode;
+  isOn: boolean;
+  onChange: (isOn: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={isOn}
+      className={cn(
+        "flex h-10 items-center gap-2 rounded-[13px] border bg-card px-3.5 text-sm font-medium whitespace-nowrap outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 [&_svg]:size-4",
+        isOn && "border-primary text-primary",
+      )}
+      onClick={() => onChange(!isOn)}
+    >
+      {icon}
+      {label}
+    </button>
   );
 }

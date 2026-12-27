@@ -4,23 +4,23 @@ import type { SegmentRow } from "@/bindings/SegmentRow";
 import type { TrackPoint } from "@/bindings/TrackPoint";
 
 /**
- * The point hovered on the charts, shared with the map's position dot without re-rendering the
- * charts on every mouse move.
+ * The place (0–1) of the line over the charts, shared with the dot on the map without rendering
+ * the whole map again on every move.
  */
-export type HoverStore = {
-  get: () => number | null;
-  set: (index: number | null) => void;
+export type PlaceStore = {
+  get: () => number;
+  set: (place: number) => void;
   subscribe: (listener: () => void) => () => void;
 };
 
-export function createHoverStore(): HoverStore {
-  let index: number | null = null;
+export function createPlaceStore(): PlaceStore {
+  let place = 0.5;
   const listeners = new Set<() => void>();
   return {
-    get: () => index,
+    get: () => place,
     set: (next) => {
-      if (next === index) return;
-      index = next;
+      if (next === place) return;
+      place = next;
       listeners.forEach((listener) => listener());
     },
     subscribe: (listener) => {
@@ -30,7 +30,7 @@ export function createHoverStore(): HoverStore {
   };
 }
 
-export function useHovered(store: HoverStore): number | null {
+export function usePlace(store: PlaceStore): number {
   return useSyncExternalStore(store.subscribe, store.get);
 }
 

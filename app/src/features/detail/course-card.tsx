@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type PointerEvent, type ReactNode } from "react";
 
 import type { TrackPoint } from "@/bindings/TrackPoint";
 import type { ViewMode } from "@/bindings/ViewMode";
@@ -12,12 +12,14 @@ import { formatNumber, formatPace } from "@/lib/format";
 import { axisOf, placeOf, pointAt, rangeOf, ticksOf, widened, type Range } from "./course-math";
 import { Curve, LineLegend, type Line } from "./curve";
 import { SectionCard } from "./section-card";
+import { speedFromPace } from "./track-position";
 import { useSeries } from "./use-series";
 
 const HEIGHT = 84;
 /** Steps of the line for the keyboard and the pointer. */
 const STEPS = 500;
-const speedOf = (pace: number | null) => (pace === null || pace <= 0 ? null : 60 / pace);
+/** Half a thumb of the line in pixels: how far it reaches beyond the curves. */
+const HALF_THUMB = 8;
 
 /** "12–58 m" */
 const between = ({ min, max }: Range, unit: string) =>
@@ -94,7 +96,7 @@ function curvesOf(
   );
   if (view === "Cycling") {
     add(
-      points.map((p) => speedOf(p.pace)),
+      points.map((p) => speedFromPace(p.pace)),
       5,
       "km/h",
       {
@@ -105,7 +107,7 @@ function curvesOf(
             <span className="ml-auto text-[13px] text-muted-foreground tabular-nums">
               {formatPace(pace)} /km
             </span>
-            <Value value={formatNumber(speedOf(pace), 1)} unit="km/h" />
+            <Value value={formatNumber(speedFromPace(pace), 1)} unit="km/h" />
           </>
         ),
       },
@@ -169,16 +171,25 @@ function curvesOf(
   return curves;
 }
 
-function Curves({
+/** The curves of an activity over each other, with a line across all of them at `place`, 0–1. */
+export function Curves({
+  title,
   points,
   view,
   zoneBounds,
+  place,
+  onMove,
+  followsPointer = false,
 }: {
+  title: string;
   points: TrackPoint[];
   view: ViewMode;
   zoneBounds?: number[];
+  place: number;
+  onMove: (place: number) => void;
+  /** Moves the line without a button held, too. */
+  followsPointer?: boolean;
 }) {
-  const [place, setPlace] = useState(0.5);
   const axis = useMemo(() => axisOf(points), [points]);
   const index = pointAt(axis, place);
   const point = points[index];
@@ -192,9 +203,14 @@ function Curves({
   const after = t("after {{time}}", { time: clock(point.elapsed) });
   const placeOfTick = (tick: number) => (tick - axis.first) / (axis.last - axis.first);
 
+  const follow = ({ clientX, currentTarget }: PointerEvent) => {
+    const { left, width } = currentTarget.getBoundingClientRect();
+    onMove(Math.min(1, Math.max(0, (clientX - left - HALF_THUMB) / (width - 2 * HALF_THUMB))));
+  };
+
   return (
     <SectionCard
-      title={t("Curves")}
+      title={title}
       aside={
         <span className="shrink-0 text-sm text-muted-foreground tabular-nums">
           {at && <span className="font-semibold text-foreground">{at} </span>}
@@ -261,7 +277,8 @@ function Curves({
           aria-label={t("Place in the activity")}
           aria-valuetext={[at, after].filter(Boolean).join(" ")}
           className="absolute -inset-x-2 inset-y-0 h-full w-[calc(100%+1rem)] cursor-ew-resize appearance-none opacity-0 [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none"
-          onChange={(event) => setPlace(Number(event.target.value) / STEPS)}
+          onChange={(event) => onMove(Number(event.target.value) / STEPS)}
+          onPointerMove={followsPointer ? follow : undefined}
         />
       </div>
     </SectionCard>
@@ -278,6 +295,7 @@ export function CourseCard({ activityId, view }: { activityId: number; view: Vie
     queryKey: ["zones", activityId],
     queryFn: () => api.activityHeartRateZones(activityId),
   });
+  const [place, setPlace] = useState(0.5);
   if (isPending) return <Skeleton className="h-96 w-full" />;
   if (!points || points.length < 2) {
     return (
@@ -288,5 +306,14 @@ export function CourseCard({ activityId, view }: { activityId: number; view: Vie
       </SectionCard>
     );
   }
-  return <Curves points={points} view={view} zoneBounds={zones?.map((zone) => zone.maxBpm)} />;
+  return (
+    <Curves
+      title={t("Curves")}
+      points={points}
+      view={view}
+      zoneBounds={zones?.map((zone) => zone.maxBpm)}
+      place={place}
+      onMove={setPlace}
+    />
+  );
 }
