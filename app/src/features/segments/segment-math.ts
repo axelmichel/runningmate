@@ -9,6 +9,9 @@ import { formatNumber, formatPace } from "@/lib/format";
 /** Shortest segment (km); the backend refuses anything below 100 m. */
 export const MIN_SEGMENT_KM = 0.1;
 
+/** Whether a stretch (km) can be saved, in the whole metres that are shown of it. */
+export const isLongEnough = (km: number) => Math.round(km * 1000) >= MIN_SEGMENT_KM * 1000;
+
 /** Places that earn a trophy. */
 export const TROPHY_RANKS = 3;
 

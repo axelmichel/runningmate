@@ -81,3 +81,33 @@ export function snapToPass(pixels: number[], tolerance: number, from = 0): numbe
   }
   return best;
 }
+
+/**
+ * The point a click ends a stretch at that starts at `startKm`: the next pass at least `leastKm`
+ * after it, or, where the track doesn't come back, the point nearer than that. `null` if the click
+ * is too far from the track or before the start.
+ */
+export function endOfStretch(
+  points: TrackPoint[],
+  pixels: number[],
+  tolerance: number,
+  startKm: number,
+  leastKm: number,
+): number | null {
+  const far = points.findIndex((p) => p.distance >= startKm + leastKm);
+  const later = far < 0 ? null : snapToPass(pixels, tolerance, far);
+  if (later !== null) return later;
+  const next = points.findIndex((p) => p.distance > startKm);
+  return next < 0 ? null : snapToPass(pixels, tolerance, next);
+}
+
+/** The points of a track between two distances (km) on the map. */
+export function positionsBetween(
+  points: TrackPoint[],
+  startKm: number,
+  endKm: number,
+): LatLngTuple[] {
+  return points
+    .filter((p) => p.distance >= startKm && p.distance <= endKm)
+    .map((p): LatLngTuple => [p.latitude, p.longitude]);
+}

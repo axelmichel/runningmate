@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ActivitySegmentEffort } from "@/bindings/ActivitySegmentEffort";
 import type { TrackPoint } from "@/bindings/TrackPoint";
 
-import { gradeSeries, selectionStats, trophyCount } from "./segment-math";
+import { gradeSeries, isLongEnough, selectionStats, trophyCount } from "./segment-math";
 
 /** A point every 100 m due north, climbing 5 m each. */
 const points: TrackPoint[] = Array.from({ length: 11 }, (_, i) => ({
@@ -57,5 +57,13 @@ describe("segment math", () => {
   it("counts each segment in the top three once", () => {
     expect(trophyCount([effort(1, 1), effort(1, 2), effort(2, 3), effort(3, 4)])).toBe(2);
     expect(trophyCount([])).toBe(0);
+  });
+});
+
+describe("the shortest segment", () => {
+  it("has 100 m, as they are shown", () => {
+    expect([0, 0.0994, 0.0995, 0.1, 2].map(isLongEnough)).toEqual([false, false, true, true, true]);
+    // Not exactly 0.1 in the computer.
+    expect(isLongEnough(5.4 - 5.3)).toBe(true);
   });
 });
