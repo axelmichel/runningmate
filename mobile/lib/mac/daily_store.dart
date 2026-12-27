@@ -60,28 +60,33 @@ class DailyStore {
       DateTime.parse(row['day']! as String): row['sent']! as String,
   };
 
-  /// Before [days] are sent, and with [arrived] once the Mac has them.
-  Future<void> setSent(
-    Iterable<DailyValues> days, {
-    required bool arrived,
-  }) async {
+  /// What is sent of [days]: empty before that, and as [asSent] once the Mac has them.
+  Future<void> setSent(Map<DateTime, String> days) async {
     final batch = (await _database).batch();
-    for (final day in days) {
+    for (final MapEntry(key: day, value: sent) in days.entries) {
       batch.insert(table, {
-        'day': HealthStore.dayKey(day.day),
-        'sent': arrived ? asSent(day) : '',
+        'day': HealthStore.dayKey(day),
+        'sent': sent,
       }, conflictAlgorithm: ConflictAlgorithm.replace);
     }
     await batch.commit(noResult: true);
   }
 
-  /// By this the days that changed are told.
-  static String asSent(DailyValues day) => jsonEncode([
-    day.steps,
-    day.sleep?.inMilliseconds,
-    day.restingHeartRate,
-    day.hrvMs,
-    day.weightKg,
-    day.vo2max,
-  ]);
+  /// By this the days that changed are told. [training] is when the steps were training, null if
+  /// that was not told.
+  static String asSent(DailyValues day, List<TimeRange>? training) =>
+      jsonEncode([
+        day.steps,
+        day.sleep?.inMilliseconds,
+        day.restingHeartRate,
+        day.hrvMs,
+        day.weightKg,
+        day.vo2max,
+        training == null
+            ? null
+            : [
+                for (final (:from, :to) in training)
+                  [HealthStore.seconds(from), HealthStore.seconds(to)],
+              ],
+      ]);
 }

@@ -210,6 +210,9 @@ typedef WholeDay = ({
   /// The steps of each hour that has any, by when it began.
   Map<DateTime, int> hours,
 
+  /// Like [hours], those of them during activities; null if they cannot be told.
+  Map<DateTime, int>? training,
+
   /// When one was asleep for [DailyValues.sleep], oldest first. That begins on the evening before.
   List<TimeRange> asleep,
 });

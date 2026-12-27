@@ -502,11 +502,13 @@ void main() {
           vo2max: 51.3,
         ),
         hours: {nine: 1200},
+        training: {nine: 700},
         asleep: [(from: night, to: day.add(const Duration(hours: 6)))],
       ),
       (
         values: DailyValues(day: DateTime(2030, 5, 19)),
         hours: const {},
+        training: null,
         asleep: const [],
       ),
     ]);
@@ -527,6 +529,9 @@ void main() {
           'hours': [
             [seconds(nine), 1200],
           ],
+          'training': [
+            [seconds(nine), 700],
+          ],
           'sleep': {
             'milliseconds': 25200500,
             'periods': [
@@ -542,6 +547,7 @@ void main() {
           'day': '2030-05-19',
           'steps': null,
           'hours': <Object>[],
+          'training': null,
           'sleep': null,
           'restingHeartRate': null,
           'hrv': null,

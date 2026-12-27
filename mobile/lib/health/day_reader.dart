@@ -63,13 +63,21 @@ class DayReader {
     final nights = days.every((day) => _history.valuesOf(day).sleep == null)
         ? const <DateTime, List<TimeRange>>{}
         : await readNights(_source, first, end.isAfter(readAt) ? readAt : end);
+    final training = {
+      for (final day in days) day: ?await _training(day, readAt),
+    };
+    Map<DateTime, int> byHour(DateTime day, List<int> steps) => {
+      for (final (index, steps) in steps.indexed)
+        if (steps > 0) hourStarts(day)[index]: steps,
+    };
     return [
       for (final day in days)
         (
           values: _history.valuesOf(day),
-          hours: {
-            for (final (index, steps) in (hours[day] ?? const <int>[]).indexed)
-              if (steps > 0) hourStarts(day)[index]: steps,
+          hours: byHour(day, hours[day] ?? const []),
+          training: switch (training[day]) {
+            final steps? => byHour(day, steps),
+            null => null,
           },
           asleep: nights[day] ?? const [],
         ),
@@ -77,6 +85,21 @@ class DayReader {
   }
 
   int? stepsOn(DateTime day) => _history.stepsOn(day);
+
+  /// When there was training on [day], as far as it was read; null if no steps can be told to be
+  /// training, or if there are none.
+  List<TimeRange>? trainingOn(DateTime day) {
+    final readAt = _history.readAt;
+    return readAt == null || stepsOn(day) == null || !_isKnown(day)
+        ? null
+        : [for (final hour in trainingHours(day, _activities, readAt)) ...hour];
+  }
+
+  /// Whether the activities of [day] are.
+  bool _isKnown(DateTime day) => switch (activitiesFrom) {
+    final from? => !day.isBefore(from),
+    null => false,
+  };
 
   /// The steps during activities on [day]; null if that cannot be read.
   Future<int?> trainingSteps(DateTime day) async => switch (_history.readAt) {
@@ -125,8 +148,7 @@ class DayReader {
   }
 
   Future<List<int>?> _training(DateTime day, DateTime readAt) async {
-    final from = activitiesFrom;
-    if (from == null || day.isBefore(from)) return null;
+    if (!_isKnown(day)) return null;
     final training = <int>[];
     for (final parts in trainingHours(day, _activities, readAt)) {
       var sum = 0;

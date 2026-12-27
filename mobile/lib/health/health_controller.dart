@@ -250,6 +250,9 @@ class HealthController extends ChangeNotifier {
   Future<List<WholeDay>> wholeDays(DateTime first, DateTime last) =>
       _dayReader.wholeDays(first, last);
 
+  /// When there was training on [day]; null if no steps can be told to be training.
+  List<TimeRange>? trainingOn(DateTime day) => _dayReader.trainingOn(day);
+
   /// The steps during activities on each day of [period] that has steps; none for a day they
   /// cannot be read for.
   Future<Map<DateTime, int>> trainingSteps(Period period) async {

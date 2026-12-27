@@ -35,10 +35,17 @@ Future<bool> exchangeDailyValues(
       ];
       // It can have been turned off while they were read.
       if (!isOn()) break;
-      final values = [for (final day in whole) day.values];
-      await store.setSent(values, arrived: false);
+      final asSent = {
+        for (final (:values, training: steps, hours: _, asleep: _) in whole)
+          values.day: DailyStore.asSent(
+            values,
+            // What could not be told follows.
+            steps == null ? null : health.trainingOn(values.day),
+          ),
+      };
+      await store.setSent(asSent.map((day, _) => MapEntry(day, '')));
       await link.sendDailyValues(readAt, whole);
-      await store.setSent(values, arrived: true);
+      await store.setSent(asSent);
     }
     return true;
   } on MacRefusal catch (refusal) {
@@ -69,7 +76,11 @@ List<DateTime> _toSend(
   return [
     for (var day = today; !day.isBefore(first); day = daysAfter(day, -1))
       if (!day.isBefore(late) ||
-          sent[day] != DailyStore.asSent(health.history.valuesOf(day)))
+          sent[day] !=
+              DailyStore.asSent(
+                health.history.valuesOf(day),
+                health.trainingOn(day),
+              ))
         day,
   ];
 }

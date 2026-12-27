@@ -116,7 +116,7 @@ void main() {
       expect(whole.hours.values.fold(0, (a, b) => a + b), own.steps ?? 0);
       expect(whole.values.isEmpty, day == before(40));
     }
-    final (:values, :hours, :asleep) = onMac(today);
+    final (:values, :hours, training: _, :asleep) = onMac(today);
     expect(values.sleep, const Duration(hours: 7));
     expect(asleep, [
       (from: night, to: night.add(const Duration(hours: 7, minutes: 30))),
@@ -208,6 +208,75 @@ void main() {
     await sync();
     expect(sent(), contains(before(20)));
     expect(onMac(before(20)).values.restingHeartRate, 50);
+  });
+
+  test(
+    'steps in training are sent, also those of an activity that comes late',
+    () async {
+      DateTime nineOn(int days) => before(days).add(const Duration(hours: 9));
+      app.addRun('b', nineOn(20));
+      await sync();
+      await turnOn();
+      expect(onMac(before(20)).training, {nineOn(20): 5020});
+      // None is not the same as not known.
+      expect(onMac(before(21)).training, isEmpty);
+      sent();
+      await sync();
+      expect(sent(), isNot(contains(before(20))));
+
+      // From a watch that was not connected for a while: the steps of the day stay the same.
+      app.addRun('c', nineOn(25));
+      app.health.allWorkouts.removeWhere((run) => run.id == 'b');
+      await sync();
+      expect(sent(), containsAll([before(20), before(25)]));
+      expect(onMac(before(25)).training, {nineOn(25): 5025});
+      expect(onMac(before(20)).training, isEmpty);
+      expect(sent(), isEmpty);
+    },
+  );
+
+  test('steps in training that cannot be told yet follow', () async {
+    app.health.historyGate = Completer();
+    final reading = app.shown.refresh();
+    // The daily values are read by quarters, the activities by months.
+    for (var i = 0; i < 2; i++) {
+      await pumpEventQueue();
+      final read = app.health.historyGate!;
+      app.health.historyGate = Completer();
+      read.complete();
+    }
+    await pumpEventQueue();
+    await controller().open();
+    await controller().setSendsDailyValues(true);
+    // The exchange ends with the read.
+    for (var i = 0; i < 20; i++) {
+      await pumpEventQueue();
+    }
+    final early = mac.dailyValues.keys.reduce((a, b) => a.isBefore(b) ? a : b);
+    // The activities of that day are not read yet, which is not the same as none.
+    expect(onMac(early).values.steps, isNotNull);
+    expect(onMac(early).training, isNull);
+    expect(app.shown.trainingOn(early), isNull);
+    app.health.historyGate!.complete();
+    await reading;
+    await sync();
+    expect(onMac(early).training, isEmpty);
+  });
+
+  test('steps in training that could not be read follow', () async {
+    await sync();
+    await turnOn();
+    // As without access to steps.
+    final steps = app.health.stepsFrom;
+    app.health.stepsFrom = {};
+    final nine = before(20).add(const Duration(hours: 9));
+    app.addRun('b', nine);
+    await sync();
+    expect(onMac(before(20)).values.steps, 5320);
+    expect(onMac(before(20)).training, isNull);
+    app.health.stepsFrom = steps;
+    await sync();
+    expect(onMac(before(20)).training, {nine: 5020});
   });
 
   test('days with a clock change have their hours', () async {

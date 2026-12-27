@@ -361,15 +361,12 @@ class HttpsMacLink implements MacLink {
           json: {
             'readAt': HealthStore.seconds(readAt),
             'days': [
-              for (final (:values, :hours, :asleep) in days)
+              for (final (:values, :hours, :training, :asleep) in days)
                 {
                   'day': HealthStore.dayKey(values.day),
                   'steps': values.steps,
-                  'hours': [
-                    for (final MapEntry(key: start, value: steps)
-                        in hours.entries)
-                      [HealthStore.seconds(start), steps],
-                  ],
+                  'hours': _perHour(hours),
+                  'training': training == null ? null : _perHour(training),
                   'sleep': switch (values.sleep) {
                     final sleep? => {
                       'milliseconds': sleep.inMilliseconds,
@@ -389,6 +386,11 @@ class HttpsMacLink implements MacLink {
           },
         ),
       );
+
+  static List<List<int>> _perHour(Map<DateTime, int> steps) => [
+    for (final MapEntry(key: start, value: steps) in steps.entries)
+      [HealthStore.seconds(start), steps],
+  ];
 
   @override
   Future<void> deleteDailyValues() =>
