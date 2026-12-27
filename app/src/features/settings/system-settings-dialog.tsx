@@ -34,6 +34,7 @@ import { setLanguage, t, tk } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 
+import { DailyValues } from "./daily-values";
 import { PhotoSizeSetting, ShrinkPhotos } from "./photo-size";
 import { formatBytes } from "./validation";
 
@@ -401,6 +402,7 @@ function StoragePage() {
         onChange={(photo_size) => save.mutate({ photo_size })}
       />
       <ShrinkPhotos size={settings.photo_size} />
+      <DailyValues />
     </div>
   );
 }

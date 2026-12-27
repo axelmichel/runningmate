@@ -4,6 +4,16 @@ import { useState } from "react";
 
 import type { IphoneRequest } from "@/bindings/IphoneRequest";
 import type { IphoneStatus } from "@/bindings/IphoneStatus";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -81,20 +91,58 @@ function Failure({ failure }: { failure: NonNullable<IphoneStatus["failure"]> })
   );
 }
 
+/** Asks what becomes of the daily values when the iPhone that sent them is disconnected. */
+function DisconnectDialog({
+  open,
+  onOpenChange,
+  onDisconnect,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onDisconnect: (deletesDailyValues: boolean) => void;
+}) {
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t("Disconnect the iPhone?")}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {t(
+              "The daily values it sent are stored on this computer. Keep them, or delete them too? Activities stay either way.",
+            )}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
+          <AlertDialogAction variant="outline" onClick={() => onDisconnect(false)}>
+            {t("Disconnect")}
+          </AlertDialogAction>
+          <AlertDialogAction variant="destructive" onClick={() => onDisconnect(true)}>
+            {t("Disconnect and delete")}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 /** The switch, then the paired iPhone or the way to pair one. */
 export function IphonePanelView({
   status,
+  hasDailyValues,
   busy,
   error,
   onSwitch,
   onDisconnect,
 }: {
   status: IphoneStatus;
+  hasDailyValues: boolean;
   busy: boolean;
   error: unknown;
   onSwitch: (on: boolean) => void;
-  onDisconnect: () => void;
+  onDisconnect: (deletesDailyValues: boolean) => void;
 }) {
+  const [confirming, setConfirming] = useState(false);
   const { on, paired, request, failure } = status;
   return (
     <div className="grid gap-4">
@@ -124,10 +172,20 @@ export function IphonePanelView({
               {!on && ` · ${t("not reachable while switched off")}`}
             </span>
           </div>
-          <Button variant="ghost" size="sm" disabled={busy} onClick={onDisconnect}>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={() => (hasDailyValues ? setConfirming(true) : onDisconnect(false))}
+          >
             <Unplug />
             {t("Disconnect")}
           </Button>
+          <DisconnectDialog
+            open={confirming}
+            onOpenChange={setConfirming}
+            onDisconnect={onDisconnect}
+          />
         </div>
       ) : (
         on && (
@@ -164,6 +222,7 @@ export function IphonePanel() {
     queryFn: api.iphoneStatus,
     refetchInterval: ({ state }) => (needsPolling(state.data) ? POLL : false),
   });
+  const dailyValues = useQuery({ queryKey: ["dailyValues"], queryFn: api.dailyValuesInfo });
   const refresh = () => queryClient.invalidateQueries({ queryKey: QUERY_KEY });
   const turn = useMutation({ mutationFn: api.iphoneSwitch, onSettled: refresh });
   const disconnect = useMutation({ mutationFn: api.iphoneDisconnect, onSettled: refresh });
@@ -178,10 +237,11 @@ export function IphonePanel() {
   return (
     <IphonePanelView
       status={status.data}
+      hasDailyValues={(dailyValues.data?.days ?? 0) > 0}
       busy={turn.isPending || disconnect.isPending}
       error={turn.error ?? disconnect.error}
       onSwitch={(on) => turn.mutate(on)}
-      onDisconnect={() => disconnect.mutate()}
+      onDisconnect={(deletes) => disconnect.mutate(deletes)}
     />
   );
 }

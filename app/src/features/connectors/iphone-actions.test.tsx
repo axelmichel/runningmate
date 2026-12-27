@@ -5,13 +5,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { IphoneStatus } from "@/bindings/IphoneStatus";
 
 type Mutation = { mutationFn: (value?: unknown) => unknown; onSettled: () => unknown };
-type Query = { refetchInterval: (query: { state: { data?: IphoneStatus } }) => number | false };
+type Query = {
+  queryKey: string[];
+  refetchInterval: (query: { state: { data?: IphoneStatus } }) => number | false;
+};
 
 const seen = vi.hoisted(() => ({
   status: undefined as unknown,
+  days: 0,
   mutations: [] as unknown[],
   queries: [] as unknown[],
   controls: [] as Record<string, (value?: unknown) => void>[],
+  choices: [] as Record<string, (value?: unknown) => void>[],
   invoke: vi.fn(() => Promise.resolve()),
   invalidate: vi.fn(() => Promise.resolve()),
 }));
@@ -20,7 +25,7 @@ vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: seen.invalidate }),
   useQuery: (options: Query) => {
     seen.queries.push(options);
-    return { data: seen.status };
+    return { data: options.queryKey[0] === "iphone" ? seen.status : { days: seen.days } };
   },
   useMutation: (options: Mutation) => {
     seen.mutations.push(options);
@@ -41,6 +46,25 @@ vi.mock("@/components/ui/button", () => ({
   },
 }));
 
+// Always open here; the choices are called like buttons.
+vi.mock("@/components/ui/alert-dialog", () => {
+  const Part = ({ children }: { children?: unknown }) => children;
+  const Choice = (props: (typeof seen.controls)[number]) => {
+    seen.choices.push(props);
+    return null;
+  };
+  return {
+    AlertDialog: Part,
+    AlertDialogAction: Choice,
+    AlertDialogCancel: Part,
+    AlertDialogContent: Part,
+    AlertDialogDescription: Part,
+    AlertDialogFooter: Part,
+    AlertDialogHeader: Part,
+    AlertDialogTitle: Part,
+  };
+});
+
 const { IphonePanel } = await import("./iphone-panel");
 
 const ON: IphoneStatus = { on: true, paired: null, request: null, failure: null };
@@ -54,6 +78,7 @@ function show(status: IphoneStatus): ReactElement {
 
 beforeEach(() => {
   seen.mutations.length = seen.queries.length = seen.controls.length = 0;
+  seen.choices.length = seen.days = 0;
   vi.clearAllMocks();
 });
 
@@ -69,7 +94,23 @@ describe("the actions of the iPhone panel", () => {
   it("disconnects the paired iPhone", () => {
     show({ ...ON, paired: { name: "Test phone", pairedAt: 0 } });
     seen.controls[1].onClick();
-    expect(seen.invoke).toHaveBeenLastCalledWith("iphone_disconnect");
+    expect(seen.invoke).toHaveBeenLastCalledWith("iphone_disconnect", {
+      deleteDailyValues: false,
+    });
+  });
+
+  it("asks what becomes of the daily values the iPhone sent", () => {
+    seen.days = 3;
+    show({ ...ON, paired: { name: "Test phone", pairedAt: 0 } });
+    seen.controls[1].onClick();
+    expect(seen.invoke).not.toHaveBeenCalled();
+    const [keep, remove] = seen.choices;
+    keep.onClick();
+    expect(seen.invoke).toHaveBeenLastCalledWith("iphone_disconnect", {
+      deleteDailyValues: false,
+    });
+    remove.onClick();
+    expect(seen.invoke).toHaveBeenLastCalledWith("iphone_disconnect", { deleteDailyValues: true });
   });
 
   it("sends the code for the request it belongs to", () => {

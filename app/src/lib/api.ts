@@ -12,6 +12,7 @@ import type { AiSummary } from "@/bindings/AiSummary";
 import type { Baseline } from "@/bindings/Baseline";
 import type { BestPerformance } from "@/bindings/BestPerformance";
 import type { ConnectorLink } from "@/bindings/ConnectorLink";
+import type { DailyValuesInfo } from "@/bindings/DailyValuesInfo";
 import type { DateRange } from "@/bindings/DateRange";
 import type { DayTotal } from "@/bindings/DayTotal";
 import type { EffectScore } from "@/bindings/EffectScore";
@@ -168,7 +169,11 @@ export const api = {
   /** The code the iPhone shows, for its pairing request `request`. */
   iphoneEnterCode: (request: string, code: string) =>
     invoke<void>("iphone_enter_code", { request, code }),
-  iphoneDisconnect: () => invoke<void>("iphone_disconnect"),
+  iphoneDisconnect: (deleteDailyValues: boolean) =>
+    invoke<void>("iphone_disconnect", { deleteDailyValues }),
+  /** How many days the iPhone sent the daily values of. */
+  dailyValuesInfo: () => invoke<DailyValuesInfo>("daily_values_info"),
+  deleteDailyValues: () => invoke<void>("delete_daily_values"),
   activityLinks: (id: number) => invoke<ConnectorLink[]>("activity_links", { id }),
 
   // Media, weather, best performances
