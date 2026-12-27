@@ -5,7 +5,7 @@
  * hides it). Only a class is added, so React's DOM stays as it is.
  */
 const FIGURE =
-  /\d[\d.,]*\s*(?:km\/h|\/km|km|m\b|bpm|spm|kcal|W\b|%|h\b|min\b|s\b|ml\/kg|°C|mm\b|MB|KB|GB)|\d+:\d\d/;
+  /\d[\d.,]*\s*(?:km\/h|\/km|km|m\b|bpm|spm|pas|kcal|W\b|%|h\b|min\b|s\b|ml\/kg|°C|mm\b|MB|KB|GB|Mo|Ko|Go)|\d+:\d\d/;
 /** Longer texts are sentences; blurring them whole would hide too much. */
 const MAX_LENGTH = 80;
 

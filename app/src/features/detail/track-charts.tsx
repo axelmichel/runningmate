@@ -29,7 +29,7 @@ type ChartPoint = TrackPoint & { speed: number | null; gapSpeed: number | null }
 
 const chartConfig = () =>
   ({
-    elevation: { label: t("Elevation (m)"), color: "var(--chart-2)" },
+    elevation: { label: t("Elevation (m)", { context: "altitude" }), color: "var(--chart-2)" },
     heartRate: { label: t("Heart rate (bpm)"), color: "var(--chart-3)" },
     speed: { label: t("Speed (km/h)"), color: "var(--chart-4)" },
     gapSpeed: { label: t("Grade-adjusted (km/h)"), color: "var(--chart-1)" },

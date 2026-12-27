@@ -151,9 +151,7 @@ function GeneralPage() {
           </SelectContent>
         </Select>
         <p className="text-xs text-muted-foreground">
-          {t(
-            "Also used for the titles of newly imported activities. French falls back to English.",
-          )}
+          {t("Also used for the titles of newly imported activities.")}
         </p>
       </div>
       <div className="grid gap-2">

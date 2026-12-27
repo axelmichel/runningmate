@@ -2,7 +2,7 @@ import type { ZoneTime } from "@/bindings/ZoneTime";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatRecovery } from "@/features/detail/training-effect";
 import { ZONE_COLORS } from "@/features/detail/zone-gradient";
-import { t, tk } from "@/i18n";
+import { t, tk, withLabel } from "@/i18n";
 import { formatDuration, formatNumber, formatPace } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -121,7 +121,7 @@ const FIGURES: Record<FigureKey, { label: string; format: (value: number) => str
   heartRate: { label: tk("Average heart rate"), format: (v) => `${formatNumber(v)} bpm` },
   elevationGain: { label: tk("Elevation gain"), format: (v) => `${formatNumber(v)} m` },
   calories: { label: tk("Calories"), format: (v) => `${formatNumber(v)} kcal` },
-  cadence: { label: tk("Steps per minute"), format: (v) => `${formatNumber(v)} spm` },
+  cadence: { label: tk("Steps per minute"), format: (v) => `${formatNumber(v)} ${t("spm")}` },
 };
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -227,7 +227,10 @@ function ZoneStack({ zones }: { zones: ZoneTime[] }) {
           <div
             key={zone.zone}
             className="h-full first:rounded-l-full last:rounded-r-full"
-            title={`${t("Zone {{zone}}", { zone: zone.zone })}: ${formatNumber(zone.percent)} % · ${formatDuration(zone.seconds)}`}
+            title={withLabel(
+              t("Zone {{zone}}", { zone: zone.zone }),
+              `${formatNumber(zone.percent)} % · ${formatDuration(zone.seconds)}`,
+            )}
             style={{ flexGrow: zone.percent, backgroundColor: ZONE_COLORS[zone.zone - 1] }}
           />
         ))}

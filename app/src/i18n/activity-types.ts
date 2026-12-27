@@ -3,7 +3,7 @@ import { tk } from "@/i18n";
 /**
  * Activity type names that come from the database (`activities.activity_type` from TCX files
  * and the `type_detail` choices in `src-tauri/src/activity_type.rs`). Listed here so
- * `i18n.test.ts` checks that each has a German translation; they are shown with `t(name)`.
+ * `i18n.test.ts` checks that each has a German and a French translation; they are shown with `t(name)`.
  */
 export const ACTIVITY_TYPE_NAMES = [
   // Raw TCX sports grouped into the views

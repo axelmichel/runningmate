@@ -12,7 +12,7 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart";
 import { api } from "@/lib/api";
-import { t } from "@/i18n";
+import { t, withLabel } from "@/i18n";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -130,13 +130,15 @@ export function EffectTab({ activityId, view }: { activityId: number; view: View
                 </div>
                 <div className="flex flex-wrap gap-x-8 gap-y-1 text-sm">
                   <div>
-                    <span className="text-muted-foreground">{t("Peak EPOC")}: </span>
+                    <span className="text-muted-foreground">{withLabel(t("Peak EPOC"), "")}</span>
                     <span className="tabular-nums">
                       {t("{{value}} ml/kg", { value: formatNumber(effect.peakEpoc) })}
                     </span>
                   </div>
                   <div>
-                    <span className="text-muted-foreground">{t("Recovery time")}: </span>
+                    <span className="text-muted-foreground">
+                      {withLabel(t("Recovery time"), "")}
+                    </span>
                     <span className="tabular-nums">{formatRecovery(effect.recoveryHours)}</span>
                   </div>
                 </div>

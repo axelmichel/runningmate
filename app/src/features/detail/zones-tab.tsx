@@ -53,7 +53,9 @@ export function ZonesTab({ activityId }: { activityId: number }) {
         </CardHeader>
         <CardContent>
           {!trend?.points.length ? (
-            <p className="text-sm text-muted-foreground">No heart-rate data in this period.</p>
+            <p className="text-sm text-muted-foreground">
+              {t("No heart-rate data in this period.")}
+            </p>
           ) : (
             <ChartContainer config={trendConfig()} className="aspect-auto h-56 w-full">
               <ComposedChart data={trend.points}>

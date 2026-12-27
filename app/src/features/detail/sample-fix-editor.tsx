@@ -45,8 +45,8 @@ const Y_AXIS_WIDTH = 44;
 const MARGIN_RIGHT = 12;
 
 const CHANNELS: Record<SampleChannel, { label: string; unit: string; color: string }> = {
-  heartRate: { label: tk("Heart rate (bpm)"), unit: "bpm", color: "var(--chart-3)" },
-  steps: { label: tk("Steps per minute"), unit: "spm", color: "var(--chart-5)" },
+  heartRate: { label: tk("Heart rate (bpm)"), unit: tk("bpm"), color: "var(--chart-3)" },
+  steps: { label: tk("Steps per minute"), unit: tk("spm"), color: "var(--chart-5)" },
 };
 
 type Point = { i: number; km: number; original: number | null; edited: number | null };
@@ -88,7 +88,8 @@ export function SampleFixEditor({
   extraActions?: React.ReactNode;
 }) {
   const { samples } = source;
-  const { label, unit, color } = CHANNELS[channel];
+  const { label, color } = CHANNELS[channel];
+  const unit = t(CHANNELS[channel].unit);
   const [edits, setEdits] = useState<SampleEdit[]>([]);
   /** Selected samples, both included. */
   const [range, setRange] = useState<[number, number] | null>(null);

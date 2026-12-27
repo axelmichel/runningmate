@@ -1,6 +1,6 @@
 import { CalendarCheck } from "lucide-react";
 
-import { t } from "@/i18n";
+import { t, withLabel } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 import { KIND_LABELS, VERDICT_COLORS, checkText } from "./training-math";
@@ -25,7 +25,7 @@ export function SessionBadge({
   if (!found) return null;
   const { status } = found;
   const kind = t(KIND_LABELS[status.session.kind]);
-  const label = `${found.planName}: ${kind} · ${checkText(status)}`;
+  const label = withLabel(found.planName, `${kind} · ${checkText(status)}`);
   return (
     <span
       title={label}

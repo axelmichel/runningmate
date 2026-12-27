@@ -44,7 +44,7 @@ import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { localDay, parseLocalDay } from "@/features/dashboard/dashboard";
 import { ActivityDetailDialog } from "@/features/detail/activity-detail-dialog";
-import { t, tk } from "@/i18n";
+import { t, tk, withLabel } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatDate, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -464,7 +464,10 @@ function PlanView({
           {detail.weeks.map((week) => (
             <div
               key={week.week}
-              title={`${t("Week {{week}}", { week: week.week + 1 })}: ${t(PHASE_LABELS[week.phase])}`}
+              title={withLabel(
+                t("Week {{week}}", { week: week.week + 1 }),
+                t(PHASE_LABELS[week.phase]),
+              )}
               className="h-2 flex-1 rounded-sm"
               style={{ background: PHASE_COLORS[week.phase] }}
             />

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { setLanguage } from "@/i18n";
+
 import {
   formatBytes,
   isBirthday,
@@ -73,5 +75,8 @@ describe("settings validation", () => {
     expect(formatBytes(512)).toBe("512 B");
     expect(formatBytes(1536)).toMatch(/^1[.,]5 KB$/);
     expect(formatBytes(166 * 1024 * 1024)).toBe("166 MB");
+    setLanguage("fr");
+    expect(formatBytes(166 * 1024 * 1024)).toBe("166 Mo");
+    setLanguage("en");
   });
 });

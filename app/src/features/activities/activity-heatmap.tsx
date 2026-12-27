@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 
 import type { DayTotal } from "@/bindings/DayTotal";
-import { t } from "@/i18n";
+import { t, withLabel } from "@/i18n";
 import { formatDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -29,7 +29,10 @@ export function ActivityHeatmap({ days, end }: { days: DayTotal[]; end: Date }) 
                 title={
                   cell.outside
                     ? undefined
-                    : `${cell.day}: ${cell.duration ? formatDuration(cell.duration) : t("no activity")}`
+                    : withLabel(
+                        cell.day,
+                        cell.duration ? formatDuration(cell.duration) : t("no activity"),
+                      )
                 }
                 className={cn(
                   "size-2.5 rounded-[2px]",

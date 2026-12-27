@@ -1,7 +1,7 @@
 import { CalendarCheck } from "lucide-react";
 
 import { localDay, parseLocalDay } from "@/features/dashboard/dashboard";
-import i18n, { t } from "@/i18n";
+import i18n, { t, withLabel } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 import {
@@ -50,7 +50,7 @@ export function TrainingWeek({ moment, onTraining }: { moment: Date; onTraining:
             <button
               key={session.id}
               type="button"
-              title={`${planName}: ${checkText(status)}`}
+              title={withLabel(planName, checkText(status))}
               className={cn(
                 "flex min-w-0 flex-col gap-0.5 rounded-lg border border-l-4 px-3 py-2 text-left text-xs transition-colors hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
                 session.date === day && "bg-primary/5",

@@ -19,7 +19,7 @@ import { useSeries } from "./use-series";
 
 const chartConfig = () =>
   ({
-    elevation: { label: t("Elevation (m)"), color: "var(--chart-2)" },
+    elevation: { label: t("Elevation (m)", { context: "altitude" }), color: "var(--chart-2)" },
     heartRate: { label: t("Heart rate (bpm)"), color: "var(--chart-3)" },
     pace: { label: t("Pace (/km)"), color: "var(--chart-4)" },
     gap: { label: t("GAP (/km)"), color: "var(--chart-1)" },
@@ -80,7 +80,7 @@ export function StatsTab({ activityId, view }: { activityId: number; view: ViewM
   );
   return (
     <div className="grid gap-4">
-      <ChartCard title={t("Elevation")}>
+      <ChartCard title={t("Elevation", { context: "altitude" })}>
         <ChartContainer config={config} className="aspect-auto h-48 w-full">
           <AreaChart data={points}>
             <CartesianGrid vertical={false} />

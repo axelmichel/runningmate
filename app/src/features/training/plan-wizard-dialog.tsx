@@ -20,7 +20,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { invalidateGoals } from "@/features/goals/goal-math";
 import { parseLocalDay } from "@/features/dashboard/dashboard";
-import { t } from "@/i18n";
+import { t, withLabel } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatDate, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -254,7 +254,10 @@ export function PreviewWeeks({ preview }: { preview: Preview }) {
             {sessions.map((s) => (
               <span
                 key={s.date}
-                title={`${formatDate(day(s.date))}: ${t(KIND_LABELS[s.kind])}, ${formatNumber(s.distance, 1)} km`}
+                title={withLabel(
+                  formatDate(day(s.date)),
+                  `${t(KIND_LABELS[s.kind])}, ${formatNumber(s.distance, 1)} km`,
+                )}
                 className="h-4 rounded-sm"
                 style={{
                   background: KIND_COLORS[s.kind],

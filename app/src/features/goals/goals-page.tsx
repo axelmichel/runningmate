@@ -25,7 +25,7 @@ import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SPORT_COLORS, VIEW_MODES, type ViewMode } from "@/features/activities/view-mode";
 import { ActivityDetailDialog } from "@/features/detail/activity-detail-dialog";
-import { t, tk } from "@/i18n";
+import { t, tk, withLabel } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatDate, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -72,7 +72,7 @@ function History({ progress }: { progress: GoalProgress }) {
         return (
           <div
             key={window.start}
-            title={`${windowLabel(spec, window)}: ${formatGoalValue(spec.metric, window.value)}`}
+            title={withLabel(windowLabel(spec, window), formatGoalValue(spec.metric, window.value))}
             className={cn("h-5 flex-1 rounded-sm", reached ? "bg-(--goal-color)" : "bg-muted")}
             style={
               reached ? undefined : { opacity: 0.4 + 0.6 * (windowPercent(spec, window) / 100) }

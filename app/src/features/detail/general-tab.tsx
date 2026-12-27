@@ -60,7 +60,7 @@ export function GeneralTab({ activity, dataDir }: { activity: ActivityDetail; da
           {steps && (
             <Fact
               label={t("Cadence")}
-              value={activity.avgSteps ? `${activity.avgSteps} spm` : null}
+              value={activity.avgSteps ? `${activity.avgSteps} ${t("spm")}` : null}
             />
           )}
           {steps && (

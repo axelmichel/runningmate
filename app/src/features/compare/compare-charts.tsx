@@ -257,7 +257,7 @@ export function OverlayCharts({
       tick: (v) => formatNumber(v),
     },
     {
-      title: t("Elevation (m)"),
+      title: t("Elevation (m)", { context: "altitude" }),
       value: (p) => p.elevation,
       format: (v) => `${formatNumber(v)} m`,
       tick: (v) => formatNumber(v),
@@ -265,7 +265,7 @@ export function OverlayCharts({
     {
       title: t("Steps per minute"),
       value: (p) => p.cadence,
-      format: (v) => `${formatNumber(v)} spm`,
+      format: (v) => `${formatNumber(v)} ${t("spm")}`,
       tick: (v) => formatNumber(v),
       robust: true,
       onFoot: true,

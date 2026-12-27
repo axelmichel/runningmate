@@ -1,7 +1,7 @@
 import type { ActivityRow } from "@/bindings/ActivityRow";
 import type { PlanSession } from "@/bindings/PlanSession";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import i18n, { t } from "@/i18n";
+import i18n, { t, withLabel } from "@/i18n";
 import { formatDuration, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
@@ -30,7 +30,7 @@ function sessionRing(session: PlanSession): string {
 function SessionLines({ sessions }: { sessions: PlanSession[] }) {
   return sessions.map(({ status }) => (
     <div key={status.session.id}>
-      {t(KIND_LABELS[status.session.kind])}: {checkText(status)}
+      {withLabel(t(KIND_LABELS[status.session.kind]), checkText(status))}
     </div>
   ));
 }

@@ -1,6 +1,6 @@
 import type { Gender } from "@/bindings/Gender";
 import type { UserInput } from "@/bindings/UserInput";
-import { tk } from "@/i18n";
+import { t, tk } from "@/i18n";
 import { formatNumber } from "@/lib/format";
 
 /** Messages are translation keys; forms show them with `t()`. */
@@ -88,9 +88,9 @@ export function validateZones(zones: string[]): string | null {
   return null;
 }
 
-/** Bytes → "1.2 GB" style text. */
+/** Bytes → "1.2 GB" style text, "1,2 Go" in French. */
 export function formatBytes(bytes: number): string {
-  const units = ["B", "KB", "MB", "GB", "TB"];
+  const units = [tk("B"), tk("KB"), tk("MB"), tk("GB"), tk("TB")];
   let value = bytes;
   let unit = 0;
   while (value >= 1024 && unit < units.length - 1) {
@@ -98,5 +98,5 @@ export function formatBytes(bytes: number): string {
     unit += 1;
   }
   const digits = unit === 0 || value >= 100 ? 0 : 1;
-  return `${formatNumber(value, digits)} ${units[unit]}`;
+  return `${formatNumber(value, digits)} ${t(units[unit])}`;
 }
