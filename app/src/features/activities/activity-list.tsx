@@ -1,11 +1,11 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import type { ActivityFilter } from "@/bindings/ActivityFilter";
 import type { ViewMode } from "@/bindings/ViewMode";
-import { Card, CardContent } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { localDay } from "@/features/dashboard/dashboard";
 import { useToday } from "@/features/dashboard/use-today";
 import { ActivityDetailDialog } from "@/features/detail/activity-detail-dialog";
 import { invalidateGoals } from "@/features/goals/goal-math";
@@ -16,35 +16,39 @@ import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-import { ActivityHeatmap } from "./activity-heatmap";
 import { ActivityPanel } from "./activity-panel";
 import { ActivityTable, type Sort } from "./activity-table";
-import { heatmapEnd } from "./heatmap";
 import { InfoCards } from "./info-cards";
 import { SearchBar } from "./search-bar";
 import { withSearch } from "./search-query";
+import { useSummary } from "./use-summary";
 
 const PAGE_SIZE = 25;
 const DEFAULT_SORT: Sort = { field: "date", direction: "desc" };
 
-type ActivitiesPageProps = {
+/** The list of the activities, with search, filter, sums and the details of one beside it. */
+export function ActivityList({
+  toolbar,
+  view,
+  filter,
+  onFilterChange,
+  isSearching,
+  onSearched,
+  details,
+  dataDir,
+}: {
+  toolbar?: ReactNode;
   view: ViewMode;
-  searchOpen: boolean;
-  onSearchOpenChange: (open: boolean) => void;
+  filter: ActivityFilter;
+  onFilterChange: (filter: ActivityFilter) => void;
+  /** Whether the cursor is to go into the search field, which `onSearched` takes back. */
+  isSearching: boolean;
+  onSearched: () => void;
   /** The details panel at the right: the third column, or over the table where there is none. */
   details: SidePanel;
   dataDir?: string;
-};
-
-export function ActivitiesPage({
-  view,
-  searchOpen,
-  onSearchOpenChange,
-  details,
-  dataDir,
-}: ActivitiesPageProps) {
+}) {
   const queryClient = useQueryClient();
-  const [filter, setFilter] = useState<ActivityFilter>({});
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
   const [pageIndex, setPageIndex] = useState(0);
   const [activeId, setActiveId] = useState<number | null>(null);
@@ -59,10 +63,12 @@ export function ActivitiesPage({
     setSort(DEFAULT_SORT);
   }
 
-  const changeFilter = useCallback((next: ActivityFilter) => {
-    setFilter(next);
+  // So does another filter, wherever it was set.
+  const [shownFilter, setShownFilter] = useState(filter);
+  if (shownFilter !== filter) {
+    setShownFilter(filter);
     setPageIndex(0);
-  }, []);
+  }
 
   // What's queried: the search box's distance shortcuts taken out of the text.
   const query = useMemo(() => withSearch(filter), [filter]);
@@ -80,14 +86,7 @@ export function ActivitiesPage({
       }),
     placeholderData: keepPreviousData,
   });
-  const summary = useQuery({
-    queryKey: ["activities", "summary", view, query],
-    queryFn: () => api.activitySummary(view, query),
-  });
-  const heatmap = useQuery({
-    queryKey: ["activities", "heatmap", view, query],
-    queryFn: () => api.activityHeatmap(view, query),
-  });
+  const summary = useSummary(view, filter);
   // Without a selection the panel shows the latest activity of the view.
   const latest = useQuery({
     queryKey: ["activities", "latest", view],
@@ -219,60 +218,65 @@ export function ActivitiesPage({
   const canStep = (delta: -1 | 1) =>
     detailPosition >= 0 && detailPosition + delta >= 0 && detailPosition + delta < total;
 
-  const today = useToday();
-  const heatmapEndDate = useMemo(() => heatmapEnd(query, today), [query, today]);
+  const today = localDay(useToday());
   const panelId = activeId ?? latest.data?.rows[0]?.id;
 
   return (
-    <div className="relative flex h-full min-h-0 px-7 pt-px pb-8">
-      <div className="flex min-w-0 flex-1 flex-col gap-3.5">
-        {searchOpen && (
-          <SearchBar
-            filter={filter}
-            onFilterChange={changeFilter}
-            onClose={() => onSearchOpenChange(false)}
-          />
-        )}
-        <InfoCards summary={summary.data} />
-        <Card size="sm">
-          <CardContent>
-            <ActivityHeatmap days={heatmap.data ?? []} end={heatmapEndDate} />
-          </CardContent>
-        </Card>
-        <ActivityTable
+    <div
+      className={cn(
+        "h-full overflow-y-auto",
+        // WebKit paints the map's tiles above the dialog, as on the other views.
+        detailId !== null && "[&_.leaflet-container]:invisible",
+      )}
+    >
+      <div className="flex h-full min-h-[640px] flex-col gap-[18px] px-7 pt-px pb-8">
+        {toolbar}
+        <SearchBar
           view={view}
-          page={page.data}
-          pageIndex={pageIndex}
-          pageSize={PAGE_SIZE}
-          onPageChange={setPageIndex}
-          sort={sort}
-          onSortChange={(next) => {
-            setSort(next);
-            setPageIndex(0);
-          }}
-          activeId={panelId ?? null}
-          onActivate={setActiveId}
-          onDelete={(row) => remove.mutate(row.id)}
-          onReimport={(row) => reimport.mutate(row.id)}
-          onOpenDetails={(row) => showActivity(row.id)}
-          onUploadGarmin={(row) => uploadGarmin.mutate(row.id)}
+          filter={filter}
+          today={today}
+          onFilterChange={onFilterChange}
+          isSearching={isSearching}
+          onSearched={onSearched}
+          details={details}
         />
+        <InfoCards summary={summary} isFiltered={Object.keys(filter).length > 0} />
+        <div className="relative flex min-h-0 flex-1">
+          <ActivityTable
+            view={view}
+            today={today}
+            page={page.data}
+            pageIndex={pageIndex}
+            pageSize={PAGE_SIZE}
+            onPageChange={setPageIndex}
+            sort={sort}
+            onSortChange={(next) => {
+              setSort(next);
+              setPageIndex(0);
+            }}
+            activeId={panelId ?? null}
+            onActivate={setActiveId}
+            onDelete={(row) => remove.mutate(row.id)}
+            onReimport={(row) => reimport.mutate(row.id)}
+            onOpenDetails={(row) => showActivity(row.id)}
+            onUploadGarmin={(row) => uploadGarmin.mutate(row.id)}
+          />
+          {/* Slides in and out like the sidebar; the inner width stays fixed while animating. */}
+          <aside
+            aria-hidden={!details.open}
+            inert={!details.open}
+            className={cn(
+              "shrink-0 overflow-hidden transition-[width] duration-200 ease-linear",
+              details.open ? "w-[382px]" : "w-0",
+              details.floats && "absolute inset-y-0 right-0 z-20 bg-page shadow-xl",
+            )}
+          >
+            <ScrollArea className="h-full w-[382px] pl-6">
+              <ActivityPanel activityId={panelId} dataDir={dataDir} onOpenDetails={showActivity} />
+            </ScrollArea>
+          </aside>
+        </div>
       </div>
-      {/* Slides in and out like the left sidebar; the inner width stays fixed while animating. */}
-      <aside
-        aria-hidden={!details.open}
-        inert={!details.open}
-        className={cn(
-          "shrink-0 overflow-hidden transition-[width] duration-200 ease-linear",
-          details.open ? "w-[382px]" : "w-0",
-          details.floats &&
-            "absolute inset-y-0 right-0 z-20 w-[406px] border-l bg-page pb-8 shadow-xl",
-        )}
-      >
-        <ScrollArea className="h-full w-[382px] pl-6">
-          <ActivityPanel activityId={panelId} dataDir={dataDir} onOpenDetails={showActivity} />
-        </ScrollArea>
-      </aside>
       <ActivityDetailDialog
         activityId={detailId}
         onClose={() => setDetailId(null)}

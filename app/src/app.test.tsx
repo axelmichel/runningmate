@@ -28,11 +28,9 @@ const page = vi.hoisted(() => (name: string) => async () => {
   const Page = () => createElement("main", null, `${name}, ${useColumns()} columns`);
   return { [`${name}Page`]: Page };
 });
-vi.mock("@/features/activities/activities-page", page("Activities"));
 vi.mock("@/features/calendar/calendar-page", page("Calendar"));
 vi.mock("@/features/compare/compare-page", page("Compare"));
 vi.mock("@/features/daily-values/daily-values-page", page("DailyValues"));
-vi.mock("@/features/dashboard/dashboard-page", page("Dashboard"));
 vi.mock("@/features/gallery/gallery-page", page("Gallery"));
 vi.mock("@/features/goals/goals-page", page("Goals"));
 vi.mock("@/features/health/health-page", page("Health"));
@@ -50,11 +48,9 @@ const { default: App } = await import("./App");
 const { SidebarMenuButton, SidebarTrigger } = await import("@/components/ui/sidebar");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { AboutDialog } = await import("@/features/about-dialog");
-const { ActivitiesPage } = await import("@/features/activities/activities-page");
 const { ConnectorsDialog } = await import("@/features/connectors/connectors-dialog");
 const { CalendarPage } = await import("@/features/calendar/calendar-page");
 const { DailyValuesPage } = await import("@/features/daily-values/daily-values-page");
-const { DashboardPage } = await import("@/features/dashboard/dashboard-page");
 const { SystemSettingsDialog } = await import("@/features/settings/system-settings-dialog");
 const { UserSettingsDialog } = await import("@/features/settings/user-settings-dialog");
 
@@ -96,6 +92,12 @@ const button = (label: string) =>
   element((e) => e.type === "button" && e.props["aria-label"] === label);
 const menu = (id: string) => {
   backend.listeners.menu({ payload: id });
+  return show();
+};
+const calendar = () => element((e) => e.type === CalendarPage).props;
+/** Does what the page of the activities does with one of its properties. */
+const act = (prop: string, ...value: unknown[]) => {
+  (calendar()[prop] as (...value: unknown[]) => void)(...value);
   return show();
 };
 const title = () => /<h1[^>]*>([^<]*)/.exec(show())![1];
@@ -150,23 +152,6 @@ describe("every page", () => {
     expect(title()).toBe(label);
   });
 
-  it("of the activities per sport opens from below its entry", () => {
-    for (const [label, view, heading] of [
-      ["All", "All", "Activities"],
-      ["Runs", "Running", "Runs"],
-      ["Rides", "Cycling", "Rides"],
-      ["Walks", "Walking", "Walks"],
-    ]) {
-      click(button(label));
-      expect(element((e) => e.type === ActivitiesPage).props.view).toBe(view);
-      expect(title()).toBe(heading);
-      expect(button(label).props["aria-current"]).toBe("page");
-      expect(entry("Activities").props.isActive).toBe(false);
-    }
-    menu("goals");
-    expect(button("Walks").props["aria-current"]).toBeUndefined();
-  });
-
   it.each([
     [1440, "3"],
     [960, "2"],
@@ -178,67 +163,69 @@ describe("every page", () => {
     }
   });
 
-  it("opens from the start page, and from the former one", () => {
+  it("opens from the start page", () => {
     expect(shown()[0]).toBe("Calendar");
-    for (const [id, start] of [
-      ["calendar", CalendarPage],
-      ["dashboard", DashboardPage],
-    ] as const) {
-      for (const [prop, name] of [
-        ["onHealth", "Health"],
-        ["onGoals", "Goals"],
-        ["onTraining", "Training"],
-      ]) {
-        menu(id);
-        (element((e) => e.type === start).props[prop] as () => void)();
-        expect(shown()[0]).toBe(name);
-      }
+    for (const [prop, name] of [
+      ["onHealth", "Health"],
+      ["onGoals", "Goals"],
+      ["onTraining", "Training"],
+    ]) {
+      menu("calendar");
+      act(prop);
+      expect(shown()[0]).toBe(name);
     }
   });
 
-  it("of the former start page is still there, below the entry of the new one", () => {
-    expect(button("Dashboard").props["aria-current"]).toBeUndefined();
-    click(button("Dashboard"));
-    expect(shown()[0]).toBe("Dashboard");
-    expect(title()).toBe("Dashboard");
-    expect(button("Dashboard").props["aria-current"]).toBe("page");
-    expect(elements((e) => e.type === SidebarMenuButton && e.props.isActive)).toEqual([]);
-    expect(button("Connections")).toBeDefined();
+  it("has one entry, with nothing below it", () => {
+    for (const label of ["Dashboard", "Runs", "Rides", "Walks"]) {
+      expect(elements((e) => e.props["aria-label"] === label)).toEqual([]);
+    }
   });
 
-  it("of the activities keeps what it shows, and shares the sport with the list", () => {
-    const calendar = () => element((e) => e.type === CalendarPage).props;
-    expect(calendar().shown).toEqual({ kind: "month", day: null, picked: null });
-    expect(calendar().dataDir).toBe("/data");
-    const week = { kind: "week", day: "2026-12-20", picked: null };
-    (calendar().onShownChange as (shown: object) => void)(week);
-    show();
-    (calendar().onViewChange as (view: string) => void)("Cycling");
-    show();
-    expect(calendar().view).toBe("Cycling");
-    (calendar().onList as () => void)();
-    expect(shown()[0]).toBe("Activities");
-    expect(element((e) => e.type === ActivitiesPage).props.view).toBe("Cycling");
-    click(button("Walks"));
+  it("of the activities keeps what it shows", () => {
+    expect(calendar()).toMatchObject({
+      shown: { kind: "month", day: null, picked: null },
+      isList: false,
+      view: "All",
+      filter: {},
+      dataDir: "/data",
+    });
+    const kept = {
+      shown: { kind: "year", day: "2025-12-20", picked: null },
+      view: "Cycling",
+      filter: { minDistance: 5 },
+    };
+    act("onShownChange", kept.shown);
+    act("onViewChange", kept.view);
+    act("onFilterChange", kept.filter);
+    act("onListChange", true);
+    expect(calendar()).toMatchObject({ ...kept, isList: true });
+    menu("goals");
     menu("calendar");
-    expect(calendar()).toMatchObject({ shown: week, view: "Walking" });
+    // Its entry leads back from the list to the year shown before.
+    expect(calendar()).toMatchObject({ ...kept, isList: false });
   });
 });
 
 describe("what is no page", () => {
-  it("opens the search in the list, and closes it there", () => {
-    const search = () => element((e) => e.type === ActivitiesPage).props.searchOpen;
-    click(entry("Search"));
-    expect(search()).toBe(true);
-    expect(entry("Search").props.isActive).toBe(true);
+  it("opens the list for the search, with the cursor in the field, from everywhere", () => {
+    const state = () => [calendar().isList, calendar().isSearching];
+    expect(state()).toEqual([false, false]);
+    for (const search of [() => click(entry("Search")), () => menu("search")]) {
+      for (const from of ["calendar", "goals"]) {
+        menu(from);
+        search();
+        expect(state()).toEqual([true, true]);
+        expect(title()).toBe("Activities");
+        expect(entry("Search").props.isActive).toBe(false);
+        expect(entry("Activities").props.isActive).toBe(true);
+        act("onSearched");
+        expect(state()).toEqual([true, false]);
+      }
+    }
+    // In the list it goes back to the field.
     menu("search");
-    expect(search()).toBe(false);
-    menu("search");
-    menu("goals");
-    expect(entry("Search").props.isActive).toBe(false);
-    // From another page it is there to be opened.
-    menu("search");
-    expect(search()).toBe(true);
+    expect(state()).toEqual([true, true]);
   });
 
   it("opens the connections", () => {
@@ -334,10 +321,6 @@ describe("the sidebar", () => {
     expect(sidebar()).toBe("collapsed");
     expect(shown()[0]).toBe("Goals");
     open();
-    click(button("Runs"));
-    expect(sidebar()).toBe("collapsed");
-    expect(shown()[0]).toBe("Activities");
-    open();
     // Not opened again by making the window larger and smaller.
     window.resize(1440);
     window.resize(960);
@@ -377,25 +360,25 @@ describe("the head of the page", () => {
     expect(subtitle()).toBe("iPhone paired, not synced yet");
   });
 
-  it("opens and closes the details of the list, the third column", () => {
+  it("keeps the details of the list, the third column", () => {
     const window = start(1440);
-    menu("search");
+    type Details = { open: boolean; floats: boolean; setOpen: (open: boolean) => void };
     const details = () => {
-      const { open, floats } = element((e) => e.type === ActivitiesPage).props.details as {
-        open: boolean;
-        floats: boolean;
-      };
-      expect(button("Toggle details panel").props["aria-pressed"]).toBe(open);
+      const { open, floats } = calendar().details as Details;
       return { open, floats };
+    };
+    const setOpen = (open: boolean) => {
+      (calendar().details as Details).setOpen(open);
+      show();
     };
     expect(details()).toEqual({ open: true, floats: false });
     window.resize(960);
     expect(details()).toEqual({ open: false, floats: false });
-    click(button("Toggle details panel"));
+    setOpen(true);
     expect(details()).toEqual({ open: true, floats: true });
     expect(window.storage.has("runningmate-details-panel")).toBe(false);
     window.resize(1440);
-    click(button("Toggle details panel"));
+    setOpen(false);
     expect(details()).toEqual({ open: false, floats: false });
     expect(window.storage.get("runningmate-details-panel")).toBe("closed");
   });

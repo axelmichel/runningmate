@@ -43,6 +43,12 @@ export const KIND_LABELS: Record<SessionKind, string> = {
   race: tk("Race"),
 };
 
+/** Whether the fast parts count, not the whole run. */
+export const hasWork = (kind: SessionKind) => kind === "tempo" || kind === "intervals";
+
+/** Whether it is to be run calmly. */
+const isEasy = (kind: SessionKind) => kind === "easy" || kind === "recovery" || kind === "long";
+
 export const KINDS = Object.keys(KIND_LABELS) as SessionKind[];
 
 /** Colours of the session kinds, from calm to hard. */
@@ -82,17 +88,6 @@ export const VERDICT_COLORS: Record<Verdict, string> = {
   tooEasy: "text-sky-600 dark:text-sky-400",
   missed: "text-destructive",
   skipped: "text-muted-foreground",
-};
-
-/** Ring colours of the verdicts in the calendar. */
-export const VERDICT_RINGS: Record<Verdict, string> = {
-  planned: "var(--muted-foreground)",
-  done: "#059669",
-  partial: "#d97706",
-  tooHard: "#ea580c",
-  tooEasy: "#0284c7",
-  missed: "var(--destructive)",
-  skipped: "var(--muted-foreground)",
 };
 
 /** Short weekday names, Monday (0) first. */
@@ -200,6 +195,66 @@ export function checkText(status: SessionStatus): string {
     if (check.aboveZoneTwo) parts.push(t("heart rate above zone 2"));
   }
   return parts.join(" · ");
+}
+
+/** A value of a run beside the one planned; only what is rated has a sign. */
+export type Compared = { name: string; planned: string; run: string; sign: Verdict | null };
+
+/** The values of a run beside those planned, as on the iPhone; `zoneTwo` is the upper bound (bpm). */
+export function comparison({ session, run, check }: SessionStatus, zoneTwo?: number): Compared[] {
+  if (!run) return [];
+  const pace = hasWork(session.kind) ? check.workPace : run.pace;
+  const rows: Compared[] = [
+    {
+      name: t("Distance"),
+      planned: sessionDistance(session),
+      run: `${formatNumber(run.distance, 2)} km`,
+      sign: check.verdict === "partial" ? "partial" : check.tooLong ? "tooHard" : "done",
+    },
+  ];
+  if (session.pace && pace != null) {
+    rows.push({
+      name: hasWork(session.kind) ? t("Fastest km") : t("Pace"),
+      planned: paceRangeLabel(session.pace),
+      run: `${formatPaceSeconds(pace)} /km`,
+      sign:
+        session.kind === "race"
+          ? null
+          : check.tooFast
+            ? "tooHard"
+            : check.verdict === "tooEasy"
+              ? "tooEasy"
+              : "done",
+    });
+  }
+  if (isEasy(session.kind) && zoneTwo !== undefined && run.heartRate != null) {
+    rows.push({
+      name: t("Heart rate", { context: "short" }),
+      planned: t("up to {{bpm}}, zone 2", { bpm: zoneTwo }),
+      run: formatNumber(run.heartRate),
+      sign: check.aboveZoneTwo ? "tooHard" : "done",
+    });
+  }
+  return rows;
+}
+
+/** Why a run was not as planned, and what helps; empty when it was. */
+export function whyDifferent({ session, check }: SessionStatus): string {
+  if (check.verdict === "partial") {
+    return session.kind === "race"
+      ? t("The run was shorter than the race.")
+      : t("You ran less than 80% of the planned distance.");
+  }
+  if (check.verdict === "tooEasy") return t("Your fastest kilometers were slower than planned.");
+  if (check.verdict !== "tooHard") return "";
+  return [
+    ...(check.aboveZoneTwo ? [t("Your average heart rate was above zone 2.")] : []),
+    ...(check.tooFast ? [t("You ran faster than planned.")] : []),
+    ...(check.tooLong ? [t("You ran much farther than planned.")] : []),
+    ...(check.aboveZoneTwo || check.tooFast
+      ? [t("Run easy sessions so calmly that you can still hold a conversation.")]
+      : []),
+  ].join(" ");
 }
 
 /** What the plan wizard edits; numbers stay text until saved. */

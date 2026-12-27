@@ -14,7 +14,6 @@ import type { BestPerformance } from "@/bindings/BestPerformance";
 import type { ConnectorLink } from "@/bindings/ConnectorLink";
 import type { DailyValuesInfo } from "@/bindings/DailyValuesInfo";
 import type { DateRange } from "@/bindings/DateRange";
-import type { DayTotal } from "@/bindings/DayTotal";
 import type { EffectScore } from "@/bindings/EffectScore";
 import type { Equipment } from "@/bindings/Equipment";
 import type { EquipmentKind } from "@/bindings/EquipmentKind";
@@ -46,7 +45,6 @@ import type { PlanSession } from "@/bindings/PlanSession";
 import type { PlanSummary } from "@/bindings/PlanSummary";
 import type { Preview } from "@/bindings/Preview";
 import type { RouteHeatmap } from "@/bindings/RouteHeatmap";
-import type { RouteOutline } from "@/bindings/RouteOutline";
 import type { RouteSegment } from "@/bindings/RouteSegment";
 import type { SampleEdit } from "@/bindings/SampleEdit";
 import type { SegmentDetail } from "@/bindings/SegmentDetail";
@@ -85,8 +83,6 @@ export const api = {
   newActivities: () => invoke<number[]>("new_activities"),
   activitySummary: (viewMode: ViewMode, filter?: ActivityFilter) =>
     invoke<ActivitySummary>("activity_summary", { viewMode, filter }),
-  activityHeatmap: (viewMode: ViewMode, filter?: ActivityFilter) =>
-    invoke<DayTotal[]>("activity_heatmap", { viewMode, filter }),
   routeHeatmap: (viewMode: ViewMode, filter?: ActivityFilter) =>
     invoke<RouteHeatmap>("route_heatmap", { viewMode, filter }),
   getActivity: (id: number) => invoke<ActivityDetail>("get_activity", { id }),
@@ -128,7 +124,6 @@ export const api = {
   importFiles: (paths: string[], range?: DateRange) =>
     invoke<ImportSummary>("import_files", { paths, range }),
   reimportActivity: (id: number) => invoke<void>("reimport_activity", { id }),
-  activityRoute: (id: number) => invoke<RouteOutline | null>("activity_route", { id }),
   /** Samples and detected GPS problems, for the route fix editor. */
   activityFixSource: (id: number) => invoke<FixSource>("activity_fix_source", { id }),
   /** Replaces stretches with drawn routes and recomputes the activity. */
@@ -182,9 +177,9 @@ export const api = {
   listMedia: (activityId: number) => invoke<Media[]>("list_media", { activityId }),
   /** Every photo and video with its activity, newest activity first. */
   galleryMedia: () => invoke<GalleryItem[]>("gallery_media"),
-  /** The latest photos of a view's activities up to `until`, newest activity first. */
-  recentPhotos: (limit: number, view: ViewMode, until?: number) =>
-    invoke<ActivityPhoto[]>("recent_photos", { limit, view, until: until ?? null }),
+  /** The latest photos of a view's activities that match the filter, newest activity first. */
+  recentPhotos: (limit: number, view: ViewMode, filter: ActivityFilter) =>
+    invoke<ActivityPhoto[]>("recent_photos", { limit, view, filter }),
   /** Copies the file into the media folder, or links to it when `link` is set. */
   addMedia: (activityId: number, sourcePath: string, link: boolean) =>
     invoke<Media>("add_media", { activityId, sourcePath, link }),

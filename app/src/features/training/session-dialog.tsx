@@ -38,6 +38,7 @@ import {
   VERDICT_COLORS,
   checkText,
   formatPaceSeconds,
+  hasWork,
   invalidateTraining,
 } from "./training-math";
 
@@ -74,8 +75,6 @@ type SessionForm = {
   rest: string;
   note: string;
 };
-
-const hasWork = (kind: SessionKind) => kind === "tempo" || kind === "intervals";
 
 function sessionForm(status: SessionStatus | null, date: string): SessionForm {
   const session = status?.session;

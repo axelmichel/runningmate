@@ -6,7 +6,7 @@ import { t, tk } from "@/i18n";
 
 export type { ViewMode };
 
-/** Sidebar views; `label` is a translation key. */
+/** The sports to choose from; `label` is a translation key. */
 export const VIEW_MODES: { mode: ViewMode; label: string; icon: LucideIcon }[] = [
   { mode: "All", label: tk("All"), icon: LayoutGrid },
   { mode: "Running", label: tk("Runs"), icon: PersonRunning },

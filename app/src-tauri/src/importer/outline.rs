@@ -1,15 +1,10 @@
-//! Simplified route shape for the activity panel, replacing the Python `_track.png` image.
-
-use serde::Serialize;
-use ts_rs::TS;
+//! Simplified route shape for the exported route image.
 
 use super::{tcx::RawPoint, track};
 
 /// Route points projected to metres and scaled into a box of `width × height` (the longer side
 /// is 1), y pointing down for SVG.
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RouteOutline {
     pub width: f64,
     pub height: f64,

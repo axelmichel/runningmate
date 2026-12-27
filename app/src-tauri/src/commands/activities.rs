@@ -12,7 +12,7 @@ use crate::{
         Db,
         activities::{
             self, ActivityDetail, ActivityFilter, ActivityPage, ActivityQuery, ActivitySummary,
-            ActivityUpdate, DayTotal,
+            ActivityUpdate,
         },
         locations,
         media::{self, ActivityPhoto, GalleryItem, Media},
@@ -42,26 +42,6 @@ pub fn activity_summary(
     filter: Option<ActivityFilter>,
 ) -> AppResult<ActivitySummary> {
     activities::summary(&*db.conn()?, view_mode, &filter.unwrap_or_default())
-}
-
-/// Seconds in the 365-day heatmap window.
-const HEATMAP_SPAN: i64 = 365 * 24 * 3600;
-
-/// Daily totals for the activity heatmap. Like the Python heatmap, the window is the year up to
-/// today, or the year after the filter's start date, or the year up to its end date.
-#[tauri::command(async)]
-pub fn activity_heatmap(
-    db: State<'_, Db>,
-    view_mode: ViewMode,
-    filter: Option<ActivityFilter>,
-) -> AppResult<Vec<DayTotal>> {
-    let filter = filter.unwrap_or_default();
-    let end = match (filter.min_date, filter.max_date) {
-        (_, Some(max)) => max,
-        (Some(min), None) => min + HEATMAP_SPAN,
-        (None, None) => chrono::Local::now().timestamp(),
-    };
-    activities::daily_durations(&*db.conn()?, view_mode, &filter, end - HEATMAP_SPAN, end)
 }
 
 /// GPS tracks for the route heat map; tracks not stored yet are built from the archives once.
@@ -182,16 +162,22 @@ pub fn new_activities(db: State<'_, Db>) -> AppResult<Vec<i64>> {
     new_activities::list(&*db.conn()?)
 }
 
-/// The latest photos of a view's activities, up to `until` for looking back.
+/// The latest photos of a view's activities that match the filter.
 #[tauri::command(async)]
 pub fn recent_photos(
     app: tauri::AppHandle,
     db: State<'_, Db>,
     limit: usize,
     view: ViewMode,
-    until: Option<i64>,
+    filter: Option<ActivityFilter>,
 ) -> AppResult<Vec<ActivityPhoto>> {
-    let photos = media::recent_photos(&*db.conn()?, limit, view, until, &paths::media_dir()?)?;
+    let photos = media::recent_photos(
+        &*db.conn()?,
+        limit,
+        view,
+        &filter.unwrap_or_default(),
+        &paths::media_dir()?,
+    )?;
     let media: Vec<Media> = photos.iter().map(|p| p.media.clone()).collect();
     allow_linked(&app, &media);
     Ok(photos)

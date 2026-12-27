@@ -29,7 +29,7 @@ import { SPORT_COLORS, VIEW_MODES, type ViewMode } from "@/features/activities/v
 import { ActivityDetailDialog } from "@/features/detail/activity-detail-dialog";
 import { t, tk, withLabel } from "@/i18n";
 import { api } from "@/lib/api";
-import { formatDate, formatNumber } from "@/lib/format";
+import { formatDate, formatDuration, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { GoalFormDialog } from "./goal-form-dialog";
@@ -210,6 +210,9 @@ function GoalCard({
           )}
           {spec.metric !== "steps" && (
             <Stat label={t("Activities with a star")} value={formatNumber(progress.hits)} />
+          )}
+          {progress.bestDuration !== null && (
+            <Stat label={t("Best time")} value={formatDuration(progress.bestDuration)} />
           )}
           {progress.lastHit && (
             <button

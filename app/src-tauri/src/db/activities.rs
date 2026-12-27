@@ -205,16 +205,20 @@ pub struct ActivityPage {
     pub total: i64,
 }
 
-/// Totals shown in the info cards above the table.
+/// What the activities of a view add up to, as the desktop app adds up those of a period: whole
+/// metres, and the time without pauses.
 #[derive(Debug, Clone, Default, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ActivitySummary {
     #[ts(type = "number")]
     pub count: i64,
+    /// Kilometres.
     pub distance: f64,
+    /// Seconds without the pauses.
     #[ts(type = "number")]
-    pub duration: i64,
+    pub moving_time: i64,
+    /// Metres.
     pub elevation_gain: f64,
 }
 
@@ -376,68 +380,25 @@ pub fn summary(
     filter: &ActivityFilter,
 ) -> AppResult<ActivitySummary> {
     let mut sql = format!(
-        "SELECT COUNT(*) AS count, SUM(activities.distance) AS distance,
-            SUM(activities.duration) AS duration, SUM(activities.elevation_gain) AS elevation_gain
-         {} WHERE 1=1",
+        "SELECT activities.distance, activities.duration, activities.elevation_gain, known_pause
+         {}{JOIN_PAUSES} WHERE 1=1",
         from_clause(view)
     );
     let mut params = Vec::new();
     filter.apply(&mut sql, &mut params);
-    Ok(conn.query_row(&sql, params_from_iter(params), |row| {
-        Ok(ActivitySummary {
-            count: row.get("count")?,
-            distance: opt_f64(row, "distance")?.unwrap_or(0.0),
-            duration: opt_i64(row, "duration")?.unwrap_or(0),
-            elevation_gain: opt_f64(row, "elevation_gain")?.unwrap_or(0.0),
-        })
-    })?)
-}
-
-/// Training time on one local calendar day, for the activity heatmap.
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct DayTotal {
-    /// Local date, "YYYY-MM-DD".
-    pub day: String,
-    /// Seconds.
-    #[ts(type = "number")]
-    pub duration: i64,
-}
-
-/// Total duration per local day between `start` and `end` (Unix timestamps, inclusive). The
-/// filter's own date range is ignored; the caller picks the window from it.
-pub fn daily_durations(
-    conn: &Connection,
-    view: ViewMode,
-    filter: &ActivityFilter,
-    start: i64,
-    end: i64,
-) -> AppResult<Vec<DayTotal>> {
-    let filter = ActivityFilter {
-        min_date: None,
-        max_date: None,
-        ..filter.clone()
-    };
-    let mut sql = format!(
-        "SELECT date(activities.date, 'unixepoch', 'localtime') AS day,
-            SUM(activities.duration) AS duration
-         {} WHERE activities.date BETWEEN ? AND ?",
-        from_clause(view)
-    );
-    let mut params = vec![Value::Integer(start), Value::Integer(end)];
-    filter.apply(&mut sql, &mut params);
-    sql.push_str(" GROUP BY day ORDER BY day");
-    let rows = conn
-        .prepare(&sql)?
-        .query_map(params_from_iter(params), |row| {
-            Ok(DayTotal {
-                day: row.get("day")?,
-                duration: opt_i64(row, "duration")?.unwrap_or(0),
-            })
-        })?
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(rows)
+    let mut stmt = conn.prepare(&sql)?;
+    let mut rows = stmt.query(params_from_iter(params))?;
+    let mut summary = ActivitySummary::default();
+    let mut metres = 0.0;
+    while let Some(row) = rows.next()? {
+        summary.count += 1;
+        // Whole metres, so the sum doesn't depend on the order.
+        metres += (opt_f64(row, "distance")?.unwrap_or(0.0) * 1000.0).round();
+        summary.moving_time += moving_time(row)?.unwrap_or(0);
+        summary.elevation_gain += opt_f64(row, "elevation_gain")?.unwrap_or(0.0);
+    }
+    summary.distance = metres / 1000.0;
+    Ok(summary)
 }
 
 /// Everything the detail window shows about one activity: the `activities` row, the metrics
@@ -1188,30 +1149,50 @@ pub(crate) mod tests {
         let s = summary(&conn, ViewMode::Running, &ActivityFilter::default()).unwrap();
         assert_eq!(s.count, 2);
         assert!((s.distance - 31.1).abs() < 1e-9);
-        assert_eq!(s.duration, 7200);
+        assert_eq!(s.moving_time, 7200);
         assert_eq!(s.elevation_gain, 100.0);
     }
 
     #[test]
-    fn sums_duration_per_day_ignoring_filter_dates() {
+    fn summarises_as_the_rows_add_up() {
         let db = seeded();
         let conn = db.conn().unwrap();
-        // A second activity on the same local day as activity 1.
-        insert_activity(&conn, 5, "Running", 1_700_000_600, 5.0, "Second run");
-        let filter = ActivityFilter {
-            min_date: Some(1_800_000_000),
-            ..Default::default()
-        };
-        let days = daily_durations(
-            &conn,
-            ViewMode::Running,
-            &filter,
-            1_699_900_000,
-            1_700_250_000,
+        conn.execute("UPDATE runs SET pause = '05:00' WHERE activity_id = 1", [])
+            .unwrap();
+        // As long as the activity, so it can't be right.
+        conn.execute(
+            "UPDATE cycling SET pause = '60:00' WHERE activity_id = 2",
+            [],
         )
         .unwrap();
-        assert_eq!(days.len(), 1);
-        assert_eq!(days[0].duration, 7200);
+        // Less than half a metre each, which adds up to one.
+        conn.execute("UPDATE activities SET distance = distance + 0.0004", [])
+            .unwrap();
+        // Another sport, with nothing measured.
+        insert_activity(&conn, 5, "Yoga", 1_700_400_000, 0.0, "Yoga");
+        conn.execute(
+            "UPDATE activities SET distance = NULL, duration = NULL, elevation_gain = NULL
+             WHERE id = 5",
+            [],
+        )
+        .unwrap();
+        let all = summary(&conn, ViewMode::All, &ActivityFilter::default()).unwrap();
+        assert_eq!(all.count, 5);
+        assert_eq!(all.distance, 76.6);
+        assert_eq!(all.moving_time, 4 * 3600 - 300);
+        assert_eq!(all.elevation_gain, 200.0);
+
+        let filter = ActivityFilter {
+            min_distance: Some(15.0),
+            ..Default::default()
+        };
+        let long = summary(&conn, ViewMode::All, &filter).unwrap();
+        assert_eq!((long.count, long.distance), (2, 63.1));
+        let none = ActivityFilter {
+            min_distance: Some(100.0),
+            ..Default::default()
+        };
+        assert_eq!(summary(&conn, ViewMode::All, &none).unwrap().count, 0);
     }
 
     #[test]

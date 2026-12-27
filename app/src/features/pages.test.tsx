@@ -34,15 +34,10 @@ vi.mock("@tanstack/react-query", () => ({
 }));
 // What fills the pages needs a browser or data of its own.
 const nothing = vi.hoisted(() => (name: string) => () => ({ [name]: () => null }));
-vi.mock("@/features/activities/activity-heatmap", nothing("ActivityHeatmap"));
 vi.mock("@/features/activities/activity-panel", nothing("ActivityPanel"));
 vi.mock("@/features/activities/activity-table", nothing("ActivityTable"));
 vi.mock("@/features/compare/activity-picker", nothing("ActivityPicker"));
-vi.mock("@/features/dashboard/activity-calendar", nothing("ActivityCalendar"));
-vi.mock("@/features/dashboard/activity-feed", nothing("ActivityFeed"));
 vi.mock("@/features/dashboard/route-map", nothing("RouteMap"));
-vi.mock("@/features/dashboard/side-stats", nothing("SideStats"));
-vi.mock("@/features/dashboard/volume-chart", nothing("VolumeChart"));
 vi.mock("@/features/detail/activity-detail-dialog", nothing("ActivityDetailDialog"));
 vi.mock("react-leaflet", () => ({ MapContainer: () => null, useMap: () => {} }));
 vi.mock("leaflet", () => ({ default: {} }));
@@ -67,13 +62,13 @@ vi.mock("@/features/training/use-training", () => ({
 
 const { ColumnsContext } = await import("@/hooks/use-frame");
 const { PageColumns } = await import("@/components/page");
+const { Choices } = await import("@/components/choice");
 const { Button } = await import("@/components/ui/button");
 const { DialogFrame } = await import("@/components/dialog-frame");
-const { ActivitiesPage } = await import("@/features/activities/activities-page");
+const { ActivityList } = await import("@/features/activities/activity-list");
 const { FilterDialog } = await import("@/features/activities/filter-dialog");
 const { KeyFigures } = await import("@/features/compare/compare-figures");
 const { DailyValuesPage } = await import("@/features/daily-values/daily-values-page");
-const { DashboardPage } = await import("@/features/dashboard/dashboard-page");
 const { GalleryPage } = await import("@/features/gallery/gallery-page");
 const { GoalsPage } = await import("@/features/goals/goals-page");
 const { HealthPage } = await import("@/features/health/health-page");
@@ -163,10 +158,8 @@ beforeEach(() => {
 
 describe("the columns of the frame", () => {
   it.each([2, 3] as const)("are %i on the pages", (columns) => {
-    const none = () => {};
     backend.data = { goals: [goal], routeSegments: [segment] };
     const pages = {
-      dashboard: <DashboardPage onHealth={none} onGoals={none} onTraining={none} />,
       goals: <GoalsPage />,
       training: <TrainingPage />,
       routes: <SegmentsPage />,
@@ -238,10 +231,12 @@ describe("the daily values page", () => {
 describe("the details beside the list", () => {
   const panel = (open: boolean, floats: boolean) => {
     show(
-      <ActivitiesPage
+      <ActivityList
         view="All"
-        searchOpen={false}
-        onSearchOpenChange={() => {}}
+        filter={{}}
+        onFilterChange={() => {}}
+        isSearching={false}
+        onSearched={() => {}}
         details={{ open, floats, setOpen: () => {} }}
       />,
     );
@@ -345,44 +340,92 @@ describe("the choices on the pages", () => {
   });
 });
 
-describe("the former start page", () => {
-  it("keeps the figures in view beside the feed, in a column of their own", () => {
-    const figures = (columns: 2 | 3) => {
-      close();
-      return show(
-        <ColumnsContext value={columns}>
-          <DashboardPage onHealth={() => {}} onGoals={() => {}} onTraining={() => {}} />
-        </ColumnsContext>,
-      );
-    };
-    expect(figures(3)).toContain("sticky");
-    expect(figures(2)).not.toContain("sticky");
-  });
-
-  it("leads from a figure to the page with more", () => {
-    const onHealth = vi.fn();
-    const day = { day: "2026-12-24", fitness: 40, fatigue: 30, form: 10 };
-    backend.data = { health: { fitness: [day], fitnessPeak: day }, goals: [] };
-    show(<DashboardPage onHealth={onHealth} onGoals={() => {}} onTraining={() => {}} />);
-    const figures = elements((e) => e.type === "button" && e.props.onClick === onHealth);
-    figures.forEach((e) => (e.props.onClick as () => void)());
-    expect(onHealth).toHaveBeenCalledTimes(2);
-  });
-});
-
 describe("the filter", () => {
+  const apply = vi.fn();
+  const onOpenChange = vi.fn();
+  const filter = { minDistance: 5, searchText: "park" };
+  const open = (own: object = filter) =>
+    show(
+      <FilterDialog
+        open
+        onOpenChange={onOpenChange}
+        view="Cycling"
+        today="2026-12-24"
+        filter={own}
+        onApply={apply}
+      />,
+    );
+  const frame = () => element((e) => e.type === DialogFrame).props;
+  const click = (label: string) => {
+    const found = element(
+      (e) => (e.type === "button" || e.type === Button) && e.props.children === label,
+    );
+    (found.props.onClick as () => void)();
+    return show();
+  };
+  const periods = () => element((e) => e.type === Choices).props;
+  const submit = () =>
+    element((e) => e.type === Button && e.props.type === "submit").props.children;
+  const applied = () => {
+    (frame().onSubmit as () => void)();
+    return apply.mock.lastCall![0];
+  };
+
   it("applies on submit, and closes", () => {
-    const onApply = vi.fn();
-    const onOpenChange = vi.fn();
-    const filter = { minDistance: 5, searchText: "park" };
-    show(<FilterDialog open onOpenChange={onOpenChange} filter={filter} onApply={onApply} />);
-    const { onSubmit, onClose } = element((e) => e.type === DialogFrame).props;
-    (onClose as () => void)();
-    expect(onApply).not.toHaveBeenCalled();
+    open();
+    (frame().onClose as () => void)();
+    expect(apply).not.toHaveBeenCalled();
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
     onOpenChange.mockClear();
-    (onSubmit as () => void)();
-    expect(onApply.mock.calls[0][0]).toMatchObject(filter);
+    expect(applied()).toEqual(filter);
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it("takes the days of a period clicked, until they are changed", () => {
+    open();
+    (periods().onChange as (period: string) => void)("lastYear");
+    show();
+    expect(periods().value).toBe("lastYear");
+    const { minDate, maxDate, ...rest } = applied();
+    expect(rest).toEqual(filter);
+    expect(new Date(minDate * 1000)).toEqual(new Date(2025, 0, 1));
+    expect(new Date(maxDate * 1000)).toEqual(new Date(2025, 11, 31, 23, 59, 59));
+    const { onChange } = element((e) => e.props.id === "maxDate" && !!e.props.onChange).props;
+    (onChange as (event: object) => void)({ target: { value: "2025-06-30" } });
+    show();
+    expect(periods().value).toBeNull();
+  });
+
+  it.each([
+    [undefined, "Show activities"],
+    [0, "Show 0 activities"],
+    [1, "Show 1 activity"],
+    [15, "Show 15 activities"],
+  ])("with %s hits says so in the button", (count, text) => {
+    backend.data.activities = count === undefined ? undefined : { count };
+    open();
+    expect(submit()).toBe(text);
+  });
+
+  it("counts what is chosen, of the sport shown", () => {
+    backend.keys = [];
+    open();
+    expect(backend.keys).toContainEqual(["activities", "summary", "Cycling", filter]);
+  });
+
+  it("counts what the fields say, before it applies", () => {
+    open();
+    const { onChange } = element((e) => e.props.id === "minDistance" && !!e.props.onChange).props;
+    (onChange as (event: object) => void)({ target: { value: "8" } });
+    backend.keys = [];
+    show();
+    const chosen = { searchText: "park", minDistance: 8 };
+    expect(backend.keys).toContainEqual(["activities", "summary", "Cycling", chosen]);
+  });
+
+  it("clears its fields, but not the search beside it", () => {
+    open();
+    click("Reset");
+    expect(applied()).toEqual({ searchText: "park" });
   });
 });

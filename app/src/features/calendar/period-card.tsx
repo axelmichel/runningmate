@@ -44,7 +44,7 @@ export function PeriodCard({
   const days = { ...contents, today: head.today, picked, onPick };
   return (
     <Card className="gap-0 rounded-[18px] px-2.5 pt-1.5 pb-3.5">
-      <PeriodHead {...head} isWeek={isWeek} />
+      <PeriodHead {...head} kind={isWeek ? "week" : "month"} />
       <div className="px-1.5">
         {isWeek ? <WeekBars week={period} {...days} /> : <MonthCalendar month={period} {...days} />}
         {contents.sessions.size > 0 && (

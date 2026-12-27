@@ -15,7 +15,7 @@ use super::{ai, locations};
 use crate::{
     db::{Db, ai_summaries, weather},
     error::{AppError, AppResult},
-    importer::{self, ImportOutcome, WeatherPoint, outline::RouteOutline},
+    importer::{self, ImportOutcome, WeatherPoint},
     open_meteo, paths, settings,
     sync::{self, FolderSyncStatus},
 };
@@ -313,11 +313,6 @@ pub fn reimport_activity(app: AppHandle, db: State<'_, Db>, id: i64) -> AppResul
     ai::summarize_later(&app, id);
     locations::relocate_later(&app, id);
     Ok(())
-}
-
-#[tauri::command(async)]
-pub fn activity_route(db: State<'_, Db>, id: i64) -> AppResult<Option<RouteOutline>> {
-    importer::route_outline(&*db.conn()?, id, &paths::imports_dir()?)
 }
 
 /// Saves the route as a PNG or SVG (chosen by the file extension) for sharing or photo overlays.

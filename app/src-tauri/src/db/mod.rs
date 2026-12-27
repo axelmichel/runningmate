@@ -444,7 +444,7 @@ mod real_database {
                 "{view:?}: {} activities, {:.1} km, {} h, {:.0} m",
                 summary.count,
                 summary.distance,
-                summary.duration / 3600,
+                summary.moving_time / 3600,
                 summary.elevation_gain
             );
             let _ = performances::top(&conn, view).unwrap();

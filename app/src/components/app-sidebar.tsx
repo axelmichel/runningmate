@@ -1,4 +1,4 @@
-import { LayoutDashboard, Smartphone, type LucideIcon } from "lucide-react";
+import { Smartphone } from "lucide-react";
 import { useEffect, useEffectEvent } from "react";
 
 import {
@@ -11,14 +11,13 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { VIEW_MODES, type ViewMode } from "@/features/activities/view-mode";
 import type { SyncState } from "@/features/connectors/sync-state";
 import type { SidePanel } from "@/hooks/use-frame";
 import { t } from "@/i18n";
 import { isMac } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 
-import { FOOTER, GROUPS, pageTitle, type Destination, type Entry, type Page } from "./navigation";
+import { FOOTER, GROUPS, type Destination, type Entry, type Page } from "./navigation";
 
 function EntryButton({
   entry: { label, icon: Icon, shortcut },
@@ -49,74 +48,6 @@ function EntryButton({
   );
 }
 
-/** A small button below an entry, for a page without one of its own. */
-function SubButton({
-  label,
-  icon: Icon,
-  isActive,
-  onClick,
-}: {
-  label: string;
-  icon: LucideIcon;
-  isActive: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          aria-label={label}
-          aria-current={isActive ? "page" : undefined}
-          className={cn(
-            "flex h-8 items-center justify-center rounded-[8px] text-sidebar-muted ring-sidebar-ring outline-none hover:bg-sidebar-foreground/5 hover:text-sidebar-foreground focus-visible:ring-2 group-data-[collapsible=icon]:h-6",
-            isActive && "bg-sidebar-active text-white hover:bg-sidebar-active hover:text-white",
-          )}
-          onClick={onClick}
-        >
-          <Icon className="size-[18px]" />
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side="right">{label}</TooltipContent>
-    </Tooltip>
-  );
-}
-
-/** Below the entry of the activities: their list, per sport, and the former start page. */
-function ActivityButtons({
-  page,
-  viewMode,
-  onViewModeChange,
-  onDashboard,
-}: {
-  page: Page;
-  viewMode: ViewMode;
-  onViewModeChange: (mode: ViewMode) => void;
-  onDashboard: () => void;
-}) {
-  return (
-    <div className="grid grid-cols-5 gap-0.5 py-0.5 pl-8 group-data-[collapsible=icon]:grid-cols-2 group-data-[collapsible=icon]:pl-0">
-      <div role="group" aria-label={t("List of activities")} className="contents">
-        {VIEW_MODES.map(({ mode, label, icon }) => (
-          <SubButton
-            key={mode}
-            label={t(label)}
-            icon={icon}
-            isActive={page === "activities" && viewMode === mode}
-            onClick={() => onViewModeChange(mode)}
-          />
-        ))}
-      </div>
-      <SubButton
-        label={t(pageTitle("dashboard"))}
-        icon={LayoutDashboard}
-        isActive={page === "dashboard"}
-        onClick={onDashboard}
-      />
-    </div>
-  );
-}
-
 function StateOfSync({ state: { text, isCurrent } }: { state: SyncState }) {
   return (
     <Tooltip>
@@ -142,25 +73,13 @@ function StateOfSync({ state: { text, isCurrent } }: { state: SyncState }) {
 
 type AppSidebarProps = {
   page: Page;
-  /** The sport of the list of activities. */
-  viewMode: ViewMode;
-  onViewModeChange: (mode: ViewMode) => void;
   onOpen: (destination: Destination) => void;
-  searchOpen: boolean;
   sync: SyncState | null;
   /** Whether it is open, and over the content where there is no room beside it. */
   panel: SidePanel;
 };
 
-export function AppSidebar({
-  page,
-  viewMode,
-  onViewModeChange,
-  onOpen,
-  searchOpen,
-  sync,
-  panel,
-}: AppSidebarProps) {
+export function AppSidebar({ page, onOpen, sync, panel }: AppSidebarProps) {
   const { floats } = panel;
   const close = useEffectEvent(() => panel.setOpen(false));
   useEffect(() => {
@@ -179,7 +98,7 @@ export function AppSidebar({
     <EntryButton
       key={entry.id}
       entry={entry}
-      isActive={entry.id === "search" ? searchOpen : entry.id === page}
+      isActive={entry.id === page}
       onClick={andClose(() => onOpen(entry.id))}
     />
   );
@@ -227,23 +146,7 @@ export function AppSidebar({
                   <div className="mx-auto my-2 hidden w-7 border-t group-data-[collapsible=icon]:block" />
                 </>
               )}
-              <SidebarMenu className="gap-0.5">
-                {group.entries.map((entry) =>
-                  entry.id === "calendar" ? (
-                    <li key={entry.id} className="list-none">
-                      <ul>{button(entry)}</ul>
-                      <ActivityButtons
-                        page={page}
-                        viewMode={viewMode}
-                        onViewModeChange={(mode) => andClose(() => onViewModeChange(mode))()}
-                        onDashboard={andClose(() => onOpen("dashboard"))}
-                      />
-                    </li>
-                  ) : (
-                    button(entry)
-                  ),
-                )}
-              </SidebarMenu>
+              <SidebarMenu className="gap-0.5">{group.entries.map(button)}</SidebarMenu>
             </div>
           ))}
         </SidebarContent>

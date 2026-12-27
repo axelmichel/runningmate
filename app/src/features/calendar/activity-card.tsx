@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { Activity } from "lucide-react";
 
 import type { ActivityDetail } from "@/bindings/ActivityDetail";
 import type { ActivityRow } from "@/bindings/ActivityRow";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { SPORT_COLORS, VIEW_MODES, sportName } from "@/features/activities/view-mode";
+import { SportTile } from "@/features/activities/sport-tile";
+import { sportName } from "@/features/activities/view-mode";
 import { localDay } from "@/features/dashboard/dashboard";
 import { RouteMap } from "@/features/dashboard/route-map";
 import { useSeries } from "@/features/detail/use-series";
@@ -23,29 +23,6 @@ import { ActivitySessionMark } from "./session-mark";
 
 /** Photos shown per card; the last one counts the rest. */
 const PHOTOS = 5;
-
-const TILES = {
-  All: "var(--muted)",
-  Running: "var(--tile-running)",
-  Cycling: "var(--tile-cycling)",
-  Walking: "var(--tile-walking)",
-};
-
-function SportTile({ view }: { view: ActivityRow["viewMode"] }) {
-  // "All" stands for the other sports here.
-  const Icon = view === "All" ? Activity : VIEW_MODES.find(({ mode }) => mode === view)!.icon;
-  return (
-    <span
-      className="flex size-[42px] shrink-0 items-center justify-center rounded-[12px]"
-      style={{
-        background: TILES[view],
-        color: view === "All" ? "var(--muted-foreground)" : SPORT_COLORS[view],
-      }}
-    >
-      <Icon className="size-6" />
-    </span>
-  );
-}
 
 /** Map and photos, loaded once the card is scrolled to. */
 function Media({

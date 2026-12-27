@@ -3,8 +3,15 @@ import type { ReactNode } from "react";
 import type { ActivityRow } from "@/bindings/ActivityRow";
 import type { SortField } from "@/bindings/SortField";
 import type { ViewMode } from "@/bindings/ViewMode";
+import { ActivitySessionMark } from "@/features/calendar/session-mark";
+import { clock, dayTitle, timeOfDay } from "@/features/calendar/period-texts";
+import { localDay } from "@/features/dashboard/dashboard";
+import { GoalStar } from "@/features/goals/goal-star";
+import { TrophyBadge } from "@/features/segments/trophy";
 import { t, tk } from "@/i18n";
-import { formatDateTime, formatDuration, formatMinSec, formatNumber } from "@/lib/format";
+import { formatMinSec, formatNumber } from "@/lib/format";
+
+import { SportTile } from "./sport-tile";
 
 export type Column = {
   /** Translation key. */
@@ -13,7 +20,8 @@ export type Column = {
   align?: "right";
   /** Fixed width in px; required for columns that can be pinned (the first two of a view). */
   width?: number;
-  render: (row: ActivityRow) => ReactNode;
+  /** `today` is the local day; `onOpen` opens the activity. */
+  render: (row: ActivityRow, today: string, onOpen: () => void) => ReactNode;
 };
 
 type ColumnKey =
@@ -35,23 +43,49 @@ const COLUMNS: Record<ColumnKey, Column> = {
   type: {
     header: tk("Type"),
     sortField: "type",
-    width: 120,
-    render: (row) => <span className="block truncate">{t(row.displayType ?? "")}</span>,
+    width: 62,
+    render: (row) => (
+      <span
+        role="img"
+        aria-label={t(row.displayType ?? "")}
+        title={t(row.displayType ?? "")}
+        className="flex"
+      >
+        <SportTile view={row.viewMode} size={32} />
+      </span>
+    ),
   },
   date: {
     header: tk("Date"),
     sortField: "date",
-    width: 150,
-    render: (row) => formatDateTime(row.date),
+    width: 170,
+    render: (row, today) =>
+      row.date !== null &&
+      `${dayTitle(localDay(new Date(row.date * 1000)), today)} · ${timeOfDay(row.date)}`,
   },
   title: {
     header: tk("Title"),
     sortField: "title",
     width: 240,
-    render: (row) => (
-      <span data-private className="block truncate" title={row.title ?? undefined}>
-        {row.title}
-      </span>
+    render: (row, _, onOpen) => (
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          data-private
+          className="min-w-0 flex-1 truncate rounded text-left text-[15px] font-semibold outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+          title={row.title ?? undefined}
+          onClick={(event) => {
+            // The row would only select it.
+            event.stopPropagation();
+            onOpen();
+          }}
+        >
+          {row.title || t("Activity")}
+        </button>
+        <GoalStar activityId={row.id} className="bg-transparent p-0 [&_svg]:size-4" />
+        <ActivitySessionMark activityId={row.id} enabled />
+        <TrophyBadge activityId={row.id} className="bg-transparent p-0 [&_svg]:size-4" />
+      </div>
     ),
   },
   location: {
@@ -68,13 +102,17 @@ const COLUMNS: Record<ColumnKey, Column> = {
     header: tk("Duration"),
     sortField: "duration",
     align: "right",
-    render: (row) => formatDuration(row.duration),
+    render: (row) => (row.duration === null ? "–" : clock(row.duration)),
   },
   distance: {
-    header: tk("Distance (km)"),
+    header: tk("Distance"),
     sortField: "distance",
     align: "right",
-    render: (row) => formatNumber(row.distance, 2),
+    render: (row) => (
+      <span className="font-semibold">
+        {row.distance == null ? "–" : `${formatNumber(row.distance, 2)} km`}
+      </span>
+    ),
   },
   elevationGain: {
     header: tk("Elevation (m)"),

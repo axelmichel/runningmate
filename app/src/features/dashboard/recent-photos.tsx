@@ -1,26 +1,34 @@
 import { useQuery } from "@tanstack/react-query";
 import { convertFileSrc } from "@tauri-apps/api/core";
 
+import type { ActivityFilter } from "@/bindings/ActivityFilter";
 import type { ViewMode } from "@/bindings/ViewMode";
+import { during } from "@/features/activities/search-query";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 
 /** Photos in the row. */
 const PHOTOS = 24;
 
-/** The latest photos of the view's activities, up to `until` (Unix timestamp) when looking back. */
+/**
+ * The latest photos of the view's activities that match the filter, up to `until` (Unix timestamp)
+ * when looking back.
+ */
 export function RecentPhotos({
   view,
+  filter,
   until,
   onOpen,
 }: {
   view: ViewMode;
+  filter: ActivityFilter;
   until?: number;
   onOpen: (id: number) => void;
 }) {
+  const query = during(filter, { maxDate: until });
   const { data: photos = [] } = useQuery({
-    queryKey: ["recentPhotos", PHOTOS, view, until],
-    queryFn: () => api.recentPhotos(PHOTOS, view, until),
+    queryKey: ["recentPhotos", PHOTOS, view, query],
+    queryFn: () => api.recentPhotos(PHOTOS, view, query),
   });
   if (photos.length === 0) return null;
   return (

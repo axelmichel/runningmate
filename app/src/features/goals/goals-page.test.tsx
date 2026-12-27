@@ -13,7 +13,6 @@ vi.mock("./use-goals", () => ({
 // Its map needs a browser.
 vi.mock("@/features/detail/activity-detail-dialog", () => ({ ActivityDetailDialog: () => null }));
 
-const { GoalChip } = await import("./goal-chip");
 const { GoalsPage } = await import("./goals-page");
 
 const NOW = Math.floor(Date.now() / 1000);
@@ -55,38 +54,56 @@ const steps = (asOf: number | null): GoalProgress => ({
   bestDuration: null,
 });
 
-describe("a goal for steps", () => {
-  const page = () => {
-    const client = new QueryClient();
-    return renderToStaticMarkup(
-      <QueryClientProvider client={client}>
-        <GoalsPage />
-      </QueryClientProvider>,
-    );
+const page = () => {
+  const client = new QueryClient();
+  return renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <GoalsPage />
+    </QueryClientProvider>,
+  );
+};
+
+beforeEach(() => (seen.goals = []));
+
+describe("a goal for a distance in one activity", () => {
+  const distance = (hits: number, bestDuration: number | null): GoalProgress => {
+    const { goal, ...progress } = steps(null);
+    const spec = { ...goal.spec, metric: "distance" as const, target: 10, perActivity: true };
+    return { ...progress, goal: { ...goal, spec }, hits, bestDuration };
   };
-  const chip = () =>
-    renderToStaticMarkup(<GoalChip progress={seen.goals[0] as GoalProgress} now={NOW} />);
 
-  beforeEach(() => (seen.goals = []));
+  it("shows the best time once it was reached", () => {
+    seen.goals = [distance(2, 2900)];
+    const html = page();
+    expect(html).toContain("0:48:20");
+    expect(html).toContain("Best time");
+  });
 
+  it("shows no best time before", () => {
+    seen.goals = [distance(0, null)];
+    const html = page();
+    expect(html).toContain("Activities with a star");
+    expect(html).not.toContain("Best time");
+  });
+});
+
+describe("a goal for steps", () => {
   it("shows how it stood when the iPhone last told", () => {
     const asOf = NOW - 1800;
     seen.goals = [steps(asOf)];
-    for (const html of [page(), chip()]) {
-      expect(html).toContain("7,240");
-      expect(html).toContain(`As of ${formatDateTime(asOf)}`);
-      expect(html).not.toContain("State on the iPhone");
-      expect(html).not.toContain("Activities with a star");
-    }
+    const html = page();
+    expect(html).toContain("7,240");
+    expect(html).toContain(`As of ${formatDateTime(asOf)}`);
+    expect(html).not.toContain("State on the iPhone");
+    expect(html).not.toContain("Activities with a star");
   });
 
   it("leaves it to the iPhone as long as it isn't known", () => {
     seen.goals = [steps(null)];
-    for (const html of [page(), chip()]) {
-      expect(html).toContain("State on the iPhone");
-      expect(html).not.toContain("7,240");
-      expect(html).not.toContain("As of");
-      expect(html).not.toContain("Periods reached");
-    }
+    const html = page();
+    expect(html).toContain("State on the iPhone");
+    expect(html).not.toContain("7,240");
+    expect(html).not.toContain("As of");
+    expect(html).not.toContain("Periods reached");
   });
 });

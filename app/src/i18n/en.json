@@ -38,8 +38,6 @@
   "{{count}} goals_other": "{{count}} goals",
   "{{count}} hour_one": "{{count}} hour",
   "{{count}} hour_other": "{{count}} hours",
-  "{{count}} in a row_one": "{{count}} in a row",
-  "{{count}} in a row_other": "{{count}} in a row",
   "{{count}} month_one": "{{count}} month",
   "{{count}} month_other": "{{count}} months",
   "{{count}} new file_one": "{{count}} new file",
@@ -71,5 +69,7 @@
   "{{count}} without GPS_one": "{{count}} without GPS",
   "{{count}} without GPS_other": "{{count}} without GPS",
   "{{count}} × Top 3_one": "{{count}} × Top 3",
-  "{{count}} × Top 3_other": "{{count}} × Top 3"
+  "{{count}} × Top 3_other": "{{count}} × Top 3",
+  "Show {{count}} activities_one": "Show {{count}} activity",
+  "Show {{count}} activities_other": "Show {{count}} activities"
 }

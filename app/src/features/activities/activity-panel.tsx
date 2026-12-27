@@ -4,64 +4,67 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   Download,
-  Droplets,
   ExternalLink,
   Images,
   MapPin,
   Maximize2,
   MessageSquareText,
   Sparkles,
-  Wind,
+  Star,
+  Trophy,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import type { ActivityDetail } from "@/bindings/ActivityDetail";
 import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { GoalStar } from "@/features/goals/goal-star";
+import { atTime, clock, dayTitle } from "@/features/calendar/period-texts";
+import { localDay } from "@/features/dashboard/dashboard";
+import { RouteMap } from "@/features/dashboard/route-map";
+import { useToday } from "@/features/dashboard/use-today";
+import { useSeries } from "@/features/detail/use-series";
 import { useGoalHits } from "@/features/goals/use-goals";
 import { trophyCount } from "@/features/segments/segment-math";
-import { TrophyBadge } from "@/features/segments/trophy";
 import { useSegmentEfforts } from "@/features/segments/use-segment-efforts";
-import { SessionBadge } from "@/features/training/session-badge";
-import { useActivitySession } from "@/features/training/use-training";
+import { SessionCard } from "@/features/training/session-card";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
-import {
-  formatDateTime,
-  formatDuration,
-  formatMinSec,
-  formatNumber,
-  formatPace,
-} from "@/lib/format";
+import { formatMinSec, formatNumber, formatPace } from "@/lib/format";
 
 import { hiddenBoxes, type PanelBox } from "./panel-boxes";
 import { sourceLabel } from "./source-label";
+import { SportTile } from "./sport-tile";
 import { weatherLabel } from "./weather";
 import { WeatherIcon } from "./weather-icon";
 
-function Metric({
-  label,
-  value,
-  align,
-  title,
-}: {
-  label: string;
-  value: string;
-  align?: "center" | "right";
-  title?: string;
-}) {
+function Metric({ label, value, title }: { label: string; value: string; title?: string }) {
   return (
-    <div
-      className={align === "right" ? "text-right" : align === "center" ? "text-center" : undefined}
-      title={title}
-    >
-      <div className="text-lg font-semibold text-primary tabular-nums">{value}</div>
-      <div className="text-xs text-muted-foreground">{label}</div>
+    <div title={title}>
+      <div className="text-[13px] leading-[18px] text-muted-foreground">{label}</div>
+      <div className="text-[17px] leading-6 font-semibold tabular-nums">{value}</div>
     </div>
+  );
+}
+
+/** A value with its name, below others. */
+function Line({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex min-h-[39px] items-center justify-between gap-3 text-sm">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="font-semibold tabular-nums">{value}</span>
+    </div>
+  );
+}
+
+function Titled({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Card className="gap-1.5 rounded-[18px] px-4 pt-3.5 pb-2">
+      <h3 className="text-[17px] leading-6 font-semibold">{title}</h3>
+      <div className="grid divide-y">{children}</div>
+    </Card>
   );
 }
 
@@ -70,26 +73,22 @@ function TrackImage({ dataDir, fileId }: { dataDir: string; fileId: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) return null;
   return (
-    <div className="rounded-md bg-[#35193e] p-3">
+    <div className="bg-[#35193e] p-3">
       <img
         src={convertFileSrc(`${dataDir}/images/${fileId}_track.png`)}
         alt={t("Route")}
-        className="mx-auto h-40 object-contain"
+        className="mx-auto h-[126px] object-contain"
         onError={() => setFailed(true)}
       />
     </div>
   );
 }
 
-/** Route shape drawn from the archived TCX; falls back to the Python image without one. */
+/** The route on a map; without the archived file the Python image. */
 function Route({ activity, dataDir }: { activity: ActivityDetail; dataDir?: string }) {
-  const { data: route, isPending } = useQuery({
-    queryKey: ["route", activity.id],
-    queryFn: () => api.activityRoute(activity.id),
-    staleTime: Infinity,
-  });
-  if (isPending) return <Skeleton className="h-40 w-full" />;
-  if (!route) {
+  const { data: points, isPending } = useSeries(activity.id);
+  if (isPending) return <Skeleton className="h-[150px] w-full rounded-none" />;
+  if (!points || points.length < 2) {
     return dataDir && activity.fileId ? (
       <TrackImage dataDir={dataDir} fileId={activity.fileId} />
     ) : null;
@@ -110,33 +109,16 @@ function Route({ activity, dataDir }: { activity: ActivityDetail; dataDir?: stri
       toast.error(t("Could not save the route image: {{error}}", { error: String(error) }));
     }
   };
-  const pad = 0.04;
-  const points = route.points.map(([x, y]) => `${x.toFixed(4)},${y.toFixed(4)}`).join(" ");
   return (
-    <div className="group relative">
-      <svg
-        role="img"
-        aria-label={t("Route")}
-        viewBox={`${-pad} ${-pad} ${route.width + 2 * pad} ${route.height + 2 * pad}`}
-        className="mx-auto h-40 w-full text-primary"
-        preserveAspectRatio="xMidYMid meet"
-      >
-        <polyline
-          points={points}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={0.012}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
+    <div className="group relative h-[150px] bg-muted">
+      <RouteMap points={points} />
       {/* White on transparent, for sharing or laying over photos (Python's _track.png). */}
       <Button
         variant="secondary"
         size="icon-sm"
         aria-label={t("Save route image…")}
         title={t("Save route image…")}
-        className="absolute top-0 right-0 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+        className="absolute top-2 right-2 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
         onClick={() => void exportImage()}
       >
         <Download />
@@ -148,36 +130,31 @@ function Route({ activity, dataDir }: { activity: ActivityDetail; dataDir?: stri
 function Overview({
   activity,
   dataDir,
-  onOpenDetails,
   shown,
 }: {
   activity: ActivityDetail;
   dataDir?: string;
-  onOpenDetails?: (id: number) => void;
   shown: (box: PanelBox) => boolean;
 }) {
-  const gap = activity.viewMode !== "Cycling" ? activity.avgGap : null;
+  const isRide = activity.viewMode === "Cycling";
+  const today = localDay(useToday());
+  const { date } = activity;
+  const about = [
+    ...(date === null ? [] : [dayTitle(localDay(new Date(date * 1000)), today), atTime(date)]),
+    t(activity.typeDetail || activity.activityType || ""),
+  ].filter(Boolean);
   return (
-    <Card size="sm">
-      <CardHeader>
-        <CardTitle data-private className="leading-snug">
-          {activity.title}
-        </CardTitle>
-        {onOpenDetails && (
-          <CardAction>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("Open details")}
-              title={t("Open details")}
-              onClick={() => onOpenDetails(activity.id)}
-            >
-              <Maximize2 />
-            </Button>
-          </CardAction>
-        )}
-        <div className="text-xs text-muted-foreground">
-          {formatDateTime(activity.date)} · {t(activity.typeDetail || activity.activityType || "")}
+    <Card className="gap-0 overflow-hidden rounded-[18px] p-0">
+      <div className="flex gap-3 px-4 py-3.5">
+        <SportTile view={activity.viewMode} size={44} />
+        <div className="min-w-0 flex-1 text-[13px] leading-[18px] text-muted-foreground">
+          <h3
+            data-private
+            className="text-[17px] leading-6 font-semibold break-words text-foreground"
+          >
+            {activity.title}
+          </h3>
+          {about.join(" · ")}
           {activity.source && (
             <span className="block" title={activity.sourceId ?? undefined}>
               {t("Source: {{source}}", { source: sourceLabel(activity.source) })}
@@ -192,58 +169,70 @@ function Overview({
             </span>
           )}
         </div>
-      </CardHeader>
-      <CardContent className="grid gap-4">
-        {/* Grade-adjusted pace beside the pace, for runs and walks. */}
-        <div className={`grid gap-2 ${gap ? "grid-cols-3" : "grid-cols-2"}`}>
-          <Metric label={t("Duration")} value={formatDuration(activity.duration)} />
+      </div>
+      {shown("map") && <Route activity={activity} dataDir={dataDir} />}
+      <div className="grid grid-cols-3 gap-x-3 gap-y-2 px-4 py-3.5">
+        <Metric label={t("Distance")} value={`${formatNumber(activity.distance, 2)} km`} />
+        <Metric
+          label={t("Duration")}
+          value={activity.duration == null ? "–" : clock(activity.duration)}
+        />
+        {isRide ? (
           <Metric
-            label={t("Pace (/km)")}
-            value={formatMinSec(activity.avgPace)}
-            align={gap ? "center" : "right"}
+            label={t("Speed", { context: "metric" })}
+            value={`${formatNumber(activity.avgSpeed, 1)} km/h`}
           />
-          {gap && (
-            <Metric
-              label={t("GAP (/km)")}
-              value={formatMinSec(gap)}
-              align="right"
-              title={t("Grade-adjusted pace: the pace on the flat for the same effort")}
-            />
-          )}
-        </div>
-        {shown("map") && <Route activity={activity} dataDir={dataDir} />}
-        <div className="grid grid-cols-2 gap-2">
-          <Metric label={t("Distance")} value={`${formatNumber(activity.distance, 2)} km`} />
+        ) : (
+          <Metric label={t("Pace")} value={`${formatMinSec(activity.avgPace)} /km`} />
+        )}
+        {!isRide && activity.avgGap && (
           <Metric
-            label={t("Elevation")}
-            value={`${formatNumber(activity.elevationGain)} m`}
-            align="right"
+            label={t("GAP")}
+            value={`${formatMinSec(activity.avgGap)} /km`}
+            title={t("Grade-adjusted pace: the pace on the flat for the same effort")}
           />
-        </div>
-        {shown("links") && <Links activityId={activity.id} source={activity.source} />}
-      </CardContent>
+        )}
+        <Metric label={t("Elevation")} value={`${formatNumber(activity.elevationGain)} m`} />
+        {activity.avgHeartRate != null && (
+          <Metric
+            label={t("Heart rate", { context: "short" })}
+            value={formatNumber(activity.avgHeartRate)}
+          />
+        )}
+      </div>
+      {shown("links") && <Links activityId={activity.id} source={activity.source} />}
     </Card>
   );
 }
 
-/**
- * Goal star, training-session marker and segment trophy in one row of their own, labelled with
- * the number of goals, the kind of session and the number of trophies, details on hover; nothing
- * when the activity has none of them.
- */
-function AchievementsCard({ activityId }: { activityId: number }) {
+/** The goals the activity reached, the session it did and its places on segments. */
+function Achievements({ activityId }: { activityId: number }) {
   const { data: hits = [] } = useGoalHits(activityId);
-  const { data: session } = useActivitySession(activityId);
   const { data: efforts = [] } = useSegmentEfforts(activityId);
-  if (hits.length === 0 && !session && trophyCount(efforts) === 0) return null;
+  const trophies = trophyCount(efforts);
   return (
-    <Card size="sm">
-      <CardContent className="flex flex-wrap items-center gap-2">
-        <GoalStar activityId={activityId} labelled />
-        <SessionBadge activityId={activityId} labelled />
-        <TrophyBadge activityId={activityId} labelled />
-      </CardContent>
-    </Card>
+    <>
+      {hits.map((hit) => (
+        <Card key={hit.goalId} className="flex-row items-center gap-3 rounded-[16px] px-4 py-2.5">
+          <Star className="size-5 shrink-0 fill-current text-primary" />
+          <div className="min-w-0">
+            <div className="text-[15px] leading-5 font-semibold">{hit.name}</div>
+            <div className="text-[13px] leading-[18px] text-muted-foreground">
+              {t("Reached with this activity")}
+            </div>
+          </div>
+        </Card>
+      ))}
+      <SessionCard key={activityId} activityId={activityId} />
+      {trophies > 0 && (
+        <Card className="flex-row items-center gap-3 rounded-[16px] px-4 py-3.5">
+          <Trophy className="size-5 shrink-0 text-[#b8890a] dark:text-[#f0c53a]" />
+          <div className="text-[15px] leading-5 font-semibold">
+            {t("Top 3 on {{count}} segments", { count: trophies })}
+          </div>
+        </Card>
+      )}
+    </>
   );
 }
 
@@ -259,7 +248,7 @@ function Links({ activityId, source }: { activityId: number; source: string | nu
   const direction =
     garmin.direction === "export" ? t("uploaded") : source === "garmin" ? t("imported") : null;
   return (
-    <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+    <div className="flex min-h-11 items-center justify-between gap-2 border-t px-4 text-[13px] text-muted-foreground">
       <span>{direction ? `Garmin Connect · ${direction}` : "Garmin Connect"}</span>
       {garmin.remoteId && (
         <Button
@@ -290,7 +279,7 @@ function Excerpt({ icon: Icon, label, text }: { icon: LucideIcon; label: string;
 }
 
 /**
- * Photos, comment and AI summary at a glance, for the sidebar; opens the detail window, where
+ * Photos, comment and AI summary at a glance, for the panel beside the list; opens the detail window, where
  * they are in full (so the detail window's own panel leaves this out).
  */
 function NotesCard({
@@ -313,11 +302,11 @@ function NotesCard({
   if (!photos && !comment && !summary) return null;
 
   return (
-    <Card size="sm" className="p-0">
+    <Card className="rounded-[18px] p-0">
       <button
         type="button"
         title={t("Open details")}
-        className="rounded-[inherit] py-3 text-left transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+        className="rounded-[inherit] py-3.5 text-left transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
         onClick={() => onOpenDetails(activity.id)}
       >
         <CardContent className="grid gap-2.5">
@@ -346,27 +335,24 @@ function WeatherCard({ activityId }: { activityId: number }) {
       ? (weather.maxTemp + weather.minTemp) / 2
       : (weather.maxTemp ?? weather.minTemp);
   return (
-    <Card size="sm">
-      <CardContent className="flex items-center gap-3">
-        <WeatherIcon code={weather.weatherCode} className="size-9 shrink-0 text-primary" />
-        <div className="min-w-0 flex-1">
-          <div className="font-semibold tabular-nums">{formatNumber(avg, 1)} °C</div>
-          <div className="truncate text-xs text-muted-foreground">
-            {weatherLabel(weather.weatherCode)}
-          </div>
-        </div>
-        <div className="grid gap-0.5 text-xs text-muted-foreground tabular-nums">
-          <span className="flex items-center gap-1">
-            <Wind className="size-3" />
-            {formatNumber(weather.maxWindSpeed)} km/h
-          </span>
-          <span className="flex items-center gap-1">
-            <Droplets className="size-3" />
-            {formatNumber(weather.precipitation, 1)} mm
-          </span>
-        </div>
-      </CardContent>
-    </Card>
+    <Titled title={t("Weather")}>
+      <div className="flex min-h-[39px] items-center gap-2 text-sm">
+        <WeatherIcon code={weather.weatherCode} className="size-5 shrink-0 text-primary" />
+        <span className="min-w-0 flex-1 text-muted-foreground">
+          {weatherLabel(weather.weatherCode)}
+        </span>
+        <span className="font-semibold tabular-nums">{formatNumber(avg, 1)} °C</span>
+      </div>
+      {weather.maxWindSpeed != null && (
+        <Line
+          label={t("Wind")}
+          value={t("up to {{speed}} km/h", { speed: formatNumber(weather.maxWindSpeed) })}
+        />
+      )}
+      {weather.precipitation != null && (
+        <Line label={t("Precipitation")} value={`${formatNumber(weather.precipitation, 1)} mm`} />
+      )}
+    </Titled>
   );
 }
 
@@ -377,25 +363,19 @@ function BestPerformances({ activityId }: { activityId: number }) {
   });
   if (!performances?.length) return null;
   return (
-    <Card size="sm">
-      <CardHeader>
-        <CardTitle>{t("Best segments")}</CardTitle>
-      </CardHeader>
-      <CardContent className="grid divide-y text-sm">
-        {performances.map((p) => (
-          <div key={p.distance} className="flex justify-between py-1.5">
-            <span>{formatNumber(p.distance)} km</span>
-            <span className="font-semibold text-primary tabular-nums">
-              {formatPace(p.pace)} /km
-            </span>
-          </div>
-        ))}
-      </CardContent>
-    </Card>
+    <Titled title={t("Best segments")}>
+      {performances.map((p) => (
+        <Line
+          key={p.distance}
+          label={`${formatNumber(p.distance)} km`}
+          value={`${formatPace(p.pace)} /km`}
+        />
+      ))}
+    </Titled>
   );
 }
 
-/** Right-hand panel for the active (or latest) activity, like the Python main window. */
+/** The figures of an activity: beside the list, and in its detail window. */
 export function ActivityPanel({
   activityId,
   dataDir,
@@ -422,9 +402,18 @@ export function ActivityPanel({
   const hidden = hiddenBoxes(settings, activity.viewMode);
   const shown = (box: PanelBox) => !hidden.includes(box);
   return (
-    <div className="grid content-start gap-3">
-      <Overview activity={activity} dataDir={dataDir} onOpenDetails={onOpenDetails} shown={shown} />
-      {shown("achievements") && <AchievementsCard activityId={activity.id} />}
+    <div className="grid content-start gap-3.5">
+      <Overview activity={activity} dataDir={dataDir} shown={shown} />
+      {onOpenDetails && (
+        <Button
+          className="h-11 rounded-[13px] text-[15px] font-semibold"
+          onClick={() => onOpenDetails(activity.id)}
+        >
+          <Maximize2 />
+          {t("Open activity")}
+        </Button>
+      )}
+      {shown("achievements") && <Achievements activityId={activity.id} />}
       {onOpenDetails && shown("notes") && (
         <NotesCard activity={activity} onOpenDetails={onOpenDetails} />
       )}

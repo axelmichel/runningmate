@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { parseLocalDay } from "@/features/dashboard/dashboard";
-import { t } from "@/i18n";
+import { t, tk } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 export function TurnButton({
@@ -91,14 +91,20 @@ export function DateChoice({
   );
 }
 
-/** Turns a month or week, with its name between the arrows. */
+const TURN_LABELS = {
+  week: [tk("Previous week"), tk("Next week")],
+  month: [tk("Previous month"), tk("Next month")],
+  year: [tk("Previous year"), tk("Next year")],
+};
+
+/** Turns a year, month or week, with its name between the arrows. */
 export function PeriodHead({
-  isWeek,
+  kind,
   hasNext,
   onTurn,
   ...choice
 }: {
-  isWeek: boolean;
+  kind: keyof typeof TURN_LABELS;
   hasNext: boolean;
   onTurn: (direction: -1 | 1) => void;
   title: string;
@@ -107,17 +113,14 @@ export function PeriodHead({
   onDay: (day: string) => void;
   onToday: () => void;
 }) {
+  const [previous, next] = TURN_LABELS[kind];
   return (
     <div className="flex items-center justify-between">
-      <TurnButton
-        icon={ChevronLeft}
-        label={isWeek ? t("Previous week") : t("Previous month")}
-        onClick={() => onTurn(-1)}
-      />
+      <TurnButton icon={ChevronLeft} label={t(previous)} onClick={() => onTurn(-1)} />
       <DateChoice {...choice} />
       <TurnButton
         icon={ChevronRight}
-        label={isWeek ? t("Next week") : t("Next month")}
+        label={t(next)}
         disabled={!hasNext}
         onClick={() => onTurn(1)}
       />

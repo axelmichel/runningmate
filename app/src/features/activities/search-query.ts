@@ -61,6 +61,10 @@ export function parseSearch(input: string): SearchQuery {
   return { text: words.join(" "), minDistance: min, maxDistance: max };
 }
 
+/** The bound that holds for both; `undefined` is none. */
+const pick = (a: number | undefined, b: number | undefined, choose: typeof Math.max) =>
+  a == null ? b : b == null ? a : choose(a, b);
+
 /**
  * The filter sent to the backend: the search box's distance shortcuts intersect the filter
  * dialog's distance range (both have to hold), the rest of the box is the text search.
@@ -68,8 +72,6 @@ export function parseSearch(input: string): SearchQuery {
 export function withSearch(filter: ActivityFilter): ActivityFilter {
   if (!filter.searchText) return filter;
   const query = parseSearch(filter.searchText);
-  const pick = (a: number | undefined, b: number | undefined, choose: typeof Math.max) =>
-    a == null ? b : b == null ? a : choose(a, b);
   const result: ActivityFilter = { ...filter, searchText: query.text };
   if (!query.text) delete result.searchText;
   const minDistance = pick(filter.minDistance, query.minDistance, Math.max);
@@ -77,4 +79,15 @@ export function withSearch(filter: ActivityFilter): ActivityFilter {
   if (minDistance != null) result.minDistance = minDistance;
   if (maxDistance != null) result.maxDistance = maxDistance;
   return result;
+}
+
+/** The filter sent to the backend for a period (Unix timestamps): the dates of both have to hold. */
+export function during(
+  filter: ActivityFilter,
+  period: Pick<ActivityFilter, "minDate" | "maxDate">,
+): ActivityFilter {
+  const result = withSearch(filter);
+  const minDate = pick(result.minDate, period.minDate, Math.max);
+  const maxDate = pick(result.maxDate, period.maxDate, Math.min);
+  return { ...result, ...(minDate != null && { minDate }), ...(maxDate != null && { maxDate }) };
 }

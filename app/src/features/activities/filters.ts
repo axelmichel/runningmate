@@ -1,6 +1,9 @@
 import type { ActivityFilter } from "@/bindings/ActivityFilter";
-import { t } from "@/i18n";
-import { formatDate, formatNumber } from "@/lib/format";
+import { periodOf, type Days } from "@/features/calendar/period";
+import { dayRange, dayTitle } from "@/features/calendar/period-texts";
+import { addDays } from "@/features/training/training-math";
+import { t, withLabel } from "@/i18n";
+import { formatNumber } from "@/lib/format";
 
 /** Form values as typed; empty strings mean "not set". */
 export type Draft = Record<
@@ -76,37 +79,58 @@ export function draftToFilter(draft: Draft, searchText?: string): ActivityFilter
   ) as ActivityFilter;
 }
 
-/** Short labels for the active range filters, shown next to the search box. */
-export function filterLabels(filter: ActivityFilter): string[] {
+export type FilterChip = {
+  key: string;
+  /** "Distance: ≥ 5 km". */
+  label: string;
+  /** The filter without this part. */
+  rest: ActivityFilter;
+};
+
+/** What the filter asks for, part by part; empty while everything is shown. */
+export function filterChips(filter: ActivityFilter, today: string): FilterChip[] {
   const range = (
+    key: "Date" | "Distance" | "Duration" | "Elevation",
     label: string,
-    min: number | undefined,
-    max: number | undefined,
     show: (value: number) => string,
-  ) => {
+    both = (min: number, max: number) => `${show(min)} – ${show(max)}`,
+  ): FilterChip[] => {
+    const { [`min${key}` as const]: min, [`max${key}` as const]: max, ...rest } = filter;
     if (min == null && max == null) return [];
-    if (min != null && max != null) return [`${label} ${show(min)}–${show(max)}`];
-    return [min != null ? `${label} ≥ ${show(min)}` : `${label} ≤ ${show(max!)}`];
+    const text =
+      min != null && max != null
+        ? both(min, max)
+        : min != null
+          ? `≥ ${show(min)}`
+          : `≤ ${show(max!)}`;
+    return [{ key, label: withLabel(label, text), rest }];
   };
+  const { searchText, ...others } = filter;
   return [
-    ...range(t("Date"), filter.minDate, filter.maxDate, formatDate),
+    ...(searchText
+      ? [{ key: "searchText", label: withLabel(t("Search"), searchText), rest: others }]
+      : []),
     ...range(
-      t("Distance"),
-      filter.minDistance,
-      filter.maxDistance,
-      (v) => `${formatNumber(v, 1)} km`,
+      "Date",
+      t("Date"),
+      (time) => dayTitle(toDateInput(time), today),
+      (min, max) => dayRange({ first: toDateInput(min), last: toDateInput(max) }, today),
     ),
-    ...range(
-      t("Duration"),
-      filter.minDuration,
-      filter.maxDuration,
-      (v) => `${Math.round(v / 60)} min`,
-    ),
-    ...range(
-      t("Elevation"),
-      filter.minElevation,
-      filter.maxElevation,
-      (v) => `${formatNumber(v)} m`,
-    ),
+    ...range("Distance", t("Distance"), (v) => `${formatNumber(v, v % 1 === 0 ? 0 : 1)} km`),
+    ...range("Duration", t("Duration"), (v) => `${Math.round(v / 60)} min`),
+    ...range("Elevation", t("Elevation"), (v) => `${formatNumber(v)} m`),
+  ];
+}
+
+export type QuickPeriod = "week" | "month" | "year" | "lastYear";
+
+/** The periods the filter dialog offers to click. */
+export function quickPeriods(today: string): { period: QuickPeriod; label: string; days: Days }[] {
+  const year = periodOf("year", today);
+  return [
+    { period: "week", label: t("This week"), days: periodOf("week", today) },
+    { period: "month", label: t("This month"), days: periodOf("month", today) },
+    { period: "year", label: t("This year"), days: year },
+    { period: "lastYear", label: t("Last year"), days: periodOf("year", addDays(year.first, -1)) },
   ];
 }

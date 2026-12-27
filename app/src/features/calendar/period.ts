@@ -12,9 +12,10 @@ import { addDays, weekdayOf } from "@/features/training/training-math";
 // as on the iPhone (`mobile/lib/health/period.dart`): weeks start on Monday, and an activity
 // belongs to the day it started on.
 
-export type PeriodKind = "day" | "week" | "month";
-/** With its first and last day. */
-export type Period = { kind: PeriodKind; first: string; last: string };
+export type PeriodKind = "day" | "week" | "month" | "year";
+/** From the first to the last day. */
+export type Days = { first: string; last: string };
+export type Period = Days & { kind: PeriodKind };
 
 /** What the page shows. */
 export type Shown = {
@@ -38,19 +39,21 @@ function monthStart(day: string, months = 0): string {
 export function periodOf(kind: PeriodKind, day: string): Period {
   if (kind === "day") return { kind, first: day, last: day };
   if (kind === "week") return { kind, first: mondayOf(day), last: addDays(mondayOf(day), 6) };
+  if (kind === "year")
+    return { kind, first: `${day.slice(0, 4)}-01-01`, last: `${day.slice(0, 4)}-12-31` };
   return { kind, first: monthStart(day), last: addDays(monthStart(day, 1), -1) };
 }
 
-export const isIn = ({ first, last }: Period, day: string) => first <= day && day <= last;
+export const isIn = ({ first, last }: Days, day: string) => first <= day && day <= last;
 
-export function daysOf({ first, last }: Period): string[] {
+export function daysOf({ first, last }: Days): string[] {
   const days = [];
   for (let day = first; day <= last; day = addDays(day, 1)) days.push(day);
   return days;
 }
 
 /** The full weeks a calendar needs for the period. */
-export function weeksOf({ first, last }: Period): string[][] {
+export function weeksOf({ first, last }: Days): string[][] {
   const weeks = [];
   for (let monday = mondayOf(first); monday <= last; monday = addDays(monday, 7))
     weeks.push(daysOf(periodOf("week", monday)));
@@ -61,7 +64,7 @@ export function weeksOf({ first, last }: Period): string[][] {
 export const dayStart = (day: string) => Math.floor(parseLocalDay(day)!.getTime() / 1000);
 
 /** The first and the last second of the period, which can be an hour longer or shorter. */
-export const secondsOf = ({ first, last }: Period) => ({
+export const secondsOf = ({ first, last }: Days) => ({
   minDate: dayStart(first),
   maxDate: dayStart(addDays(last, 1)) - 1,
 });
@@ -69,14 +72,19 @@ export const secondsOf = ({ first, last }: Period) => ({
 /** The day to show for one that was asked for: later ones aren't offered, today is followed. */
 const upToToday = (day: string, today: string) => (day >= today ? null : day);
 
-/** The month, week or, by weeks, the day before or after. */
+/** The year, month, week or, by weeks, the day before or after. */
 export function turned(shown: Shown, direction: -1 | 1, today: string): Shown {
   const { kind } = shown;
   const day = shown.day ?? today;
+  const year = periodOf("year", day);
   const next =
-    kind === "month"
-      ? addDays(monthStart(day, direction + 1), -1)
-      : addDays(kind === "week" ? periodOf("week", day).last : day, 7 * direction);
+    kind === "year"
+      ? direction < 0
+        ? addDays(year.first, -1)
+        : periodOf("year", addDays(year.last, 1)).last
+      : kind === "month"
+        ? addDays(monthStart(day, direction + 1), -1)
+        : addDays(kind === "week" ? periodOf("week", day).last : day, 7 * direction);
   return { kind, day: upToToday(next, today), picked: null };
 }
 
@@ -115,7 +123,8 @@ export type Totals = { metres: number; seconds: number; activeDays: number };
 
 /**
  * A day is active with any activity, also one without a distance. The time is the one without
- * pauses, as on the iPhone; the list, the goals and the statistics have it with them.
+ * pauses, as on the iPhone; the goals have it with them. The sums of the backend
+ * (`activity_summary`) count alike.
  */
 export const totalsOf = (rows: ActivityRow[]): Totals => ({
   metres: rows.reduce((sum, row) => sum + metresOf(row), 0),

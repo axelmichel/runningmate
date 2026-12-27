@@ -8,8 +8,8 @@ import { Card } from "@/components/ui/card";
 import { SPORT_COLORS, VIEW_MODES, sportName } from "@/features/activities/view-mode";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
-import { clock } from "@/features/calendar/period-texts";
-import { formatDate, formatHours, formatNumber, formatPace } from "@/lib/format";
+import { clock, totalDistance, totalTime } from "@/features/calendar/period-texts";
+import { formatDate, formatNumber, formatPace } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { perWeek, periodStart, yearStart } from "./dashboard";
@@ -67,9 +67,9 @@ function Totals({ summary, weekly }: { summary?: ActivitySummary; weekly?: boole
   return (
     <>
       <Row label={t("Activities")} value={formatNumber(s?.count, weekly ? 1 : 0)} />
-      <Row label={t("Distance")} value={`${formatNumber(s?.distance, 1)} km`} />
-      <Row label={t("Time")} value={s ? formatHours(s.duration) : "–"} />
-      <Row label={t("Elevation")} value={`${formatNumber(s?.elevationGain)} m`} />
+      <Row label={t("Distance")} value={s ? `${totalDistance(s.distance * 1000)} km` : "–"} />
+      <Row label={t("Time")} value={s ? `${totalTime(s.movingTime)} ${t("h")}` : "–"} />
+      <Row label={t("Elevation")} value={s ? `${formatNumber(s.elevationGain)} m` : "–"} />
     </>
   );
 }
@@ -110,7 +110,7 @@ export function SideStats({
   }
   const now = useToday();
   const summary = (key: string, minDate?: number) => ({
-    queryKey: ["activities", "summary", sport, "dashboard", key, minDate],
+    queryKey: ["activities", "summary", sport, "statistics", key, minDate],
     queryFn: () => api.activitySummary(sport, minDate === undefined ? {} : { minDate }),
   });
   const recent = useQuery(summary("weeks", periodStart(now)));

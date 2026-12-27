@@ -4,7 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Columns3,
-  EllipsisVertical,
+  Ellipsis,
   Eye,
   RotateCcw,
   Trash2,
@@ -46,9 +46,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { t } from "@/i18n";
+import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-import { OPTIONAL_COLUMNS, columnsFor, type OptionalColumn } from "./columns";
+import { OPTIONAL_COLUMNS, columnsFor, type Column, type OptionalColumn } from "./columns";
 
 export type Sort = { field: SortField; direction: SortDirection };
 
@@ -75,8 +76,8 @@ function useOptionalColumns() {
   return [shown, toggle] as const;
 }
 
-/** Data columns pinned on the left while the table scrolls sideways. */
-const PINNED_COLUMNS = 2;
+/** The column up to which they are pinned on the left while the table scrolls sideways. */
+const LAST_PINNED = "title";
 
 /** Opaque backgrounds for pinned cells, matching the row's hover and selected states. */
 const PINNED_CELL =
@@ -86,15 +87,16 @@ const PINNED_HEAD = "sticky z-[2] bg-card";
 type Pin = { left: number; width: number; last: boolean };
 
 /** Left offsets of the pinned data columns. */
-function pinsFor(widths: (number | undefined)[]): (Pin | undefined)[] {
+function pinsFor(columns: Column[]): (Pin | undefined)[] {
+  const lastPinned = columns.findIndex(({ sortField }) => sortField === LAST_PINNED);
   const pins: (Pin | undefined)[] = [];
   let left = 0;
-  widths.forEach((width, index) => {
-    if (index >= PINNED_COLUMNS || width === undefined) {
+  columns.forEach(({ width }, index) => {
+    if (index > lastPinned || width === undefined) {
       pins.push(undefined);
       return;
     }
-    pins.push({ left, width, last: index === PINNED_COLUMNS - 1 });
+    pins.push({ left, width, last: index === lastPinned });
     left += width;
   });
   return pins;
@@ -106,6 +108,8 @@ function pinStyle(pin: Pin | undefined): CSSProperties | undefined {
 
 type ActivityTableProps = {
   view: ViewMode;
+  /** The local day, "YYYY-MM-DD". */
+  today: string;
   page: ActivityPage | undefined;
   pageIndex: number;
   pageSize: number;
@@ -124,6 +128,7 @@ type ActivityTableProps = {
 
 export function ActivityTable({
   view,
+  today,
   page,
   pageIndex,
   pageSize,
@@ -141,9 +146,11 @@ export function ActivityTable({
   const [optionalColumns, toggleColumn] = useOptionalColumns();
   const columns = columnsFor(view, optionalColumns);
   // One entry per data column.
-  const pins = pinsFor(columns.map((column) => column.width));
+  const pins = pinsFor(columns);
+  // All sports have few columns, which fit without scrolling.
+  const scrolls = view !== "All" || optionalColumns.length > 0;
   const pinClass = (pin: Pin | undefined, base: string) =>
-    pin && cn(base, pin.last && "shadow-[inset_-1px_0_0_var(--color-border)]");
+    pin && cn(base, scrolls && pin.last && "shadow-[inset_-1px_0_0_var(--color-border)]");
   const rows = page?.rows ?? [];
   const total = page?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
@@ -160,7 +167,7 @@ export function ActivityTable({
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-card">
+      <div className="flex max-h-full min-h-0 flex-col overflow-hidden rounded-[18px] border bg-card">
         {/* The table container is the only scroll area, so the header and the pinned columns
             stay in place in both directions. */}
         <Table containerClassName="scrollbar-visible min-h-0 flex-1 overflow-auto">
@@ -171,6 +178,7 @@ export function ActivityTable({
                   key={column.sortField}
                   style={pinStyle(pins[index])}
                   className={cn(
+                    "text-[13px] font-normal text-muted-foreground first:pl-3",
                     column.align === "right" && "text-right",
                     pinClass(pins[index], PINNED_HEAD),
                   )}
@@ -242,11 +250,12 @@ export function ActivityTable({
                     key={column.sortField}
                     style={pinStyle(pins[index])}
                     className={cn(
+                      "first:pl-3",
                       column.align === "right" && "text-right tabular-nums",
                       pinClass(pins[index], PINNED_CELL),
                     )}
                   >
-                    {column.render(row)}
+                    {column.render(row, today, () => onOpenDetails(row))}
                   </TableCell>
                 ))}
                 <TableCell onClick={(event) => event.stopPropagation()}>
@@ -258,7 +267,7 @@ export function ActivityTable({
                         aria-label={t("Activity actions")}
                         className="text-muted-foreground"
                       >
-                        <EllipsisVertical />
+                        <Ellipsis />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
@@ -299,37 +308,39 @@ export function ActivityTable({
             )}
           </TableBody>
         </Table>
-      </div>
-
-      <div className="flex items-center justify-end gap-4 pt-3 text-sm text-muted-foreground">
-        <div className="flex items-center gap-2">
-          <span className="tabular-nums">
-            {t("Page {{page}} / {{pages}} · {{from}}–{{to}} of {{total}}", {
-              page: pageIndex + 1,
-              pages: pageCount,
-              from: total === 0 ? 0 : pageIndex * pageSize + 1,
-              to: Math.min(total, (pageIndex + 1) * pageSize),
-              total,
+        <div className="flex min-h-12 shrink-0 items-center justify-between gap-4 border-t px-4 text-[13px] text-muted-foreground tabular-nums">
+          <span>
+            {t("{{from}}–{{to}} of {{total}}", {
+              from: formatNumber(total === 0 ? 0 : pageIndex * pageSize + 1),
+              to: formatNumber(Math.min(total, (pageIndex + 1) * pageSize)),
+              total: formatNumber(total),
             })}
           </span>
-          <Button
-            variant="outline"
-            size="icon-sm"
-            aria-label={t("Previous page")}
-            disabled={pageIndex === 0}
-            onClick={() => onPageChange(pageIndex - 1)}
-          >
-            <ChevronLeft />
-          </Button>
-          <Button
-            variant="outline"
-            size="icon-sm"
-            aria-label={t("Next page")}
-            disabled={pageIndex + 1 >= pageCount}
-            onClick={() => onPageChange(pageIndex + 1)}
-          >
-            <ChevronRight />
-          </Button>
+          <div className="flex items-center gap-2">
+            {t("Page {{page}} of {{pages}}", { page: pageIndex + 1, pages: pageCount })}
+            {pageCount > 1 && (
+              <>
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  aria-label={t("Previous page")}
+                  disabled={pageIndex === 0}
+                  onClick={() => onPageChange(pageIndex - 1)}
+                >
+                  <ChevronLeft />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  aria-label={t("Next page")}
+                  disabled={pageIndex + 1 >= pageCount}
+                  onClick={() => onPageChange(pageIndex + 1)}
+                >
+                  <ChevronRight />
+                </Button>
+              </>
+            )}
+          </div>
         </div>
       </div>
 

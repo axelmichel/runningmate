@@ -18,9 +18,6 @@ import { tk } from "@/i18n";
 /** The pages of the main window; the names are those of their menu items (src-tauri/src/menu.rs). */
 export type Page =
   | "calendar"
-  /** The former start page, below the entry of the new one until that has all of it. */
-  | "dashboard"
-  | "activities"
   | "daily-values"
   | "goals"
   | "training"
@@ -30,9 +27,8 @@ export type Page =
   | "gallery"
   | "compare";
 
-/** What the sidebar and the menu open; "sync" and the last four are no pages (yet). */
-export type Destination =
-  Exclude<Page, "activities"> | "sync" | "search" | "settings" | "user" | "about";
+/** What the sidebar and the menu open; "sync" and the last four are no pages. */
+export type Destination = Page | "sync" | "search" | "settings" | "user" | "about";
 
 /** `label` is a translation key; `shortcut` as macOS writes it, set in the menu. */
 export type Entry = { id: Destination; label: string; icon: LucideIcon; shortcut: string };
@@ -74,8 +70,5 @@ export const FOOTER: Entry[] = [
 
 /** Translation key of a page's title, the name of its entry. */
 export function pageTitle(page: Page): string {
-  if (page === "dashboard") return tk("Dashboard");
-  // The list of activities has no entry of its own, only those per sport.
-  const id = page === "activities" ? "calendar" : page;
-  return GROUPS.flatMap((group) => group.entries).find((entry) => entry.id === id)!.label;
+  return GROUPS.flatMap((group) => group.entries).find((entry) => entry.id === page)!.label;
 }

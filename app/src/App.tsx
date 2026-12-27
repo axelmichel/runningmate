@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { listen } from "@tauri-apps/api/event";
-import { PanelRight, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useEffect, useEffectEvent, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -9,8 +9,8 @@ import { pageTitle, type Destination, type Page } from "@/components/navigation"
 import { PageAction, PageHeader } from "@/components/page";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { AboutDialog } from "@/features/about-dialog";
-import { ActivitiesPage } from "@/features/activities/activities-page";
-import { VIEW_MODES, type ViewMode } from "@/features/activities/view-mode";
+import type { ActivityFilter } from "@/bindings/ActivityFilter";
+import type { ViewMode } from "@/features/activities/view-mode";
 import { CalendarPage } from "@/features/calendar/calendar-page";
 import { THIS_MONTH, type Shown } from "@/features/calendar/period";
 import { lastConnector, type Connector } from "@/features/connectors/connector";
@@ -20,7 +20,6 @@ import { OpenCompareContext } from "@/features/compare/compare-context";
 import { parseSelection, type CompareSelection } from "@/features/compare/compare-math";
 import { ComparePage } from "@/features/compare/compare-page";
 import { DailyValuesPage } from "@/features/daily-values/daily-values-page";
-import { DashboardPage } from "@/features/dashboard/dashboard-page";
 import { GalleryPage } from "@/features/gallery/gallery-page";
 import { GoalsPage } from "@/features/goals/goals-page";
 import { HealthPage } from "@/features/health/health-page";
@@ -50,7 +49,10 @@ function App() {
   const [page, setPage] = useState<Page>("calendar");
   // Lives here so another page doesn't take it back to today.
   const [shown, setShown] = useState<Shown>(THIS_MONTH);
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [isList, setList] = useState(false);
+  const [filter, setFilter] = useState<ActivityFilter>({});
+  // Until the cursor is in the search field.
+  const [isSearching, setSearching] = useState(false);
   const [connector, setConnector] = useState<Connector | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [userSettingsOpen, setUserSettingsOpen] = useState(false);
@@ -75,15 +77,19 @@ function App() {
     setPage("compare");
   };
 
-  const activities = page === "activities";
   /** The one way everything opens, from the sidebar, the menu and its shortcuts. */
   const open = (destination: Destination) => {
     switch (destination) {
       case "sync":
         return setConnector(lastConnector());
       case "search":
-        setSearchOpen((open) => !activities || !open);
-        return setPage("activities");
+        setSearching(true);
+        setList(true);
+        return setPage("calendar");
+      case "calendar":
+        // Back to the period shown last.
+        setList(false);
+        return setPage(destination);
       case "settings":
         return setSettingsOpen(true);
       case "user":
@@ -134,10 +140,7 @@ function App() {
     };
   }, [queryClient]);
 
-  // The list names the sport it shows, unless it is all of them.
-  const sport = activities && viewMode !== "All" && VIEW_MODES.find((v) => v.mode === viewMode);
-  const title = t(sport ? sport.label : pageTitle(page));
-  const isStart = page === "calendar" || page === "dashboard";
+  const isStart = page === "calendar";
   const subtitle = page === "daily-values" || (isStart && sync?.hasSynced) ? sync?.text : undefined;
 
   return (
@@ -151,31 +154,12 @@ function App() {
           frame.sidebar.floats && "[&_[data-slot=sidebar-gap]]:w-(--sidebar-width-icon)",
         )}
       >
-        <AppSidebar
-          page={page}
-          viewMode={viewMode}
-          onViewModeChange={(mode) => {
-            setViewMode(mode);
-            setPage("activities");
-          }}
-          onOpen={open}
-          searchOpen={searchOpen && activities}
-          sync={sync}
-          panel={frame.sidebar}
-        />
+        <AppSidebar page={page} onOpen={open} sync={sync} panel={frame.sidebar} />
         {/* Isolated, so maps with their high layers stay below the sidebar. */}
         <SidebarInset className="isolate h-svh min-w-0 overflow-hidden bg-page">
-          <PageHeader title={title} subtitle={subtitle}>
+          <PageHeader title={t(pageTitle(page))} subtitle={subtitle}>
             {isStart && (
               <PageAction label={t("Connections")} icon={RefreshCw} onClick={() => open("sync")} />
-            )}
-            {activities && (
-              <PageAction
-                label={t("Toggle details panel")}
-                icon={PanelRight}
-                aria-pressed={frame.details.open}
-                onClick={() => frame.details.setOpen(!frame.details.open)}
-              />
             )}
           </PageHeader>
           <div className="min-h-0 flex-1">
@@ -184,16 +168,15 @@ function App() {
                 <CalendarPage
                   shown={shown}
                   onShownChange={setShown}
+                  isList={isList}
+                  onListChange={setList}
                   view={viewMode}
                   onViewChange={setViewMode}
-                  dataDir={info?.dataDir}
-                  onList={() => setPage("activities")}
-                  onHealth={() => setPage("health")}
-                  onGoals={() => setPage("goals")}
-                  onTraining={() => setPage("training")}
-                />
-              ) : page === "dashboard" ? (
-                <DashboardPage
+                  filter={filter}
+                  onFilterChange={setFilter}
+                  isSearching={isSearching}
+                  onSearched={() => setSearching(false)}
+                  details={frame.details}
                   dataDir={info?.dataDir}
                   onHealth={() => setPage("health")}
                   onGoals={() => setPage("goals")}
@@ -216,18 +199,10 @@ function App() {
                 <RouteHeatmapPage />
               ) : page === "gallery" ? (
                 <GalleryPage dataDir={info?.dataDir} />
-              ) : page === "compare" ? (
+              ) : (
                 <ComparePage
                   selection={comparison}
                   onSelectionChange={changeComparison}
-                  dataDir={info?.dataDir}
-                />
-              ) : (
-                <ActivitiesPage
-                  view={viewMode}
-                  searchOpen={searchOpen}
-                  onSearchOpenChange={setSearchOpen}
-                  details={frame.details}
                   dataDir={info?.dataDir}
                 />
               )}

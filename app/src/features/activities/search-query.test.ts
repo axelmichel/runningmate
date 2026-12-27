@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseSearch, withSearch } from "./search-query";
+import { during, parseSearch, withSearch } from "./search-query";
 
 describe("parseSearch", () => {
   it("keeps plain words as text", () => {
@@ -69,5 +69,24 @@ describe("withSearch", () => {
       maxDistance: 15,
     });
     expect(withSearch({ searchText: ">10", minDistance: 12 })).toEqual({ minDistance: 12 });
+  });
+});
+
+describe("during", () => {
+  const period = { minDate: 100, maxDate: 200 };
+
+  it("lets the dates of the filter and of the period both hold", () => {
+    expect(during({}, period)).toEqual(period);
+    expect(during({ minDate: 150, maxDate: 300 }, period)).toEqual({ minDate: 150, maxDate: 200 });
+    // Outside each other nothing is left.
+    expect(during({ minDate: 300 }, period)).toEqual({ minDate: 300, maxDate: 200 });
+    expect(during({ minDate: 50 }, { maxDate: undefined })).toEqual({ minDate: 50 });
+  });
+
+  it("reads the search as the list does", () => {
+    expect(during({ searchText: "park >21" }, period)).toEqual({
+      ...withSearch({ searchText: "park >21" }),
+      ...period,
+    });
   });
 });

@@ -1,22 +1,21 @@
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Bar, BarChart, CartesianGrid, LabelList, XAxis, YAxis } from "recharts";
 
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import i18n, { t, tk } from "@/i18n";
-import { api } from "@/lib/api";
+import type { ActivityRow } from "@/bindings/ActivityRow";
+import type { ViewMode } from "@/bindings/ViewMode";
+import { Choices } from "@/components/choice";
+import { Card } from "@/components/ui/card";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { SPORT_COLORS, sportName } from "@/features/activities/view-mode";
+import { useColumns } from "@/hooks/use-frame";
+import i18n, { t, tk, withLabel } from "@/i18n";
 import { formatNumber } from "@/lib/format";
 
 import {
   CHART_SPORTS,
   chartBars,
-  chartStarts,
   type ChartBar,
   type ChartGrouping,
   type ChartMetric,
-  queryEnd,
 } from "./dashboard";
 
 const METRICS: { value: ChartMetric; label: string; unit: string; digits: number }[] = [
@@ -25,203 +24,201 @@ const METRICS: { value: ChartMetric; label: string; unit: string; digits: number
   { value: "elevation", label: tk("Elevation"), unit: "m", digits: 0 },
 ];
 const GROUPINGS: { value: ChartGrouping; label: string }[] = [
-  { value: "week", label: tk("Weekly") },
-  { value: "month", label: tk("Monthly") },
+  { value: "month", label: tk("Months") },
+  { value: "week", label: tk("Weeks") },
 ];
 const STORAGE_KEY = "runningmate-dashboard-chart";
+/** The height of the longest bar, in pixels. */
+const HEIGHT = 190;
 
-const config = () =>
-  ({
-    Running: { label: t("Runs"), color: "var(--sport-running)" },
-    Cycling: { label: t("Rides"), color: "var(--sport-cycling)" },
-    Walking: { label: t("Walks"), color: "var(--sport-walking)" },
-  }) satisfies ChartConfig;
-
-/** The highest sport with a value in a bar, where its total is written. */
-function topSport(bar: ChartBar) {
-  return [...CHART_SPORTS].reverse().find((sport) => bar[sport] > 0);
-}
+const nameOf = (sport: ViewMode) => (sport === "All" ? t("Other sports") : sportName(sport));
+const colorOf = (sport: ViewMode) =>
+  sport === "All" ? "var(--muted-foreground)" : SPORT_COLORS[sport];
 
 function stored(): { metric: ChartMetric; grouping: ChartGrouping } {
+  let value: { metric?: unknown; grouping?: unknown } = {};
   try {
-    const value = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
-    return {
-      metric: METRICS.some((m) => m.value === value.metric) ? value.metric : "distance",
-      grouping: value.grouping === "month" ? "month" : "week",
-    };
+    value = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
   } catch {
-    return { metric: "distance", grouping: "week" };
+    // The first choices then.
   }
+  return {
+    metric: METRICS.find((m) => m.value === value.metric)?.value ?? "distance",
+    grouping: value.grouping === "week" ? "week" : "month",
+  };
 }
 
-function Toggle<T extends string>({
-  value,
-  options,
-  onChange,
+function Dot({ sport }: { sport: ViewMode }) {
+  return <span className="size-2.5 rounded-[3px]" style={{ background: colorOf(sport) }} />;
+}
+
+/** One week or month: the total above the bar, the sports in it and the start below. */
+function Bar({
+  bar,
+  sports,
+  longest,
+  label,
+  title,
+  format,
 }: {
-  value: T;
-  options: { value: T; label: string }[];
-  onChange: (value: T) => void;
+  bar: ChartBar;
+  sports: readonly ViewMode[];
+  longest: number;
+  label: string;
+  title: string;
+  format: (value: number) => string;
 }) {
+  const height = longest > 0 ? (bar.total / longest) * HEIGHT : 0;
   return (
-    <Tabs value={value} onValueChange={(next) => onChange(next as T)}>
-      <TabsList>
-        {options.map((option) => (
-          <TabsTrigger key={option.value} value={option.value}>
-            {t(option.label)}
-          </TabsTrigger>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <div
+          role="img"
+          aria-label={withLabel(title, format(bar.total))}
+          className="flex min-w-0 flex-col items-center"
+        >
+          <div
+            className="flex w-full max-w-10 flex-col items-center justify-end"
+            style={{ height: HEIGHT + 24 }}
+          >
+            {bar.total > 0 && (
+              <span className="text-[13px] leading-5 font-semibold tabular-nums">
+                {format(bar.total).split(" ")[0]}
+              </span>
+            )}
+            <div
+              className="mt-1 flex w-full shrink-0 flex-col-reverse overflow-hidden rounded-[9px]"
+              style={{ height }}
+            >
+              {sports.map((sport) => (
+                <div
+                  key={sport}
+                  style={{ flexGrow: bar[sport], flexBasis: 0, background: colorOf(sport) }}
+                />
+              ))}
+            </div>
+          </div>
+          <span className="mt-1.5 text-[13px] leading-[18px] whitespace-nowrap text-muted-foreground">
+            {label}
+          </span>
+        </div>
+      </TooltipTrigger>
+      <TooltipContent className="grid min-w-36 gap-1">
+        <div className="font-medium">{title}</div>
+        {[...sports].reverse().map((sport) => (
+          <div key={sport} className="flex items-center justify-between gap-3">
+            <span className="flex items-center gap-1.5">
+              <Dot sport={sport} />
+              {nameOf(sport)}
+            </span>
+            <span className="tabular-nums">{format(bar[sport])}</span>
+          </div>
         ))}
-      </TabsList>
-    </Tabs>
+        {sports.length > 1 && (
+          <div className="flex justify-between gap-3 border-t pt-1 font-medium">
+            <span>{t("Total")}</span>
+            <span className="tabular-nums">{format(bar.total)}</span>
+          </div>
+        )}
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
 /**
- * Distance, time or elevation per week or month, stacked by sport, with the total on each bar.
- * The two toggles are remembered.
+ * Distance, time or elevation of the 12 months or weeks up to `end`, stacked by sport, with the
+ * total on each bar. The choices are remembered.
  */
-export function VolumeChart({ today }: { today: Date }) {
+export function VolumeChart({
+  rows,
+  view,
+  end,
+}: {
+  rows: ActivityRow[];
+  view: ViewMode;
+  end: Date;
+}) {
+  const columns = useColumns();
   const [choice, setChoice] = useState(stored);
-  const choose = (next: Partial<typeof choice>) =>
-    setChoice((current) => {
-      const value = { ...current, ...next };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
-      return value;
-    });
-  // Twelve months reach further back than twelve weeks, so one query serves both.
-  const from = Math.floor(chartStarts("month", today)[0].getTime() / 1000);
-  const to = queryEnd(today);
-  const { data } = useQuery({
-    queryKey: ["activities", "volume", from, to],
-    queryFn: () =>
-      api.listActivities({
-        viewMode: "All",
-        offset: 0,
-        limit: 5000,
-        sortField: "date",
-        sortDirection: "asc",
-        filter: { minDate: from, maxDate: to },
-      }),
-  });
+  const choose = (next: Partial<typeof choice>) => {
+    const value = { ...choice, ...next };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
+    setChoice(value);
+  };
+  const isWeek = choice.grouping === "week";
+  // In two columns there is only room for the date of every other week.
+  const step = columns === 2 && isWeek ? 2 : 1;
   const metric = METRICS.find((m) => m.value === choice.metric)!;
-  const bars = chartBars(data?.rows ?? [], choice.grouping, choice.metric, today);
-  const label = new Intl.DateTimeFormat(
-    i18n.language,
-    choice.grouping === "week" ? { day: "2-digit", month: "2-digit" } : { month: "short" },
+  const bars = chartBars(rows, choice.grouping, choice.metric, end);
+  const longest = Math.max(...bars.map(({ total }) => total));
+  // The other sports only show when there are any.
+  const sports =
+    view === "All"
+      ? CHART_SPORTS.filter((sport) => sport !== "All" || bars.some((bar) => bar.All > 0))
+      : [view];
+  const date = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(i18n.language, options);
+  const label = date(isWeek ? { day: "numeric", month: "numeric" } : { month: "short" });
+  const title = date(
+    isWeek
+      ? { day: "numeric", month: "short", year: "numeric" }
+      : { month: "long", year: "numeric" },
   );
-  const value = (v: number) => `${formatNumber(v, metric.digits)} ${metric.unit}`;
-  const names = config();
+  const span = date(
+    isWeek
+      ? { day: "numeric", month: "short", year: "numeric" }
+      : { month: "short", year: "numeric" },
+  );
 
   return (
-    <Card size="sm">
-      {/* In a narrow column the two toggles stand below the title. */}
-      <CardHeader className="flex flex-wrap items-center justify-between gap-2">
-        <CardTitle>
-          {t(metric.label)} · {choice.grouping === "week" ? t("per week") : t("per month")}
-        </CardTitle>
-        <CardAction className="flex flex-wrap gap-2">
-          <Toggle
+    <Card className="gap-4 rounded-[18px] px-4 pt-3.5 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h2 className="text-[17px] leading-6 font-semibold">{t("Volume")}</h2>
+        <div className="flex flex-wrap gap-x-4 gap-y-2">
+          <Choices
+            label={t("Volume")}
+            options={METRICS.map((m) => ({ value: m.value, label: t(m.label) }))}
             value={choice.metric}
-            options={METRICS}
             onChange={(next) => choose({ metric: next })}
           />
-          <Toggle
+          <Choices
+            label={t("Period")}
+            options={GROUPINGS.map((g) => ({ value: g.value, label: t(g.label) }))}
             value={choice.grouping}
-            options={GROUPINGS}
             onChange={(next) => choose({ grouping: next })}
           />
-        </CardAction>
-      </CardHeader>
-      <CardContent>
-        <ChartContainer config={names} className="aspect-auto h-64 w-full">
-          <BarChart data={bars} margin={{ top: 18 }}>
-            <CartesianGrid vertical={false} />
-            <XAxis
-              dataKey={(bar: ChartBar) => label.format(bar.start)}
-              tickLine={false}
-              axisLine={false}
-              interval="equidistantPreserveStart"
-              fontSize={11}
-            />
-            <YAxis
-              width={44}
-              tickLine={false}
-              axisLine={false}
-              tickFormatter={(v: number) => formatNumber(v)}
-            />
-            <ChartTooltip
-              cursor={{ fill: "var(--muted)", opacity: 0.5 }}
-              content={({ active, payload }) => {
-                const bar = payload?.[0]?.payload as ChartBar | undefined;
-                if (!active || !bar) return null;
-                return (
-                  <div className="grid min-w-36 gap-1 rounded-lg border bg-background px-2.5 py-1.5 text-xs shadow-xl">
-                    <div className="font-medium">
-                      {choice.grouping === "week"
-                        ? t("Week of {{date}}", { date: label.format(bar.start) })
-                        : new Intl.DateTimeFormat(i18n.language, {
-                            month: "long",
-                            year: "numeric",
-                          }).format(bar.start)}
-                    </div>
-                    {[...CHART_SPORTS].reverse().map((sport) => (
-                      <div key={sport} className="flex items-center justify-between gap-3">
-                        <span className="flex items-center gap-1.5 text-muted-foreground">
-                          <span
-                            className="size-2.5 rounded-[2px]"
-                            style={{ background: `var(--color-${sport})` }}
-                          />
-                          {names[sport].label}
-                        </span>
-                        <span className="font-mono tabular-nums">{value(bar[sport])}</span>
-                      </div>
-                    ))}
-                    <div className="flex justify-between gap-3 border-t pt-1 font-medium">
-                      <span>{t("Total")}</span>
-                      <span className="font-mono tabular-nums">{value(bar.total)}</span>
-                    </div>
-                  </div>
-                );
-              }}
-            />
-            {CHART_SPORTS.map((sport) => (
-              <Bar
-                key={sport}
-                dataKey={sport}
-                stackId="sports"
-                fill={`var(--color-${sport})`}
-                // A thin line in the card colour separates the stacked sports.
-                stroke="var(--card)"
-                strokeWidth={1}
-                isAnimationActive={false}
-              >
-                {/* The total sits on the topmost sport of each bar. */}
-                <LabelList
-                  dataKey={(bar: ChartBar) => (topSport(bar) === sport ? bar.total : null)}
-                  position="top"
-                  fontSize={10}
-                  className="fill-muted-foreground"
-                  formatter={(v: unknown) =>
-                    typeof v === "number" ? formatNumber(v, metric.digits) : ""
-                  }
-                />
-              </Bar>
-            ))}
-          </BarChart>
-        </ChartContainer>
-        {/* In stacking order, bottom first. */}
-        <div className="flex justify-center gap-4 pt-2 text-xs text-muted-foreground">
-          {CHART_SPORTS.map((sport) => (
+        </div>
+      </div>
+      <div className="grid grid-cols-12 gap-1">
+        {bars.map((bar, i) => (
+          <Bar
+            key={bar.start.getTime()}
+            bar={bar}
+            sports={sports}
+            longest={longest}
+            label={(bars.length - 1 - i) % step === 0 ? label.format(bar.start) : "\u00a0"}
+            title={
+              isWeek
+                ? t("Week of {{date}}", { date: title.format(bar.start) })
+                : title.format(bar.start)
+            }
+            format={(value) =>
+              `${formatNumber(value, metric.digits)} ${metric.unit === "h" ? t("h") : metric.unit}`
+            }
+          />
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
+          {sports.map((sport) => (
             <span key={sport} className="flex items-center gap-1.5">
-              <span
-                className="size-2.5 rounded-[2px]"
-                style={{ background: `var(--sport-${sport.toLowerCase()})` }}
-              />
-              {names[sport].label}
+              <Dot sport={sport} />
+              {nameOf(sport)}
             </span>
           ))}
         </div>
-      </CardContent>
+        <span>{span.formatRange(bars[0].start, end)}</span>
+      </div>
     </Card>
   );
 }

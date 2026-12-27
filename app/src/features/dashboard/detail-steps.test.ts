@@ -73,8 +73,6 @@ vi.mock("@tanstack/react-query", async (original) => {
     useQueryClient: () => client,
     useMutation: () => ({ mutate: () => {} }),
     useQuery: (options: object) => observe(actual.QueryObserver as Observer, options),
-    useInfiniteQuery: (options: object) =>
-      observe(actual.InfiniteQueryObserver as unknown as Observer, options),
   };
 });
 vi.mock("@/lib/api", () => ({
@@ -84,21 +82,9 @@ vi.mock("@/lib/api", () => ({
       return { rows: rowsOf(stored.slice(offset, offset + limit)), total: stored.length };
     },
     activitySummary: () => Promise.resolve({}),
-    activityHeatmap: () => Promise.resolve([]),
-    healthReport: () => Promise.resolve({ fitness: [] }),
-    recentPhotos: () => Promise.resolve([]),
   },
 }));
-vi.mock("./recent-photos", () => ({ RecentPhotos: () => null }));
 let pageShown = 0;
-let showMore: { disabled: boolean; onClick: () => void };
-vi.mock("@/components/ui/button", () => ({
-  Button: (props: typeof showMore) => {
-    showMore = props;
-    return null;
-  },
-}));
-
 type Dialog = {
   activityId: number | null;
   onClose: () => void;
@@ -126,39 +112,15 @@ vi.mock("@/features/activities/activity-table", () => ({
     return null;
   },
 }));
-vi.mock("./side-stats", () => ({
-  SideStats: ({ onOpen }: { onOpen: typeof open }) => {
-    open = onOpen;
-    return null;
-  },
-}));
 vi.mock("@/features/activities/activity-panel", () => ({ ActivityPanel: () => null }));
-vi.mock("@/features/activities/activity-heatmap", () => ({ ActivityHeatmap: () => null }));
 vi.mock("@/features/activities/info-cards", () => ({ InfoCards: () => null }));
 vi.mock("@/components/ui/scroll-area", () => ({
   ScrollArea: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock("./use-today", () => ({ useToday: () => new Date(2026, 9, 18) }));
-vi.mock("./activity-calendar", () => ({ ActivityCalendar: () => null }));
-vi.mock("./period-nav", () => ({ PeriodNav: () => null }));
-vi.mock("./route-map", () => ({ RouteMap: () => null }));
-vi.mock("./volume-chart", () => ({ VolumeChart: () => null }));
-vi.mock("@/features/goals/goal-chips", () => ({ GoalChips: () => null }));
-vi.mock("@/features/goals/goal-star", () => ({ GoalStar: () => null }));
-vi.mock("@/features/segments/trophy", () => ({ TrophyBadge: () => null }));
-vi.mock("@/features/training/session-badge", () => ({ SessionBadge: () => null }));
-vi.mock("@/features/training/training-week", () => ({ TrainingWeek: () => null }));
-vi.mock("@/features/training/use-training", () => ({
-  useTrainingSessions: () => ({ data: undefined }),
-}));
-vi.mock("@/features/detail/use-series", () => ({
-  useSeries: () => ({ data: undefined, isPending: true }),
-}));
-vi.mock("@/hooks/use-in-view", () => ({ useInView: () => [null, false] }));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
 
-const { ActivitiesPage } = await import("@/features/activities/activities-page");
-const { DashboardPage } = await import("./dashboard-page");
+const { ActivityList } = await import("@/features/activities/activity-list");
 
 const tick = () => new Promise((resolve) => setTimeout(resolve));
 
@@ -195,26 +157,16 @@ beforeEach(() => {
   held = undefined;
 });
 
-/** How many entries the feed has loaded. */
-const feedLength = () => {
-  const feed = client.getQueryCache().find({ queryKey: ["activities", "feed", undefined] });
-  const data = feed!.state.data as { pages: { rows: unknown[] }[] };
-  return data.pages.flatMap((page) => page.rows).length;
-};
-
 describe("previous and next after newer activities arrived", () => {
+  const everything = {};
   const list = () =>
-    createElement(ActivitiesPage, {
+    createElement(ActivityList, {
       view: "All",
-      searchOpen: false,
-      onSearchOpenChange: () => {},
+      filter: everything,
+      onFilterChange: () => {},
+      isSearching: false,
+      onSearched: () => {},
       details: { open: false, floats: false, setOpen: () => {} },
-    });
-  const dashboard = () =>
-    createElement(DashboardPage, {
-      onHealth: () => {},
-      onGoals: () => {},
-      onTraining: () => {},
     });
   /** Changes the activities behind the page's back and lets it notice. */
   const change = async (page: () => ReactNode, next: number[]) => {
@@ -300,45 +252,5 @@ describe("previous and next after newer activities arrived", () => {
     expect(dialog.activityId).toBe(25);
     await change(list, [...ids(400, 20), ...stored]);
     await neighbours(list);
-  });
-
-  it("keep working on the dashboard", async () => {
-    await settle(dashboard);
-    open(10);
-    await settle(dashboard);
-
-    await change(dashboard, [100, ...stored]);
-    expect(feedLength()).toBe(20);
-    await neighbours(dashboard);
-  });
-
-  it("loads nothing more for an activity the feed never had", async () => {
-    await settle(dashboard);
-    open(40);
-    await settle(dashboard);
-    expect(feedLength()).toBe(10);
-  });
-
-  it("loads one more page at most for an activity that is gone", async () => {
-    await settle(dashboard);
-    open(10);
-    await settle(dashboard);
-
-    await change(
-      dashboard,
-      stored.filter((id) => id !== 10),
-    );
-    await change(dashboard, [...stored]);
-    expect(feedLength()).toBe(20);
-  });
-
-  it("offers no further entries while the feed loads again", async () => {
-    await settle(dashboard);
-    expect(showMore.disabled).toBe(false);
-
-    held = [];
-    reload();
-    render(dashboard);
-    expect(showMore.disabled).toBe(true);
   });
 });

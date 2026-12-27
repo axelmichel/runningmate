@@ -1,13 +1,16 @@
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { ActivityFilter } from "@/bindings/ActivityFilter";
 import type { ActivityQuery } from "@/bindings/ActivityQuery";
 import type { ActivityRow } from "@/bindings/ActivityRow";
 import type { GoalProgress } from "@/bindings/GoalProgress";
 import type { PlanSession } from "@/bindings/PlanSession";
 import type { Verdict } from "@/bindings/Verdict";
 import type { ViewMode } from "@/bindings/ViewMode";
-import { close, element, elements, show } from "@/test/app-window";
+import { close, element, elements, openWindow, show } from "@/test/app-window";
+
+import type { Shown } from "./period";
 
 vi.mock("react", async (original) => ({
   ...(await original<typeof import("react")>()),
@@ -30,6 +33,9 @@ vi.mock("@tauri-apps/api/core", () => ({
   convertFileSrc: (path: string) => path,
 }));
 vi.mock("@tanstack/react-query", () => ({
+  keepPreviousData: null,
+  useQueryClient: () => ({}),
+  useMutation: () => ({ mutate: () => {} }),
   useQuery: (query: { queryKey: unknown[]; queryFn: () => unknown; enabled?: boolean }) => {
     // What was loaded before shows without loading it, too.
     const key = JSON.stringify(query.queryKey);
@@ -42,20 +48,25 @@ const today = vi.hoisted(() => ({ now: new Date(2026, 11, 24, 18) }));
 vi.mock("@/features/dashboard/use-today", () => ({ useToday: () => today.now }));
 vi.mock("@/hooks/use-in-view", () => ({ useInView: () => [null, true] }));
 vi.mock("@/features/dashboard/route-map", () => ({ RouteMap: () => "map" }));
+// Its hooks come and go with it, which the ones standing in for React's can't follow.
+vi.mock("@/features/activities/filter-dialog", () => ({ FilterDialog: () => null }));
 vi.mock("@/features/detail/activity-detail-dialog", () => ({ ActivityDetailDialog: () => null }));
 
 const { ActivityDetailDialog } = await import("@/features/detail/activity-detail-dialog");
 const { Button } = await import("@/components/ui/button");
 const { Popover } = await import("@/components/ui/popover");
+const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { Input } = await import("@/components/ui/input");
 const { ColumnsContext } = await import("@/hooks/use-frame");
-const { useState } = await import("react");
 const { ActivityCard } = await import("./activity-card");
 const { CalendarPage } = await import("./calendar-page");
 const { SessionMark } = await import("./session-mark");
+const { StatCard } = await import("@/components/stat-card");
 const { DayCard } = await import("./day-card");
 const { PeriodCard } = await import("./period-card");
 const { THIS_MONTH } = await import("./period");
+const { FilterDialog } = await import("@/features/activities/filter-dialog");
+const { ActivityTable } = await import("@/features/activities/activity-table");
 
 const time = (month: number, day: number, hour = 12, minute = 0, year = 2026) =>
   new Date(year, month - 1, day, hour, minute).getTime() / 1000;
@@ -96,9 +107,19 @@ const goal = (name: string, period: string, start: number, more: object = {}, sp
     ...more,
   }) as unknown as GoalProgress;
 
+/** What the backend finds, newest first. */
+const matching = (view: ViewMode, filter: ActivityFilter) =>
+  rows
+    .filter(({ date }) => date! >= (filter.minDate ?? 0) && date! <= (filter.maxDate ?? Infinity))
+    .filter(({ distance }) => (distance ?? 0) >= (filter.minDistance ?? 0))
+    .filter(({ viewMode }) => view === "All" || viewMode === view)
+    .sort((a, b) => b.date! - a.date!);
+
 let answers: Record<string, unknown> = {};
 beforeEach(() => {
   close();
+  openWindow(1440);
+  app = start();
   rows = [];
   today.now = new Date(2026, 11, 24, 18);
   answers = {
@@ -117,38 +138,65 @@ beforeEach(() => {
       return (answers[command] as PlanSession[]).filter(
         ({ status }) => status.session.date >= from.from && status.session.date <= from.to,
       );
+    if (command === "activity_summary") {
+      const { viewMode, filter } = args as Pick<ActivityQuery, "viewMode" | "filter">;
+      const found = matching(viewMode, filter);
+      const sum = (key: "distance" | "movingTime" | "elevationGain") =>
+        found.reduce((total, row) => total + (row[key] ?? 0), 0);
+      return {
+        count: found.length,
+        distance: sum("distance"),
+        movingTime: sum("movingTime"),
+        elevationGain: sum("elevationGain"),
+      };
+    }
     if (command !== "list_activities" || command in answers) return answers[command];
-    const { minDate = 0, maxDate = Infinity } = query.filter;
-    const found = rows
-      .filter(({ date }) => date! >= minDate && date! <= maxDate)
-      .filter(({ viewMode }) => query.viewMode === "All" || viewMode === query.viewMode)
-      .sort((a, b) => b.date! - a.date!);
+    const found = matching(query.viewMode, query.filter);
     return { rows: found.slice(query.offset, query.offset + query.limit), total: found.length };
   };
 });
 
 const leads = {
-  onList: vi.fn(),
   onHealth: vi.fn(),
   onGoals: vi.fn(),
   onTraining: vi.fn(),
 };
-/** The page with the state the app keeps for it. */
+/** What the app keeps for the page. */
+const start = () => ({
+  shown: THIS_MONTH as Shown,
+  isList: false,
+  view: "All" as ViewMode,
+  filter: {} as ActivityFilter,
+  isSearching: false,
+  details: { open: true, floats: false },
+});
+let app = start();
+const change = (part: Partial<typeof app>) => {
+  const body = () => (app.isList ? "list" : app.shown.kind === "year" ? "year" : "period");
+  const before = body();
+  app = { ...app, ...part };
+  // Another view starts anew.
+  if (body() !== before) close();
+};
 function Page() {
-  const [shown, setShown] = useState(THIS_MONTH);
-  const [view, setView] = useState<ViewMode>("All");
   return (
     <CalendarPage
       {...leads}
-      shown={shown}
-      onShownChange={setShown}
-      view={view}
-      onViewChange={setView}
+      {...app}
+      onShownChange={(shown) => change({ shown })}
+      onListChange={(isList) => change({ isList })}
+      onViewChange={(view) => change({ view })}
+      onFilterChange={(filter) => change({ filter })}
+      onSearched={() => change({ isSearching: false })}
+      details={{
+        ...app.details,
+        setOpen: (open) => change({ details: { ...app.details, open } }),
+      }}
       dataDir="/data"
     />
   );
 }
-const open = (page: ReactNode = <Page />) => show(page);
+const open = (page: ReactNode = <Page />) => show(<TooltipProvider>{page}</TooltipProvider>);
 
 const named = (label: string) => (e: { type: unknown; props: Record<string, unknown> }) =>
   e.type === "button" &&
@@ -225,7 +273,7 @@ describe("the same activities", () => {
     click("Cycling");
     expect(totals()).toEqual({ metres: 31_600, seconds: 1830, activeDays: 1 });
     expect(listed()).toEqual([7]);
-    expect(asked("recent_photos").at(-1)).toEqual({ limit: 24, view: "Cycling", until: null });
+    expect(asked("recent_photos").at(-1)).toEqual({ limit: 24, view: "Cycling", filter: {} });
     expect(asked("top_best_performances").at(-1)).toEqual({ viewMode: "Cycling" });
     click("Week");
     expect(listed()).toEqual([7]);
@@ -270,6 +318,320 @@ describe("the same activities", () => {
     (elements((e) => e.type === ActivityCard)[0].props.onOpen as (id: number) => void)(3);
     show();
     expect([dialog().onPrevious, dialog().onNext]).toEqual([undefined, undefined]);
+  });
+});
+
+/** The figures at the top of the year and of the list, by their names. */
+const figures = () =>
+  Object.fromEntries(
+    elements((e) => e.type === StatCard).map(({ props }) => [props.label, props.value]),
+  );
+const DECEMBER = { minDate: time(12, 1, 0), maxDate: time(1, 1, 0, 0, 2027) - 1 };
+
+describe("the year and the list", () => {
+  beforeEach(() => {
+    add(time(12, 31, 23, 59, 2025), 21);
+    add(time(1, 1, 0, 0), 10);
+    add(time(12, 1, 0, 0), 5.05);
+    // With an hour of pause, and another sport.
+    add(time(12, 22, 23, 30), null, "All", { duration: 10_800, movingTime: 7200 });
+    add(time(12, 23, 14), 31.6, "Cycling", { duration: 5430, movingTime: 1830 });
+    add(time(12, 24, 7), 8.424);
+  });
+
+  it("add up to the same as the month", () => {
+    app.filter = DECEMBER;
+    open();
+    expect(totals()).toEqual({ metres: 45_074, seconds: 3 * 1830 + 7200, activeDays: 4 });
+    const sums = { Activities: "4", Distance: "45.1 km", Time: "3:31 h" };
+    click("Year");
+    expect(figures()).toMatchObject(sums);
+    click("List");
+    expect(figures()).toMatchObject(sums);
+    const { page } = element((e) => e.type === ActivityTable).props as { page: { total: number } };
+    expect(page.total).toBe(4);
+    // The other views come back to it.
+    click("Month");
+    expect(totals()).toMatchObject({ metres: 45_074 });
+  });
+
+  it("count a year from January to December", () => {
+    open();
+    const html = text(click("Year"));
+    expect(html).toContain("|2026|");
+    expect(figures()).toEqual({
+      Activities: "5",
+      Distance: "55.1 km",
+      Time: "4:02 h",
+      "Active days": "5",
+      Fitness: "–",
+      Form: "–",
+    });
+    // The days gone by.
+    expect(html).toContain("|of 358|");
+    expect(html).toContain("|The last 52 weeks|");
+    expect(element(named("Next year")).props.disabled).toBe(true);
+
+    const before = text(click("Previous year"));
+    expect(before).toContain("|2025|");
+    expect(before).toContain("|2025 day by day|");
+    expect(before).toContain("|of 365|");
+    expect(figures()).toMatchObject({ Activities: "1", Distance: "21.0 km" });
+    click("Next year");
+    expect(figures()).toMatchObject({ Activities: "5" });
+  });
+
+  it("count the new year from its first day", () => {
+    today.now = new Date(2027, 0, 1, 9);
+    add(time(1, 1, 0, 0, 2027), 4);
+    open();
+    click("Year");
+    expect(figures()).toMatchObject({ Activities: "1", Distance: "4.0 km" });
+    // The calendar and the chart still have the days before.
+    expect(elements((e) => e.props.title === "Thu, Dec 24, 2026: 30:30")).toHaveLength(1);
+    expect(text(show())).toContain("|Feb 2026");
+    click("Previous year");
+    click("Month");
+    expect(text(show())).toContain("|December 2026|");
+  });
+
+  it("show the volume of twelve months or weeks, with all sports", () => {
+    open();
+    click("Year");
+    const bars = () =>
+      elements((e) => e.type === "div" && e.props.role === "img")
+        .map((e) => String(e.props["aria-label"]))
+        .filter((label) => label.includes(":"));
+    expect(bars()).toHaveLength(12);
+    expect(bars()[0]).toBe("January 2026: 10 km");
+    expect(bars()[11]).toBe("December 2026: 45 km");
+    expect(text(show())).not.toContain("Other sports");
+    click("Time");
+    expect(bars()[11]).toBe("December 2026: 3.5 h");
+    expect(text(show())).toContain("Other sports");
+    click("Weeks");
+    expect(bars()).toHaveLength(12);
+    expect(bars()[11]).toBe("Week of Dec 21, 2026: 3.0 h");
+    // Kept for the next time.
+    click("Month");
+    click("Year");
+    expect(bars()[11]).toContain("Week of");
+    // Of a chosen sport only its own.
+    click("Cycling");
+    expect(bars()[11]).toBe("Week of Dec 21, 2026: 0.5 h");
+  });
+
+  it("have room for the date of every other week only in two columns", () => {
+    localStorage.setItem("runningmate-dashboard-chart", JSON.stringify({ grouping: "week" }));
+    app.shown = { kind: "year", day: null, picked: null };
+    const dates = (columns: 2 | 3) => {
+      close();
+      const html = open(
+        <ColumnsContext value={columns}>
+          <Page />
+        </ColumnsContext>,
+      );
+      return text(html).match(/\|\d+\/\d+(?=\|)/g);
+    };
+    expect(dates(3)).toHaveLength(12);
+    expect(dates(2)).toHaveLength(6);
+    expect(dates(2)!.at(-1)).toBe("|12/21");
+  });
+
+  it("go to a chosen date, and back to today", () => {
+    open();
+    click("Year");
+    const { onChange } = element((e) => e.type === Input).props;
+    (onChange as (event: object) => void)({ target: { value: "2025-05-07" } });
+    expect(text(show())).toContain("|2025 day by day|");
+    // Fitness and form are as of the end of the year.
+    expect(asked("health_report").at(-1)!.to).toBe(time(1, 1, 0) - 1);
+    const now = element((e) => e.type === Button && e.props.children === "Today");
+    (now.props.onClick as () => void)();
+    expect(text(show())).toContain("|The last 52 weeks|");
+  });
+
+  it("follow the sport with the chart and the statistics", () => {
+    open();
+    click("Year");
+    expect(text(click("Cycling")).replace(/\u2009/g, " ")).toContain("|Cycling|Jan – Dec 2026|");
+    expect(asked("top_best_performances").at(-1)).toEqual({ viewMode: "Cycling" });
+    // Without the pauses, as in the year above.
+    expect(text(show())).toContain("|This year|Activities|1|Distance|31.6 km|Time|0:30 h|");
+  });
+
+  it("claim nothing before it is known", () => {
+    answers.list_activities = undefined;
+    open();
+    click("Year");
+    expect(new Set(Object.values(figures()))).toEqual(new Set(["–"]));
+  });
+
+  it("open a record in the detail window, without neighbours", () => {
+    answers.top_best_performances = [{ activityId: 4, distance: 5, pace: 4.64, startTime: null }];
+    open();
+    click("Year");
+    const record = element((e) => e.type === "button" && /4:38 \/km/.test(String(e.props.title)));
+    (record.props.onClick as () => void)();
+    show();
+    const { props } = element((e) => e.type === ActivityDetailDialog);
+    expect(props).toMatchObject({ activityId: 4, dataDir: "/data" });
+    expect(props.onNext).toBeUndefined();
+  });
+});
+
+describe("the filter", () => {
+  const VIEWS = ["Day", "Week", "Month", "Year", "List"];
+  beforeEach(() => {
+    add(time(12, 24, 7), 5);
+    add(time(12, 24, 9), 12);
+  });
+
+  it("narrows down every view, and is named there", () => {
+    app.filter = { minDistance: 10 };
+    open();
+    for (const view of VIEWS) {
+      click(view);
+      expect(text(show()), view).toContain("|Distance: ≥ 10 km|");
+      if (view === "Year" || view === "List") expect(figures().Activities, view).toBe("1");
+      else expect(listed(), view).toEqual([2]);
+    }
+    click("Month");
+    expect(asked("recent_photos").at(-1)).toMatchObject({ filter: { minDistance: 10 } });
+    const chip = element((e) => e.type === "button" && e.props.title === "Remove this filter");
+    (chip.props.onClick as () => void)();
+    show();
+    expect(listed()).toEqual([2, 1]);
+    expect(show()).not.toContain("Remove this filter");
+  });
+
+  it("reads what is searched for in every view as in the list", () => {
+    app.filter = { searchText: "park >10" };
+    open();
+    for (const view of VIEWS) {
+      const html = text(click(view));
+      const queries = asked("list_activities").map(
+        (args) => (args as { query: ActivityQuery }).query.filter,
+      );
+      expect(queries, view).toContainEqual(
+        expect.objectContaining({ searchText: "park", minDistance: 10 }),
+      );
+      // The list has it in its field.
+      expect(html.includes("|Search: park &gt;10|"), view).toBe(view !== "List");
+    }
+  });
+
+  it("narrows down the band of the day, and starts the cards over", () => {
+    open();
+    click("Day");
+    expect(day("Thursday, December 24")["aria-label"]).toContain("2 activities");
+    change({ filter: { minDistance: 10 } });
+    show();
+    expect(day("Thursday, December 24")["aria-label"]).toContain("1 activity");
+    for (let i = 1; i <= 15; i++) add(time(12, i), 11);
+    click("Month");
+    click("Show more");
+    expect(listed()).toHaveLength(16);
+    change({ filter: { minDistance: 11 } });
+    show();
+    expect(listed()).toHaveLength(10);
+  });
+
+  it("of dates outside the period leaves nothing there", () => {
+    app.filter = { minDate: time(1, 1, 0), maxDate: time(1, 31, 23, 59) };
+    expect(text(open())).toContain("No activities found.");
+    expect(listed()).toEqual([]);
+    click("Year");
+    expect(figures().Activities).toBe("0");
+  });
+
+  it("is set in the list, for the sport shown", () => {
+    app.isList = true;
+    app.view = "Running";
+    open();
+    click("Filter");
+    const { props } = element((e) => e.type === FilterDialog);
+    expect(props).toMatchObject({ open: true, view: "Running", today: "2026-12-24" });
+    (props.onApply as (filter: ActivityFilter) => void)({ minDistance: 10 });
+    show();
+    expect(figures().Activities).toBe("1");
+    expect(text(show())).toContain("|with this filter|");
+    expect(asked("activity_summary").at(-1)).toEqual({
+      viewMode: "Running",
+      filter: { minDistance: 10 },
+    });
+  });
+});
+
+describe("the list", () => {
+  beforeEach(() => {
+    for (let i = 1; i <= 30; i++) add(time(12, 24, 0, i), i, i === 30 ? "Cycling" : "Running");
+    app.isList = true;
+  });
+  const body = () => text(show()).replace(/\u202f/g, " ");
+
+  it("comes page by page, and starts over with another filter or sport", () => {
+    open();
+    expect(body()).toContain("|1–25 of 30|");
+    expect(body()).toContain("|Page 1 of 2|");
+    click("Next page");
+    expect(body()).toContain("|26–30 of 30|");
+    change({ filter: { minDistance: 3 } });
+    expect(body()).toContain("|1–25 of 28|");
+    click("Next page");
+    click("Running");
+    expect(body()).toContain("|1–25 of 27|");
+    change({ filter: { minDistance: 20 } });
+    expect(body()).toContain("|1–10 of 10|");
+    expect(elements(named("Next page"))).toEqual([]);
+    // The sums read the search as the table does.
+    change({ filter: { searchText: ">25" } });
+    show();
+    expect(figures().Activities).toBe("5");
+  });
+
+  it("names an activity with its marks, and opens it by its title", () => {
+    answers.activity_goal_hits = [{ goalId: 1, name: "Far" }];
+    open();
+    expect(body()).toContain("|Thu, Dec 24 · 12:30 AM|No. 30|");
+    expect(body()).toContain("|30:30|30.00 km|");
+    expect(elements((e) => e.props.title === "Goal reached: Far").length).toBeGreaterThan(20);
+    const title = element((e) => e.type === "button" && e.props.title === "No. 30");
+    const stopPropagation = vi.fn();
+    (title.props.onClick as (event: object) => void)({ stopPropagation });
+    show();
+    expect(stopPropagation).toHaveBeenCalled();
+    expect(element((e) => e.type === ActivityDetailDialog).props.activityId).toBe(30);
+    expect(show()).toContain("leaflet-container]:invisible");
+  });
+
+  it("takes the cursor to the search field, and opens the activity from the details", () => {
+    app.isSearching = true;
+    answers.get_activity = { id: 30, viewMode: "Cycling", date: time(12, 24), title: "Tour" };
+    open();
+    expect(app.isSearching).toBe(false);
+    const button = element(
+      (e) => e.type === Button && [e.props.children].flat().includes("Open activity"),
+    );
+    (button.props.onClick as () => void)();
+    show();
+    expect(element((e) => e.type === ActivityDetailDialog).props.activityId).toBe(30);
+  });
+
+  it("shows and hides the details with the button beside the filter", () => {
+    open();
+    const toggle = () =>
+      element(
+        (e) =>
+          e.type === "button" &&
+          "aria-pressed" in e.props &&
+          e.props["aria-label"] === "Toggle details panel",
+      ).props;
+    expect(toggle()["aria-pressed"]).toBe(true);
+    (toggle().onClick as () => void)();
+    show();
+    expect(toggle()["aria-pressed"]).toBe(false);
+    expect(element((e) => e.type === "aside").props.inert).toBe(true);
   });
 });
 
@@ -360,7 +722,11 @@ describe("going through time", () => {
     click("Previous month");
     const end = time(12, 1, 0) - 1;
     expect(asked("goal_progress").at(-1)).toEqual({ includeArchived: false, at: end });
-    expect(asked("recent_photos").at(-1)).toEqual({ limit: 24, view: "All", until: end });
+    expect(asked("recent_photos").at(-1)).toEqual({
+      limit: 24,
+      view: "All",
+      filter: { maxDate: end },
+    });
     expect(asked("health_report").at(-1)!.to).toBe(end);
   });
 });
@@ -651,18 +1017,13 @@ describe("the cards", () => {
 });
 
 describe("the page", () => {
-  it("leads to the list and to the fitness; the year does nothing yet", () => {
-    open();
-    const before = show();
-    const year = element(named("Year")).props;
-    expect(year["aria-disabled"]).toBe(true);
-    expect(year.onClick).toBeUndefined();
-    expect(show()).toBe(before);
-    click("List");
-    expect(leads.onList).toHaveBeenCalledOnce();
-    expect(elements((e) => e.type === "button" && e.props.onClick === leads.onHealth)).toHaveLength(
-      2,
-    );
+  it("leads to the fitness", () => {
+    for (const view of ["Month", "Year"]) {
+      open();
+      click(view);
+      const found = elements((e) => e.type === "button" && e.props.onClick === leads.onHealth);
+      expect(found, view).toHaveLength(2);
+    }
   });
 
   it.each([2, 3] as const)("has %i columns in every view", (columns) => {
@@ -672,10 +1033,11 @@ describe("the page", () => {
         <Page />
       </ColumnsContext>,
     );
-    for (const view of ["Month", "Week", "Day"]) {
+    for (const view of ["Month", "Week", "Day", "Year"]) {
       const found = [...click(view).matchAll(/data-columns="(\d)"/g)].map(([, n]) => Number(n));
       expect(found, view).toEqual([columns]);
     }
+    click("Day");
     expect(show().includes("grid-cols-[repeat(2")).toBe(columns === 3);
   });
 });
