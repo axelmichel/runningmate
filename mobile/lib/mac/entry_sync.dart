@@ -3,7 +3,8 @@ import 'mac_link.dart';
 
 /// Exchanges the entries of a [kind] with the Mac in both directions. Returns whether every one of
 /// them was; what did not is caught up on the next time. An app on the Mac that is too old for them
-/// is no error.
+/// is no error, and neither is something the Mac cannot take yet as it lacks what that refers to, such
+/// as the run of a session: that waits, and the entries do not count as told.
 Future<bool> exchangeEntries(
   EntryKind kind,
   EntryStore store,
@@ -20,6 +21,7 @@ Future<bool> exchangeEntries(
   }
   final toTell = await store.match(kind, onMac);
   var worked = true;
+  var waits = false;
 
   /// An error with one does not keep the others from being exchanged.
   Future<void> tell(Future<void> request) async {
@@ -27,7 +29,11 @@ Future<bool> exchangeEntries(
       await request;
     } on MacRefusal catch (refusal) {
       if (refusal.notPaired) rethrow;
-      worked = false;
+      if (refusal.isUnknown) {
+        waits = true;
+      } else {
+        worked = false;
+      }
     }
   }
 
@@ -37,6 +43,6 @@ Future<bool> exchangeEntries(
   for (final entry in toTell.changed) {
     await tell(link.sendEntry(kind, entry));
   }
-  if (worked) await store.setTold(kind, untold);
+  if (worked && !waits) await store.setTold(kind, toTell.isMarked ? 1 : untold);
   return worked;
 }

@@ -11,14 +11,53 @@ import '../health/health_store.dart';
 enum EntryKind {
   shoes(_isSameGear),
   bikes(_isSameGear),
-  goals(_isSameGoal);
+  goals(_isSameGoal),
+  plans(_isSamePlan),
+  sessions(_isSameSession);
 
   const EntryKind(this.isSame);
 
   /// Whether two entries made apart from each other are the same one, by their values.
   final bool Function(Map<String, dynamic> one, Map<String, dynamic> other)
   isSame;
+
+  /// What refers to entries of this kind, and in which field of its value it has their ID.
+  (EntryKind, String)? get _referredBy => switch (this) {
+    goals => (plans, 'goal'),
+    plans => (sessions, 'plan'),
+    _ => null,
+  };
 }
+
+bool _areSame(
+  Map<String, dynamic> one,
+  Map<String, dynamic> other,
+  List<String> fields,
+) => fields.every(
+  (field) => switch ((one[field], other[field])) {
+    (final List<dynamic> one, final List<dynamic> other) => listEquals(
+      one,
+      other,
+    ),
+    (final one, final other) => one == other,
+  },
+);
+
+bool _isSamePlan(Map<String, dynamic> one, Map<String, dynamic> other) =>
+    _areSame(one, other, const [
+      'name',
+      'target',
+      'distance',
+      'targetTime',
+      'start',
+      'weeks',
+      'days',
+      'longDay',
+    ]);
+
+/// The plans are matched before, so they have the same ID by now.
+bool _isSameSession(Map<String, dynamic> one, Map<String, dynamic> other) =>
+    _areSame(one, other, const ['plan', 'date', 'kind']);
 
 bool _isSameGoal(Map<String, dynamic> one, Map<String, dynamic> other) {
   Map<String, Object?> spec(Map<String, dynamic> goal) => {
@@ -59,9 +98,10 @@ class EntryStore {
   static const _isEntry = 'kind = ? AND id = ?';
 
   /// In the state: there if the Mac of the last exchange knew this kind.
-  static String _matched(EntryKind kind) => 'mac_entries_${kind.name}';
+  static String matched(EntryKind kind) => 'mac_entries_${kind.name}';
 
-  /// In the state: how often something was changed here since all of it was last on the Mac, too.
+  /// In the state: how often something was changed here since all of it was last on the Mac, too. At
+  /// least 1 as long as an exchange found something the Mac did not take yet.
   static String _untold(EntryKind kind) => 'mac_untold_${kind.name}';
 
   /// Changes something as the user says, in one go with the note that the Mac has to be told.
@@ -153,12 +193,30 @@ class EntryStore {
     );
   }
 
+  /// Deletes an entry; a plan takes its sessions along.
   Future<void> delete(EntryKind kind, String id) =>
       _edit(kind, (transaction) async {
         final batch = transaction.batch();
         _delete(batch, kind, id);
+        await _deleteSessions(transaction, batch, kind, {id});
         await batch.commit(noResult: true);
       });
+
+  /// Deletes the sessions of the [plans], if they are some. The Mac does the same, also with those
+  /// it has alone.
+  static Future<void> _deleteSessions(
+    DatabaseExecutor database,
+    Batch batch,
+    EntryKind kind,
+    Set<String> plans,
+  ) async {
+    if (kind != EntryKind.plans || plans.isEmpty) return;
+    for (final session in await _read(database, EntryKind.sessions)) {
+      if (plans.contains(session.value['plan'])) {
+        _delete(batch, EntryKind.sessions, session.id);
+      }
+    }
+  }
 
   static void _delete(Batch batch, EntryKind kind, String id) => batch
     ..delete('entries', where: _isEntry, whereArgs: [kind.name, id])
@@ -182,18 +240,19 @@ class EntryStore {
   /// Whether the entries were matched with the Mac in the last exchange. Not so if its app was too
   /// old for that.
   Future<bool> isMatched(EntryKind kind) async =>
-      (await HealthStore.stateOf(await _database)).containsKey(_matched(kind));
+      (await HealthStore.stateOf(await _database)).containsKey(matched(kind));
 
   /// The app on the Mac is too old to know them.
   Future<void> setUnmatched(EntryKind kind) async => (await _database).delete(
     'state',
     where: 'name = ?',
-    whereArgs: [_matched(kind)],
+    whereArgs: [matched(kind)],
   );
 
   /// Takes over what counts of the Mac and returns what it has to be told: the last change wins,
-  /// that of the Mac if both are equally late, and deleting beats changing.
-  Future<({List<Entry> changed, List<String> deleted})> match(
+  /// that of the Mac if both are equally late, and deleting beats changing. If nothing was
+  /// changed here, what it has to be told is marked as one change: another Mac can lack it.
+  Future<({List<Entry> changed, List<String> deleted, bool isMarked})> match(
     EntryKind kind,
     MacEntries mac,
   ) async => (await _database).transaction((transaction) async {
@@ -208,7 +267,9 @@ class EntryStore {
       own.remove(id);
       _delete(batch, kind, id);
     }
+    await _deleteSessions(transaction, batch, kind, mac.deleted.toSet());
 
+    final renamed = <String, String>{};
     for (final theirs in mac.entries) {
       if (own.containsKey(theirs.id) || deleted.contains(theirs.id)) continue;
       // Set on both by hand, or the Mac has it from a backup without its ID.
@@ -221,6 +282,7 @@ class EntryStore {
           .firstOrNull;
       if (same == null) continue;
       own.remove(same.id);
+      renamed[same.id] = theirs.id;
       own[theirs.id] = (
         id: theirs.id,
         changed: same.changed,
@@ -240,6 +302,22 @@ class EntryStore {
         whereArgs: [same.id],
       );
     }
+    if (kind._referredBy case (final other, final field)
+        when renamed.isNotEmpty) {
+      for (final entry in await _read(transaction, other)) {
+        final id = renamed[entry.value[field]];
+        if (id == null) continue;
+        // No change by the user, so its time stays.
+        batch.update(
+          'entries',
+          {
+            'value': jsonEncode({...entry.value, field: id}),
+          },
+          where: _isEntry,
+          whereArgs: [other.name, entry.id],
+        );
+      }
+    }
 
     for (final theirs in mac.entries) {
       if (deleted.contains(theirs.id)) continue;
@@ -257,11 +335,14 @@ class EntryStore {
       }
     }
     await batch.commit(noResult: true);
-    await HealthStore.setState(transaction, _matched(kind), 1);
-    return (
-      // What is left is later than on the Mac, or not there.
-      changed: own.values.toList(),
-      deleted: deleted.difference(mac.deleted.toSet()).toList(),
-    );
+    await HealthStore.setState(transaction, matched(kind), 1);
+    // What is left is later than on the Mac, or not there.
+    final changed = own.values.toList();
+    final toDelete = deleted.difference(mac.deleted.toSet()).toList();
+    final isMarked =
+        (changed.isNotEmpty || toDelete.isNotEmpty) &&
+        !(await HealthStore.stateOf(transaction)).containsKey(_untold(kind));
+    if (isMarked) await HealthStore.setState(transaction, _untold(kind), 1);
+    return (changed: changed, deleted: toDelete, isMarked: isMarked);
   });
 }

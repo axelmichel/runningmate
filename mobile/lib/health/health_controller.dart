@@ -18,7 +18,7 @@ class ShownPeriod {
   /// Today, as of the last read or the last change of what is shown.
   DateTime _today;
 
-  /// An earlier day that was turned to; null for today, which moves on with the clock.
+  /// Another day that was turned to; null for today, which moves on with the clock.
   DateTime? _chosen;
 
   PeriodKind get kind => _kind;
@@ -37,18 +37,27 @@ class ShownPeriod {
     return Period.of(_kind, next).lastDay;
   }
 
-  /// There is nothing after [today]: a later day stands for today.
-  void _show(DateTime today, {PeriodKind? kind, DateTime? day}) {
+  /// There is nothing after [today]: a later [day] stands for today, unless something [isPlanned] on
+  /// it.
+  void _show(
+    DateTime today, {
+    PeriodKind? kind,
+    DateTime? day,
+    bool isPlanned = false,
+  }) {
     _today = today;
     final wanted = dayOf(day ?? date);
     _kind = kind ?? _kind;
-    _chosen = wanted.isBefore(today) ? wanted : null;
+    _chosen = wanted.isBefore(today) || wanted.isAfter(today) && isPlanned
+        ? wanted
+        : null;
   }
 
   /// Follows the clock to a new day, week or month, also if an earlier day of the week or month
   /// that ended had been turned to.
   void _moveOn(DateTime today) {
     if (period.contains(_today) && !period.contains(today)) _chosen = null;
+    if (_chosen == today) _chosen = null;
     _today = today;
   }
 }
@@ -164,8 +173,15 @@ class HealthController extends ChangeNotifier {
 
   bool get isCurrent => period.contains(now());
 
+  /// Whether [period] is neither the current one nor before it.
+  bool get _isAhead => period.start.isAfter(now());
+
+  /// Whether there is a week or month to turn to after the one shown: those ahead are only reached
+  /// by a day with something planned.
+  bool get hasNext => !isCurrent && !_isAhead;
+
   /// The activities of [period]; null as long as not all of it was read, or if it began after the
-  /// last read and none is known.
+  /// last read and none is known. There are none yet in one that is still ahead.
   PeriodActivities? activitiesIn(Period period) {
     final from = _soFar.activitiesFrom;
     final readAt = _soFar.readAt;
@@ -173,7 +189,9 @@ class HealthController extends ChangeNotifier {
       return null;
     }
     final found = PeriodActivities(period, _activities);
-    return found.activities.isEmpty && period.start.isAfter(readAt)
+    return found.activities.isEmpty &&
+            period.start.isAfter(readAt) &&
+            !period.start.isAfter(now())
         ? null
         : found;
   }
@@ -263,9 +281,10 @@ class HealthController extends ChangeNotifier {
   }
 
   /// Shows another [view], another [day] or both. There is nothing after today: a later day stands
-  /// for today. Apple Health is not read for it, unless it only began after the last read.
-  void show({PeriodKind? view, DateTime? day}) {
-    _shown._show(dayOf(now()), kind: view, day: day);
+  /// for today, unless a training [isPlanned] on it. Apple Health is not read for it, unless it only
+  /// began after the last read.
+  void show({PeriodKind? view, DateTime? day, bool isPlanned = false}) {
+    _shown._show(dayOf(now()), kind: view, day: day, isPlanned: isPlanned);
     notifyListeners();
     if (activities == null) _readMissing();
   }
@@ -453,13 +472,24 @@ class HealthController extends ChangeNotifier {
     required DateTime upTo,
     required bool Function() goOn,
     void Function(SummariesRead read)? onRead,
-  }) => _summaries.read(
+  }) => summariesOf(
     [
       for (final activity in _activities)
         if (!activity.start.isAfter(upTo) &&
             (from == null || !activity.start.isBefore(from)))
           activity,
     ],
+    goOn: goOn,
+    onRead: onRead,
+  );
+
+  /// The same for these [activities] alone.
+  Future<List<PastActivity>> summariesOf(
+    List<Workout> activities, {
+    required bool Function() goOn,
+    void Function(SummariesRead read)? onRead,
+  }) => _summaries.read(
+    activities,
     now: now(),
     reads: _reads,
     goOn: goOn,

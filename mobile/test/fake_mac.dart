@@ -34,6 +34,9 @@ class OnMac {
   String sport;
   int? distanceMeters;
   Duration duration;
+
+  /// Without one it waits there and is none of its activities yet.
+  bool get hasRoute => readTcx(tcx).route.isNotEmpty;
 }
 
 /// A pass over a [SegmentOnMac]; [activity] is the [Origin.key] on the Mac, null without a file.
@@ -309,10 +312,19 @@ class FakeMac implements MacFinder, MacKeychain {
   }
 
   /// Someone deletes an entry on the Mac. Of shoes and bikes the activities have none then; that is
-  /// no choice, as in the desktop app (`db/gear.rs`).
+  /// no choice, as in the desktop app (`db/gear.rs`). A plan takes its sessions along
+  /// (`db/training.rs`).
   void deleteEntry(EntryKind kind, String id) {
     entriesOf(kind).remove(id);
     deletedOf(kind).add(id);
+    if (kind == EntryKind.plans) {
+      final sessions = entriesOf(EntryKind.sessions);
+      for (final session in [...sessions.keys]) {
+        if (sessions[session]!.value['plan'] == id) {
+          deleteEntry(EntryKind.sessions, session);
+        }
+      }
+    }
     for (final MapEntry(:key, value: (:gear, :changed)) in [
       ...chosen.entries,
     ]) {
@@ -746,6 +758,23 @@ class _Link implements MacLink {
     if (_mac.deletedOf(kind).contains(entry.id) || current >= entry.changed) {
       return;
     }
+    // As `db/training_sync.rs` does: what it refers to has to be there first.
+    if (kind == EntryKind.sessions) {
+      final linked = entry.value['activity'] as Map<String, dynamic>?;
+      if (!_mac.entriesOf(EntryKind.plans).containsKey(entry.value['plan']) ||
+          linked != null &&
+              !(_mac
+                      .find(
+                        Origin(
+                          linked['source'] as String,
+                          linked['id'] as String,
+                        ).key,
+                      )
+                      ?.hasRoute ??
+                  false)) {
+        throw const MacRefusal(404);
+      }
+    }
     _mac.setEntry(kind, entry.value, id: entry.id, changed: entry.changed);
   }
 
@@ -777,9 +806,7 @@ class _Link implements MacLink {
     // Not one that only has a copy of it.
     final key = origin.key;
     final activity = _mac.find(key);
-    // Nor one that waits for its route.
-    if (activity?.origins.first.key != key ||
-        readTcx(activity!.tcx).route.isEmpty) {
+    if (activity?.origins.first.key != key || !activity!.hasRoute) {
       throw const MacRefusal(404);
     }
     // As `db/gear.rs` does.

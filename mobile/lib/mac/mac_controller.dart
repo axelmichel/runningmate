@@ -15,6 +15,7 @@ import '../profile/matching.dart';
 import '../profile/profile_controller.dart';
 import '../segments/segment_store.dart';
 import '../segments/segments_controller.dart';
+import '../training/training_controller.dart';
 import 'daily_store.dart';
 import 'daily_sync.dart';
 import 'details_match.dart' as details_match;
@@ -36,6 +37,8 @@ class SyncDone extends SyncOutcome {
     this.details = DetailsMatch.off,
     this.hasGoals = true,
     this.hasGear = true,
+    this.hasTraining = true,
+    this.isTrainingTold = true,
     this.hasSegments = true,
     this.hasDailyValues = true,
   });
@@ -50,11 +53,28 @@ class SyncDone extends SyncOutcome {
   /// The same for the shoes and bikes, and for what was done with them.
   final bool hasGear;
 
+  /// The same for the training plans and their sessions.
+  final bool hasTraining;
+
+  /// Whether the Mac took all of them. Without an error some can still wait, such as a session for
+  /// its run.
+  final bool isTrainingTold;
+
   /// Whether the segments are those the Mac has now.
   final bool hasSegments;
 
   /// Whether the Mac has the daily values it is to have.
   final bool hasDailyValues;
+
+  /// Whether nothing is left to exchange, apart from the [details].
+  bool get isComplete =>
+      exchanged.failed == 0 &&
+      hasGoals &&
+      hasGear &&
+      hasTraining &&
+      isTrainingTold &&
+      hasSegments &&
+      hasDailyValues;
 }
 
 /// How the last match of the details went.
@@ -88,7 +108,7 @@ class SyncFailed extends SyncOutcome {
   const SyncFailed();
 }
 
-/// Knows the paired Mac, exchanges activities, gear and goals with it, takes over its segments,
+/// Knows the paired Mac, exchanges activities, gear, goals and training with it, takes over its segments,
 /// matches the details, and sends the daily values if the user wants that.
 class MacController extends ChangeNotifier {
   MacController({
@@ -107,6 +127,7 @@ class MacController extends ChangeNotifier {
        _daily = DailyStore(healthStore) {
     goals.addListener(notifyListeners);
     gear.addListener(notifyListeners);
+    training.addListener(notifyListeners);
     segments.addListener(notifyListeners);
   }
 
@@ -152,6 +173,15 @@ class MacController extends ChangeNotifier {
     onEdited: () => unawaited(sync()),
   );
 
+  /// The training plans, as [goals].
+  late final training = TrainingController(
+    health,
+    profile,
+    _healthStore,
+    isPaired: () => isPaired,
+    onEdited: () => unawaited(sync()),
+  );
+
   /// The segments of the Mac, also after it was disconnected.
   late final segments = SegmentsController(health, _healthStore);
 
@@ -178,6 +208,16 @@ class MacController extends ChangeNotifier {
       _syncedAt != null &&
       switch (_outcome) {
         SyncDone(:final hasGoals) => hasGoals,
+        _ => true,
+      };
+
+  /// Whether it has the training plans as they are here.
+  bool get hasSyncedTraining =>
+      training.isShared &&
+      training.isTold &&
+      _syncedAt != null &&
+      switch (_outcome) {
+        SyncDone(:final hasTraining) => hasTraining,
         _ => true,
       };
 
@@ -218,6 +258,7 @@ class MacController extends ChangeNotifier {
     try {
       await goals.load();
       await gear.load();
+      await training.load();
       await segments.load();
       await _loadDaily();
     } on Exception {
@@ -288,11 +329,15 @@ class MacController extends ChangeNotifier {
       final hasGear = await _exchangeGear(link);
       // Then these, as what was just exchanged counts.
       final hasGoals = await _exchangeGoals(link);
+      // Then the plans, which refer to goals, and their sessions, which refer to activities.
+      final hasTraining = await _exchangeTraining(link);
       return SyncDone(
         exchanged,
         details: details,
         hasGear: hasGear,
         hasGoals: hasGoals,
+        hasTraining: hasTraining,
+        isTrainingTold: training.isTold,
         // The Mac has searched the activities it just got.
         hasSegments: await _getSegments(link),
         hasDailyValues: await _sendDailyValues(link),
@@ -337,6 +382,26 @@ class MacController extends ChangeNotifier {
       }
     }
     await goals.load();
+    return worked;
+  }
+
+  /// Exchanges the plans, then their sessions. Returns as [_exchangeGoals].
+  Future<bool> _exchangeTraining(MacLink link) async {
+    var worked = false;
+    try {
+      final plans = await exchangeEntries(EntryKind.plans, _entries, link);
+      final sessions = await exchangeEntries(
+        EntryKind.sessions,
+        _entries,
+        link,
+      );
+      worked = plans && sessions;
+    } on MacUnreachable {
+      // What was exchanged until then is shown.
+    } on MacRefusal catch (refusal) {
+      if (refusal.notPaired) rethrow;
+    }
+    await training.load();
     return worked;
   }
 
@@ -528,6 +593,7 @@ class MacController extends ChangeNotifier {
     _syncedAt = null;
     _outcome = null;
     await goals.load();
+    await training.load();
     unawaited(readAndSync());
   }
 
@@ -563,6 +629,7 @@ class MacController extends ChangeNotifier {
   void dispose() {
     goals.dispose();
     gear.dispose();
+    training.dispose();
     segments.dispose();
     super.dispose();
   }

@@ -97,6 +97,8 @@ void main() {
       'GET gear',
       'GET entries/goals',
       'GET goals',
+      'GET entries/plans',
+      'GET entries/sessions',
       'GET segments',
     ]);
     expect(await ids(), before);
@@ -407,6 +409,8 @@ void main() {
         'GET gear',
         'GET entries/goals',
         'GET goals',
+        'GET entries/plans',
+        'GET entries/sessions',
         'GET segments',
       ]);
       expect(await ids(), isEmpty);
@@ -463,6 +467,8 @@ void main() {
         'GET gear',
         'GET entries/goals',
         'GET goals',
+        'GET entries/plans',
+        'GET entries/sessions',
         'GET segments',
       ]);
     });

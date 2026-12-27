@@ -8,6 +8,7 @@ import '../health/health_store.dart';
 import '../health/model.dart';
 import '../health/same_recording.dart';
 import 'daily_store.dart';
+import 'entry_store.dart';
 import 'mac_link.dart';
 import 'tcx.dart';
 
@@ -114,6 +115,15 @@ class MacStore {
           hasSegments,
           DailyStore.isOn,
           DailyStore.isToDelete,
+        ],
+      )
+      // Another Mac has none of the entries until it was asked for them.
+      ..delete(
+        'state',
+        where:
+            'name IN (${List.filled(EntryKind.values.length, '?').join(', ')})',
+        whereArgs: [
+          for (final kind in EntryKind.values) EntryStore.matched(kind),
         ],
       )
       ..delete(DailyStore.table)
