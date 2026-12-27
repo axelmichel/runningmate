@@ -97,6 +97,10 @@ pub struct SessionCheck {
     pub work_pace: Option<f64>,
     /// The average heart rate was above zone 2.
     pub above_zone_two: bool,
+    /// An easy, recovery or long run was faster than its range.
+    pub too_fast: bool,
+    /// An easy or recovery run went on too long.
+    pub too_long: bool,
 }
 
 /// Runs between `from` and `to` (Unix timestamps), oldest first, with their local day in `tz`.
@@ -244,6 +248,8 @@ pub fn check(
             ratio: None,
             work_pace: None,
             above_zone_two: false,
+            too_fast: false,
+            too_long: false,
         };
     };
     let ratio = (session.distance > 0.0).then_some(run.distance / session.distance);
@@ -251,6 +257,16 @@ pub fn check(
         .zip(run.heart_rate)
         .is_some_and(|(bound, hr)| hr > bound as f64);
     let short = ratio.is_some_and(|r| r < PARTIAL);
+    let easy = matches!(
+        session.kind,
+        SessionKind::Easy | SessionKind::Recovery | SessionKind::Long
+    );
+    let too_fast = easy
+        && session
+            .pace
+            .zip(run.pace)
+            .is_some_and(|(range, pace)| pace < range.fast - EASY_MARGIN);
+    let too_long = easy && session.kind != SessionKind::Long && ratio.is_some_and(|r| r > TOO_LONG);
     let verdict = match session.kind {
         SessionKind::Race => {
             if ratio.is_none_or(|r| r >= RACE_DONE) {
@@ -261,11 +277,6 @@ pub fn check(
         }
         _ if short => Verdict::Partial,
         SessionKind::Easy | SessionKind::Recovery | SessionKind::Long => {
-            let too_fast = session
-                .pace
-                .zip(run.pace)
-                .is_some_and(|(range, pace)| pace < range.fast - EASY_MARGIN);
-            let too_long = session.kind != SessionKind::Long && ratio.is_some_and(|r| r > TOO_LONG);
             if too_fast || too_long || above_zone_two {
                 Verdict::TooHard
             } else {
@@ -289,6 +300,8 @@ pub fn check(
         ratio,
         work_pace,
         above_zone_two,
+        too_fast,
+        too_long,
     }
 }
 
@@ -415,6 +428,26 @@ mod tests {
         assert_eq!(verdict(&easy, None, None, None), Verdict::Missed);
         let ahead = session("2026-11-20", SessionKind::Easy, 8.0);
         assert_eq!(verdict(&ahead, None, None, None), Verdict::Planned);
+
+        // Each reason is told apart.
+        let reasons = |s: &Planned, distance, pace| {
+            let c = check(
+                s,
+                Some(&run(1, "2026-11-16", distance, pace)),
+                today,
+                None,
+                None,
+            );
+            (c.too_fast, c.too_long)
+        };
+        assert_eq!(reasons(&easy, 8.0, 315.0), (false, false));
+        assert_eq!(reasons(&easy, 8.0, 280.0), (true, false));
+        assert_eq!(reasons(&easy, 12.0, 320.0), (false, true));
+        // A long run may go on, and a race is run fast.
+        let long = session("2026-11-16", SessionKind::Long, 8.0);
+        assert_eq!(reasons(&long, 12.0, 280.0), (true, false));
+        let fast = session("2026-11-16", SessionKind::Race, 8.0);
+        assert_eq!(reasons(&fast, 12.0, 280.0), (false, false));
 
         let mut intervals = session("2026-11-17", SessionKind::Intervals, 10.0);
         intervals.pace = Some(PaceRange {

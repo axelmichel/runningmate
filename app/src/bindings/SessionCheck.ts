@@ -16,4 +16,12 @@ workPace: number | null,
 /**
  * The average heart rate was above zone 2.
  */
-aboveZoneTwo: boolean, };
+aboveZoneTwo: boolean, 
+/**
+ * An easy, recovery or long run was faster than its range.
+ */
+tooFast: boolean, 
+/**
+ * An easy or recovery run went on too long.
+ */
+tooLong: boolean, };
