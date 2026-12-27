@@ -3,10 +3,11 @@ import { Route, Search } from "lucide-react";
 import { useState } from "react";
 
 import type { RouteSegment } from "@/bindings/RouteSegment";
-import { Button } from "@/components/ui/button";
+import { CardGrid, PageBody } from "@/components/page";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SportChoices } from "@/features/activities/sport-choices";
 import { SPORT_COLORS, VIEW_MODES, type ViewMode } from "@/features/activities/view-mode";
 import { RouteMap } from "@/features/dashboard/route-map";
 import { ActivityDetailDialog } from "@/features/detail/activity-detail-dialog";
@@ -58,7 +59,7 @@ function SegmentCard({ segment, onOpen }: { segment: RouteSegment; onOpen: () =>
   );
 }
 
-function CardGrid({
+function SegmentGrid({
   segments,
   onOpen,
 }: {
@@ -66,11 +67,11 @@ function CardGrid({
   onOpen: (id: number) => void;
 }) {
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-4">
+    <CardGrid>
       {segments.map((segment) => (
         <SegmentCard key={segment.id} segment={segment} onOpen={() => onOpen(segment.id)} />
       ))}
-    </div>
+    </CardGrid>
   );
 }
 
@@ -94,14 +95,11 @@ export function SegmentsPage({ dataDir }: { dataDir?: string }) {
       : [];
 
   return (
-    <div
-      className={cn(
-        "h-full overflow-y-auto",
+    <>
+      <PageBody
         // WebKit paints Leaflet's tiles above an open dialog, whatever the z-index.
-        segmentId !== null && "[&_.leaflet-container]:invisible",
-      )}
-    >
-      <div className="grid gap-6 p-4">
+        className={cn(segmentId !== null && "[&_.leaflet-container]:invisible")}
+      >
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-64">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -113,17 +111,7 @@ export function SegmentsPage({ dataDir }: { dataDir?: string }) {
               onChange={(event) => setSearch(event.target.value)}
             />
           </div>
-          {VIEW_MODES.map(({ mode, label, icon: Icon }) => (
-            <Button
-              key={mode}
-              size="sm"
-              variant={view === mode ? "default" : "outline"}
-              onClick={() => setView(mode)}
-            >
-              <Icon />
-              {t(label)}
-            </Button>
-          ))}
+          <SportChoices value={view} onChange={setView} />
         </div>
         {isPending ? (
           <Skeleton className="h-64 w-full" />
@@ -145,13 +133,13 @@ export function SegmentsPage({ dataDir }: { dataDir?: string }) {
                 {t(label)}
                 <span className="font-normal text-muted-foreground">{segments.length}</span>
               </h2>
-              <CardGrid segments={segments} onOpen={setSegmentId} />
+              <SegmentGrid segments={segments} onOpen={setSegmentId} />
             </section>
           ))
         ) : (
-          <CardGrid segments={segments} onOpen={setSegmentId} />
+          <SegmentGrid segments={segments} onOpen={setSegmentId} />
         )}
-      </div>
+      </PageBody>
       <SegmentDetailDialog
         segmentId={segmentId}
         onClose={() => setSegmentId(null)}
@@ -163,6 +151,6 @@ export function SegmentsPage({ dataDir }: { dataDir?: string }) {
         onClose={() => setActivityId(null)}
         dataDir={dataDir}
       />
-    </div>
+    </>
   );
 }

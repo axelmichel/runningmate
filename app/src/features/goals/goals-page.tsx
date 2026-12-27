@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import type { Goal } from "@/bindings/Goal";
 import type { GoalProgress } from "@/bindings/GoalProgress";
 import type { GoalStatus } from "@/bindings/GoalStatus";
+import { CardGrid, PageBody } from "@/components/page";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,6 +24,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SportChoices } from "@/features/activities/sport-choices";
 import { SPORT_COLORS, VIEW_MODES, type ViewMode } from "@/features/activities/view-mode";
 import { ActivityDetailDialog } from "@/features/detail/activity-detail-dialog";
 import { t, tk, withLabel } from "@/i18n";
@@ -251,20 +253,10 @@ export function GoalsPage({ dataDir }: { dataDir?: string }) {
   });
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="grid gap-6 p-4">
+    <>
+      <PageBody>
         <div className="flex flex-wrap items-center gap-2">
-          {VIEW_MODES.map(({ mode, label, icon: Icon }) => (
-            <Button
-              key={mode}
-              size="sm"
-              variant={view === mode ? "default" : "outline"}
-              onClick={() => setView(mode)}
-            >
-              <Icon />
-              {t(label)}
-            </Button>
-          ))}
+          <SportChoices value={view} onChange={setView} />
           <div className="ml-2 flex items-center gap-2">
             <Checkbox
               id="goals-archived"
@@ -295,7 +287,7 @@ export function GoalsPage({ dataDir }: { dataDir?: string }) {
             {t("No goals yet. Set one for a distance, a time, a climb, activities or steps.")}
           </div>
         ) : (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(24rem,100%),1fr))] gap-4">
+          <CardGrid>
             {shown.map((progress) => (
               <GoalCard
                 key={progress.goal.id}
@@ -309,9 +301,9 @@ export function GoalsPage({ dataDir }: { dataDir?: string }) {
                 onOpenActivity={setActivityId}
               />
             ))}
-          </div>
+          </CardGrid>
         )}
-      </div>
+      </PageBody>
       <GoalFormDialog open={formOpen} goal={editing} onClose={() => setFormOpen(false)} />
       <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
         <AlertDialogContent>
@@ -339,6 +331,6 @@ export function GoalsPage({ dataDir }: { dataDir?: string }) {
         onClose={() => setActivityId(null)}
         dataDir={dataDir}
       />
-    </div>
+    </>
   );
 }

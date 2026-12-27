@@ -4,9 +4,10 @@ import { Images, LayoutGrid, Link2, ListTree, Play } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import type { GalleryItem } from "@/bindings/GalleryItem";
+import { Switch } from "@/components/choice";
 import { MediaLightbox, type LightboxItem } from "@/components/media-lightbox";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SportChoices } from "@/features/activities/sport-choices";
 import { VIEW_MODES, type ViewMode } from "@/features/activities/view-mode";
 import { ActivityDetailDialog } from "@/features/detail/activity-detail-dialog";
 import { t, tk } from "@/i18n";
@@ -102,39 +103,23 @@ export function GalleryPage({ dataDir }: { dataDir?: string }) {
   };
 
   return (
-    <div className="flex h-full flex-col gap-4 overflow-y-auto p-4">
+    <div className="flex h-full flex-col gap-[18px] overflow-y-auto px-7 pt-px pb-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap gap-2">
-          {VIEW_MODES.map(({ mode, label, icon: Icon }) => (
-            <Button
-              key={mode}
-              size="sm"
-              variant={view === mode ? "default" : "outline"}
-              onClick={() => setView(mode)}
-            >
-              <Icon />
-              {t(label)}
-            </Button>
-          ))}
-        </div>
+        <SportChoices value={view} onChange={setView} />
         <div className="flex items-center gap-3">
           <span className="text-sm text-muted-foreground">
             {t("{{count}} photos and videos", { count: items.length })}
           </span>
-          <div className="flex rounded-md border p-0.5">
-            {LAYOUTS.map(({ layout: value, label, icon: Icon }) => (
-              <Button
-                key={value}
-                size="sm"
-                variant={layout === value ? "secondary" : "ghost"}
-                aria-pressed={layout === value}
-                onClick={() => chooseLayout(value)}
-              >
-                <Icon />
-                {t(label)}
-              </Button>
-            ))}
-          </div>
+          <Switch
+            label={t("Layout")}
+            options={LAYOUTS.map(({ layout: value, label, icon: Icon }) => ({
+              value,
+              label: t(label),
+              icon: <Icon className="size-4" />,
+            }))}
+            value={layout}
+            onChange={chooseLayout}
+          />
         </div>
       </div>
 

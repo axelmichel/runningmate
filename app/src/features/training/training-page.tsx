@@ -17,6 +17,8 @@ import type { PlanDetail } from "@/bindings/PlanDetail";
 import type { PlanStatus } from "@/bindings/PlanStatus";
 import type { PlanSummary } from "@/bindings/PlanSummary";
 import type { SessionStatus } from "@/bindings/SessionStatus";
+import { DIALOG_BUTTON, DialogFrame } from "@/components/dialog-frame";
+import { PageBody } from "@/components/page";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -31,19 +33,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { localDay, parseLocalDay } from "@/features/dashboard/dashboard";
 import { ActivityDetailDialog } from "@/features/detail/activity-detail-dialog";
+import { useColumns } from "@/hooks/use-frame";
 import { t, tk, withLabel } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatDate, formatNumber } from "@/lib/format";
@@ -295,30 +291,29 @@ function RenameDialog({
     onError,
   });
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>{t("Rename plan")}</DialogTitle>
-        </DialogHeader>
-        <form
-          className="grid gap-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            rename.mutate();
-          }}
-        >
-          <Input aria-label={t("Name")} value={name} onChange={(e) => setName(e.target.value)} />
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
-              {t("Cancel")}
-            </Button>
-            <Button type="submit" disabled={!name.trim() || rename.isPending}>
-              {t("Save")}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <DialogFrame
+      open={open}
+      onClose={onClose}
+      title={t("Rename plan")}
+      className="sm:max-w-sm"
+      onSubmit={() => rename.mutate()}
+      actions={
+        <>
+          <Button type="button" variant="outline" className={DIALOG_BUTTON} onClick={onClose}>
+            {t("Cancel")}
+          </Button>
+          <Button
+            type="submit"
+            className={DIALOG_BUTTON}
+            disabled={!name.trim() || rename.isPending}
+          >
+            {t("Save")}
+          </Button>
+        </>
+      }
+    >
+      <Input aria-label={t("Name")} value={name} onChange={(e) => setName(e.target.value)} />
+    </DialogFrame>
   );
 }
 
@@ -376,112 +371,147 @@ function PlanView({
       ] as const)
     : [];
 
-  return (
-    <div className="grid gap-4">
-      <Card className="grid grid-cols-[minmax(0,1fr)] gap-4 p-4">
-        <div className="flex items-start gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-primary">
-            <CalendarCheck className="size-5" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="min-w-0 truncate font-semibold">{plan.name}</span>
-              <Badge variant={summary.status === "active" ? "default" : "secondary"}>
-                {t(STATUS_LABELS[summary.status])}
+  const three = useColumns() === 3;
+
+  const head = (
+    <Card className="grid grid-cols-[minmax(0,1fr)] gap-4 p-4">
+      <div className="flex items-start gap-3">
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-primary">
+          <CalendarCheck className="size-5" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="min-w-0 truncate font-semibold">{plan.name}</span>
+            <Badge variant={summary.status === "active" ? "default" : "secondary"}>
+              {t(STATUS_LABELS[summary.status])}
+            </Badge>
+            {plan.archived && <Badge variant="outline">{t("Archived")}</Badge>}
+            {goal && (
+              <Badge variant="outline" title={t("Matching goal")}>
+                <Target />
+                {goal.name}
               </Badge>
-              {plan.archived && <Badge variant="outline">{t("Archived")}</Badge>}
-              {goal && (
-                <Badge variant="outline" title={t("Matching goal")}>
-                  <Target />
-                  {goal.name}
-                </Badge>
-              )}
-            </div>
-            <div className="line-clamp-2 text-xs text-muted-foreground">
-              {targetLabel(plan)} · {formatDate(unixDay(plan.start))} –{" "}
-              {formatDate(unixDay(plan.end))} · {t("{{weeks}} weeks", { weeks: plan.weeks })}
-            </div>
+            )}
           </div>
-          <div className="flex shrink-0 items-center gap-1">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={adapt.isPending || summary.status === "finished"}
-              title={t(
-                "Rebuild the sessions from today on from your recent runs; changed sessions stay",
-              )}
-              onClick={() => adapt.mutate()}
-            >
-              <RefreshCw className={cn(adapt.isPending && "animate-spin")} />
-              {t("Adapt plan")}
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              title={t("Rename")}
-              aria-label={t("Rename")}
-              onClick={() => setRenaming(true)}
-            >
-              <Pencil />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              title={plan.archived ? t("Restore") : t("Archive")}
-              aria-label={plan.archived ? t("Restore") : t("Archive")}
-              disabled={archive.isPending}
-              onClick={() => archive.mutate()}
-            >
-              {plan.archived ? <ArchiveRestore /> : <Archive />}
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              title={t("Delete")}
-              aria-label={t("Delete")}
-              onClick={() => setDeleting(true)}
-            >
-              <Trash2 />
-            </Button>
+          <div className="line-clamp-2 text-xs text-muted-foreground">
+            {targetLabel(plan)} · {formatDate(unixDay(plan.start))} –{" "}
+            {formatDate(unixDay(plan.end))} · {t("{{weeks}} weeks", { weeks: plan.weeks })}
           </div>
         </div>
-        <div className="flex flex-wrap items-end gap-x-8 gap-y-2">
-          <Stat
-            label={t("Sessions with a run")}
-            value={`${formatNumber(summary.trained)} / ${formatNumber(summary.sessions)}`}
+      </div>
+      <div className="flex flex-wrap items-center gap-1">
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={adapt.isPending || summary.status === "finished"}
+          title={t(
+            "Rebuild the sessions from today on from your recent runs; changed sessions stay",
+          )}
+          onClick={() => adapt.mutate()}
+        >
+          <RefreshCw className={cn(adapt.isPending && "animate-spin")} />
+          {t("Adapt plan")}
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          title={t("Rename")}
+          aria-label={t("Rename")}
+          onClick={() => setRenaming(true)}
+        >
+          <Pencil />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          title={plan.archived ? t("Restore") : t("Archive")}
+          aria-label={plan.archived ? t("Restore") : t("Archive")}
+          disabled={archive.isPending}
+          onClick={() => archive.mutate()}
+        >
+          {plan.archived ? <ArchiveRestore /> : <Archive />}
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          title={t("Delete")}
+          aria-label={t("Delete")}
+          onClick={() => setDeleting(true)}
+        >
+          <Trash2 />
+        </Button>
+      </div>
+      <div className="flex gap-0.5" aria-label={t("Phases")}>
+        {detail.weeks.map((week) => (
+          <div
+            key={week.week}
+            title={withLabel(
+              t("Week {{week}}", { week: week.week + 1 }),
+              t(PHASE_LABELS[week.phase]),
+            )}
+            className="h-2 flex-1 rounded-sm"
+            style={{ background: PHASE_COLORS[week.phase] }}
           />
-          <Stat label={t("Done as planned")} value={formatNumber(summary.done)} />
-          <Stat label={t("Missed")} value={formatNumber(summary.missed)} />
-          <Stat
-            label={t("Distance")}
-            value={`${formatNumber(summary.doneKm, 0)} / ${formatNumber(summary.plannedKm, 0)} km`}
-          />
-          {paceRows.map(([label, range]) => (
-            <Stat key={label} label={label} value={paceRangeLabel(range)} />
-          ))}
-        </div>
-        <div className="flex gap-0.5" aria-label={t("Phases")}>
-          {detail.weeks.map((week) => (
-            <div
-              key={week.week}
-              title={withLabel(
-                t("Week {{week}}", { week: week.week + 1 }),
-                t(PHASE_LABELS[week.phase]),
-              )}
-              className="h-2 flex-1 rounded-sm"
-              style={{ background: PHASE_COLORS[week.phase] }}
-            />
-          ))}
-        </div>
-      </Card>
-      <CoachNote planId={plan.id} week={currentWeek} />
-      <PlanCalendar
-        detail={detail}
-        today={today}
-        onEdit={setEditing}
-        onAdd={setAdding}
-        onOpenRun={onOpenRun}
-      />
+        ))}
+      </div>
+    </Card>
+  );
+  const figures = (
+    <Card className="p-4">
+      <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+        <Stat
+          label={t("Sessions with a run")}
+          value={`${formatNumber(summary.trained)} / ${formatNumber(summary.sessions)}`}
+        />
+        <Stat label={t("Done as planned")} value={formatNumber(summary.done)} />
+        <Stat label={t("Missed")} value={formatNumber(summary.missed)} />
+        <Stat
+          label={t("Distance")}
+          value={`${formatNumber(summary.doneKm, 0)} / ${formatNumber(summary.plannedKm, 0)} km`}
+        />
+        {paceRows.map(([label, range]) => (
+          <Stat key={label} label={label} value={paceRangeLabel(range)} />
+        ))}
+      </div>
+    </Card>
+  );
+  const calendar = (
+    <PlanCalendar
+      detail={detail}
+      today={today}
+      onEdit={setEditing}
+      onAdd={setAdding}
+      onOpenRun={onOpenRun}
+    />
+  );
+
+  return (
+    <>
+      {/* The calendar needs the room of two columns: it goes below with only two. */}
+      <div
+        data-columns={three ? 3 : 2}
+        className={cn(
+          "grid items-start gap-x-6 gap-y-3.5",
+          three ? "grid-cols-[358px_minmax(0,1fr)]" : "grid-cols-2",
+        )}
+      >
+        {three ? (
+          <div className="grid gap-3.5">
+            {head}
+            {figures}
+            <CoachNote planId={plan.id} week={currentWeek} />
+          </div>
+        ) : (
+          <>
+            {head}
+            <div className="grid gap-3.5">
+              {figures}
+              <CoachNote planId={plan.id} week={currentWeek} />
+            </div>
+          </>
+        )}
+        <div className={cn("min-w-0", !three && "col-span-2")}>{calendar}</div>
+      </div>
       <SessionDialog
         open={editing !== null || adding !== null}
         status={editing}
@@ -511,7 +541,7 @@ function PlanView({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   );
 }
 
@@ -541,8 +571,8 @@ export function TrainingPage({ dataDir }: { dataDir?: string }) {
   const { data: detail } = useTrainingPlan(selected);
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="grid gap-6 p-4">
+    <>
+      <PageBody>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-2">
             <Checkbox
@@ -594,7 +624,7 @@ export function TrainingPage({ dataDir }: { dataDir?: string }) {
             )}
           </>
         )}
-      </div>
+      </PageBody>
       <PlanWizardDialog
         open={wizardOpen}
         onClose={(plan) => {
@@ -607,6 +637,6 @@ export function TrainingPage({ dataDir }: { dataDir?: string }) {
         onClose={() => setActivityId(null)}
         dataDir={dataDir}
       />
-    </div>
+    </>
   );
 }

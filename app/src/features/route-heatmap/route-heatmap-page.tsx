@@ -7,9 +7,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, useMap } from "react-leaflet";
 
 import type { ActivityFilter } from "@/bindings/ActivityFilter";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { VIEW_MODES, type ViewMode } from "@/features/activities/view-mode";
+import { SportChoices } from "@/features/activities/sport-choices";
+import type { ViewMode } from "@/features/activities/view-mode";
 import { OPEN_RANGE, toDateRange, type RangeInput } from "@/features/connectors/range";
 import { RangeFields } from "@/features/connectors/range-fields";
 import { Basemap, MapCredit } from "@/features/detail/basemap";
@@ -109,21 +109,11 @@ export function RouteHeatmapPage() {
   const dark = document.documentElement.classList.contains("dark");
 
   return (
-    <div className="flex h-full flex-col gap-4 p-4">
+    <div className="flex h-full flex-col gap-3.5 px-7 pt-px pb-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-wrap items-end gap-4">
-          <div className="flex flex-wrap gap-2 pb-6">
-            {VIEW_MODES.map(({ mode, label, icon: Icon }) => (
-              <Button
-                key={mode}
-                size="sm"
-                variant={view === mode ? "default" : "outline"}
-                onClick={() => setView(mode)}
-              >
-                <Icon />
-                {t(label)}
-              </Button>
-            ))}
+          <div className="pb-6">
+            <SportChoices value={view} onChange={setView} />
           </div>
           <RangeFields
             id="heatmap-range"
@@ -145,7 +135,7 @@ export function RouteHeatmapPage() {
           </p>
         </div>
       ) : (
-        <div className="relative isolate min-h-0 flex-1 overflow-hidden rounded-lg border">
+        <div className="relative isolate min-h-0 flex-1 overflow-hidden rounded-2xl border">
           <MapContainer
             bounds={bounds ?? EMPTY_BOUNDS}
             className="size-full"

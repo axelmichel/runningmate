@@ -212,7 +212,7 @@ export function ComparePage({
     // A scrolling block with a grid inside: grid rows are always as tall as their content, so no
     // card is squeezed into the window height and cut off.
     <div className="h-full overflow-y-auto">
-      <div className="grid min-h-full content-start gap-4 p-4">
+      <div className="grid min-h-full content-start gap-3.5 px-7 pt-px pb-8">
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" disabled={full} onClick={() => setPickerOpen(true)}>
             <Plus />

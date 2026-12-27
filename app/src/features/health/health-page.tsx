@@ -14,7 +14,9 @@ import {
 import type { CardioFitness } from "@/bindings/CardioFitness";
 import type { FitnessDay } from "@/bindings/FitnessDay";
 import type { HealthHeartPoint } from "@/bindings/HealthHeartPoint";
-import { Button } from "@/components/ui/button";
+import { Choices } from "@/components/choice";
+import { PageBody, WideColumns } from "@/components/page";
+import { StatCard } from "@/components/stat-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   ChartContainer,
@@ -66,18 +68,6 @@ const TYPES = ["Running", "Cycling", "Walking"] as const;
 /** Day string ("YYYY-MM-DD", UTC) as a Unix timestamp for the date formatter. */
 const dayTimestamp = (day: string) => Date.parse(`${day}T12:00:00Z`) / 1000;
 
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <Card size="sm" className="gap-1">
-      <CardContent>
-        <div className="text-xs text-muted-foreground">{label}</div>
-        <div className="text-xl font-semibold text-primary tabular-nums">{value}</div>
-        {hint && <div className="text-xs text-muted-foreground">{hint}</div>}
-      </CardContent>
-    </Card>
-  );
-}
-
 function PeriodPicker({
   value,
   onChange,
@@ -86,24 +76,18 @@ function PeriodPicker({
   onChange: (value: RangeInput) => void;
 }) {
   const presets = PRESET_MONTHS.map((months) => ({ months, range: lastMonths(months) }));
+  const chosen = presets.find(({ range }) => range.from === value.from && range.to === value.to);
   return (
     <div className="flex flex-wrap items-end gap-3">
-      <div className="flex gap-1" role="group" aria-label={t("Period")}>
-        {presets.map(({ months, range }) => {
-          const active = range.from === value.from && range.to === value.to;
-          return (
-            <Button
-              key={months}
-              size="sm"
-              variant={active ? "default" : "outline"}
-              aria-pressed={active}
-              onClick={() => onChange(range)}
-            >
-              {months === 12 ? t("1 year") : t("{{count}} month", { count: months })}
-            </Button>
-          );
-        })}
-      </div>
+      <Choices
+        label={t("Period")}
+        options={presets.map(({ months }) => ({
+          value: months,
+          label: months === 12 ? t("1 year") : t("{{count}} month", { count: months }),
+        }))}
+        value={chosen?.months ?? null}
+        onChange={(months) => onChange(lastMonths(months))}
+      />
       {(["from", "to"] as const).map((key) => (
         <div key={key} className="grid gap-1.5">
           <Label htmlFor={`health-${key}`}>{key === "from" ? t("From") : t("To")}</Label>
@@ -128,7 +112,7 @@ function CardioCard({ cardio }: { cardio: CardioFitness }) {
   return (
     <Card size="sm">
       <CardHeader>
-        <CardTitle className="text-sm">{t("Cardio fitness (VO2max)")}</CardTitle>
+        <CardTitle>{t("Cardio fitness (VO2max)")}</CardTitle>
       </CardHeader>
       <CardContent className="grid gap-3 text-sm">
         {vo2max === null ? (
@@ -193,7 +177,7 @@ function FormCard({ latest }: { latest: FitnessDay | undefined }) {
   return (
     <Card size="sm">
       <CardHeader>
-        <CardTitle className="text-sm">{t("Form")}</CardTitle>
+        <CardTitle>{t("Form")}</CardTitle>
       </CardHeader>
       <CardContent className="grid gap-3 text-sm">
         {percent === null || !zone || !latest ? (
@@ -225,7 +209,7 @@ function FitnessCard({ fitness }: { fitness: { day: string }[] }) {
   return (
     <Card size="sm">
       <CardHeader>
-        <CardTitle className="text-sm">{t("Fitness, fatigue and form")}</CardTitle>
+        <CardTitle>{t("Fitness, fatigue and form")}</CardTitle>
         <p className="text-xs text-muted-foreground">
           {t(
             "Fitness is your training load averaged over about six weeks of training, fatigue over about one week; form is the difference. The values are RunningMate's own load points: compare them over time, not with other apps.",
@@ -297,7 +281,7 @@ function HeartRateCard({
   return (
     <Card size="sm">
       <CardHeader>
-        <CardTitle className="text-sm">{t("Average heart rate per activity")}</CardTitle>
+        <CardTitle>{t("Average heart rate per activity")}</CardTitle>
       </CardHeader>
       <CardContent>
         {points.length === 0 ? (
@@ -394,69 +378,73 @@ export function HealthPage() {
     : null;
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto p-4">
-      <div className={cn("grid gap-4", !bounds && "opacity-60")}>
-        <PeriodPicker value={range} onChange={setRange} />
-        {error && <p className="text-sm break-words text-destructive">{String(error)}</p>}
-        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-          <Stat
-            label={t("Activities")}
-            value={formatNumber(report?.activities)}
-            hint={t("{{count}} with heart rate", { count: heart.length })}
-          />
-          <Stat
-            label={t("Average heart rate")}
-            value={averageHeartRate === null ? "–" : `${formatNumber(averageHeartRate)} bpm`}
-          />
-          <Stat
-            label={t("Fitness")}
-            value={fitnessShare === null ? "–" : `${formatNumber(fitnessShare)} %`}
-            hint={
-              peak && fitnessShare !== null
-                ? [
-                    t("of your best ({{date}})", { date: formatDate(dayTimestamp(peak.day)) }),
-                    fitnessChange !== null &&
-                      t("{{change}} % in this period", {
-                        change: `${fitnessChange >= 0 ? "+" : ""}${formatNumber(fitnessChange)}`,
-                      }),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")
-                : undefined
-            }
-          />
-          <Stat
-            label={t("Form")}
-            value={formShare === null ? "–" : `${formatNumber(formShare)} %`}
-            hint={
-              latest && formShare !== null
-                ? `${t(segmentOf(FORM_SCALE, formShare).label)} · ${formatDate(dayTimestamp(latest.day))}`
-                : undefined
-            }
-          />
-        </div>
-        {report && (
-          <div className="grid gap-3 lg:grid-cols-2">
-            <CardioCard cardio={report.cardio} />
-            <FormCard latest={latest} />
-          </div>
-        )}
-        <FitnessCard fitness={report?.fitness ?? []} />
-        <HeartRateCard points={heart} references={report?.references ?? null} />
-        <Card size="sm">
-          <CardHeader>
-            <CardTitle className="text-sm">{t("Time in heart-rate zones")}</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-2 text-sm">
-            {report && !report.zones && (
-              <p className="text-muted-foreground">
-                {t("Set your heart-rate zones in the user settings to see this.")}
-              </p>
-            )}
-            {report?.zones && <ZoneBars zones={report.zones} />}
-          </CardContent>
-        </Card>
+    <PageBody className={cn(!bounds && "opacity-60")}>
+      <PeriodPicker value={range} onChange={setRange} />
+      {error && <p className="text-sm break-words text-destructive">{String(error)}</p>}
+      <div className="grid grid-cols-4 gap-3.5">
+        <StatCard
+          label={t("Activities")}
+          value={formatNumber(report?.activities)}
+          hint={t("{{count}} with heart rate", { count: heart.length })}
+        />
+        <StatCard
+          label={t("Average heart rate")}
+          value={averageHeartRate === null ? "–" : `${formatNumber(averageHeartRate)} bpm`}
+        />
+        <StatCard
+          label={t("Fitness")}
+          value={fitnessShare === null ? "–" : `${formatNumber(fitnessShare)} %`}
+          hint={
+            peak && fitnessShare !== null
+              ? [
+                  t("of your best ({{date}})", { date: formatDate(dayTimestamp(peak.day)) }),
+                  fitnessChange !== null &&
+                    t("{{change}} % in this period", {
+                      change: `${fitnessChange >= 0 ? "+" : ""}${formatNumber(fitnessChange)}`,
+                    }),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              : undefined
+          }
+        />
+        <StatCard
+          label={t("Form")}
+          value={formShare === null ? "–" : `${formatNumber(formShare)} %`}
+          hint={
+            latest && formShare !== null
+              ? `${t(segmentOf(FORM_SCALE, formShare).label)} · ${formatDate(dayTimestamp(latest.day))}`
+              : undefined
+          }
+        />
       </div>
-    </div>
+      <WideColumns
+        wide={
+          <>
+            {report && <CardioCard cardio={report.cardio} />}
+            <HeartRateCard points={heart} references={report?.references ?? null} />
+            <Card size="sm">
+              <CardHeader>
+                <CardTitle>{t("Time in heart-rate zones")}</CardTitle>
+              </CardHeader>
+              <CardContent className="grid gap-2 text-sm">
+                {report && !report.zones && (
+                  <p className="text-muted-foreground">
+                    {t("Set your heart-rate zones in the user settings to see this.")}
+                  </p>
+                )}
+                {report?.zones && <ZoneBars zones={report.zones} />}
+              </CardContent>
+            </Card>
+          </>
+        }
+        side={
+          <>
+            {report && <FormCard latest={latest} />}
+            <FitnessCard fitness={report?.fitness ?? []} />
+          </>
+        }
+      />
+    </PageBody>
   );
 }

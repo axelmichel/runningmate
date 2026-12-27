@@ -1,4 +1,5 @@
 import type { ZoneTime } from "@/bindings/ZoneTime";
+import { CardGrid } from "@/components/page";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatRecovery } from "@/features/detail/training-effect";
 import { ZONE_COLORS } from "@/features/detail/zone-gradient";
@@ -128,14 +129,17 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   return (
     <Card size="sm" className="overflow-visible">
       <CardHeader>
-        <CardTitle className="text-sm">{title}</CardTitle>
+        <CardTitle>{title}</CardTitle>
       </CardHeader>
       <CardContent className="grid gap-4">{children}</CardContent>
     </Card>
   );
 }
 
-const GRID = "grid gap-x-8 gap-y-5 md:grid-cols-2 xl:grid-cols-3";
+/** Metrics beside each other, as many as the page has columns. */
+function MetricGrid({ children }: { children: React.ReactNode }) {
+  return <CardGrid className="gap-x-8 gap-y-5">{children}</CardGrid>;
+}
 
 /**
  * Distance, time, pace or speed, GAP, heart rate, climb, calories and steps side by side; on a
@@ -162,7 +166,7 @@ export function KeyFigures({
   if (!keys.length) return null;
   return (
     <Section title={stretched ? t("Key figures on the segment") : t("Key figures")}>
-      <div className={GRID}>
+      <MetricGrid>
         {keys.map((key) => (
           <MetricBars
             key={key}
@@ -171,7 +175,7 @@ export function KeyFigures({
             format={FIGURES[key].format}
           />
         ))}
-      </div>
+      </MetricGrid>
     </Section>
   );
 }
@@ -184,7 +188,7 @@ export function EffectFigures({ entries }: { entries: CompareEntry[] }) {
   const one = (v: number) => formatNumber(v, 1);
   return (
     <Section title={t("Training effect")}>
-      <div className={GRID}>
+      <MetricGrid>
         <MetricBars title={t("Aerobic")} values={effect((e) => e.aerobic)} format={one} max={5} />
         <MetricBars
           title={t("Anaerobic")}
@@ -208,7 +212,7 @@ export function EffectFigures({ entries }: { entries: CompareEntry[] }) {
           format={(v) => `${v} / 12`}
           max={12}
         />
-      </div>
+      </MetricGrid>
       {entries.some((e) => e.effect === null) && (
         <p className="text-xs text-muted-foreground">
           {t("Activities without a recorded heart rate have no training effect.")}
