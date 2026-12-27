@@ -159,25 +159,32 @@ pub fn format_min_sec(minutes: f64) -> String {
 /// Uses the local hour of the start (Python used UTC).
 pub fn activity_title(view: ViewMode, start: DateTime<Utc>, language: &str) -> String {
     let hour = start.with_timezone(&Local).hour();
-    let german = language == "de";
-    let time_of_day = match (hour, german) {
-        (5..=11, false) => "in the Morning",
-        (12..=16, false) => "in the Afternoon",
-        (17..=20, false) => "in the Evening",
-        (_, false) => "at Night",
-        (5..=11, true) => "am Morgen",
-        (12..=16, true) => "am Nachmittag",
-        (17..=20, true) => "am Abend",
-        (_, true) => "in der Nacht",
+    let [morning, afternoon, evening, night] = match language {
+        "de" => ["am Morgen", "am Nachmittag", "am Abend", "in der Nacht"],
+        "fr" => ["du matin", "de l’après-midi", "du soir", "de nuit"],
+        _ => [
+            "in the Morning",
+            "in the Afternoon",
+            "in the Evening",
+            "at Night",
+        ],
     };
-    let label = match (view, german) {
-        (ViewMode::Running, false) => "Run",
-        (ViewMode::Cycling, false) => "Ride",
-        (ViewMode::Walking, false) => "Walk",
-        (ViewMode::Running, true) => "Lauf",
-        (ViewMode::Cycling, true) => "Radfahrt",
-        (ViewMode::Walking, true) => "Spaziergang",
-        (ViewMode::All, _) => "Activity",
+    let time_of_day = match hour {
+        5..=11 => morning,
+        12..=16 => afternoon,
+        17..=20 => evening,
+        _ => night,
+    };
+    let [run, ride, walk, activity] = match language {
+        "de" => ["Lauf", "Radfahrt", "Spaziergang", "Activity"],
+        "fr" => ["Course", "Sortie à vélo", "Marche", "Activité"],
+        _ => ["Run", "Ride", "Walk", "Activity"],
+    };
+    let label = match view {
+        ViewMode::Running => run,
+        ViewMode::Cycling => ride,
+        ViewMode::Walking => walk,
+        ViewMode::All => activity,
     };
     format!("{label} {time_of_day}")
 }
@@ -231,5 +238,15 @@ mod tests {
             activity_title(ViewMode::Cycling, start, "de"),
             "Radfahrt am Nachmittag"
         );
+        for (hour, view, title) in [
+            (4, ViewMode::Running, "Course de nuit"),
+            (5, ViewMode::Running, "Course du matin"),
+            (12, ViewMode::Cycling, "Sortie à vélo de l’après-midi"),
+            (17, ViewMode::Walking, "Marche du soir"),
+            (21, ViewMode::All, "Activité de nuit"),
+        ] {
+            let start = Local::now().with_hour(hour).unwrap().with_timezone(&Utc);
+            assert_eq!(activity_title(view, start, "fr"), title);
+        }
     }
 }
