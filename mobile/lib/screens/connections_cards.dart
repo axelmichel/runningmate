@@ -270,15 +270,10 @@ class _MacCard extends StatelessWidget {
         texts.notAllSynced,
         lastSync,
       ),
-      SyncDone(
-        exchanged: (failed: 0, sent: _, received: _, deleted: _),
-        hasGoals: true,
-        hasGear: true,
-        hasSegments: true,
-        hasDailyValues: true,
-      )
-          when syncedAt != null =>
-        (texts.allSynced, texts.syncedInWifi(syncedAt, now)),
+      SyncDone(isComplete: true) when syncedAt != null => (
+        texts.allSynced,
+        texts.syncedInWifi(syncedAt, now),
+      ),
       SyncDone() => (texts.notAllSynced, lastSync),
       MacNotReached() => (texts.macNotReached, lastSync),
       HealthNotRead() => (texts.healthNotRead, lastSync),

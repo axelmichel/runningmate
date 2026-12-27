@@ -12,6 +12,7 @@ import '../providers/provider_controller.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
+import '../training/training.dart';
 import '../widgets/app_tab_bar.dart';
 import '../widgets/line_icon.dart';
 import '../widgets/segmented_switch.dart';
@@ -28,6 +29,8 @@ import 'more_view.dart';
 import 'no_activity.dart';
 import 'route_preview.dart';
 import 'tab_header.dart';
+import 'training_parts.dart';
+import 'training_screen.dart';
 import 'week_chart.dart';
 import 'workout_tile.dart';
 
@@ -76,6 +79,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// The goals each activity reached, by its id.
   Map<String, List<Goal>> _stars = const {};
+
+  /// The training of [period].
+  List<SessionStatus> _sessionsIn(Period period) =>
+      widget.mac.training.sessionsIn(period, widget.health.now());
 
   /// The day the list is filtered by.
   DateTime? _day;
@@ -141,12 +148,15 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  /// Forgets the picked day once the week or month on the screen has no activities on it: they
-  /// were deleted, or another one is shown. It does not come back with them.
+  /// Forgets the picked day once the week or month on the screen has no activities or training on
+  /// it: they were deleted, or another one is shown. It does not come back with them.
   void _dropEmptyDay() {
-    final found = widget.health.activities;
-    if (found == null ||
-        !found.activities.any((activity) => dayOf(activity.start) == _day)) {
+    final day = _day;
+    if (day == null) return;
+    final health = widget.health;
+    if (!health.period.contains(day) ||
+        _sessionsIn(Period.day(day)).isEmpty &&
+            health.activities?.on(day).activities.isNotEmpty != true) {
       _day = null;
     }
   }
@@ -155,7 +165,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _showView(PeriodKind view) {
     final day = _day;
     setState(() => _day = null);
-    widget.health.show(view: view, day: day);
+    widget.health.show(view: view, day: day, isPlanned: true);
   }
 
   @override
@@ -340,6 +350,17 @@ class _HomeScreenState extends State<HomeScreen> {
     return card.rows.isEmpty ? const SizedBox.shrink() : _page(card);
   }
 
+  /// The [sessions] with a link to their plan; nothing without any.
+  Widget _training(List<SessionStatus> sessions) => sessions.isEmpty
+      ? const SizedBox.shrink()
+      : _page(
+          TrainingSection(
+            sessions,
+            onShowPlan: (session) =>
+                TrainingScreen.open(context, widget.mac, plan: session.plan.id),
+          ),
+        );
+
   /// Instead of the activities until they are read; nothing if they cannot be.
   List<Widget> get _reading => [
     if (widget.health.error == null)
@@ -355,7 +376,9 @@ class _HomeScreenState extends State<HomeScreen> {
         setState(() => _day = tapped == day ? null : tapped);
 
     void previous() => health.turn(-1);
-    final next = health.isCurrent ? null : () => health.turn(1);
+    final next = health.hasNext ? () => health.turn(1) : null;
+    final sessions = _sessionsIn(health.period);
+    final ofDay = day == null ? null : found?.on(day);
     return [
       _page(
         health.view == PeriodKind.week
@@ -365,6 +388,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 today: health.now(),
                 selected: day,
                 newActivities: _newIds,
+                sessions: sessions,
                 onDayTapped: pick,
                 onPrevious: previous,
                 onNext: next,
@@ -375,15 +399,24 @@ class _HomeScreenState extends State<HomeScreen> {
                 today: health.now(),
                 selected: day,
                 newActivities: _newIds,
+                sessions: sessions,
                 onDayTapped: pick,
                 onPrevious: previous,
                 onNext: next,
               ),
       ),
       _reachedGoals,
+      _training([
+        if (day != null || health.view == PeriodKind.week)
+          for (final session in sessions)
+            if ((day == null || session.day == day) &&
+                // In the month the sign of its run says enough.
+                (health.view == PeriodKind.week || session.run == null))
+              session,
+      ]),
       if (found == null)
         ..._reading
-      else if (found.activities.isEmpty)
+      else if (found.activities.isEmpty && day == null)
         NothingFound(texts.noWorkouts)
       else ...[
         _page(
@@ -394,6 +427,8 @@ class _HomeScreenState extends State<HomeScreen> {
               Text(
                 day == null
                     ? texts.activityCount(found.activities.length)
+                    : ofDay!.activities.isEmpty
+                    ? texts.noActivityYet
                     : texts.shortDay(day),
                 style: Theme.of(context).textTheme.titleMedium,
               ),
@@ -414,7 +449,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
         ),
-        for (final activity in (day == null ? found : found.on(day)).activities)
+        for (final activity in (ofDay ?? found).activities)
           _page(_tile(activity), top: AppSpacing.betweenRows),
         const SizedBox(height: 20),
       ],
@@ -428,6 +463,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final ofDay = health.activities;
     final week = health.activitiesIn(Period.week(day));
     final today = dayOf(health.now());
+    final sessions = _sessionsIn(Period.day(day));
     return [
       Padding(
         padding: const EdgeInsets.only(top: AppSpacing.betweenCards),
@@ -437,7 +473,8 @@ class _HomeScreenState extends State<HomeScreen> {
           today: today,
           activitiesOn: (other) =>
               health.activitiesIn(Period.day(other))?.activities.length,
-          onSelected: (other) => health.show(day: other),
+          sessionsOn: (other) => _sessionsIn(Period.day(other)),
+          onSelected: (other) => health.show(day: other, isPlanned: true),
           // Paging picks the same weekday, so that what is below belongs to the week shown.
           onWeekShown: (monday) => health.show(
             day: DateTime(
@@ -452,11 +489,11 @@ class _HomeScreenState extends State<HomeScreen> {
       if (ofDay == null)
         ..._reading
       // Without anything in the whole week, access can be what is missing.
-      else if (week != null && week.activities.isEmpty)
+      else if (week != null && week.activities.isEmpty && !day.isAfter(today))
         NothingFound(texts.noWorkouts)
-      else if (ofDay.activities.isEmpty)
-        _page(const NoActivity())
-      else ...[
+      else if (ofDay.activities.isEmpty) ...[
+        if (sessions.isEmpty) _page(const NoActivity()),
+      ] else ...[
         _page(DayTimeline(ofDay, today: today)),
         for (final activity in ofDay.activities)
           _page(
@@ -473,8 +510,9 @@ class _HomeScreenState extends State<HomeScreen> {
             // The card keeps its route when another one comes before it.
             key: ValueKey(activity.id),
           ),
-        const SizedBox(height: 20),
       ],
+      _training(sessions),
+      const SizedBox(height: 20),
     ];
   }
 
@@ -488,6 +526,10 @@ class _HomeScreenState extends State<HomeScreen> {
         map: widget.map,
         isNew: _newIds.contains(activity.id),
         stars: _stars[activity.id] ?? const [],
+        session: widget.mac.training.sessionOf(
+          activity.id,
+          widget.health.now(),
+        ),
         timeOnly: timeOnly,
         preview: preview,
       );

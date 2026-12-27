@@ -199,6 +199,8 @@ void main() {
         'More',
         'Goals',
         'No goals yet',
+        'Training',
+        'No training plan yet',
         'Routes',
         'No segments yet',
         'Settings',

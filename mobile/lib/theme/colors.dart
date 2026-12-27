@@ -46,6 +46,12 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.gold,
     required this.silver,
     required this.bronze,
+    required this.asPlanned,
+    required this.partly,
+    required this.harder,
+    required this.easier,
+    required this.missed,
+    required this.onVerdict,
     required this.routeGradient,
   });
 
@@ -93,6 +99,12 @@ class AppColors extends ThemeExtension<AppColors> {
     gold: Color(0xFFB8860B),
     silver: Color(0xFF8A8F98),
     bronze: Color(0xFFA9683A),
+    asPlanned: Color(0xFF05966A),
+    partly: Color(0xFFB4530A),
+    harder: Color(0xFFC2410D),
+    easier: Color(0xFF0284C8),
+    missed: Color(0xFF737373),
+    onVerdict: Color(0xFFFFFFFF),
     routeGradient: [
       Color(0xFF35193E),
       Color(0xFF701F57),
@@ -146,6 +158,12 @@ class AppColors extends ThemeExtension<AppColors> {
     gold: Color(0xFFB8860B),
     silver: Color(0xFF8A8F98),
     bronze: Color(0xFFA9683A),
+    asPlanned: Color(0xFF34D39A),
+    partly: Color(0xFFFBBF25),
+    harder: Color(0xFFFB923D),
+    easier: Color(0xFF38BDF9),
+    missed: Color(0xFFA1A1A1),
+    onVerdict: Color(0xFF171717),
     routeGradient: [
       Color(0xFFAD1759),
       Color(0xFFE13342),
@@ -281,6 +299,20 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color silver;
   final Color bronze;
 
+  /// How a training session went: behind the sign and as text; from the drafts.
+  final Color asPlanned;
+  final Color partly;
+  final Color harder;
+
+  /// From the plan alone: no draft shows it.
+  final Color easier;
+
+  /// Missed, or skipped.
+  final Color missed;
+
+  /// The sign on these.
+  final Color onVerdict;
+
   /// Colour of a route from low to high; heart rate zones 1 to 5 use the same.
   final List<Color> routeGradient;
 
@@ -336,6 +368,12 @@ class AppColors extends ThemeExtension<AppColors> {
       gold: mix(gold, other.gold),
       silver: mix(silver, other.silver),
       bronze: mix(bronze, other.bronze),
+      asPlanned: mix(asPlanned, other.asPlanned),
+      partly: mix(partly, other.partly),
+      harder: mix(harder, other.harder),
+      easier: mix(easier, other.easier),
+      missed: mix(missed, other.missed),
+      onVerdict: mix(onVerdict, other.onVerdict),
       routeGradient: [
         for (var i = 0; i < routeGradient.length; i++)
           mix(routeGradient[i], other.routeGradient[i]),

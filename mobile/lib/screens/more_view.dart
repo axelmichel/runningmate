@@ -7,12 +7,14 @@ import '../providers/provider_controller.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
+import '../training/training.dart';
 import '../widgets/app_card.dart';
 import '../widgets/line_icon.dart';
 import 'goals_screen.dart';
 import 'routes_screen.dart';
 import 'settings_screen.dart';
 import 'tab_header.dart';
+import 'training_screen.dart';
 
 /// The fourth tab: leads to what has no tab of its own, and says how each stands.
 class MoreView extends StatelessWidget {
@@ -33,7 +35,6 @@ class MoreView extends StatelessWidget {
   Widget build(BuildContext context) {
     final texts = Texts.of(context);
     final goals = mac.goals.progress(mac.health.now());
-    // Training gets its row together with its screen.
     final entries = [
       (
         LineIcons.flag,
@@ -43,6 +44,12 @@ class MoreView extends StatelessWidget {
           reached: goals.where((goal) => goal.reachedNow).length,
         ),
         () => GoalsScreen.open(context, mac),
+      ),
+      (
+        LineIcons.calendarCheck,
+        texts.training,
+        texts.trainingState(firstPlan(mac.training.plans(mac.health.now()))),
+        () => TrainingScreen.open(context, mac),
       ),
       (
         LineIcons.route,

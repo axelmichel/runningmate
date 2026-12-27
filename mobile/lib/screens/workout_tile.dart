@@ -10,9 +10,11 @@ import '../profile/profile_controller.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
+import '../training/training.dart';
 import '../widgets/app_card.dart';
 import '../widgets/line_icon.dart';
 import '../widgets/sport_icon.dart';
+import '../widgets/training_mark.dart';
 import 'activity_screen.dart';
 
 /// An activity in the list; a tap opens its details.
@@ -27,6 +29,7 @@ class WorkoutTile extends StatelessWidget {
     required this.map,
     this.isNew = false,
     this.stars = const [],
+    this.session,
     this.timeOnly = false,
     this.preview,
   });
@@ -45,6 +48,9 @@ class WorkoutTile extends StatelessWidget {
 
   /// The goals it reached.
   final List<Goal> stars;
+
+  /// The training session it did.
+  final SessionStatus? session;
 
   /// Where the day is already said.
   final bool timeOnly;
@@ -133,6 +139,12 @@ class WorkoutTile extends StatelessWidget {
                             size: 16,
                             color: colors.primary,
                           ),
+                        ),
+                      if (session?.verdict case final verdict?)
+                        TrainingMark(
+                          verdict,
+                          size: 18,
+                          label: texts.trainingSign(verdict),
                         ),
                     ],
                   ),

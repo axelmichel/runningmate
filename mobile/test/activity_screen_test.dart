@@ -270,10 +270,14 @@ void main() {
         final cell = find
             .ancestor(of: day(number), matching: find.byType(Column))
             .first;
-        final mark = tester.widget<Container>(
+        final marks = tester.widgetList<Container>(
           find.descendant(of: cell, matching: find.byType(Container)),
         );
-        expect((mark.decoration! as BoxDecoration).color, dot, reason: label);
+        expect(
+          [for (final mark in marks) (mark.decoration! as BoxDecoration).color],
+          [?dot],
+          reason: label,
+        );
       }
 
       const colors = AppColors.light;

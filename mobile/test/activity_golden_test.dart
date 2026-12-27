@@ -13,6 +13,7 @@ import 'fake_provider.dart';
 import 'fake_store.dart';
 import 'fake_tiles.dart';
 import 'geist.dart';
+import 'training_in_drafts.dart';
 
 /// Screen 04 to compare with the drafts, with the made-up day they show.
 /// `flutter test --update-goldens test/activity_golden_test.dart` draws the pictures again.
@@ -45,6 +46,7 @@ void main() {
         (24, 8, 'walking', 3100),
         (23, 14, 'biking', 31600),
         (21, 7, 'running', 6050),
+        (20, 9, 'running', 14300),
       ])
         workout(
           '$day $sport',
@@ -89,6 +91,8 @@ void main() {
         addTearDown(tester.platformDispatcher.clearAllTestValues);
         final now = DateTime(2026, 12, 24, 15);
         await ownGoals(testStore, reachedInDrafts);
+        await zonesInDrafts(testStore);
+        await addTenKilometers(onIPhone(testStore));
         await tester.pumpWidget(
           CompanionApp(
             providers: withFakeGarmin(),

@@ -24,6 +24,9 @@ import 'providers.dart';
 import 'providers/provider_controller.dart';
 import 'segments/segment.dart';
 import 'sport_names.dart';
+import 'training/matching.dart';
+import 'training/plan.dart';
+import 'training/training.dart';
 
 /// Every text of the app in English, French and German, and how it writes values. The terms are in
 /// `docs/i18n/terms.md`.
@@ -448,17 +451,20 @@ class Texts {
       :final details,
       :final hasGoals,
       :final hasGear,
+      :final hasTraining,
       :final hasSegments,
       :final hasDailyValues,
+      :final isComplete,
     ) =>
       switch (_left(
         details,
         hasGoals: hasGoals,
         hasGear: hasGear,
+        hasTraining: hasTraining,
         hasSegments: hasSegments,
         hasDailyValues: hasDailyValues,
       )) {
-        [] => allSynced,
+        [] => isComplete ? allSynced : notAllSynced,
         final left => _capitalized(left.join(', ')),
       },
     SyncDone(
@@ -466,6 +472,7 @@ class Texts {
       :final details,
       :final hasGoals,
       :final hasGear,
+      :final hasTraining,
       :final hasSegments,
       :final hasDailyValues,
     ) =>
@@ -478,6 +485,7 @@ class Texts {
           details,
           hasGoals: hasGoals,
           hasGear: hasGear,
+          hasTraining: hasTraining,
           hasSegments: hasSegments,
           hasDailyValues: hasDailyValues,
         ),
@@ -551,6 +559,7 @@ class Texts {
     DetailsMatch details, {
     required bool hasGoals,
     required bool hasGear,
+    required bool hasTraining,
     required bool hasSegments,
     required bool hasDailyValues,
   }) => [
@@ -566,6 +575,12 @@ class Texts {
         'your goals were not updated',
         'tes objectifs n’ont pas été mis à jour',
         'deine Ziele wurden nicht aktualisiert',
+      ),
+    if (!hasTraining)
+      _text(
+        'your training plans were not updated',
+        'tes plans d’entraînement n’ont pas été mis à jour',
+        'deine Trainingspläne wurden nicht aktualisiert',
       ),
     if (!hasSegments)
       _text(
@@ -1726,12 +1741,14 @@ class Texts {
     bool isToday = false,
     int distanceMeters = 0,
     bool hasNew = false,
+    List<SessionStatus> sessions = const [],
   }) => [
     DateFormat.MMMMEEEEd(_locale).format(day),
     if (isToday) today,
     if (activities != null) activityCount(activities),
     if (distanceMeters > 0) '${totalDistance(distanceMeters)} km',
     if (hasNew) newMarkSpoken,
+    ?trainingOfDay(sessions),
   ].join(', ');
 
   String kindName(HealthKind kind) => switch (kind) {
@@ -3630,6 +3647,453 @@ class Texts {
     'Indiquer dans les réglages',
     'In den Einstellungen angeben',
   );
+
+  // Training.
+
+  String get trainingSynced => _text(
+    'Synced with your Mac',
+    'Synchronisé avec ton Mac',
+    'Mit deinem Mac abgeglichen',
+  );
+  String get showPlan => _text('Show plan', 'Afficher le plan', 'Plan zeigen');
+  String get trainingPlanned =>
+      _text('Training planned', 'Entraînement prévu', 'Training geplant');
+  String get trainingRated =>
+      _text('Training rated', 'Entraînement évalué', 'Training bewertet');
+  String get noActivityYet =>
+      _text('No activity yet', 'Pas encore d’activité', 'Noch keine Aktivität');
+
+  String sessionKind(SessionKind kind) => switch (kind) {
+    SessionKind.easy => _text('Easy run', 'Course facile', 'Lockerer Lauf'),
+    SessionKind.recovery => _text(
+      'Recovery run',
+      'Course de récupération',
+      'Regenerationslauf',
+    ),
+    SessionKind.long => _text('Long run', 'Sortie longue', 'Langer Lauf'),
+    SessionKind.tempo => _text('Tempo run', 'Course au seuil', 'Tempolauf'),
+    SessionKind.intervals => _text('Intervals', 'Fractionné', 'Intervalle'),
+    SessionKind.race => _text('Race', 'Compétition', 'Wettkampf'),
+  };
+
+  /// Null for a session that cannot be rated yet.
+  String verdict(Verdict? verdict) => switch (verdict) {
+    Verdict.planned => _text('Planned', 'Prévu', 'Geplant'),
+    Verdict.done => _text('As planned', 'Comme prévu', 'Wie geplant'),
+    Verdict.partial => _text('Partly done', 'Fait en partie', 'Teilweise'),
+    Verdict.tooHard => _text(
+      'Harder than planned',
+      'Plus dur que prévu',
+      'Härter als geplant',
+    ),
+    Verdict.tooEasy => _text(
+      'Easier than planned',
+      'Plus facile que prévu',
+      'Leichter als geplant',
+    ),
+    Verdict.missed => _text('Missed', 'Manqué', 'Verpasst'),
+    Verdict.skipped => _text('Skipped', 'Sauté', 'Ausgelassen'),
+    null => _text('Not rated', 'Non évalué', 'Nicht bewertet'),
+  };
+
+  /// `Training: as planned`, for the sign beside an activity.
+  String trainingSign(Verdict verdict) {
+    final sign = _uncapitalized(this.verdict(verdict));
+    return _text(
+      'Training: $sign',
+      'Entraînement\u00a0: $sign',
+      'Training: $sign',
+    );
+  }
+
+  static String _uncapitalized(String text) =>
+      text.substring(0, 1).toLowerCase() + text.substring(1);
+
+  /// Planned kilometres: `6.5` or `5`.
+  String plannedKilometers(double kilometers) =>
+      NumberFormat('#,##0.#', _locale).format(kilometers);
+
+  String _paceClock(double seconds) =>
+      clock(Duration(seconds: seconds.round()));
+
+  /// `5:35–6:10`, without the unit.
+  String paceRange(PaceRange pace) =>
+      '${_paceClock(pace.fast)}–${_paceClock(pace.slow)}';
+  String paceRangeWithUnit(PaceRange pace) => '${paceRange(pace)} /km';
+  String paceWithUnit(double seconds) => '${_paceClock(seconds)} /km';
+
+  /// What a session asks for: `5:35–6:10 /km`, `3 × 10 min, 4:38–4:46` or `Target 45:00`; null if
+  /// it only has a distance.
+  String? sessionTask(TrainingSession session, TrainingPlan plan) {
+    if ((session.kind, plan.targetTime) case (SessionKind.race, final time?)
+        when plan.target == TrainingTarget.race) {
+      final wanted = _paceClock(time);
+      return _text('Target $wanted', 'Objectif $wanted', 'Ziel $wanted');
+    }
+    final pace = session.pace;
+    final work = switch (session.structure) {
+      null => null,
+      final structure => switch (_repetition(structure)) {
+        null => null,
+        final each =>
+          structure.reps == 1 ? each : '${number(structure.reps)} × $each',
+      },
+    };
+    return work == null
+        ? pace == null
+              ? null
+              : paceRangeWithUnit(pace)
+        : [work, if (pace != null) paceRange(pace)].join(', ');
+  }
+
+  /// `1600 m` or `10 min`.
+  String? _repetition(Structure structure) =>
+      switch ((structure.metres, structure.seconds)) {
+        (final metres?, _) => '$metres m',
+        (null, final seconds?) =>
+          seconds % 60 == 0
+              ? '${number(seconds ~/ 60)} min'
+              : '${clock(Duration(seconds: seconds))} min',
+        _ => null,
+      };
+
+  /// How a session went, in short and behind its kilometres: `6.05 run`, `planned`.
+  String sessionResult(SessionStatus status) => switch (status.run) {
+    final run? => _runSoFar(number(run.kilometers, decimals: 2)),
+    null => _uncapitalized(verdict(status.verdict)),
+  };
+  String _runSoFar(String kilometers) =>
+      _text('$kilometers run', '$kilometers courus', '$kilometers gelaufen');
+
+  /// `Easy run, week 4`.
+  String sessionInWeek(TrainingSession session) {
+    final kind = sessionKind(session.kind);
+    final n = number(session.week + 1);
+    return _text('$kind, week $n', '$kind, semaine $n', '$kind, Woche $n');
+  }
+
+  String get planned => _text('planned', 'prévu', 'geplant');
+  String get wasRun => _text('run', 'couru', 'gelaufen');
+
+  /// For VoiceOver: whether a value of a run is as planned.
+  String get fits => _text('as planned', 'comme prévu', 'passt');
+  String get differs => _text('not as planned', 'écart', 'weicht ab');
+
+  /// The heart rate an easy session stays below.
+  String upToZoneTwo(int bpm) =>
+      _text('up to $bpm, zone 2', 'jusqu’à $bpm, zone 2', 'bis $bpm, Zone 2');
+
+  /// Of the fastest kilometres of a session with fast parts.
+  String get fastestPace => _text('Fastest km', 'Km rapides', 'Schnellste km');
+
+  /// Why a run was not as planned, and what helps.
+  String whyDifferent(TrainingSession session, SessionCheck check) {
+    if (check.verdict == Verdict.partial) {
+      return session.kind == SessionKind.race
+          ? _text(
+              'The run was shorter than the race.',
+              'La course était plus courte que la compétition.',
+              'Der Lauf war kürzer als der Wettkampf.',
+            )
+          : _text(
+              'You ran less than ${percent(0.8)} of the planned distance.',
+              'Tu as couru moins de ${percent(0.8)} de la distance prévue.',
+              'Du bist weniger als ${percent(0.8)} der geplanten Distanz gelaufen.',
+            );
+    }
+    if (check.verdict == Verdict.tooEasy) {
+      return _text(
+        'Your fastest kilometers were slower than planned.',
+        'Tes kilomètres les plus rapides étaient plus lents que prévu.',
+        'Deine schnellsten Kilometer waren langsamer als geplant.',
+      );
+    }
+    return [
+      if (check.isAboveZoneTwo)
+        _text(
+          'Your average heart rate was above zone 2.',
+          'Ta fréquence cardiaque moyenne était au-dessus de la zone 2.',
+          'Dein Durchschnittspuls lag über Zone 2.',
+        ),
+      if (check.isTooFast)
+        _text(
+          'You ran faster than planned.',
+          'Tu as couru plus vite que prévu.',
+          'Du bist schneller gelaufen als geplant.',
+        ),
+      if (check.isTooLong)
+        _text(
+          'You ran much farther than planned.',
+          'Tu as couru bien plus loin que prévu.',
+          'Du bist deutlich weiter gelaufen als geplant.',
+        ),
+      if (check.isAboveZoneTwo || check.isTooFast)
+        _text(
+          'Run easy sessions so calmly that you can still hold a conversation.',
+          'Cours les séances faciles assez calmement pour pouvoir encore parler.',
+          'Lauf lockere Einheiten so ruhig, dass du dich noch unterhalten kannst.',
+        ),
+    ].join(' ');
+  }
+
+  String get openSession =>
+      _text('Open session', 'Ouvrir la séance', 'Einheit öffnen');
+
+  /// What there is of a day for VoiceOver, behind [calendarDay].
+  String? trainingOfDay(List<SessionStatus> sessions) => sessions.isEmpty
+      ? null
+      : [
+          for (final status in sessions)
+            '${sessionKind(status.session.kind)}: '
+                '${_uncapitalized(verdict(status.verdict))}',
+        ].join(', ').replaceAll(': ', _text(': ', '\u00a0: ', ': '));
+
+  String get noPlan => _text(
+    'No training plan yet',
+    'Pas encore de plan d’entraînement',
+    'Noch kein Trainingsplan',
+  );
+  String get noPlanHint => _text(
+    'Pick a race or a fitness target. RunningMate plans the sessions from your recent runs.',
+    'Choisis une compétition ou un objectif de forme. RunningMate planifie les séances à partir de '
+        'tes dernières courses.',
+    'Wähle einen Wettkampf oder ein Fitnessziel. RunningMate plant die Einheiten aus deinen '
+        'letzten Läufen.',
+  );
+  String get createPlan => _text(
+    'Create training plan',
+    'Créer un plan d’entraînement',
+    'Trainingsplan erstellen',
+  );
+  String get newPlan => _text(
+    'New training plan',
+    'Nouveau plan d’entraînement',
+    'Neuer Trainingsplan',
+  );
+
+  String planState(PlanState state) => switch (state) {
+    PlanState.planned => _text('Planned', 'Prévu', 'Geplant'),
+    PlanState.active => _text('Active', 'Actif', 'Aktiv'),
+    PlanState.finished => _text('Ended', 'Terminé', 'Beendet'),
+  };
+
+  /// `Week 4 of 8`; [week] is from 0 on.
+  String weekOfPlan(int week, int weeks) {
+    final (n, all) = (number(week + 1), number(weeks));
+    return _text('Week $n of $all', 'Semaine $n sur $all', 'Woche $n von $all');
+  }
+
+  /// Where a plan stands: `Week 4 of 8`, `from Mon, Feb 1` or the day it ended.
+  String _planStand(PlanProgress progress) {
+    final plan = progress.plan;
+    final start = shortDay(plan.start);
+    return switch (progress.state) {
+      PlanState.active => weekOfPlan(progress.week, plan.weeks),
+      PlanState.planned => _text('from $start', 'dès $start', 'ab $start'),
+      PlanState.finished => _dayInYear(progress.end, progress.today),
+    };
+  }
+
+  String _dayInYear(DateTime day, DateTime today) => day.year == today.year
+      ? dayAndMonth(day)
+      : DateFormat.yMMMd(_locale).format(day);
+
+  /// `Active · Week 4 of 8`.
+  String planInShort(PlanProgress progress) =>
+      '${planState(progress.state)} · ${_planStand(progress)}';
+
+  /// The plans in one line, by the one that is shown first; null without any.
+  String trainingState(PlanProgress? first) => first == null
+      ? noPlan
+      : '${first.plan.name} · '
+            '${first.state == PlanState.active ? _planStand(first) : planInShort(first)}';
+
+  /// When a plan is: `Sun, January 24 · in 31 days`, once it ended `Aug 31 to Oct 25 · 8 weeks`.
+  String planDates(PlanProgress progress) {
+    final PlanProgress(:end, today: now, :plan) = progress;
+    if (progress.state == PlanState.finished) {
+      final dates = _fromTo(_dayInYear(plan.start, now), _dayInYear(end, now));
+      return '$dates · ${planWeeks(plan.weeks)}';
+    }
+    final date = DateFormat.MMMMd(_locale).format(end);
+    final day = _text(
+      '${weekday(end)}, $date',
+      '${weekday(end)} $date',
+      '${weekday(end)}, $date',
+    );
+    final left = daysBetween(end, now);
+    if (left == 0) return '$day · $today';
+    final n = number(left);
+    final inDays = _plural(
+      left,
+      ('in $n day', 'in $n days'),
+      ('dans $n jour', 'dans $n jours'),
+      ('in $n Tag', 'in $n Tagen'),
+    );
+    return '$day · $inDays';
+  }
+
+  /// `8 weeks`.
+  String planWeeks(int count) => '${number(count)} ${weeksUnit(count)}';
+  String weeksUnit(int count) => _plural(
+    count,
+    ('week', 'weeks'),
+    ('semaine', 'semaines'),
+    ('Woche', 'Wochen'),
+  );
+  String sessionsUnit(int count) => _plural(
+    count,
+    ('session', 'sessions'),
+    ('séance', 'séances'),
+    ('Einheit', 'Einheiten'),
+  );
+
+  String phase(Phase phase) => switch (phase) {
+    Phase.base => _text('Base', 'Base', 'Grundlage'),
+    Phase.build => _text('Build', 'Développement', 'Aufbau'),
+    Phase.peak => _text('Peak', 'Pic', 'Spitze'),
+    Phase.taper => _text('Taper', 'Affûtage', 'Tapering'),
+    Phase.recovery => _text('easier', 'allégé', 'leichter'),
+  };
+
+  /// `Build, easier`.
+  String phaseOfWeek(PlanWeek week) => [
+    if (week.phase == Phase.recovery)
+      _capitalized(phase(Phase.recovery))
+    else ...[
+      phase(week.phase),
+      if (week.isEasier) phase(Phase.recovery),
+    ],
+  ].join(', ');
+
+  /// The phases of a plan and where it is, for VoiceOver.
+  String phases(List<PlanWeek> weeks, int? current) {
+    final names = <String>[];
+    for (final week in weeks) {
+      final name = phase(week.phase);
+      if (names.lastOrNull != name) names.add(name);
+    }
+    final list = names.join(', ');
+    return [
+      _text('Phases: $list', 'Phases\u00a0: $list', 'Phasen: $list'),
+      if (current != null) weekOfPlan(current, weeks.length),
+    ].join('. ');
+  }
+
+  String get asPlanned => _text('as planned', 'comme prévu', 'wie geplant');
+  String get differently => _text('differently', 'avec écart', 'abweichend');
+  String get missed => _text('missed', 'manquées', 'verpasst');
+
+  /// `of 193.5`, behind what was run.
+  String ofKilometers(double kilometers) {
+    final km = plannedKilometers(kilometers);
+    return _text('of $km', 'sur $km', 'von $km');
+  }
+
+  String get easyPace => _text('Easy', 'Facile', 'Locker');
+  String get thresholdPace => _text('Threshold', 'Seuil', 'Schwelle');
+  String get intervalPace => _text('Intervals', 'Fractionné', 'Intervalle');
+  String get racePace => _text('Race', 'Compétition', 'Wettkampf');
+
+  /// `Dec 21–27` in short.
+  String shortWeek(DateTime monday, DateTime sunday) {
+    if (monday.month != sunday.month) {
+      return '${dayAndMonth(monday)} – ${dayAndMonth(sunday)}';
+    }
+    return _text(
+      '${dayAndMonth(monday)}–${sunday.day}',
+      '${monday.day}–${dayAndMonth(sunday)}',
+      '${monday.day}.–${dayAndMonth(sunday)}',
+    );
+  }
+
+  String get addSession =>
+      _text('Add session', 'Ajouter une séance', 'Einheit hinzufügen');
+
+  /// `14.5 of 19.0 km`; [kilometers] is null while it is not known.
+  String kilometersOfWeek(double? kilometers, double planned) {
+    final done = kilometers == null ? '–' : number(kilometers, decimals: 1);
+    final all = number(planned, decimals: 1);
+    return _text('$done of $all km', '$done sur $all km', '$done von $all km');
+  }
+
+  String get adaptPlan =>
+      _text('Adapt plan', 'Adapter le plan', 'Plan anpassen');
+  String adaptPlanHint(PlanState state) => state == PlanState.planned
+      ? _text(
+          'Plans again from your recent runs',
+          'Recalcule à partir de tes dernières courses',
+          'Rechnet mit deinen letzten Läufen neu',
+        )
+      : _text(
+          'Plans again from today on, changed sessions stay',
+          'Recalcule à partir d’aujourd’hui, les séances modifiées restent',
+          'Rechnet ab heute neu, geänderte Einheiten bleiben',
+        );
+  String get rename => _text('Rename', 'Renommer', 'Umbenennen');
+  String get archive => _text('Archive', 'Archiver', 'Archivieren');
+  String get archiveHint => _text(
+    'Hides it without deleting anything',
+    'Le masque sans rien supprimer',
+    'Ausblenden, ohne etwas zu löschen',
+  );
+  String get restorePlanHint => _text(
+    'Shows it among the others again',
+    'L’affiche à nouveau avec les autres',
+    'Wieder bei den anderen zeigen',
+  );
+  String get archivedState => _text('Archived', 'Archivé', 'Archiviert');
+  String get deletePlan =>
+      _text('Delete plan', 'Supprimer le plan', 'Plan löschen');
+  String get deletePlanQuestion =>
+      _text('Delete plan?', 'Supprimer le plan\u00a0?', 'Plan löschen?');
+
+  /// What deleting does; only a Mac that keeps the plans, too, loses it.
+  String deletePlanHint(int sessions, {required bool isShared}) {
+    final n = number(sessions);
+    final goes = sessions == 0
+        ? _text(
+            'The plan is deleted',
+            'Le plan est supprimé',
+            'Der Plan wird gelöscht',
+          )
+        : _plural(
+            sessions,
+            (
+              'The plan and its session are deleted',
+              'The plan and its $n sessions are deleted',
+            ),
+            (
+              'Le plan et sa séance sont supprimés',
+              'Le plan et ses $n séances sont supprimés',
+            ),
+            (
+              'Der Plan und seine Einheit werden gelöscht',
+              'Der Plan und seine $n Einheiten werden gelöscht',
+            ),
+          );
+    final onMac = isShared
+        ? _text(', on the Mac, too', ', sur le Mac aussi', ', auch auf dem Mac')
+        : '';
+    return _text(
+      '$goes$onMac. Your runs and your goals stay.',
+      '$goes$onMac. Tes courses et tes objectifs restent.',
+      '$goes$onMac. Deine Läufe und deine Ziele bleiben.',
+    );
+  }
+
+  String get showArchivedPlans => _text(
+    'Show archived',
+    'Afficher les plans archivés',
+    'Archivierte zeigen',
+  );
+  String planCount(int count) {
+    final n = number(count);
+    return _plural(count, ('$n plan', '$n plans'), ('$n plan', '$n plans'), (
+      '$n Plan',
+      '$n Pläne',
+    ));
+  }
 }
 
 class _TextsDelegate extends LocalizationsDelegate<Texts> {

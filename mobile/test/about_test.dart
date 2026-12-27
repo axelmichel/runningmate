@@ -77,9 +77,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text(language == 'de' ? 'Mehr' : 'More'));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.text(language == 'de' ? 'Einstellungen' : 'Settings'),
-    );
+    final settings = find.text(language == 'de' ? 'Einstellungen' : 'Settings');
+    await tester.ensureVisible(settings);
+    await tester.pumpAndSettle();
+    await tester.tap(settings);
     await tester.pumpAndSettle();
   }
 

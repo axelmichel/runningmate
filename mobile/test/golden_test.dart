@@ -10,12 +10,14 @@ import 'package:runningmate_companion/health/health_source.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/main.dart';
 
-import 'fake_health.dart';
+import 'fake_health.dart' hide sample;
+import 'fake_health.dart' as fakes show sample;
 import 'fake_mac.dart';
 import 'fake_provider.dart';
 import 'fake_store.dart';
 import 'fake_tiles.dart';
 import 'geist.dart';
+import 'training_in_drafts.dart';
 
 /// The made-up activities of the drafts: day of December, sport, hour, minute, meters, seconds.
 const sample = [
@@ -96,8 +98,17 @@ void main() {
               ),
           ];
         health.allRoutes = [loop(0, 0.006, 0.004), loop(1, 0.013, 0.006)];
+        // Above zone 2 in the run of today.
+        health.allSamples = {
+          HealthKind.heartRate: [
+            for (var minute = 12; minute < 58; minute++)
+              fakes.sample(DateTime(2026, 12, 24, 7, minute), 151),
+          ],
+        };
         health.stepsFrom = {DateTime(2026, 12, 24, 7, 15): 12669};
         await ownGoals(testStore, reachedInDrafts);
+        await zonesInDrafts(testStore);
+        await addTenKilometers(onIPhone(testStore));
         var now = DateTime(2026, 12, 24, 15);
         // The three the draft marks as new.
         await openedBefore(health, added: const {'0', '1', '2'});

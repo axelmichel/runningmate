@@ -18,6 +18,7 @@ import 'package:runningmate_companion/profile/profile_store.dart';
 import 'package:runningmate_companion/profile/zones.dart';
 import 'package:runningmate_companion/texts.dart';
 import 'package:runningmate_companion/widgets/app_back_button.dart';
+import 'package:runningmate_companion/widgets/app_switch.dart';
 import 'package:runningmate_companion/widgets/app_tab_bar.dart';
 import 'package:runningmate_companion/widgets/segmented_switch.dart';
 import 'package:runningmate_companion/widgets/value_tile.dart';
@@ -29,6 +30,7 @@ import 'fake_provider.dart';
 import 'fake_store.dart';
 import 'fake_tiles.dart';
 import 'geist.dart';
+import 'training_in_drafts.dart';
 
 /// The whole app in each of its languages: that it follows the iPhone, that no text is in another
 /// language, and that everything fits. `flutter test --update-goldens test/languages_test.dart` draws
@@ -156,6 +158,8 @@ void main() {
           for (final day in [1, 3, 8, 21, 24])
             countedOnMac(DateTime(2026, 12, day, 8)),
         ];
+      await addTenKilometers(onMac(mac), name: '#10');
+      await addOtherPlans(onMac(mac), names: ('#21', '#22', '#23'));
     }
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(
@@ -287,6 +291,21 @@ void main() {
     await back(tester);
     await tap(tester, text(texts.more));
     await at('more');
+    await tap(tester, text(texts.training));
+    await at('training');
+    await tap(tester, find.byTooltip(texts.nextWeek));
+    await at('week of a plan');
+    await tap(tester, text(texts.deletePlan));
+    await at('deleting a plan');
+    await tap(tester, text(texts.cancel));
+    await tap(tester, text('#21'));
+    await at('planned plan');
+    await tap(tester, text('#22'));
+    await at('plan that ended');
+    await tap(tester, find.byType(AppSwitch));
+    await tap(tester, text('#23'));
+    await at('archived plan');
+    await back(tester);
     await tap(tester, text(texts.routes));
     await at('routes');
     await tap(tester, text('#2'));
@@ -409,7 +428,7 @@ void main() {
       'Watch', //
       'Apple Watch', 'Geist · SIL Open Font License', 'VO2max', 'GAP',
       'Karvonen', 'Import', 'Version', 'Distance', 'Source', 'Pause',
-      'Segments', '2 segments',
+      'Segments', '2 segments', 'Base', '1 plan',
     };
     final onlyValues = RegExp(
       r'^([\d\s.,:·/+−–()%]|km|kg|kcal|ml|ms|min|bpm|max|Max|Zone|h|m|k)*$',
@@ -524,6 +543,9 @@ void main() {
         await tap(tester, find.text(texts.more));
         await tap(tester, find.text(texts.goals));
         await show(tester, find.text(texts.createGoal));
+        await back(tester);
+        await tap(tester, find.text(texts.training));
+        await show(tester, find.text(texts.createPlan));
         await back(tester);
         await tap(tester, find.text(texts.settings));
         await tap(tester, find.text(texts.shoesAndBikes));

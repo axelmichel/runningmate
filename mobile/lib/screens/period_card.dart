@@ -17,6 +17,7 @@ class PeriodCard extends StatelessWidget {
     required this.onPrevious,
     required this.onNext,
     this.activities,
+    this.legend,
     required this.child,
   });
 
@@ -30,6 +31,9 @@ class PeriodCard extends StatelessWidget {
 
   /// Those of the period, for its totals; null without totals, as while they are not known.
   final PeriodActivities? activities;
+
+  /// Between the days and the totals.
+  final Widget? legend;
 
   final Widget child;
 
@@ -57,6 +61,7 @@ class PeriodCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           child,
+          ?legend,
           if (activities != null) _Totals(activities),
         ],
       ),

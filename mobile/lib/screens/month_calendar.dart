@@ -6,14 +6,18 @@ import '../health/period.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
+import '../training/training.dart';
+import '../widgets/training_mark.dart';
 import 'period_card.dart';
+import 'training_parts.dart';
 
 /// The diameter of the circle of an active day: from 29 without distance to 38 from 32 km on, as
 /// in the drafts.
 double dayDiameter(int distanceMeters) =>
     (29 + min(1, distanceMeters / 32000) * 9).roundToDouble();
 
-/// The calendar of a month with its totals. Days with activities can be picked.
+/// The calendar of a month with its totals. Days with activities or training can be
+/// picked.
 class MonthCalendar extends StatelessWidget {
   const MonthCalendar({
     super.key,
@@ -25,6 +29,7 @@ class MonthCalendar extends StatelessWidget {
     required this.onPrevious,
     required this.onNext,
     this.newActivities = const {},
+    this.sessions = const [],
   });
 
   final Period month;
@@ -45,6 +50,9 @@ class MonthCalendar extends StatelessWidget {
   /// The ids of the activities that are new; their days get a dot.
   final Set<String> newActivities;
 
+  /// The training on its days.
+  final List<SessionStatus> sessions;
+
   @override
   Widget build(BuildContext context) {
     final texts = Texts.of(context);
@@ -56,6 +64,7 @@ class MonthCalendar extends StatelessWidget {
       onPrevious: onPrevious,
       onNext: onNext,
       activities: activities,
+      legend: sessions.isEmpty ? null : const TrainingLegend(),
       // As the calendar of iOS does, the grid grows only a little with the text size.
       child: MediaQuery.withClampedTextScaling(
         maxScaleFactor: 1.3,
@@ -93,6 +102,10 @@ class MonthCalendar extends StatelessWidget {
     if (!month.contains(day)) return ExcludeSemantics(child: _Day.outside(day));
     final found = activities?.on(day);
     final count = found?.activities.length;
+    final sessions = [
+      for (final session in this.sessions)
+        if (session.day == day) session,
+    ];
     return _Day(
       day,
       count: count,
@@ -102,7 +115,10 @@ class MonthCalendar extends StatelessWidget {
       isFuture: day.isAfter(today),
       isSelected: day == selected,
       isDimmed: selected != null && day != selected,
-      onTap: count == null || count == 0 ? null : () => onDayTapped(day),
+      sessions: sessions,
+      onTap: (count == null || count == 0) && sessions.isEmpty
+          ? null
+          : () => onDayTapped(day),
     );
   }
 }
@@ -117,6 +133,7 @@ class _Day extends StatelessWidget {
     required this.isFuture,
     required this.isSelected,
     required this.isDimmed,
+    required this.sessions,
     required this.onTap,
   }) : isOutside = false;
 
@@ -128,6 +145,7 @@ class _Day extends StatelessWidget {
       isFuture = false,
       isSelected = false,
       isDimmed = false,
+      sessions = const [],
       onTap = null,
       isOutside = true;
 
@@ -143,6 +161,7 @@ class _Day extends StatelessWidget {
 
   /// Another day is picked.
   final bool isDimmed;
+  final List<SessionStatus> sessions;
   final bool isOutside;
   final VoidCallback? onTap;
 
@@ -161,11 +180,20 @@ class _Day extends StatelessWidget {
         : isFuture
         ? colors.textMuted
         : colors.text;
+    final mark = DayMark.of(sessions);
+    final isRinged = mark.hasPlanned && !active;
+    final badge = mark.badge(isRinged: isRinged);
     return Semantics(
       container: true,
       button: onTap != null,
       selected: isSelected,
-      label: texts.calendarDay(day, count, isToday: isToday, hasNew: hasNew),
+      label: texts.calendarDay(
+        day,
+        count,
+        isToday: isToday,
+        hasNew: hasNew,
+        sessions: sessions,
+      ),
       onTap: onTap,
       excludeSemantics: true,
       child: InkResponse(
@@ -192,6 +220,9 @@ class _Day extends StatelessWidget {
                             ]
                           : null,
                     ),
+                    foregroundDecoration: isRinged
+                        ? DashedRingDecoration(colors.primary)
+                        : null,
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
@@ -208,6 +239,8 @@ class _Day extends StatelessWidget {
                   ),
                 ),
               ),
+              if (badge != null)
+                Positioned(right: 1, bottom: 0, child: TrainingBadge(badge)),
               if (hasNew)
                 Positioned(
                   top: 2,

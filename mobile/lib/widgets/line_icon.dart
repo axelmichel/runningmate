@@ -63,6 +63,14 @@ enum LineIcons {
   /// Without a circle, as it stands in one.
   info('<path d="M12 11v7M12 6h.01"/>'),
   check('<path d="M20 6 9 17l-5-5"/>'),
+  minus('<path d="M5 12h14"/>'),
+  arrowUp('<path d="M12 20V5M5 12l7-7 7 7"/>'),
+  arrowDown('<path d="M12 4v15M5 12l7 7 7-7"/>'),
+  skip('<path d="m6 17 5-5-5-5M13 17l5-5-5-5"/>'),
+  calendarCheck(
+    '<path d="M8 2v4M16 2v4M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2'
+    'M3 10h18M9 16l2 2 4-4"/>',
+  ),
   infoCircle('<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>'),
   watch(
     '<path d="M12 10v2.2l1.6 1M6 12a6 6 0 1 0 12 0a6 6 0 1 0-12 0M16.1 7.7l-.8-3.6a2 2 0 0 0-2-1.6'

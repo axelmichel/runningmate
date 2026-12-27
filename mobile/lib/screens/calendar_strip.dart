@@ -1,11 +1,17 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../health/period.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
+import '../training/training.dart';
+import '../widgets/training_mark.dart';
+import 'training_parts.dart';
 
-/// The days of a week from Monday to Sunday; swiping pages through the weeks up to [today].
+/// The days of a week from Monday to Sunday; swiping pages through the weeks up to that of [today],
+/// or to a later one that is shown.
 class CalendarStrip extends StatefulWidget {
   const CalendarStrip({
     super.key,
@@ -13,6 +19,7 @@ class CalendarStrip extends StatefulWidget {
     required this.shownWeek,
     required this.today,
     required this.activitiesOn,
+    this.sessionsOn,
     required this.onSelected,
     required this.onWeekShown,
   });
@@ -22,11 +29,14 @@ class CalendarStrip extends StatefulWidget {
   /// A day of the week to begin with, also when the strip is built again after it was scrolled away.
   final DateTime shownWeek;
 
-  /// The last day that can be picked.
+  /// Later days can only be picked if there is training on them.
   final DateTime today;
 
   /// How many activities a day has; null while that is not known.
   final int? Function(DateTime day) activitiesOn;
+
+  /// The training of a day; null where training is not shown.
+  final List<SessionStatus> Function(DateTime day)? sessionsOn;
   final ValueChanged<DateTime> onSelected;
 
   /// Called with the Monday of a week when it was paged to.
@@ -72,7 +82,12 @@ class _CalendarStripState extends State<CalendarStrip> {
         maxScaleFactor: 1.3,
         child: PageView.builder(
           controller: _pages,
-          itemCount: Period.weekNumber(widget.today) + 1,
+          itemCount:
+              max(
+                Period.weekNumber(widget.today),
+                Period.weekNumber(widget.shownWeek),
+              ) +
+              1,
           onPageChanged: (page) =>
               widget.onWeekShown(Period.weekNumbered(page).start),
           itemBuilder: (context, page) => Padding(
@@ -102,7 +117,9 @@ class _CalendarStripState extends State<CalendarStrip> {
     final colors = theme.extension<AppColors>()!;
     final texts = Texts.of(context);
     final selected = day == widget.selected;
-    final enabled = !day.isAfter(widget.today);
+    final sessions = widget.sessionsOn?.call(day) ?? const [];
+    final mark = DayMark.of(sessions).badge(isRinged: false);
+    final enabled = !day.isAfter(widget.today) || sessions.isNotEmpty;
     final activities = enabled ? widget.activitiesOn(day) : null;
     final onTap = enabled ? () => widget.onSelected(day) : null;
     final color = selected
@@ -115,7 +132,7 @@ class _CalendarStripState extends State<CalendarStrip> {
       button: true,
       enabled: enabled,
       selected: selected,
-      label: texts.calendarDay(day, activities),
+      label: texts.calendarDay(day, activities, sessions: sessions),
       onTap: onTap,
       excludeSemantics: true,
       child: Material(
@@ -146,16 +163,28 @@ class _CalendarStripState extends State<CalendarStrip> {
                 '${day.day}',
                 style: theme.textTheme.titleMedium!.copyWith(color: color),
               ),
-              Container(
-                width: 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: (activities ?? 0) == 0
-                      ? null
-                      : selected
-                      ? colors.onPrimary
-                      : colors.primary,
+              // As high on days without, so that nothing moves.
+              SizedBox(
+                height: widget.sessionsOn == null ? 6 : 14,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  spacing: 3,
+                  children: [
+                    if ((activities ?? 0) > 0)
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: selected ? colors.onPrimary : colors.primary,
+                        ),
+                      ),
+                    if (mark != null)
+                      TrainingMark.small(
+                        mark,
+                        ring: selected ? colors.onPrimary : null,
+                      ),
+                  ],
                 ),
               ),
             ],

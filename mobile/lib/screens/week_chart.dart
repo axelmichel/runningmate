@@ -4,7 +4,10 @@ import '../health/period.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
+import '../training/training.dart';
+import '../widgets/training_mark.dart';
 import 'period_card.dart';
+import 'training_parts.dart';
 
 /// Of the bar of the longest day.
 const _highestBar = 100.0;
@@ -21,7 +24,8 @@ double barHeight(int distanceMeters, int longest) => distanceMeters <= 0
     : (_shortestBar + distanceMeters / longest * (_highestBar - _shortestBar))
           .roundToDouble();
 
-/// The distances of a week as bars, with its totals. Days with activities can be picked.
+/// The distances of a week as bars, with its totals. Days with activities or
+/// training can be picked.
 class WeekChart extends StatelessWidget {
   const WeekChart({
     super.key,
@@ -33,6 +37,7 @@ class WeekChart extends StatelessWidget {
     required this.onPrevious,
     required this.onNext,
     this.newActivities = const {},
+    this.sessions = const [],
   });
 
   final Period week;
@@ -53,6 +58,9 @@ class WeekChart extends StatelessWidget {
   /// The ids of the activities that are new; VoiceOver says which days have one.
   final Set<String> newActivities;
 
+  /// The training on its days.
+  final List<SessionStatus> sessions;
+
   @override
   Widget build(BuildContext context) {
     final texts = Texts.of(context);
@@ -69,6 +77,7 @@ class WeekChart extends StatelessWidget {
       onPrevious: onPrevious,
       onNext: onNext,
       activities: activities,
+      legend: sessions.isEmpty ? null : const TrainingLegend(),
       // Seven days do not get any wider, so their text grows only a little.
       child: MediaQuery.withClampedTextScaling(
         maxScaleFactor: 1.3,
@@ -104,7 +113,14 @@ class WeekChart extends StatelessWidget {
     final active = count != null && count > 0;
     final isToday = day == dayOf(today);
     final isSelected = day == selected;
-    final onTap = active ? () => onDayTapped(day) : null;
+    final sessions = [
+      for (final session in this.sessions)
+        if (session.day == day) session,
+    ];
+    final onTap = active || sessions.isNotEmpty ? () => onDayTapped(day) : null;
+    final mark = DayMark.of(sessions);
+    final isRinged = mark.hasPlanned && !isToday && !isSelected;
+    final badge = mark.badge(isRinged: isRinged);
     final small = theme.textTheme.bodySmall!.copyWith(fontSize: 12);
     final valueStyle = theme.textTheme.bodyMedium!.copyWith(
       fontSize: 13,
@@ -121,6 +137,7 @@ class WeekChart extends StatelessWidget {
         isToday: isToday,
         distanceMeters: distance,
         hasNew: (found?.newCount(newActivities) ?? 0) > 0,
+        sessions: sessions,
       ),
       onTap: onTap,
       excludeSemantics: true,
@@ -164,26 +181,42 @@ class WeekChart extends StatelessWidget {
                 ),
               ),
               Text(texts.weekday(day), style: small),
-              Container(
-                width: 32,
-                height: 32,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: isToday || isSelected
-                      ? Border.all(color: colors.primary, width: 2)
-                      : null,
-                ),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    '${day.day}',
-                    style: theme.textTheme.bodyMedium!.copyWith(
-                      fontSize: 14,
-                      fontWeight: isToday ? FontWeight.w600 : FontWeight.w400,
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: isToday || isSelected
+                          ? Border.all(color: colors.primary, width: 2)
+                          : null,
+                    ),
+                    foregroundDecoration: isRinged
+                        ? DashedRingDecoration(colors.primary)
+                        : null,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '${day.day}',
+                        style: theme.textTheme.bodyMedium!.copyWith(
+                          fontSize: 14,
+                          fontWeight: isToday
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                        ),
+                      ),
                     ),
                   ),
-                ),
+                  if (badge != null)
+                    Positioned(
+                      right: -7,
+                      bottom: -7,
+                      child: TrainingBadge(badge),
+                    ),
+                ],
               ),
             ],
           ),

@@ -16,6 +16,7 @@ import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/screen_title.dart';
 import '../theme/theme.dart';
+import '../training/training.dart';
 import '../widgets/app_back_button.dart';
 import '../widgets/app_card.dart';
 import '../widgets/line_icon.dart';
@@ -35,6 +36,7 @@ import 'no_activity.dart';
 import 'segment_screen.dart';
 import 'segments_card.dart';
 import 'synced_with.dart';
+import 'training_card.dart';
 
 /// The details of an activity, and of those of any other day picked in the calendar strip. Route
 /// and heart rate are read when an activity is shown.
@@ -124,6 +126,10 @@ class _ActivityScreenState extends State<ActivityScreen> {
     if (ofDay != null) return ofDay.activities.reversed.toList();
     return dayOf(widget.activity.start) == _day ? [widget.activity] : null;
   }
+
+  /// The training of a day.
+  List<SessionStatus> _sessionsOn(DateTime day) =>
+      widget.mac.training.sessionsIn(Period.day(day), widget.health.now());
 
   Workout? get _activity {
     final activities = _activities ?? const [];
@@ -229,6 +235,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
                   .activitiesIn(Period.day(day))
                   ?.activities
                   .length,
+              sessionsOn: _sessionsOn,
               onSelected: (day) {
                 if (day != _day) _pick(day, null);
               },
@@ -263,7 +270,14 @@ class _ActivityScreenState extends State<ActivityScreen> {
                 ),
               )
             else if (activities != null)
-              padded(const NoActivity())
+              padded(
+                _sessionsOn(_day).isEmpty
+                    ? const NoActivity()
+                    : TrainingCard(
+                        _sessionsOn(_day),
+                        zoneTwo: widget.mac.training.zoneTwo,
+                      ),
+              )
             else if (error == null)
               const Center(child: CircularProgressIndicator()),
           ],
@@ -321,6 +335,9 @@ class _ActivityScreenState extends State<ActivityScreen> {
             ),
           ),
         ),
+      if (widget.mac.training.sessionOf(activity.id, widget.health.now())
+          case final session?)
+        TrainingCard([session], zoneTwo: widget.mac.training.zoneTwo),
       if (details != null)
         details.hasRoute
             ? AppCard(

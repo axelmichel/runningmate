@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/colors.dart';
 import '../widgets/app_card.dart';
 import '../widgets/line_icon.dart';
+import '../widgets/without_function.dart';
 import 'settings_parts.dart';
 
 /// Instead of a list with nothing in it: says what belongs there, and leads to where it comes from.
@@ -18,7 +19,9 @@ class EmptyCard extends StatelessWidget {
   final LineIcons icon;
   final String title;
   final String hint;
-  final (String label, VoidCallback onPressed)? button;
+
+  /// Without something to do its function is still to come: it looks as designed.
+  final (String label, VoidCallback? onPressed)? button;
 
   @override
   Widget build(BuildContext context) {
@@ -67,11 +70,26 @@ class EmptyCard extends StatelessWidget {
           if (button case (final label, final onPressed))
             SizedBox(
               width: double.infinity,
-              child: FilledButton(
-                onPressed: onPressed,
-                style: largeButton,
-                child: Text(label, textAlign: TextAlign.center),
-              ),
+              child: onPressed == null
+                  ? WithoutFunction(
+                      child: FilledButton(
+                        onPressed: null,
+                        style: largeButton.copyWith(
+                          backgroundColor: WidgetStatePropertyAll(
+                            colors.primary,
+                          ),
+                          foregroundColor: WidgetStatePropertyAll(
+                            colors.onPrimary,
+                          ),
+                        ),
+                        child: Text(label, textAlign: TextAlign.center),
+                      ),
+                    )
+                  : FilledButton(
+                      onPressed: onPressed,
+                      style: largeButton,
+                      child: Text(label, textAlign: TextAlign.center),
+                    ),
             ),
         ],
       ),
