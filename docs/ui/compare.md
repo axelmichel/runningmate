@@ -9,7 +9,7 @@ search as the activity list: words from the title, comment or place name, and di
 out.
 
 Each activity gets a colour, which it keeps while others are added or removed; the same colour marks it in every chart.
-The chips at the top show its date and title: click one to open the activity in the [detail window](detail-window.md),
+The chips at the top show its date and title: click one to open [the activity](detail-window.md),
 the cross removes it and **Clear** removes all. The selection is kept until you change it.
 
 The arrow on a chip opens more ways to fill the page from that activity:

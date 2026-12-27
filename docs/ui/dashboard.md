@@ -19,8 +19,8 @@ Below the title you see when the iPhone last synced, once it has. The button at 
   sums, the calendars, the chart and the photos. It is named above the page; click a part to take it out, or **Reset** for
   all of them. The goals, the training, fitness and form, and the statistics don't follow it.
 
-Wherever an activity shows (a photo, a card, a record), click it to open it in the [detail window](detail-window.md).
-Previous and next in the detail window walk through the activities listed on the page.
+Wherever an activity shows (a photo, a card, a record), click it to [open it](detail-window.md), or double-click it
+for a window of its own. Previous and next in the open activity walk through the activities listed on the page.
 
 ## Moving through time
 The arrows turn to the month, week or year before or after. In the day view they turn the week above the day. You can't move
@@ -35,7 +35,7 @@ Everything on the page follows, except the statistics on the right: they always 
   hours on only full hours show.
 - Times, in the sums and on the cards, leave out [pauses](../metrics/activity-data.md#duration-and-pauses), as on the
   iPhone. The sums are the same in every view, also in the list and the statistics. The **Duration** of one activity in
-  the table and the detail window, and the [goals](goals.md) count the time with pauses, so theirs can be longer. The
+  the table and the open activity, and the [goals](goals.md) count the time with pauses, so theirs can be longer. The
   pauses of other sports, such as yoga, aren't known here.
 
 ## Month

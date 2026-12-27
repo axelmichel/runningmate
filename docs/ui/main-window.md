@@ -132,10 +132,11 @@ to the title stay in place when you scroll the table sideways. The table shows 2
 move between pages.
 
 - **Click** a row to show the activity in the details panel.
-- **Double-click** a row, or click its title, to open it in the [detail window](detail-window.md). Previous and next
-  in the detail window follow the order of the table, across pages.
+- Click its title to [open it](detail-window.md) in this window. Previous and next there follow the order of the table,
+  across pages.
+- **Double-click** a row or a title to open the activity in a window of its own.
 - The **⋯** button at the end of a row opens a menu:
-    - **View details** opens the detail window.
+    - **View details** opens the activity in this window.
     - **Re-import from TCX** processes the stored activity file again, for example after an update of RunningMate
       changed how something is calculated.
     - **Upload to Garmin Connect** uploads the activity (sign in under [Connections](sync.md) first).
@@ -183,21 +184,21 @@ third and the choice is kept; with two it is hidden at first and lies over the l
   [grade-adjusted pace](../metrics/pace.md#grade-adjusted-pace-gap)), **Elevation** and **Heart rate**. Hover the map to get a
   button that saves the route as an image (PNG or SVG, white lines on a transparent background). If the activity came from or
   went to Garmin Connect, a line says so, with a button that opens it there.
-- **Open activity** opens the [detail window](detail-window.md).
+- **Open activity** opens [the activity](detail-window.md): one click in this window, a double-click in its own.
 - **Goals, sessions and trophies**: each [goal](goals.md) the activity reached, the [training](training.md) session it did,
   and the number of [segments](segments.md) where it is in the top 3. For the session, the distance, the pace and, for easy,
   recovery and long runs, the heart rate stand beside what was planned, each with a sign, and a sentence says why the run
   wasn't as planned. **Open session** opens the session to change it.
 - **Photos, comment and summary**: the number of photos and the start of the comment and the AI summary. Click it to
-  open the detail window, where they are in full.
+  open the activity, where they are in full.
 - **Weather**: the conditions with the average temperature, the strongest wind and the precipitation.
 - **Best segments**: the fastest pace over set distances within the activity (1, 5, 10, 21 and 42 km for runs; 5 to
   200 km for rides; 1 to 50 km for walks).
 
 Which boxes are shown can be chosen separately for runs, rides and walks in [Settings](settings.md) on the
 **Activity panel** page: **Route map**, **Garmin Connect link**, **Goals, sessions and trophies**,
-**Photos, comment and summary**, **Weather** and **Best segments**. The same choice applies to the overview in the detail
-window (except photos, comment and summary, which only show in the details panel). Other activity types show every box.
+**Photos, comment and summary**, **Weather** and **Best segments**. The same choice applies to the overview of an
+activity (except photos, comment and summary, which only show in the details panel). Other activity types show every box.
 
 ## Deleting
 Choose **Delete…** in a row's **⋯** menu and confirm. The activity is removed with everything that belongs to it: its

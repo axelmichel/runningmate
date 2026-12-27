@@ -25,7 +25,7 @@ plausible range for the activity type are left out: 3:00–12:00 min/km for runs
 one-second recording the time gaps are smoothed over five points. The details are under
 [Activity data](activity-data.md#speed-and-pace-per-point).
 
-The pace chart on the Statistics tab shows these per-point values.
+The pace curve on the Analysis page shows these per-point values.
 
 ## Values of an activity
 
@@ -69,7 +69,8 @@ That is why a split's pace and speed don't always convert into each other exactl
 Running uphill costs more energy per metre than running on the flat, running gently downhill less, and running
 steeply downhill more again, because you brake. The grade-adjusted pace is your pace converted to the flat pace that
 would have cost the same energy per minute. It is computed for runs and walks, not for rides, and shown beside the
-pace: in the activity panel, as a column on the Splits page and as a dashed line on the pace and speed charts.
+pace: in the activity panel, as a column on the Kilometers page, over the pace on the Analysis page, and as a dashed line
+on the speed chart of the Map page.
 
 ### Energy cost of a gradient
 RunningMate uses the energy cost of running and walking on gradients measured by Minetti et al. (2002, *Energy cost

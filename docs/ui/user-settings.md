@@ -44,9 +44,8 @@ your resting or maximum heart rate there and the zones change with it. Without a
 Karvonen, a resting heart rate) in the profile the page asks you to enter them and you can't save the method. Your
 custom bounds are kept when you switch to another method, so switching back brings them back.
 
-Until zones are saved, no time in zones is shown. With zones, you see **Time in heart-rate zones** on the **Heart
-rate zones** page of the [detail window](detail-window.md) and on the [Fitness](health.md) page. In the **Heart-rate trend**
-on that page, the tops of zones 1, 3 and 5 are drawn as **Min**, **Ideal** and **Max** lines.
+Until zones are saved, no time in zones is shown. With zones, you see the time in each on the **Analysis** page of an
+[activity](detail-window.md) and on the [Fitness](health.md) page. In the **Heart-rate trend** of the activity, the tops of zones 1, 3 and 5 are drawn as **Min**, **Ideal** and **Max** lines.
 See [Heart rate zones](../metrics/heart-rate-zones.md) for the methods and how the time in zones is worked out.
 
 **VO2max** is your own value, if you know it (for example from a lab test or your watch). It is used where RunningMate
@@ -57,7 +56,7 @@ Shoes are for runs and walks, bikes for rides. Each page lists your items with t
 **In use** switch.
 
 - Add an item with a name (and, for a bike, an optional **Weight (kg)**) and click **Add**. It starts at 0 km.
-- Assign it to an activity on the **Edit** page of the [detail window](detail-window.md), under **Shoes** or **Bike**.
+- Assign it to an activity on the **Edit** page of the [activity](detail-window.md), under **Shoes** or **Bike**.
   New activities get none; you pick it per activity. The change applies right away and moves the activity's distance
   from the previous item to the new one.
 - The distance follows the activities: editing an activity's distance, re-importing it or deleting it adds or takes

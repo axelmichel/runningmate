@@ -5,7 +5,7 @@ You mark segments on the map of an activity and the app finds every time you pas
 already imported and in every activity imported later, for the same sport.
 
 ## Creating a segment
-Open an activity, go to its **Segments** page in the [detail window](detail-window.md#segments) and click
+Open an activity, go to its [**Segments** page](detail-window.md#segments) and click
 **New segment**. Click on the track where the segment starts, then where it ends; arrows along the track show the
 direction you went. Where the track passes the same spot more than once, the start is the first pass and the end the
 next pass after the start. Use the slider to fine-tune both ends, check distance, average grade, elevation gain and the
@@ -28,7 +28,7 @@ The time of a pass is measured between the points closest to the segment's start
 segment count towards the time.
 
 Passes are looked for again whenever an activity is imported, re-imported or its route is fixed on the
-[Fix data](detail-window.md#fix-data) page.
+[Fix](detail-window.md#fix) page.
 
 ## The Routes page
 ![Routes page](../images/screens/segments_01.png)

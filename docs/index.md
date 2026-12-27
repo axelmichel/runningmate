@@ -38,7 +38,7 @@ Activities come in through [**Connections**](ui/sync.md): TCX, GPX and FIT files
 - [Start page](ui/dashboard.md): your activities by day, week, month and year, with goals, training, photos and personal records.
 - [Activities](ui/main-window.md): a list with search, filters and a panel with the key figures.
 - [Daily values](ui/main-window.md#daily-values): steps, sleep, resting heart rate, HRV, weight and VO2max from your iPhone.
-- [Detail view](ui/detail-window.md): maps, charts, splits, zones, training effect, an AI summary, a social-share image and
+- [Activity](ui/detail-window.md): maps, charts, splits, zones, training effect, an AI summary, a social-share image and
   editors to fix GPS, heart rate and steps.
 - [Fitness](ui/health.md), [Routes](ui/segments.md) (your segments), [Goals](ui/goals.md), [Training plans](ui/training.md),
   the [Heatmap](ui/heat-map.md) and the [Gallery](ui/gallery.md).

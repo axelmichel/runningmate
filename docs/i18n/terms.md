@@ -129,6 +129,15 @@ and of the desktop app says it alike. English and German come from the desktop a
 
 | English | French | German |
 |---|---|---|
+| Overview (of an activity) | Vue d’ensemble | Überblick |
+| Kilometers (page of an activity) | Kilomètres | Kilometer |
+| Fix (page of an activity) | Corriger | Korrigieren |
+| Further values | Autres valeurs | Weitere Werte |
+| Photos and note | Photos et note | Fotos und Notiz |
+| Synced with | Synchronisé avec | Synchronisiert mit |
+| Source (of an activity) | Source | Quelle |
+| Received, imported, uploaded | Reçue, importée, envoyée | Empfangen, importiert, hochgeladen |
+| Heart-rate trend | Tendance de la FC | Herzfrequenz-Trend |
 | Plan (group of pages) | Planifier | Planen |
 | Analyse (group of pages) | Analyser | Auswerten |
 | Heatmap | Carte de chaleur | Heatmap |

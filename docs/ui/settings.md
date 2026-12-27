@@ -17,7 +17,7 @@ stored in `~/RunningData/appdata/settings.json`.
   delete the file. **Ask each time** asks when you add files, with **Remember my choice (can be changed in the
   settings)** to set this setting from there. Photos from the Photos library are always copied.
 - **Look up place names**: names the town and part of town each activity started in (for example "Freiburg im
-  Breisgau, Wiehre"), shown in the activity panel, the detail window and the **Location** column, and found by the
+  Breisgau, Wiehre"), shown in the activity panel, the open activity and the **Location** column, and found by the
   search. On by default. It sends the coordinates of the start, and nothing else, to
   [nominatim.openstreetmap.org](https://nominatim.openstreetmap.org), OpenStreetMap's place-name service: one activity
   a second at most, each only once (activities starting close to one already named reuse its name without asking).
@@ -27,8 +27,8 @@ stored in `~/RunningData/appdata/settings.json`.
 ## Activity panel
 ![Settings: Activity panel](../images/screens/settings_02.png)
 
-Choose which boxes the panel beside the activity list and the detail window show, separately for **Runs**, **Rides**
-and **Walks**. Tick or untick a box per sport:
+Choose which boxes the panel beside the activity list and the overview of an activity show, separately for **Runs**,
+**Rides** and **Walks**. Tick or untick a box per sport:
 
 - **Route map**
 - **Garmin Connect link**
@@ -57,7 +57,7 @@ Nothing is sent to an online service: the facts go only to the Ollama server you
 address is your own computer.
 
 ### The summary card
-With summaries on and a model chosen, the **General** page of the [detail window](detail-window.md) shows a
+With summaries on and a model chosen, the **Overview** of an [activity](detail-window.md) shows a
 **Summary** card, and the activity panel shows its start under **Photos, comment and summary**.
 
 New activities from the last 14 days get a summary after they are imported. For other activities click **Write

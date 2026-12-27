@@ -11,7 +11,7 @@ nav:
       - Connections: ui/sync.md
       - Start Page: ui/dashboard.md
       - Activities: ui/main-window.md
-      - Detail View: ui/detail-window.md
+      - Activity: ui/detail-window.md
       - Fitness: ui/health.md
       - Routes: ui/segments.md
       - Goals: ui/goals.md

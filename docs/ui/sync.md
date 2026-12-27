@@ -131,7 +131,7 @@ It is listed under **Waiting for a route** at the bottom of the Connections dial
 distance the device measured. Click **Draw route**, then click the route you ran on the map, from start to finish, and
 save. Only then does it become an activity, with the same duplicate check as above; a file of an activity you deleted
 is refused and removed from the list. The bin icon removes a file from the
-list. Drawing on the map works as in the route fix editor of the [detail window](detail-window.md).
+list. Drawing on the map works as in the route fix editor of an [activity](detail-window.md).
 
 ## After the import
 Each new activity is computed from its file: distance, pace, heart rate, splits, best efforts, segments and so on. See
@@ -155,7 +155,7 @@ Everything lives in the `RunningData` folder in your home directory:
 |---|---|
 | `running_data.db` | The database with all activities and computed values, and the daily values from the iPhone. |
 | `imports/` | One archive per activity, `{name}.tcx.tar.gz`, holding the TCX file. A GPX or FIT file is converted to TCX for this; the original is kept in the same archive. |
-| `imports/{name}.orig.tcx.tar.gz` | The original file of an activity you fixed in the detail window, kept so you can reset to it. |
+| `imports/{name}.orig.tcx.tar.gz` | The original file of an activity you fixed on its **Fix** page, kept so you can reset to it. |
 | `imports/pending/` | Files waiting for a route. |
 | `media/` | Photos and videos copied into RunningMate, photos scaled down to the [photo size](settings.md#photo-size). |
 | `appdata/settings.json` | The [settings](settings.md). |
