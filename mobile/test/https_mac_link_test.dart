@@ -483,6 +483,70 @@ void main() {
     }
   });
 
+  test('exchanges titles and comments', () async {
+    final link = paired();
+    answer = (
+      200,
+      {
+        'captions': [
+          {
+            'source': 'healthkit',
+            'id': 'A1',
+            'title': {'value': 'Hill', 'changed': 100},
+            'comment': {'value': null, 'changed': 101},
+          },
+          {
+            'source': 'file',
+            'id': 'a run',
+            'title': null,
+            'comment': {'value': 'Wet', 'changed': 0},
+          },
+        ],
+      },
+    );
+    final captions = await link.captions();
+    expect(asked.single.$1, 'GET /v1/captions');
+    expect(
+      [for (final (:origin, :texts) in captions) (origin.key, texts)]
+          .toString(),
+      [
+        (
+          'A1',
+          {
+            CaptionPart.title: (changed: 100, text: 'Hill'),
+            CaptionPart.comment: (changed: 101, text: null),
+          },
+        ),
+        ('file/a run', {CaptionPart.comment: (changed: 0, text: 'Wet')}),
+      ].toString(),
+    );
+
+    answer = (204, null);
+    asked.clear();
+    for (final caption in captions) {
+      await link.sendCaption(caption);
+    }
+    expect(
+      [for (final request in asked) (request.$1, jsonDecode(request.$3))]
+          .toString(),
+      [
+        (
+          'PUT /v1/captions/healthkit/A1',
+          {
+            'title': {'value': 'Hill', 'changed': 100},
+            'comment': {'value': null, 'changed': 101},
+          },
+        ),
+        (
+          'PUT /v1/captions/file/a%20run',
+          {
+            'comment': {'value': 'Wet', 'changed': 0},
+          },
+        ),
+      ].toString(),
+    );
+  });
+
   test('sends daily values, and deletes them', () async {
     final link = paired();
     answer = (204, null);

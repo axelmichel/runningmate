@@ -371,6 +371,21 @@ class FakeMac implements MacFinder, MacKeychain {
   static EntryKind _gearOf(OnMac activity) =>
       activity.sport == 'Biking' ? EntryKind.bikes : EntryKind.shoes;
 
+  // Titles and comments.
+
+  /// What is said about its activities, by the [Origin.key] of the first of their origins.
+  final captions = <String, Map<CaptionPart, CaptionText>>{};
+
+  /// Answers with this status to requests about them; 404 as its app is older.
+  int? refusesCaptions;
+
+  /// Someone changes the title or comment of the activity on the Mac, or clears it with null.
+  void say(String activity, CaptionPart part, String? text, {int? changed}) =>
+      (captions[activity] ??= {})[part] = (
+        text: text,
+        changed: changed ?? seconds,
+      );
+
   // Segments.
 
   /// The real one finds the efforts itself; here each is said. The places are counted from them.
@@ -520,6 +535,7 @@ class FakeMac implements MacFinder, MacKeychain {
     final activity = find(key)!;
     activities.remove(activity);
     chosen.remove(activity.origins.first.key);
+    captions.remove(activity.origins.first.key);
     final sessions = entriesOf(EntryKind.sessions);
     for (final MapEntry(key: id, value: (:changed, :value)) in [
       ...sessions.entries,
@@ -856,6 +872,33 @@ class _Link implements MacLink {
       return;
     }
     _mac.choose(key, gear, changed: changed);
+  }
+
+  @override
+  Future<List<MacCaption>> captions() async {
+    await _asPaired('GET captions');
+    if (_mac.refusesCaptions case final status?) throw MacRefusal(status);
+    return [
+      for (final MapEntry(:key, value: texts) in _mac.captions.entries)
+        (origin: Origin.of(key), texts: {...texts}),
+    ];
+  }
+
+  @override
+  Future<void> sendCaption(MacCaption caption) async {
+    final (:origin, :texts) = caption;
+    await _asPaired('PUT captions/${origin.source}/${origin.id}');
+    final key = origin.key;
+    if (_mac.refusesEntry[key] case final status?) throw MacRefusal(status);
+    final activity = _mac.find(key);
+    if (activity?.origins.first.key != key || !activity!.hasRoute) {
+      throw const MacRefusal(404);
+    }
+    // As `db/captions.rs` does.
+    for (final MapEntry(key: part, value: (:text, :changed)) in texts.entries) {
+      if ((_mac.captions[key]?[part]?.changed ?? -1) >= changed) continue;
+      _mac.say(key, part, text, changed: changed);
+    }
   }
 
   @override

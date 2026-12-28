@@ -400,7 +400,7 @@ class MacStore {
 
   /// Stores [listed] with its recording [track] and returns whether that brought anything new. It
   /// does not if the iPhone has the same recording from Apple Health, nor if only something was
-  /// changed that is not exchanged, such as the title.
+  /// changed that does not come with it, such as the title (`captions.dart`).
   ///
   /// [sameTrack] is whether [track] is the one the iPhone has from Apple Health. Then its distance
   /// and duration stay, too: those of the Mac are calculated from the same recording.

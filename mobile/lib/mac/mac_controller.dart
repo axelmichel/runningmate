@@ -18,6 +18,7 @@ import '../segments/segment_store.dart';
 import '../segments/segments_controller.dart';
 import '../training/plan.dart' show linkTo;
 import '../training/training_controller.dart';
+import 'captions.dart';
 import 'daily_store.dart';
 import 'daily_sync.dart';
 import 'details_match.dart' as details_match;
@@ -43,7 +44,7 @@ typedef DailyValuesOnMac = ({
 });
 
 /// What is exchanged after the activities, in this order. Each is exchanged even if one before failed.
-enum SyncStep { gear, goals, training, segments, dailyValues }
+enum SyncStep { captions, gear, goals, training, segments, dailyValues }
 
 class SyncDone extends SyncOutcome {
   const SyncDone(
@@ -138,6 +139,7 @@ class MacController extends ChangeNotifier {
   }) : _healthStore = healthStore,
        _store = MacStore(healthStore),
        _entries = EntryStore(healthStore),
+       _captions = CaptionStore(healthStore),
        _gear = GearStore(healthStore),
        _segments = SegmentStore(healthStore),
        _daily = DailyStore(healthStore) {
@@ -156,6 +158,7 @@ class MacController extends ChangeNotifier {
   final HealthStore _healthStore;
   final MacStore _store;
   final EntryStore _entries;
+  final CaptionStore _captions;
   final GearStore _gear;
   final SegmentStore _segments;
   final DailyStore _daily;
@@ -201,6 +204,16 @@ class MacController extends ChangeNotifier {
 
   /// The segments of the Mac, also after it was disconnected.
   late final segments = SegmentsController(health, _healthStore);
+
+  /// Changes these parts of what the user says about [activity], and tells the Mac.
+  Future<void> describe(
+    Workout activity,
+    Map<CaptionPart, String> typed,
+  ) async {
+    await _captions.change(activity.id, typed);
+    await health.showEdited();
+    unawaited(sync());
+  }
 
   /// Whether the user lets the paired Mac have the daily values.
   bool get sendsDailyValues => _sendsDailyValues;
@@ -424,8 +437,9 @@ class MacController extends ChangeNotifier {
       background: background,
       onProgress: (done, total) => report.at(SyncPhase.activities, done, total),
     ).run();
-    // After the activities, as the choices are about them.
     final failed = {
+      // After the activities, as these and the choices of gear are about them.
+      if (!await _exchangeCaptions(link, report)) SyncStep.captions,
       if (!await _exchangeGear(link, report)) SyncStep.gear,
       // Then these, as what was just exchanged counts.
       if (!await _exchangeGoals(link, report)) SyncStep.goals,
@@ -477,6 +491,16 @@ class MacController extends ChangeNotifier {
       return false;
     }
   }
+
+  /// Exchanges the titles and comments of the activities. They are shown at the end of the exchange,
+  /// with the activities.
+  Future<bool> _exchangeCaptions(MacLink link, SyncReport report) => _step(
+    report,
+    // An older app on the Mac would not know a name of their own.
+    SyncPhase.activities,
+    (onProgress) => exchangeCaptions(_captions, link, onProgress: onProgress),
+    () async {},
+  );
 
   /// Exchanges the shoes and bikes and what was done with them.
   Future<bool> _exchangeGear(MacLink link, SyncReport report) => _step(

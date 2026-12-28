@@ -90,6 +90,12 @@ typedef DetailChange = ({Object? value, int? seen});
 /// that was chosen, in Unix seconds.
 typedef MacGearChoice = ({Origin origin, String? gear, int changed});
 
+/// A title or comment, null if it was cleared, and when that was changed, in Unix seconds.
+typedef CaptionText = ({String? text, int changed});
+
+/// What is said about an activity on the Mac; a part that was never changed is missing.
+typedef MacCaption = ({Origin origin, Map<CaptionPart, CaptionText> texts});
+
 /// The parts of an exchange, in its order. The Mac knows them by these names.
 enum SyncPhase {
   details,
@@ -127,7 +133,7 @@ typedef SyncResult = ({
   int days,
 });
 
-/// The requests of ADR-0009 and ADR-0015 to ADR-0017. Each can throw [MacUnreachable] and [MacRefusal].
+/// The requests of ADR-0009 and ADR-0015 to ADR-0018. Each can throw [MacUnreachable] and [MacRefusal].
 abstract interface class MacLink {
   /// The SHA-256 of the Mac's certificate.
   Future<List<int>> fingerprint();
@@ -172,6 +178,12 @@ abstract interface class MacLink {
 
   /// The Mac keeps its own if that was chosen later, or if it cannot use this one.
   Future<void> sendGearChoice(MacGearChoice choice);
+
+  /// What the user said about the activities, as far as it was ever changed.
+  Future<List<MacCaption>> captions();
+
+  /// The Mac keeps its own of each part that was changed there as late or later.
+  Future<void> sendCaption(MacCaption caption);
 
   /// All its segments by title, with the activities under the [Origin.key]s the Mac knows them by.
   Future<List<Segment>> segments();

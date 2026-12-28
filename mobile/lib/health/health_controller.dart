@@ -375,6 +375,15 @@ class HealthController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Shows what the user just changed about an activity, also while something is read.
+  Future<void> showEdited() async {
+    await _open();
+    _activities = await _store.activities();
+    // So that the one on the screen is read again.
+    _reads++;
+    notifyListeners();
+  }
+
   void _moveOn() {
     final today = dayOf(now());
     if (_shown._today == today && shownValues._today == today) return;

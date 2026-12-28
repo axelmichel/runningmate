@@ -62,6 +62,10 @@ enum HowThere {
 /// provider.
 typedef Copy = ({String place, HowThere how, DateTime? at, String app});
 
+/// What the user can say about an activity. The comment, as the desktop app names it, is called
+/// description on the screens.
+enum CaptionPart { title, comment }
+
 class Workout {
   const Workout({
     required this.id,
@@ -79,6 +83,7 @@ class Workout {
     this.inHealth = true,
     this.mac,
     this.copies = const [],
+    this.caption = const {},
   });
 
   /// The [Origin.key]: the identifier Apple Health gives the workout, or one with its source.
@@ -94,6 +99,10 @@ class Workout {
 
   /// Where else it is known to be; only in lists of activities.
   final List<Copy> copies;
+
+  /// What the user said about it, without what is empty; only in lists of activities, and with the
+  /// details of one of them.
+  final Map<CaptionPart, String> caption;
 
   /// Lower-case name of the workout type, e.g. `running`.
   final String sport;
@@ -142,6 +151,7 @@ class Workout {
     inHealth: inHealth,
     mac: mac,
     copies: copies,
+    caption: caption,
   );
 }
 

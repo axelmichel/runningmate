@@ -393,6 +393,7 @@ void main() {
 
   group('a failed step keeps none of the later ones from running:', () {
     const lastOf = {
+      SyncStep.captions: 'GET captions',
       SyncStep.gear: 'GET gear',
       SyncStep.goals: 'GET goals',
       SyncStep.training: 'GET entries/plans',
@@ -400,6 +401,7 @@ void main() {
       SyncStep.dailyValues: 'PUT daily-values',
     };
     const says = {
+      SyncStep.captions: 'titles and descriptions were not updated',
       SyncStep.gear: 'your shoes and bikes were not updated',
       SyncStep.goals: 'your goals were not updated',
       SyncStep.training: 'your training plans were not updated',

@@ -330,6 +330,39 @@ class HttpsMacLink implements MacLink {
   );
 
   @override
+  Future<List<MacCaption>> captions() async => _parsed(
+    await _successful(_request('GET', ['captions'])),
+    (json) => [
+      for (final item
+          in (json['captions'] as List).cast<Map<String, dynamic>>())
+        (
+          origin: _origin(item),
+          texts: {
+            for (final part in CaptionPart.values)
+              if (item[part.name] case final Map<String, dynamic> said)
+                part: (
+                  text: said['value'] as String?,
+                  changed: said['changed'] as int,
+                ),
+          },
+        ),
+    ],
+  );
+
+  @override
+  Future<void> sendCaption(MacCaption caption) => _successful(
+    _request(
+      'PUT',
+      ['captions', caption.origin.source, caption.origin.id],
+      json: {
+        for (final MapEntry(key: part, value: (:text, :changed))
+            in caption.texts.entries)
+          part.name: {'value': text, 'changed': changed},
+      },
+    ),
+  );
+
+  @override
   Future<List<Segment>> segments() async => _parsed(
     await _successful(_request('GET', ['segments'])),
     (json) => [

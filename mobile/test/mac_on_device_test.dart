@@ -8,6 +8,7 @@ import 'package:runningmate_companion/gear/gear_store.dart';
 import 'package:runningmate_companion/goals/goals.dart';
 import 'package:runningmate_companion/health/health_store.dart';
 import 'package:runningmate_companion/health/model.dart';
+import 'package:runningmate_companion/mac/captions.dart';
 import 'package:runningmate_companion/mac/daily_store.dart';
 import 'package:runningmate_companion/mac/mac_link.dart';
 import 'package:runningmate_companion/mac/entry_store.dart';
@@ -91,6 +92,7 @@ void main() {
       'segments',
       'segment_efforts',
       'sent_days',
+      'activity_captions',
     ]) {
       await database.execute('DROP TABLE $table');
     }
@@ -115,6 +117,7 @@ void main() {
     ]);
     await before.summarize('a', isFinal: true);
     final database = await before.database;
+    await database.execute('DROP TABLE activity_captions');
     await database.setVersion(13);
     await database.close();
 
@@ -134,6 +137,7 @@ void main() {
       'segments',
       'segment_efforts',
       'sent_days',
+      'activity_captions',
     ]) {
       await before.execute('DROP TABLE $table');
     }
@@ -150,7 +154,12 @@ void main() {
     databaseFactory = databaseFactoryFfiNoIsolate;
     await databaseFactory.setDatabasesPath(folder.path);
     final before = await HealthStore.onDevice().database;
-    for (final table in ['segments', 'segment_efforts', 'sent_days']) {
+    for (final table in [
+      'segments',
+      'segment_efforts',
+      'sent_days',
+      'activity_captions',
+    ]) {
       await before.execute('DROP TABLE $table');
     }
     await before.setVersion(11);
@@ -178,6 +187,7 @@ void main() {
     await databaseFactory.setDatabasesPath(folder.path);
     final before = await HealthStore.onDevice().database;
     await before.execute('DROP TABLE sent_days');
+    await before.execute('DROP TABLE activity_captions');
     await before.setVersion(12);
     await before.close();
     final store = HealthStore.onDevice();
@@ -191,6 +201,28 @@ void main() {
       lastSentAt: null,
       daysSent: 0,
     ));
+  });
+
+  test('the version before had no titles', () async {
+    final folder = Directory.systemTemp.createTempSync('runningmate');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    databaseFactory = databaseFactoryFfiNoIsolate;
+    await databaseFactory.setDatabasesPath(folder.path);
+    final before = HealthStore.onDevice();
+    await before.mergeActivities(DateTime(2030), DateTime(2031), [
+      workout('a', DateTime(2030, 5, 20, 8)),
+    ]);
+    final database = await before.database;
+    await database.execute('DROP TABLE activity_captions');
+    await database.setVersion(14);
+    await database.close();
+    final store = HealthStore.onDevice();
+    addTearDown(() async => (await store.database).close());
+    expect((await store.activities()).single.caption, isEmpty);
+    await CaptionStore(store).change('a', {CaptionPart.title: 'Hill'});
+    expect((await store.activities()).single.caption, {
+      CaptionPart.title: 'Hill',
+    });
   });
 
   test('what an earlier version of the app stored stays', () async {

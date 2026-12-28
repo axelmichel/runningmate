@@ -41,7 +41,7 @@ typedef DayCourse = ({
 
 /// What was read from Apple Health, in a database on the iPhone. `mac/mac_store.dart` keeps there
 /// what the paired Mac has, `mac/entry_store.dart` what is kept on both,
-/// `mac/daily_store.dart` which daily values it was sent,
+/// `mac/daily_store.dart` which daily values it was sent, `mac/captions.dart` titles and comments,
 /// `gear/gear_store.dart` what the activities were done with, `segments/segment_store.dart` the segments of the Mac,
 /// `providers/provider_store.dart` what the providers have,
 /// `profile/profile_store.dart` what the user entered, `map/map_store.dart` the map.
@@ -62,7 +62,7 @@ class HealthStore {
         ),
       );
 
-  static const version = 14;
+  static const version = 15;
 
   final Future<Database> Function() _open;
   final DateTime Function() now;
@@ -129,7 +129,21 @@ class HealthStore {
         await _createGear(transaction);
         await _createSegments(transaction);
         await _createSentDays(transaction);
+        await _createCaptions(transaction);
       });
+
+  /// The title and the comment the user gave an activity, null for one that was cleared, and when,
+  /// see `mac/captions.dart`. `part` is a [CaptionPart].
+  static Future<void> _createCaptions(DatabaseExecutor database) =>
+      database.execute('''
+      CREATE TABLE activity_captions (
+        source TEXT NOT NULL,
+        id TEXT NOT NULL,
+        part TEXT NOT NULL,
+        text TEXT,
+        changed_s INTEGER NOT NULL,
+        PRIMARY KEY (source, id, part)
+      )''');
 
   /// The segments of the Mac under the IDs they have there, the value as JSON, and the passes over
   /// them, numbered from the fastest on. `source` and `id` are the activity, also if it is not
@@ -386,7 +400,8 @@ class HealthStore {
   /// on both, version 10 the climb in the summaries, which are made again,
   /// version 11 what the activities were done with, version 12 the segments,
   /// version 13 which daily values were sent to the Mac, version 14 the heart rate and the length
-  /// of the splits in the summaries, which are made again. sqflite runs this in a transaction.
+  /// of the splits in the summaries, which are made again,
+  /// version 15 the titles and comments of the activities. sqflite runs this in a transaction.
   static Future<void> upgrade(Database database, int from, int to) async {
     if (from < 2) await _addExchange(database);
     if (from < 3) await _createCourses(database);
@@ -400,6 +415,7 @@ class HealthStore {
     if (from < 11) await _createGear(database);
     if (from < 12) await _createSegments(database);
     if (from < 13) await _createSentDays(database);
+    if (from < 15) await _createCaptions(database);
   }
 
   static Future<void> _addExchange(Database database) async {
@@ -460,9 +476,21 @@ class HealthStore {
         app: row['app']! as String,
       ));
     }
+    final captions = <String, Map<CaptionPart, String>>{};
+    for (final row in await (await database).query(
+      'activity_captions',
+      where: 'text IS NOT NULL',
+    )) {
+      final part = CaptionPart.values.byName(row['part']! as String);
+      (captions[_activityOf(row).key] ??= {})[part] = row['text']! as String;
+    }
     return [
       for (final row in rows)
-        fromRow(row, copies: copies[_activityOf(row).key] ?? const []),
+        fromRow(
+          row,
+          copies: copies[_activityOf(row).key] ?? const [],
+          caption: captions[_activityOf(row).key] ?? const {},
+        ),
     ];
   }
 
@@ -538,7 +566,8 @@ class HealthStore {
   };
 
   /// From now on the activity [to] stands for what [from] did. It was also done with the same shoes
-  /// or bike; of two choices the later one counts. The passes over segments become its own.
+  /// or bike, and has the same title and comment; of two the later one counts. The passes over
+  /// segments become its own.
   static void moveCopies(Batch batch, String from, String to) {
     batch
       ..rawUpdate(
@@ -553,6 +582,14 @@ class HealthStore {
         [...idArgs(to), ...idArgs(from)],
       )
       ..delete('activity_gear', where: isId, whereArgs: idArgs(from))
+      ..rawInsert(
+        'INSERT INTO activity_captions (source, id, part, text, changed_s) '
+        'SELECT ?, ?, part, text, changed_s FROM activity_captions WHERE $isId '
+        'ON CONFLICT (source, id, part) DO UPDATE SET text = excluded.text, '
+        'changed_s = excluded.changed_s WHERE excluded.changed_s > changed_s',
+        [...idArgs(to), ...idArgs(from)],
+      )
+      ..delete('activity_captions', where: isId, whereArgs: idArgs(from))
       ..rawUpdate('UPDATE segment_efforts SET source = ?, id = ? WHERE $isId', [
         ...idArgs(to),
         ...idArgs(from),
@@ -616,8 +653,10 @@ class HealthStore {
   static Workout fromRow(
     Map<String, Object?> row, {
     List<Copy> copies = const [],
+    Map<CaptionPart, String> caption = const {},
   }) => Workout(
     copies: copies,
+    caption: caption,
     id: Origin(row['source']! as String, row['id']! as String).key,
     sport: row['sport']! as String,
     start: timeOf(row['start_ms'])!,
@@ -1030,6 +1069,7 @@ class HealthStore {
     batch
       ..delete('activities', where: isId, whereArgs: idArgs(activity.id))
       ..delete('activity_gear', where: isId, whereArgs: idArgs(activity.id))
+      ..delete('activity_captions', where: isId, whereArgs: idArgs(activity.id))
       ..insert('deleted', {
         'source': row['source'],
         'id': row['id'],
