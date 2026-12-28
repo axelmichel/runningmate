@@ -105,7 +105,8 @@ empty. Then, without a Mac, or if the Mac answers `404` as it doesn't know this 
 - `users.*_changed` (migration 69) records the last change of each detail, also of removed ones, with triggers as well.
   What was entered before has no time.
 - Name, height and own VO2max stay on the Mac. Shoes and bikes are exchanged by ADR-0015.
-- Only the recording travels as TCX. A title or comment edited on the Mac changes `changed`, but isn't transferred.
+- Only the recording travels as TCX. A title or comment edited on the Mac changes `changed`, but isn't transferred
+  with it; [ADR-0018](0018-title-and-description.md) exchanges both.
 - One iPhone can be paired at a time.
 - SPAKE2 is called in `aws-lc-sys`, which the app already links for TLS, through a few lines of `unsafe` in
   `spake2.rs`. The iPhone needs the same variant; the messages of the RustCrypto crate `spake2` don't fit it.
