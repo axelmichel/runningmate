@@ -1582,6 +1582,25 @@ impl Iphone {
     }
 }
 
+/// Floats may lose their last digit on the way through JSON, so numbers are
+/// compared with a tolerance; everything else has to be equal.
+fn assert_close(handed: &Value, own: &Value, name: &str) {
+    match (handed, own) {
+        (Value::Array(handed), Value::Array(own)) => {
+            assert_eq!(handed.len(), own.len(), "{name}");
+            for (handed, own) in handed.iter().zip(own) {
+                assert_close(handed, own, name);
+            }
+        }
+        _ => match (handed.as_f64(), own.as_f64()) {
+            (Some(handed), Some(own)) => {
+                assert!((handed - own).abs() < 1e-9, "{name}: {handed} != {own}")
+            }
+            _ => assert_eq!(handed, own, "{name}"),
+        },
+    }
+}
+
 #[tokio::test]
 async fn segments_are_handed_over_with_every_pass_as_the_mac_ranks_them() {
     let mac = Mac::switched_on();
@@ -1633,16 +1652,17 @@ async fn segments_are_handed_over_with_every_pass_as_the_mac_ranks_them() {
         ("minElevation", shape.min_elevation),
         ("maxElevation", shape.max_elevation),
     ] {
-        assert_eq!(handed[name], json!(value), "{name}");
+        assert_close(&handed[name], &json!(value), name);
     }
-    assert_eq!(
-        handed["points"][0],
-        json!([
+    assert_close(
+        &handed["points"][0],
+        &json!([
             shape.points[0].latitude(),
             shape.points[0].longitude(),
             shape.points[0].elevation(),
             shape.points[0].distance(),
-        ])
+        ]),
+        "points[0]",
     );
     assert_eq!(
         handed["points"].as_array().unwrap().len(),
@@ -1651,12 +1671,16 @@ async fn segments_are_handed_over_with_every_pass_as_the_mac_ranks_them() {
     let efforts = handed["efforts"].as_array().unwrap();
     assert_eq!(efforts.len(), 3);
     for (effort, own) in efforts.iter().zip(&detail.leaderboard) {
-        assert_eq!(effort["elapsed"], json!(own.elapsed));
+        assert_close(&effort["elapsed"], &json!(own.elapsed), "elapsed");
         assert_eq!(effort["rank"], own.rank);
         assert_eq!(effort["date"], own.date);
-        assert_eq!(effort["startKm"], json!(own.start_km));
-        assert_eq!(effort["endKm"], json!(own.end_km));
-        assert_eq!(effort["avgHeartRate"], json!(own.avg_heart_rate));
+        assert_close(&effort["startKm"], &json!(own.start_km), "startKm");
+        assert_close(&effort["endKm"], &json!(own.end_km), "endKm");
+        assert_close(
+            &effort["avgHeartRate"],
+            &json!(own.avg_heart_rate),
+            "avgHeartRate",
+        );
         let known = own.activity_id == activity;
         assert_eq!(effort["source"], json!(known.then_some("healthkit")));
         assert_eq!(effort["id"], json!(known.then_some("A1")));
