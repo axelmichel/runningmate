@@ -7,7 +7,7 @@ month or a year, with the goals and the training of that time, or all of them as
 does. In a narrow window the right column of the day, the week and the month moves below the left one, see
 [Window sizes](main-window.md#window-sizes).
 
-Below the title you see when the iPhone last synced, once it has. The button at the top right opens the
+Below the title you see when the iPhone last synced, once it has, or [what failed](sync.md#iphone) then. The button at the top right opens the
 [Connections](sync.md).
 
 - **Day**, **Week**, **Month**, **Year** and **List** switch between the views. The page stays on the day you picked, or on

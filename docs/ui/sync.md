@@ -54,6 +54,12 @@ and iOS may ask whether RunningMate may find devices in the local network.
 The iPhone starts every exchange: when its app is opened, and with **Sync now** there. The bottom of the
 [sidebar](main-window.md#sidebar) shows when it last did.
 
+Each part of an exchange stands on its own: if the goals fail, for example, the training plans, segments and daily values are
+exchanged all the same, and the iPhone says what wasn't updated. If this Mac couldn't answer a request, the Connections
+dialog and the sidebar say at which part and why, such as **Sync failed at goals: …**, with the time. The dialog also shows the
+request. That stays until the next sync begins, you disconnect the iPhone or quit RunningMate. What failed is tried
+again with every sync.
+
 The paired iPhone is listed with the date it was paired. **Disconnect** locks it out at once; activities,
 goals, training plans, shoes, bikes and details exchanged before stay on both, and the iPhone keeps the segments as of the last sync.
 [Daily values](#daily-values) can be deleted with it. Only one iPhone can be paired at a time. The connection is encrypted, and the

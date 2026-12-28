@@ -28,8 +28,9 @@ At the bottom:
   [Search and filters](#search-and-filters).
 - **Settings** (⌘,) opens the app settings, see [Settings](settings.md). Your profile, shoes, bikes and heart-rate zones
   open from there, see [User settings](user-settings.md).
-- The last line tells when the iPhone last synced, or that it hasn't yet or that none is paired. In the collapsed sidebar
-  it is an icon, with a green dot if the last sync was less than a day ago; hover it to read the line.
+- The last line tells when the iPhone last synced, or that it hasn't yet or that none is paired. If something failed in
+  the last sync, it says [at which part and why](sync.md#iphone). In the collapsed sidebar it is an icon, with a green dot if the
+  last sync was less than a day ago and nothing failed; hover it to read the line.
 
 The button at the top (also ⌘B) collapses the sidebar to its icons and opens it again.
 
