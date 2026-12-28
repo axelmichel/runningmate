@@ -1,6 +1,5 @@
-//! Per-trackpoint derived values, ported from `processing/tcx_file_parser.py` and
-//! `processing/data_processing.py`. Missing values are `NaN`, as in the pandas original, so the
-//! formulas read the same.
+//! Values derived for each trackpoint: distance, time, speed, pace, climb and power. Missing
+//! values are `NaN`, which the formulas carry along.
 
 use geographiclib_rs::{Geodesic, InverseGeodesic};
 
@@ -8,11 +7,11 @@ use super::{grade, tcx::RawPoint};
 use crate::activity_type::ViewMode;
 
 const GRAVITY: f64 = 9.81;
-/// Python's `16.6667`: s/m → min/km.
+/// s/m → min/km.
 const PACE_FACTOR: f64 = 16.6667;
 /// Body weight (kg) when the profile has none.
 pub const DEFAULT_BODY_WEIGHT: f64 = 70.0;
-/// Bike parameters of `TcxFileParser`, used to estimate missing cycling power.
+/// Bike parameters, used to estimate missing cycling power.
 const BIKE_WEIGHT: f64 = 8.0;
 const ROLLING_RESISTANCE: f64 = 0.004;
 const AIR_DENSITY: f64 = 1.225;
@@ -92,7 +91,7 @@ impl Track {
             .collect();
 
         let one_second = raw_time_diff.iter().filter(|d| **d == 1.0).count();
-        // Smoothed over 5 points when more than 80 % of the gaps are exactly 1 s, as in Python.
+        // Smoothed over 5 points when more than 80 % of the gaps are exactly 1 s.
         // Speed, pace and power use this; pauses, steps and calories use the raw gaps.
         let time_diff = if one_second as f64 > n as f64 * 0.8 {
             rolling_mean(&raw_time_diff, 5)
@@ -111,7 +110,7 @@ impl Track {
                 }
             })
             .collect();
-        // Zeros interpolated, as pandas' `replace(0, NaN).interpolate()` does, for speed and pace.
+        // Steps of zero (standing still) are interpolated for speed and pace.
         let dist_diff = interpolate(
             &geodesic
                 .iter()
@@ -226,11 +225,9 @@ impl Track {
     }
 }
 
-/// Watts from speed (m/s) and climb rate (m/s). Cycling uses rolling resistance and drag, as
-/// `TcxFileParser.estimate_power`. Running and walking take the energy above resting from the
-/// ACSM equations and [`FOOT_EFFICIENCY`] of it; Python's model (2 % of body weight against
-/// speed, like a cart) came out about five times too low. An unknown speed gives zero rather
-/// than `NaN`, as Python's `max(0.0, nan)` did.
+/// Watts from speed (m/s) and climb rate (m/s). Cycling uses rolling resistance and drag.
+/// Running and walking take the energy above resting from the ACSM equations and
+/// [`FOOT_EFFICIENCY`] of it. An unknown speed gives zero rather than `NaN`.
 fn estimate_power(view: ViewMode, weight: f64, v: f64, climb_rate: f64) -> f64 {
     let climb_rate = if climb_rate.is_finite() {
         climb_rate
@@ -251,7 +248,7 @@ fn estimate_power(view: ViewMode, weight: f64, v: f64, climb_rate: f64) -> f64 {
     if watts > 0.0 { watts } else { 0.0 }
 }
 
-/// pandas `rolling(window, min_periods=1).mean()`: mean of the non-NaN values in the window.
+/// Mean of the non-NaN values among the last `window` ones, for each value.
 fn rolling_mean(values: &[f64], window: usize) -> Vec<f64> {
     (0..values.len())
         .map(|i| {
@@ -270,8 +267,8 @@ fn rolling_mean(values: &[f64], window: usize) -> Vec<f64> {
         .collect()
 }
 
-/// pandas `interpolate()` (linear): fills interior gaps linearly and trailing gaps with the last
-/// value; leading gaps stay `NaN`.
+/// Fills interior gaps linearly and trailing gaps with the last value; leading gaps
+/// stay `NaN`.
 fn interpolate(values: &[f64]) -> Vec<f64> {
     let mut out = values.to_vec();
     let mut last: Option<usize> = None;
@@ -342,7 +339,7 @@ mod tests {
     }
 
     #[test]
-    fn interpolates_like_pandas() {
+    fn interpolates_gaps_but_not_the_start() {
         let nan = f64::NAN;
         let out = interpolate(&[nan, 1.0, nan, nan, 4.0, nan]);
         assert!(same(&out, &[nan, 1.0, 2.0, 3.0, 4.0, 4.0]));

@@ -1,5 +1,5 @@
-//! TCX import: parse, compute metrics and segments, store them and archive the file. Ported
-//! from `importer/file/tcx_file.py`; charts and maps are no longer pre-rendered.
+//! TCX import: parse, compute metrics and segments, store them and archive the file.
+//! Charts and maps are drawn from the archive when they are shown.
 
 pub mod archive;
 pub mod fit;
@@ -143,7 +143,7 @@ fn has_extension(path: &Path, extension: &str) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case(extension))
 }
 
-/// `file_id` for the path of an activity file: the file name without its extension, as in Python.
+/// `file_id` for the path of an activity file: the file name without its extension.
 /// A run exported in several formats counts as a duplicate.
 pub fn file_id_for(path: &Path) -> AppResult<String> {
     let name = path
@@ -390,7 +390,7 @@ pub fn file_start(path: &Path) -> Option<chrono::DateTime<chrono::Utc>> {
 }
 
 /// Recomputes an activity from its archived TCX. Title, comment, type detail and the assigned
-/// shoe or bike are kept (the Python re-import overwrote the title).
+/// shoe or bike are kept.
 pub fn reimport(
     conn: &mut Connection,
     activity_id: i64,
@@ -669,7 +669,7 @@ pub fn recompute_energy(db: &Db, imports_dir: &Path) -> AppResult<usize> {
             &format!("UPDATE {table} SET avg_power = ?1 WHERE activity_id = ?2"),
             params![processed.metrics.avg_power, activity_id],
         )?;
-        // `activity_details.activity_id` is a TEXT column in the Python schema.
+        // `activity_details.activity_id` is a TEXT column.
         for (index, segment) in processed.segments.iter().enumerate() {
             tx.execute(
                 "UPDATE activity_details SET seg_avg_power = ?1
@@ -699,7 +699,7 @@ pub fn recompute_grade_adjusted_pace(db: &Db, imports_dir: &Path) -> AppResult<u
                 activity_id
             ],
         )?;
-        // `activity_details.activity_id` is a TEXT column in the Python schema.
+        // `activity_details.activity_id` is a TEXT column.
         for (index, segment) in processed.segments.iter().enumerate() {
             tx.execute(
                 "UPDATE activity_details SET seg_avg_gap = ?1
@@ -1003,7 +1003,7 @@ fn store_type_row(tx: &Transaction, p: &Processed, activity_id: i64) -> AppResul
 }
 
 fn store_segments(tx: &Transaction, activity_id: i64, segments: &[Segment]) -> AppResult<()> {
-    // `activity_details.activity_id` is a TEXT column in the Python schema.
+    // `activity_details.activity_id` is a TEXT column.
     let id = activity_id.to_string();
     tx.execute("DELETE FROM activity_details WHERE activity_id = ?1", [&id])?;
     let mut insert = tx.prepare(
@@ -1033,8 +1033,8 @@ fn store_segments(tx: &Transaction, activity_id: i64, segments: &[Segment]) -> A
     Ok(())
 }
 
-/// Replaces the activity's rows in `best_performances` (Python only added rows, so re-imports
-/// produced duplicates).
+/// Replaces the activity's rows in `best_performances` so that a re-import leaves no
+/// duplicates.
 fn store_best_segments(tx: &Transaction, p: &Processed, activity_id: i64) -> AppResult<()> {
     tx.execute(
         "DELETE FROM best_performances WHERE activity_id = ?1",
@@ -1062,4 +1062,4 @@ fn store_best_segments(tx: &Transaction, p: &Processed, activity_id: i64) -> App
 }
 
 #[cfg(test)]
-mod parity_tests;
+mod regression_tests;

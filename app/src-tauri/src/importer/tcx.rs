@@ -1,4 +1,4 @@
-//! TCX (Garmin Training Center XML) reading, the XML part of `processing/tcx_file_parser.py`.
+//! TCX (Garmin Training Center XML) reading.
 
 use std::fmt::Write;
 
@@ -115,12 +115,10 @@ pub(crate) fn without_clock_jumps(mut times: Vec<DateTime<Utc>>) -> (Vec<DateTim
     (times, jumps)
 }
 
-/// Reads all trackpoints. Like the Python parser, points without position, altitude or time are
-/// left out of `points` (they stay in `samples`). Unlike it, heart rate stays with its own
-/// trackpoint: Python collected heart rates into a separate list and lined them up by index,
-/// which shifted them whenever some points had no heart rate. Clock jumps are removed first,
-/// across all trackpoints, so that points without a position still anchor the start (see
-/// [`without_clock_jumps`]).
+/// Reads all trackpoints. Points without position, altitude or time are left out of `points`
+/// (they stay in `samples`). Heart rate stays with its own trackpoint, also when some points have
+/// none. Clock jumps are removed first, across all trackpoints, so that points without a position
+/// still anchor the start (see [`without_clock_jumps`]).
 pub fn parse(xml: &str) -> AppResult<TcxActivity> {
     let doc = Document::parse(xml).map_err(|e| AppError::Invalid(format!("invalid TCX: {e}")))?;
     let root = doc.root_element();

@@ -1,5 +1,4 @@
-//! `{file_id}.tcx.tar.gz` archives in `~/RunningData/imports`, as written by
-//! `TcxFileImporter.archive_file`.
+//! `{file_id}.tcx.tar.gz` archives in `~/RunningData/imports`, one per activity.
 
 use std::{
     fs::File,

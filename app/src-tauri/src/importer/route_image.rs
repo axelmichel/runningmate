@@ -1,13 +1,11 @@
-//! Route images for sharing or laying over photos, replacing the `{file_id}_track.png` files the
-//! Python importer wrote (`processing/visualization.py::plot_track`): a white line on a
-//! transparent background.
+//! Route images for sharing or laying over photos: a white line on a transparent background.
 
 use tiny_skia::{LineCap, LineJoin, Paint, PathBuilder, Pixmap, Stroke, Transform};
 
 use super::outline::RouteOutline;
 use crate::error::{AppError, AppResult};
 
-/// Pixels along the longer side, like Python's 10 in × 300 dpi figure.
+/// Pixels along the longer side: 10 in at 300 dpi.
 pub const PNG_SIZE: f32 = 3000.0;
 /// Empty border, as a share of the longer side.
 const MARGIN: f32 = 0.04;

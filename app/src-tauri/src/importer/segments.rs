@@ -1,5 +1,5 @@
-//! Distance segments (`activity_details` rows) and best segments, ported from
-//! `processing/tcx_segment_parser.py` and `BestSegmentFinder._get_best_cumulative_segment`.
+//! Distance segments (`activity_details` rows) and best segments: the fastest stretches
+//! over fixed distances.
 
 use chrono::{DateTime, Utc};
 
@@ -34,7 +34,7 @@ pub fn segment_length(view: ViewMode) -> f64 {
     if view == ViewMode::Cycling { 5.0 } else { 1.0 }
 }
 
-/// pandas `str(Timestamp)` for UTC times, the format stored in `seg_time_start`/`seg_time_end`.
+/// The format of the UTC times stored in `seg_time_start`/`seg_time_end`.
 pub fn format_time(time: DateTime<Utc>) -> String {
     if time.timestamp_subsec_nanos() == 0 {
         time.format("%Y-%m-%d %H:%M:%S+00:00").to_string()
@@ -62,7 +62,7 @@ fn average(values: &[f64]) -> Option<f64> {
     (!valid.is_empty()).then(|| valid.iter().sum::<f64>() / valid.len() as f64)
 }
 
-/// Python `safe_round`: `None`/NaN → 0, otherwise round half to even.
+/// `None`/NaN → 0, otherwise rounded half to even.
 fn safe_round(value: Option<f64>) -> i64 {
     value
         .filter(|v| v.is_finite())
@@ -101,10 +101,10 @@ impl Accumulator {
 /// Splits the track into segments of `segment_length` km.
 ///
 /// The cut is decided on the segment distance (the sum of the raw geodesic steps), so a full
-/// segment is never shorter than its length. (Python cut on the step distance with standing
-/// still interpolated, which a stop at a traffic light could inflate by 100 m or more, so its
-/// "1 km" segments were often shorter.) Each segment starts where the previous one ended, so
-/// the step into it counts with its time as well as its distance.
+/// segment is never shorter than its length. (The step distance with standing still
+/// interpolated wouldn't do: a stop at a traffic light can inflate it by 100 m or more.) Each
+/// segment starts where the previous one ended, so the step into it counts with its time as well
+/// as its distance.
 pub fn split(track: &Track) -> Vec<Segment> {
     let length = segment_length(track.view);
     let mut segments = Vec::new();
@@ -161,8 +161,8 @@ pub struct BestSegment {
 }
 
 /// Fastest run of consecutive segments covering each target distance, its pace being the
-/// segments' time over their distance. (Python averaged the segment paces, so a short last
-/// segment weighed as much as a full one, and one with no time counted as pace 0.)
+/// segments' time over their distance. (In a mean of the segment paces a short last
+/// segment would weigh as much as a full one, and one with no time would count as pace 0.)
 pub fn best_segments(segments: &[Segment], targets: &[f64]) -> Vec<BestSegment> {
     targets
         .iter()
@@ -246,7 +246,7 @@ mod tests {
         let segments = [segment(1.0, 6.0, 0), segment(0.2, 4.0, 6)];
         let best = best_segments(&segments, &[1.2]);
         assert!((best[0].pace - 6.8 / 1.2).abs() < 1e-9, "{}", best[0].pace);
-        // A remainder without time can't complete a stretch (Python: (6.0 + 0.0) / 2).
+        // A remainder without time can't complete a stretch.
         let segments = [segment(0.998, 6.0, 0), segment(0.01, 0.0, 6)];
         assert!(best_segments(&segments, &[1.0]).is_empty());
         // Nor can a segment whose clock ran backwards, but the stretches beside it count.
@@ -261,7 +261,7 @@ mod tests {
     }
 
     #[test]
-    fn formats_times_like_pandas() {
+    fn formats_times_as_stored() {
         let t = DateTime::parse_from_rfc3339("2025-05-06T11:18:34Z")
             .unwrap()
             .to_utc();

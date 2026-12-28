@@ -1,6 +1,6 @@
-//! Checks the port against values computed by the Python importer for the same file. The
-//! expected JSON is produced by running the Python pipeline (`TcxFileParser`,
-//! `TcxSegmentParser`, `data_processing`, `compute_data`, `BestSegmentFinder`).
+//! Tests of the importer. The regression fixture `synthetic_run.expected.json` has reference values
+//! for `synthetic_run.tcx`, computed once by a separate, earlier implementation. Where the importer
+//! differs from them on purpose, the test says so.
 
 use std::path::Path;
 
@@ -14,15 +14,15 @@ fn close(actual: f64, expected: &Value, tolerance: f64, what: &str) {
         .unwrap_or_else(|| panic!("{what}: expected a number, got {expected}"));
     assert!(
         (actual - expected).abs() <= tolerance,
-        "{what}: {actual} vs Python {expected}"
+        "{what}: {actual} vs expected {expected}"
     );
 }
 
-/// Compares everything except heart rate (which Python misaligns when some trackpoints have
-/// none), pauses (which Python under-counts in 1 s recordings), total steps (which Python
-/// counted through pauses), calories and power (Python's running and walking estimate for points
-/// without measured watts was about five times too low).
-fn assert_matches_python(
+/// Compares everything except what the reference values have wrong: heart rate when some
+/// trackpoints have none (misaligned), pauses (too short in 1 s recordings), total steps (counted
+/// through pauses), calories and power (about five times too low for running and walking without
+/// measured watts).
+fn assert_matches_reference(
     p: &Processed,
     expected: &Value,
     check_heart_rate: bool,
@@ -65,7 +65,7 @@ fn assert_matches_python(
             "avg_heart_rate",
         );
     }
-    // Total steps aren't compared: Python counted the cadence through pauses.
+    // Total steps aren't compared: the reference counts the cadence through pauses.
     if expected.get("total_steps").is_some() {
         let avg = expected["avg_steps"]
             .as_f64()
@@ -73,9 +73,9 @@ fn assert_matches_python(
         assert_eq!(m.avg_steps, avg, "avg_steps");
     }
 
-    // Segments start where the previous one ended (Python: at the point after the cut, which
-    // dropped that step's time), and are cut on the raw distance, which only matches Python's
-    // cuts in tracks without standing still.
+    // Segments start where the previous one ended (in the reference at the point after the cut,
+    // without that step's time), and are cut on the raw distance, which only matches the
+    // reference in tracks without standing still.
     if !cuts_match {
         return;
     }
@@ -133,8 +133,8 @@ fn assert_matches_python(
         }
     }
 
-    // Best paces are time over distance rather than Python's mean of segment paces, which stays
-    // within a few seconds per km for full-length segments.
+    // Best paces are time over distance rather than the reference's mean of segment paces, which
+    // stays within a few seconds per km for full-length segments.
     let best = segments::best_segments(&p.segments, performances::segment_distances(p.view));
     let expected_best = expected["best"].as_object().unwrap();
     assert_eq!(best.len(), expected_best.len(), "best segment count");
@@ -148,7 +148,8 @@ fn assert_matches_python(
     }
 }
 
-/// Whether no two consecutive trackpoints share a position, so the segment cuts are Python's.
+/// Whether no two consecutive trackpoints share a position, so the segment cuts are those of the
+/// reference.
 fn cuts_match(xml: &str) -> bool {
     tcx::parse(xml)
         .unwrap()
@@ -158,7 +159,7 @@ fn cuts_match(xml: &str) -> bool {
 }
 
 #[test]
-fn synthetic_run_matches_python() {
+fn synthetic_run_matches_the_reference() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let xml = std::fs::read_to_string(fixtures.join("synthetic_run.tcx")).unwrap();
     let expected: Value = serde_json::from_str(
@@ -167,13 +168,13 @@ fn synthetic_run_matches_python() {
     .unwrap();
     let processed = process("synthetic_run", &xml, track::DEFAULT_BODY_WEIGHT).unwrap();
     assert!(cuts_match(&xml), "the fixture has no standing still");
-    assert_matches_python(&processed, &expected, true, true);
+    assert_matches_reference(&processed, &expected, true, true);
 
-    // The fixture has one 45 s gap. Python reports no pause because it smooths 1 s recordings
-    // before detecting pauses.
+    // The fixture has one 45 s gap. The reference has no pause because it smooths 1 s
+    // recordings before detecting pauses.
     assert_eq!(expected["pause_minutes"].as_f64(), Some(0.0));
     assert!((processed.metrics.pause_minutes - 0.75).abs() < 1e-9);
-    // Python also counted 45 s of steps through it, at 156 steps per minute.
+    // It also counts 45 s of steps through it, at 156 steps per minute.
     assert_eq!(
         expected["total_steps"].as_f64().map(f64::round),
         Some(3045.0)
@@ -185,8 +186,8 @@ fn synthetic_run_matches_python() {
 /// `RUNNINGMATE_GOLDEN_DIR=/dir cargo test real_files -- --ignored`, where the directory holds
 /// `.tcx` files and an `expected.json` keyed by file name.
 #[test]
-#[ignore = "needs RUNNINGMATE_GOLDEN_DIR with TCX files and Python reference values"]
-fn real_files_match_python() {
+#[ignore = "needs RUNNINGMATE_GOLDEN_DIR with TCX files and reference values"]
+fn real_files_match_the_reference() {
     let dir = std::env::var("RUNNINGMATE_GOLDEN_DIR").expect("RUNNINGMATE_GOLDEN_DIR");
     let dir = Path::new(&dir);
     let expected: Value =
@@ -199,17 +200,17 @@ fn real_files_match_python() {
             track::DEFAULT_BODY_WEIGHT,
         )
         .unwrap();
-        // Heart rate only matches Python when every trackpoint with a position has one.
+        // Heart rate only matches the reference when every trackpoint with a position has one.
         let points = tcx::parse(&xml).unwrap().points.len();
         let aligned = xml.matches("<HeartRateBpm").count() == points;
-        assert_matches_python(&processed, values, aligned, cuts_match(&xml));
+        assert_matches_reference(&processed, values, aligned, cuts_match(&xml));
         println!(
             "{name}: ok ({} segments, heart rate {})",
             processed.segments.len(),
             if aligned {
                 "compared"
             } else {
-                "skipped: Python misaligns it"
+                "skipped: misaligned in the reference"
             }
         );
     }
@@ -1040,7 +1041,7 @@ fn garmin_downloads_store_their_id() {
         .unwrap();
     assert_eq!(stored, ("garmin".into(), "99".into()));
 
-    // Rows without a source (written by the Python app) are read from the file name.
+    // Rows without a source (written by an earlier version) are read from the file name.
     conn.execute("UPDATE activities SET source = NULL, source_id = NULL", [])
         .unwrap();
     let detail = activities::get(&conn, activity_id).unwrap();

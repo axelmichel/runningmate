@@ -1,5 +1,4 @@
-//! Activity totals and averages, ported from `TcxFileImporter.compute_data` and
-//! `processing/data_processing.py` (`calculate_pace`, `detect_pauses`, `calculate_steps`).
+//! Totals and averages of an activity: distance, pace, pauses, heart rate, power and steps.
 
 use chrono::{DateTime, Local, Timelike, Utc};
 
@@ -35,7 +34,7 @@ pub struct ActivityMetrics {
     pub total_steps: i64,
 }
 
-/// Python's `round()`: halves go to the even neighbour.
+/// Rounds to `decimals` places; halves go to the even neighbour.
 fn round_even(value: f64, decimals: i32) -> f64 {
     let factor = 10f64.powi(decimals);
     (value * factor).round_ties_even() / factor
@@ -48,7 +47,7 @@ fn mean(values: impl Iterator<Item = f64>) -> Option<f64> {
     (count > 0).then_some(sum / count as f64)
 }
 
-/// numpy/pandas `quantile(q, interpolation="nearest")` over the non-NaN values.
+/// The value nearest to the quantile `q` of the non-NaN values.
 fn quantile_nearest(values: &[f64], q: f64) -> f64 {
     let mut sorted: Vec<f64> = values.iter().copied().filter(|v| !v.is_nan()).collect();
     if sorted.is_empty() {
@@ -93,8 +92,8 @@ pub fn compute(track: &Track) -> ActivityMetrics {
         .map(|w| (w[1].elevation - w[0].elevation).max(0.0))
         .sum();
 
-    // Pauses use the raw gaps. Python used the smoothed ones, which spread a pause in 1 s
-    // recordings over 5 points so it rarely crossed the threshold.
+    // Pauses use the raw gaps. The smoothed ones spread a pause in 1 s recordings over 5
+    // points, so it would rarely cross the threshold.
     let pause_seconds: f64 = track
         .raw_time_diff
         .iter()
@@ -145,8 +144,8 @@ pub fn compute(track: &Track) -> ActivityMetrics {
     }
 }
 
-/// Minutes → "MM:SS", as stored in the per-type tables. Seconds are rounded first, so the
-/// Python app's "08:60" can't occur.
+/// Minutes → "MM:SS", as stored in the per-type tables. Seconds are rounded first, so
+/// "08:60" can't occur.
 pub fn format_min_sec(minutes: f64) -> String {
     if !minutes.is_finite() || minutes < 0.0 {
         return "00:00".into();
@@ -155,8 +154,7 @@ pub fn format_min_sec(minutes: f64) -> String {
     format!("{:02}:{:02}", total / 60, total % 60)
 }
 
-/// "Run in the Afternoon" and friends, from `generate_activity_title`, in the app language.
-/// Uses the local hour of the start (Python used UTC).
+/// "Run in the Afternoon" and friends, in the app language, by the local hour of the start.
 pub fn activity_title(view: ViewMode, start: DateTime<Utc>, language: &str) -> String {
     let hour = start.with_timezone(&Local).hour();
     let [morning, afternoon, evening, night] = match language {
@@ -194,11 +192,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn quantile_matches_numpy_nearest() {
+    fn quantile_takes_the_nearest_value() {
         let values = [5.0, f64::NAN, 1.0, 3.0, 2.0, 4.0];
         assert_eq!(quantile_nearest(&values, 0.05), 1.0);
         assert_eq!(quantile_nearest(&values, 0.95), 5.0);
-        // 0.5 * 4 = 2 → third value; ties round to even like numpy.
+        // 0.5 * 4 = 2 → third value; ties round to even.
         assert_eq!(quantile_nearest(&[1.0, 2.0, 3.0, 4.0], 0.5), 3.0);
     }
 
