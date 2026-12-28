@@ -7,7 +7,6 @@ import '../health/period.dart';
 import '../mac/mac_controller.dart';
 import '../texts.dart';
 import '../theme/theme.dart';
-import '../widgets/segmented_switch.dart';
 import 'calendar_strip.dart';
 import 'day_course.dart';
 import 'day_values.dart';
@@ -18,6 +17,7 @@ import 'goals_screen.dart';
 import 'kind_chips.dart';
 import 'messages.dart';
 import 'month_values.dart';
+import 'period_switch.dart';
 import 'trend_screen.dart';
 import 'week_values.dart';
 import 'when_read.dart';
@@ -81,14 +81,12 @@ class DailyValuesView extends StatelessWidget {
           ),
         if (health.error case final error?) ReadError(error),
         _inPage(
-          SegmentedSwitch(
-            segments: [
-              (PeriodKind.day, texts.dayPeriod),
-              (PeriodKind.week, texts.weekPeriod),
-              (PeriodKind.month, texts.monthPeriod),
-            ],
+          PeriodSwitch(
             selected: shown.kind,
             onChanged: (view) => health.showValues(view: view),
+            onBack: _isCurrent
+                ? null
+                : () => health.showValues(day: health.now()),
           ),
         ),
         ...switch (shown.kind) {
@@ -166,8 +164,9 @@ class DailyValuesView extends StatelessWidget {
     ];
   }
 
-  VoidCallback? get _next =>
-      health.shownValues.period.contains(_today) ? null : () => _turn(1);
+  bool get _isCurrent => health.shownValues.period.contains(_today);
+
+  VoidCallback? get _next => _isCurrent ? null : () => _turn(1);
   void _turn(int steps) =>
       health.showValues(day: health.shownValues.turned(steps));
 

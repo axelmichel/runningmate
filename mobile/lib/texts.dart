@@ -179,6 +179,13 @@ class Texts {
       _text('Previous week', 'Semaine précédente', 'Vorige Woche');
   String get nextWeek =>
       _text('Next week', 'Semaine suivante', 'Nächste Woche');
+
+  /// Leads back to today, this week or this month.
+  String currentPeriod(PeriodKind kind) => switch (kind) {
+    PeriodKind.day => _text('Today', 'Aujourd’hui', 'Heute'),
+    PeriodKind.week => _text('This week', 'Cette semaine', 'Diese Woche'),
+    PeriodKind.month => _text('This month', 'Ce mois-ci', 'Dieser Monat'),
+  };
   String get showAll => _text('Show all', 'Tout afficher', 'Alle zeigen');
   String get today => _text('today', 'aujourd’hui', 'heute');
   String get newMark => _text('New', 'Nouveau', 'Neu');

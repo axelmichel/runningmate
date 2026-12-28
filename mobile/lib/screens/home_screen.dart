@@ -15,7 +15,6 @@ import '../theme/theme.dart';
 import '../training/training.dart';
 import '../widgets/app_tab_bar.dart';
 import '../widgets/line_icon.dart';
-import '../widgets/segmented_switch.dart';
 import 'calendar_strip.dart';
 import 'connections_cards.dart';
 import 'daily_values_view.dart';
@@ -27,6 +26,7 @@ import 'messages.dart';
 import 'month_calendar.dart';
 import 'more_view.dart';
 import 'no_activity.dart';
+import 'period_switch.dart';
 import 'route_preview.dart';
 import 'session_screen.dart';
 import 'tab_header.dart';
@@ -325,14 +325,12 @@ class _HomeScreenState extends State<HomeScreen> {
       },
       error == null ? const SizedBox.shrink() : ReadError(error),
       _page(
-        SegmentedSwitch(
-          segments: [
-            (PeriodKind.day, texts.dayPeriod),
-            (PeriodKind.week, texts.weekPeriod),
-            (PeriodKind.month, texts.monthPeriod),
-          ],
+        PeriodSwitch(
           selected: health.view,
           onChanged: _showView,
+          onBack: health.isCurrent
+              ? null
+              : () => health.show(day: health.now()),
         ),
       ),
       ...health.view == PeriodKind.day ? _oneDay(texts) : _weekOrMonth(texts),
