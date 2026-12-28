@@ -22,6 +22,7 @@ and of the desktop app says it alike. English and German come from the desktop a
 | Daily values | Valeurs du jour | Tageswerte |
 | Connections | Connexions | Verbindungen |
 | Routes (the segments of the Mac) | Parcours | Strecken |
+| Segment | Segment | Abschnitt |
 | Goals | Objectifs | Ziele |
 | Target (of a goal) | Valeur cible | Zielwert |
 | Period (of a goal) | Période | Zeitraum |
@@ -168,6 +169,11 @@ and of the desktop app says it alike. English and German come from the desktop a
 | Social share | Partager | Teilen |
 | Fix data | Corriger les données | Daten korrigieren |
 | KB, MB, GB | Ko, Mo, Go | KB, MB, GB |
+| Goal for (the kind of a goal) | Objectif pour | Ziel für |
+| Custom period | Période au choix | Eigener Zeitraum |
+| Ranking (of a segment) | Classement | Rangliste |
+| Progress (of a segment) | Progression | Verlauf |
+| Poor, fair, good, excellent, superior (VO2max) | Mauvaise, Moyenne, Bonne, Excellente, Supérieure | Schwach, Mäßig, Gut, Sehr gut, Top |
 
 Where "Elevation" names the height above the sea, as in charts, French says **Altitude**.
 
@@ -193,7 +199,6 @@ Where "Elevation" names the height above the sea, as in charts, French says **Al
 | Bike | Vélo | Rad |
 | In use | En service | In Gebrauch |
 | Equipment | Équipement | Ausrüstung |
-| Segment | Segment | Abschnitt |
 | Try, tries (passes over a segment) | Essai, essais | Versuch, Versuche |
 | Best (time) | Record | Bestzeit |
 | Place, 2 of 7 | Place, 2e sur 7 | Platz, 2. von 7 |

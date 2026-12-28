@@ -33,33 +33,32 @@ Passes are looked for again whenever an activity is imported, re-imported or its
 ## The Routes page
 ![Routes page](../images/screens/segments_01.png)
 
-Open **Routes** from the sidebar or with ⇧⌘G. Segments are shown as cards, grouped by sport, each with a small map, the
-distance, average grade, climb and number of tries. Below these, the card lists the three fastest passes, your
-latest pass and your fastest pass this year (**Best this year**), each with its time and place overall.
-
-Search by title with **Search segments**, and show only one sport with the buttons beside it.
+Open **Routes** from the sidebar or with ⇧⌘G. The segments are a list by sport, each with its shape (a ring marks the
+start), length, average grade and number of tries, your best time and the latest one, with a trophy if that is among the three
+fastest. Click one to see it beside the list. Search by title with **Search segments** at the top, and show only one sport
+with the buttons above the list.
 
 ## A segment
-Click a card to open the segment. The header shows the title, the sport and when the segment was created.
+Beside the list the segment has its map, its **Length**, **Grade** and **Climb**, and since when you have tried it how often
+(with the number of activities, if you passed more than once in one). Hover that line to see when the segment was created.
 
-**Overview** shows a map, the elevation profile with the grade, and the distance, average and steepest grade (**Max
-grade**, measured over 100 m so GPS noise doesn't make spikes), elevation gain, the lowest and highest point and the
-number of tries (with the number of activities, if you passed more than once in one). Below are the same highlights as
-on the card, and the full ranking: every pass, fastest first, with date, activity, time, pace (speed for rides) and
-heart rate, 20 per page.
+- **Ranking**: every pass, fastest first, with date, activity, heart rate, time and pace (speed for rides), 20 per page,
+  and your best time this year.
+- **Elevation profile** with the grade, the lowest and highest point and the steepest grade, measured over 100 m so GPS
+  noise doesn't make spikes.
+- **Progress**: every pass by date with its time, the three fastest in gold, silver and bronze, the latest outlined, and
+  the best time as a dashed line. Hover over a point to see its place.
 
-**Progress** charts every pass by date with its time: the three fastest in gold, silver and bronze, the latest
-outlined, and the best time as a dashed line. Hover over a point to see its place.
+Click a row of the ranking or a point of the chart to open that activity.
 
-On the Routes page, click a row of the ranking, a highlight or a point of the chart to open that activity. When you
-open a segment from an activity's **Segments** page, that activity's passes are marked in the ranking, which opens on
-the page of its first pass.
+When you open a segment from an activity's **Segments** page, it opens as a window with the pages **Overview** and
+**Progress**. That activity's passes are marked in the ranking there, which opens on the page of its first pass.
 
 **Compare** opens the [Compare page](compare.md) with the activities of the fastest passes (one per activity, ten at
 most), limited to the segment's stretch of each.
 
-Click the pencil beside the title to rename the segment. **Delete segment** removes the segment and its ranking; the
-activities stay as they are.
+**Rename** gives the segment another title. The bin (**Delete segment**) removes the segment and its ranking once you confirm
+it; the activities stay as they are.
 
 ## Trophies
 An activity that is among the three fastest passes on a segment shows a trophy with the number of such segments, on its
