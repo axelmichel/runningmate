@@ -16,7 +16,7 @@ use super::{
 };
 use crate::{
     db::{
-        activities::{self, tests::insert_activity},
+        activities::{self, ActivityUpdate, tests::insert_activity},
         connectors::{self, Direction},
         daily_values::{self, KnownSteps},
         goals::{self, GoalInput},
@@ -447,6 +447,8 @@ async fn devices_without_the_code_are_rejected() {
             (Method::PUT, "/v1/entries/goals/a1".into()),
             (Method::DELETE, "/v1/entries/goals/a1".into()),
             (Method::GET, "/v1/gear".into()),
+            (Method::GET, "/v1/captions".into()),
+            (Method::PUT, "/v1/captions/healthkit/A1".into()),
             (Method::GET, "/v1/segments".into()),
             (Method::PUT, "/v1/gear/healthkit/A1".into()),
         ] {
@@ -1885,6 +1887,141 @@ impl Iphone {
 }
 
 /// Every stored day and its hours.
+impl Iphone {
+    async fn captions(&self) -> Value {
+        let response = self.get("/v1/captions").await;
+        assert_eq!(response.status(), StatusCode::OK);
+        response.json::<Value>().await.unwrap()["captions"].take()
+    }
+
+    async fn caption(&self, activity: &str, changes: &Value) -> StatusCode {
+        self.send(Method::PUT, &format!("/v1/captions/{activity}"))
+            .json(changes)
+            .send()
+            .await
+            .unwrap()
+            .status()
+    }
+}
+
+/// Saves the edit page of the Mac with this title and comment.
+fn edit(mac: &Mac, id: i64, title: &str, comment: &str) {
+    let mut conn = mac.host.db().conn().unwrap();
+    let saved = activities::get(&conn, id).unwrap();
+    let update = ActivityUpdate {
+        id,
+        title: title.into(),
+        comment: comment.into(),
+        type_detail: saved.type_detail,
+        date: saved.date.unwrap(),
+        duration: saved.duration.unwrap(),
+        distance: saved.distance.unwrap(),
+        elevation_gain: saved.elevation_gain.unwrap_or(0.0),
+    };
+    activities::update(&mut conn, &update).unwrap();
+}
+
+fn said(value: Option<&str>, changed: i64) -> Value {
+    json!({ "value": value, "changed": changed })
+}
+
+#[tokio::test]
+async fn the_last_change_of_title_and_comment_wins_each_on_its_own() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+    iphone.put_status("healthkit/A1", run_start(), RUN).await;
+    let id = mac.seen()[0].1;
+    let conn = || mac.host.db().conn().unwrap();
+    let stored = || {
+        let saved = activities::get(&conn(), id).unwrap();
+        (saved.title.unwrap(), saved.comment.unwrap())
+    };
+    let listed = |title: Value, comment: Value| json!([{ "source": "healthkit", "id": "A1", "title": title, "comment": comment }]);
+    let ok = StatusCode::NO_CONTENT;
+    // The Mac made up the title.
+    assert_eq!(iphone.captions().await, json!([]));
+    let (made_up, _) = stored();
+
+    let recorded = activities::changed_at(&conn(), id).unwrap();
+    for (title, comment, kept) in [
+        (said(Some("Hill"), 100), Value::Null, ("Hill", 100, None)),
+        // Not later: the Mac keeps its own.
+        (
+            said(Some("Late"), 100),
+            said(Some("Wet"), 5),
+            ("Hill", 100, Some(("Wet", 5))),
+        ),
+        (
+            said(Some("Late"), 99),
+            said(Some("Mud"), 6),
+            ("Hill", 100, Some(("Mud", 6))),
+        ),
+        (
+            said(Some("Lake"), 101),
+            said(Some("Old"), 4),
+            ("Lake", 101, Some(("Mud", 6))),
+        ),
+    ] {
+        let sent = json!({ "title": title, "comment": comment });
+        assert_eq!(iphone.caption("healthkit/A1", &sent).await, ok);
+        let comment = kept
+            .2
+            .map_or(Value::Null, |(text, at)| said(Some(text), at));
+        assert_eq!(
+            iphone.captions().await,
+            listed(said(Some(kept.0), kept.1), comment)
+        );
+        assert_eq!(stored(), (kept.0.into(), kept.2.map_or("", |c| c.0).into()));
+    }
+
+    // Cleared: here it has the title of an import again, which stays unknown to the iPhone.
+    let cleared = json!({ "title": said(Some("  "), 102), "comment": said(None, 103) });
+    assert_eq!(iphone.caption("healthkit/A1", &cleared).await, ok);
+    assert_eq!(stored(), (made_up.clone(), String::new()));
+    let none = listed(said(None, 102), said(None, 103));
+    assert_eq!(iphone.captions().await, none);
+    // The recording is the same as before.
+    assert_eq!(activities::changed_at(&conn(), id).unwrap(), recorded);
+
+    // Saved on the Mac without another title or comment.
+    edit(&mac, id, &made_up, "");
+    assert_eq!(iphone.captions().await, none);
+    // Changed on the Mac: only what was, and later, whatever its clock says.
+    edit(&mac, id, "Mine", "");
+    let caption = iphone.captions().await[0].clone();
+    assert_eq!(caption["title"]["value"], "Mine");
+    assert!((caption["title"]["changed"].as_i64().unwrap() - now()).abs() < 60);
+    assert_eq!(caption["comment"], said(None, 103));
+    let ahead = now() + 1000;
+    let sent =
+        json!({ "title": said(Some("Ahead"), ahead), "comment": said(Some("Ahead"), ahead) });
+    iphone.caption("healthkit/A1", &sent).await;
+    edit(&mac, id, "Mine", " ");
+    assert_eq!(
+        iphone.captions().await,
+        listed(said(Some("Mine"), ahead + 1), said(None, ahead + 1))
+    );
+
+    let invalid = json!({ "title": said(Some("x"), -1) });
+    assert_eq!(
+        iphone.caption("healthkit/A1", &invalid).await,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+}
+
+#[tokio::test]
+async fn takes_a_comment_of_any_length() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+    iphone.put_status("healthkit/A1", run_start(), RUN).await;
+    // More than the server takes if nothing else is said.
+    let long = "a".repeat(3 * 1024 * 1024);
+    let sent = json!({ "comment": said(Some(&long), 1) });
+    let status = iphone.caption("healthkit/A1", &sent).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(iphone.captions().await[0]["comment"]["value"], long);
+}
+
 fn stored_days(conn: &rusqlite::Connection) -> Vec<Value> {
     let hours = |day: &str| -> Vec<(i64, i64)> {
         conn.prepare("SELECT start, steps FROM daily_steps WHERE day = ?1 ORDER BY start")
@@ -2306,6 +2443,10 @@ async fn keeps_only_what_is_a_failure() {
         .await
         .unwrap();
     assert_eq!(waiting.status(), StatusCode::NOT_FOUND);
+    // The title waits for its activity.
+    let caption = json!({ "title": { "value": "Hill", "changed": 1 } });
+    let sent = iphone.caption("healthkit/none", &caption).await;
+    assert_eq!(sent, StatusCode::NOT_FOUND);
     for path in ["/v1/entries/later", "/v1/later"] {
         assert_eq!(iphone.get(path).await.status(), StatusCode::NOT_FOUND);
     }

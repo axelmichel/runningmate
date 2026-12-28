@@ -2,6 +2,7 @@
 
 pub mod activities;
 pub mod ai_summaries;
+pub mod captions;
 pub mod changes;
 pub mod connectors;
 pub mod daily_values;
@@ -151,7 +152,7 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         let conn = db.conn().unwrap();
 
-        assert_eq!(current_version(&conn).unwrap(), 77);
+        assert_eq!(current_version(&conn).unwrap(), 78);
         assert_eq!(
             columns(&conn, "activities"),
             [
@@ -176,7 +177,10 @@ mod tests {
                 "file_start",
                 "changed_at",
                 "gear_changed",
-                "added_at"
+                "added_at",
+                "title_changed",
+                "title_cleared",
+                "comment_changed"
             ]
         );
         assert_eq!(
@@ -384,6 +388,54 @@ mod tests {
     }
 
     #[test]
+    fn titles_and_comments_from_before_count_as_changed_long_ago() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        current_version(&conn).unwrap();
+        for (version, statements) in migrations::MIGRATIONS.iter().filter(|(v, _)| *v <= 77) {
+            for statement in *statements {
+                conn.execute_batch(statement).unwrap();
+            }
+            conn.execute("INSERT INTO schema_version VALUES (?1)", [version])
+                .unwrap();
+        }
+        let cases = [
+            ("Hill", 1, "wet", (Some(0), Some(0))),
+            ("Hill", 1, " ", (Some(0), None)),
+            // Earlier versions never set `edited`.
+            ("Hill", 0, "", (Some(0), None)),
+            ("Hill", 0, "wet", (Some(0), Some(0))),
+            // Made up by an import in any language.
+            ("Run in the Morning", 0, "", (None, None)),
+            ("Run in the Morning", 1, "", (None, None)),
+            ("Radfahrt am Abend", 1, "", (None, None)),
+            ("Sortie à vélo de l’après-midi", 1, "", (None, None)),
+            ("Running - 2023.05.01", 0, "", (None, None)),
+            ("Running - 2023.05.01", 1, "", (None, None)),
+            ("Running - 2023.05.01 with friends", 0, "", (Some(0), None)),
+            ("Running - hard", 1, "", (Some(0), None)),
+            ("", 1, "", (None, None)),
+        ];
+        for (title, edited, comment, _) in cases {
+            conn.execute(
+                "INSERT INTO activities (title, edited, comment, activity_type)
+                 VALUES (?1, ?2, ?3, 'Running')",
+                rusqlite::params![title, edited, comment],
+            )
+            .unwrap();
+        }
+        migrate(&mut conn).unwrap();
+        let mut stmt = conn
+            .prepare("SELECT title_changed, comment_changed FROM activities ORDER BY id")
+            .unwrap();
+        let changed: Vec<(Option<i64>, Option<i64>)> = stmt
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(changed, cases.map(|case| case.3));
+    }
+
+    #[test]
     fn a_database_with_the_other_migration_67_gets_the_sources_too() {
         // As far as it came with that branch, or already went on with this app.
         for last in [67, 71] {
@@ -404,7 +456,7 @@ mod tests {
 
             let db = Db::from_connection(conn).unwrap();
             let mut conn = db.conn().unwrap();
-            assert_eq!(current_version(&conn).unwrap(), 77);
+            assert_eq!(current_version(&conn).unwrap(), 78);
             let source: (String, String) = conn
                 .query_row("SELECT source, source_id FROM activities", [], |row| {
                     Ok((row.get(0)?, row.get(1)?))

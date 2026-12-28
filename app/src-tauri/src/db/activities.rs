@@ -683,7 +683,8 @@ pub struct ActivityUpdate {
 }
 
 /// Saves the edit page and marks the activity as reviewed (`new = 0`, `edited = 1`). A changed
-/// distance is passed on to the assigned shoe or bike.
+/// distance is passed on to the assigned shoe or bike. Notes when title and comment changed, for
+/// the iPhone (`db::captions`): later than the time before, whatever the clock says.
 pub fn update(conn: &mut Connection, update: &ActivityUpdate) -> AppResult<()> {
     if update.duration < 0 || update.distance < 0.0 || update.elevation_gain < 0.0 {
         return Err(AppError::Invalid(
@@ -695,7 +696,12 @@ pub fn update(conn: &mut Connection, update: &ActivityUpdate) -> AppResult<()> {
     let changed = tx.execute(
         "UPDATE activities
          SET title = ?1, comment = ?2, type_detail = ?3, date = ?4, duration = ?5, distance = ?6,
-             elevation_gain = ?7, edited = 1, new = 0
+             elevation_gain = ?7, edited = 1, new = 0,
+             title_changed = CASE WHEN COALESCE(title, '') = ?1 THEN title_changed
+                ELSE MAX(?9, COALESCE(title_changed, 0) + 1) END,
+             title_cleared = title_cleared AND COALESCE(title, '') = ?1,
+             comment_changed = CASE WHEN COALESCE(comment, '') = ?2 THEN comment_changed
+                ELSE MAX(?9, COALESCE(comment_changed, 0) + 1) END
          WHERE id = ?8",
         params![
             update.title,
@@ -705,7 +711,8 @@ pub fn update(conn: &mut Connection, update: &ActivityUpdate) -> AppResult<()> {
             update.duration,
             update.distance,
             update.elevation_gain,
-            update.id
+            update.id,
+            chrono::Utc::now().timestamp()
         ],
     )?;
     if changed == 0 {

@@ -1019,4 +1019,31 @@ WHERE users.id = iso.id AND date(iso.day, '+0 days') = iso.day"#,
             "DROP TABLE birthday_stamps",
         ],
     ),
+    // When the user last changed title and comment of each activity (Unix seconds), so that the last
+    // change wins between Mac and iPhone (`db::captions`). NULL: never; what was entered before
+    // counts as changed at 0. A title made up on import is none of the user, nor is the one that
+    // took the place of a cleared one. `edited` doesn't tell them apart: earlier versions never set it.
+    (
+        78,
+        &[
+            "ALTER TABLE activities ADD COLUMN title_changed INTEGER",
+            "ALTER TABLE activities ADD COLUMN title_cleared BOOLEAN NOT NULL DEFAULT 0",
+            "ALTER TABLE activities ADD COLUMN comment_changed INTEGER",
+            "UPDATE activities SET comment_changed = 0 WHERE trim(comment) <> ''",
+            r#"WITH labels (language, label) AS (VALUES
+    ('en', 'Run'), ('en', 'Ride'), ('en', 'Walk'), ('en', 'Activity'),
+    ('de', 'Lauf'), ('de', 'Radfahrt'), ('de', 'Spaziergang'), ('de', 'Activity'),
+    ('fr', 'Course'), ('fr', 'Sortie à vélo'), ('fr', 'Marche'), ('fr', 'Activité')
+), times (language, time) AS (VALUES
+    ('en', 'in the Morning'), ('en', 'in the Afternoon'), ('en', 'in the Evening'), ('en', 'at Night'),
+    ('de', 'am Morgen'), ('de', 'am Nachmittag'), ('de', 'am Abend'), ('de', 'in der Nacht'),
+    ('fr', 'du matin'), ('fr', 'de l’après-midi'), ('fr', 'du soir'), ('fr', 'de nuit')
+)
+UPDATE activities SET title_changed = 0
+WHERE trim(title) <> ''
+    AND title NOT IN (SELECT label || ' ' || time FROM labels JOIN times USING (language))
+    -- As migration 13 made them up, from days like 2025.02.01.
+    AND title NOT GLOB activity_type || ' - [0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]'"#,
+        ],
+    ),
 ];

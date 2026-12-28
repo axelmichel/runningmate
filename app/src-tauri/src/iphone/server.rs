@@ -25,6 +25,7 @@ use crate::{
     commands::activities::remove_activity_files,
     db::{
         activities::{self, ActivityStamp},
+        captions::{self, Caption, Changes as CaptionChanges},
         daily_values::{self, Received as ReceivedDays},
         details::{self, Changes as DetailChanges, Details},
         gear::{self, Choice, Chosen},
@@ -84,6 +85,9 @@ pub(super) fn router(shared: App) -> Router {
             "/v1/activities/{source}/{id}",
             get(fetch).put(accept).delete(delete),
         )
+        .route("/v1/captions", get(list_captions))
+        // A comment can be as long as the user likes.
+        .route("/v1/captions/{source}/{id}", put(receive_caption))
         .layer(DefaultBodyLimit::max(TCX_BODY))
         .merge(details)
         .merge(entries)
@@ -610,6 +614,35 @@ async fn receive_gear(
     blocking(shared, move |shared| {
         let origin = Origin::from_iphone(&source, &id);
         gear::receive(&*shared.host.db().conn()?, &origin, &chosen)?;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+}
+
+#[derive(Serialize)]
+struct Captions {
+    captions: Vec<Caption>,
+}
+
+/// The titles and comments the user gave the activities (ADR-0018).
+async fn list_captions(State(shared): State<App>) -> ApiResult<Json<Captions>> {
+    blocking(shared, move |shared| {
+        let captions = captions::list(&*shared.host.db().conn()?)?;
+        Ok(Json(Captions { captions }))
+    })
+    .await
+}
+
+/// Takes the title and comment changed on the iPhone.
+async fn receive_caption(
+    State(shared): State<App>,
+    Path((source, id)): Path<(String, String)>,
+    Json(changes): Json<CaptionChanges>,
+) -> ApiResult<StatusCode> {
+    blocking(shared, move |shared| {
+        let origin = Origin::from_iphone(&source, &id);
+        let language = shared.host.language();
+        captions::receive(&*shared.host.db().conn()?, &origin, changes, &language)?;
         Ok(StatusCode::NO_CONTENT)
     })
     .await

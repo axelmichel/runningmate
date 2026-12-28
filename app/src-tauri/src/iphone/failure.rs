@@ -21,6 +21,7 @@ pub const SYNC_PATH: &str = "/v1/sync";
 #[ts(export)]
 pub enum IphoneSyncStep {
     Details,
+    /// With their titles and descriptions.
     Activities,
     /// Shoes, bikes, and which activity used them.
     Gear,
@@ -37,7 +38,7 @@ impl IphoneSyncStep {
         let mut parts = path.strip_prefix("/v1/")?.split('/');
         Some(match (parts.next()?, parts.next()) {
             ("details", _) => Self::Details,
-            ("activities", _) => Self::Activities,
+            ("activities" | "captions", _) => Self::Activities,
             ("gear", _) | ("entries", Some("shoes" | "bikes")) => Self::Gear,
             ("goals", _) | ("entries", Some("goals")) => Self::Goals,
             ("entries", Some("plans" | "sessions")) => Self::Training,
@@ -109,9 +110,9 @@ impl LastFailure {
 
 /// Whether an answer says that something went wrong. A `404` is none, except for an activity:
 /// something waits for what it refers to, or a later iPhone app asks for more (ADR-0015).
-fn is_failure(status: StatusCode, step: Option<IphoneSyncStep>) -> bool {
+fn is_failure(status: StatusCode, path: &str) -> bool {
     match status {
-        StatusCode::NOT_FOUND => step == Some(IphoneSyncStep::Activities),
+        StatusCode::NOT_FOUND => path.starts_with("/v1/activities/"),
         _ => status.is_client_error() || status.is_server_error(),
     }
 }
@@ -125,7 +126,7 @@ pub async fn failure_in(
     let status = response.status();
     let step = IphoneSyncStep::of(path);
     // What the iPhone tells about its sync is none of it.
-    if path == SYNC_PATH || !is_failure(status, step) {
+    if path == SYNC_PATH || !is_failure(status, path) {
         return (None, response);
     }
     let (parts, body) = response.into_parts();
@@ -153,6 +154,8 @@ mod tests {
             ("/v1/details", Some(Details)),
             ("/v1/activities", Some(Activities)),
             ("/v1/activities/healthkit/goals", Some(Activities)),
+            ("/v1/captions", Some(Activities)),
+            ("/v1/captions/file/a", Some(Activities)),
             ("/v1/entries/shoes", Some(Gear)),
             ("/v1/entries/bikes/1", Some(Gear)),
             ("/v1/gear", Some(Gear)),
