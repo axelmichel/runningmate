@@ -54,6 +54,12 @@ and iOS may ask whether RunningMate may find devices in the local network.
 The iPhone starts every exchange: when its app is opened, and with **Sync now** there. The bottom of the
 [sidebar](main-window.md#sidebar) shows when it last did.
 
+While it runs, both devices show which part it is at and how far, such as **Syncing activities 12/40**, with a bar. Afterwards the
+sidebar and the Connections dialog say what came of it: how many activities went from and to the iPhone, and whether your daily
+values came along. That stays until you quit RunningMate. The dialog also shows how many days of [daily values](#daily-values)
+are stored, as of when and up to which day. If the iPhone isn't heard from for a minute and a half, the sync no longer counts as running.
+Progress and result need a current RunningMate on both; with an older one on the iPhone the Mac doesn't notice when it last synced.
+
 Each part of an exchange stands on its own: if the goals fail, for example, the training plans, segments and daily values are
 exchanged all the same, and the iPhone says what wasn't updated. If this Mac couldn't answer a request, the Connections
 dialog and the sidebar say at which part and why, such as **Sync failed at goals: …**, with the time. The dialog also shows the
@@ -100,6 +106,9 @@ They stay in the `RunningData` folder on this computer. They aren't sent to any 
 When you turn the switch off, the iPhone asks whether the values on the Mac are to be deleted; if the Mac isn't within reach,
 that is done with the next sync. On the Mac you delete them under [Settings > Storage](settings.md#daily-values-from-the-iphone).
 **Disconnect** in the Connections dialog asks, too, if there are any.
+
+Under **Connections** the iPhone says how many days it has sent and when. If RunningMate on the Mac is too old to take them, it warns
+there until the Mac is updated; everything else is synced all the same.
 
 ## Limiting the period
 Folder sync, Garmin Connect and TCX / GPX / FIT files have optional **From** and **To** dates. With dates set, only activities in that period are imported;

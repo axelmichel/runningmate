@@ -281,7 +281,8 @@ or by pulling down under **Connections**. The button then says what happened, su
   again after it changed.
 - An error with one activity keeps none of the others from being exchanged. After the activities come shoes and bikes, goals,
   training, segments and daily values; each is exchanged even if one before failed, and the button and **Connections** say
-  what was not updated. Coordinates, altitudes and heart rates in a file of the Mac that are no numbers, such as `NaN`, are left
+  what was not updated. While it runs, **Connections** shows the part and how far it is, and tells the Mac, too
+  ([ADR-0017](../docs/adr/0017-sync-progress-and-result.md)). Coordinates, altitudes and heart rates in a file of the Mac that are no numbers, such as `NaN`, are left
   out.
 
 ### Details on both
@@ -387,7 +388,8 @@ HRV, weight and VO2max go to the paired Mac at the end of each sync, with the nu
   follow, too.
 - Turned off, nothing more is sent. A question offers to delete what the Mac has. If it is not within reach, that is done
   with the next sync, and the switch says so until then.
-- If RunningMate on the Mac is too old, the switch says so. They are sent once it is updated.
+- Below the switch is how many days the Mac was sent and when. If RunningMate there is too old, a warning says so, also after a
+  restart, and the sync does not count as complete. They are sent once it is updated.
 - Nothing comes back from the Mac: what is shown here is always from Apple Health.
 - Disconnecting turns it off. What the Mac has stays there, and can be deleted in its settings.
 
@@ -477,7 +479,7 @@ Local Network.
   `tcx.dart`: writes and reads TCX files. `details_match.dart`: one match of the details.
   `entry_store.dart`: what is kept on both, such as goals, by one rule for every kind, and `entry_sync.dart` one
   exchange of it. `daily_sync.dart`: which daily values are sent, and `daily_store.dart` which were, and whether they may be.
-  `mac_controller.dart`: the paired Mac, and how the last exchange and match went.
+  `sync_report.dart`: how far an exchange is, for the screen and the Mac. `mac_controller.dart`: the paired Mac, and how the last exchange and match went.
 - `lib/segments/segment_store.dart`: the segments of the Mac in the database, as of the last sync. `segment.dart`: what a
   segment and a pass are, `segments_controller.dart`: which passes belong to an activity. `lib/map/route_passes.dart` puts
   them on the map.
