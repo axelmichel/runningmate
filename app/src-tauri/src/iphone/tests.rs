@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use super::{
+    failure::IphoneSyncStep,
     pairing::{MAX_TRIES, fingerprint, iphone::Phone},
     *,
 };
@@ -343,7 +344,8 @@ async fn runs_and_is_announced_only_while_switched_on() {
             on: false,
             paired: None,
             request: None,
-            failure: None
+            failure: None,
+            last_error: None
         }
     );
     assert_eq!(*mac.announcer.current.lock().unwrap(), None);
@@ -1135,6 +1137,32 @@ async fn goals_come_with_the_activities_they_count() {
 
     goals::set_archived(&conn(), goal.id, true).unwrap();
     assert_eq!(listed().await, json!({ "goals": [], "activities": [] }));
+}
+
+#[tokio::test]
+async fn goals_come_although_the_python_app_left_other_types_in_an_activity() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+    {
+        let conn = mac.host.db().conn().unwrap();
+        let goal: GoalInput = serde_json::from_value(weekly("Three runs")).unwrap();
+        goals::create(&conn, &goal, 42).unwrap();
+        insert_activity(&conn, 1, "Running", 1_700_000_000, 5.25, "Morning");
+        conn.execute_batch(
+            "UPDATE activities SET date = 1700000000.25, duration = 3600.25, elevation_gain = ''",
+        )
+        .unwrap();
+    }
+    let response = iphone.get("/v1/goals").await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let listed: Value = response.json().await.unwrap();
+    assert_eq!(
+        listed["activities"],
+        json!([{
+            "view": "Running", "date": 1_700_000_000, "distance": 5.25, "duration": 3600,
+            "elevation": 0.0
+        }])
+    );
 }
 
 /// Three runs a week, as the iPhone sends it.
@@ -2054,4 +2082,163 @@ async fn sessions_wait_for_their_plan_and_run_and_unknown_training_is_refused() 
     let conn = mac.host.db().conn().unwrap();
     assert_eq!(count(&conn, "training_plans"), 1);
     assert_eq!(count(&conn, "training_sessions"), 0);
+}
+
+impl Mac {
+    fn last_error(&self) -> Option<IphoneError> {
+        self.service.status().unwrap().last_error
+    }
+
+    /// As with a database that something else has damaged.
+    fn lose(&self, table: &str) {
+        let conn = self.host.db().conn().unwrap();
+        conn.execute_batch(&format!("DROP TABLE {table}")).unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_failed_request_is_kept_until_the_next_sync() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+    iphone.changes(0).await;
+    assert_eq!(mac.last_error(), None);
+
+    mac.lose("goals");
+    let response = iphone.get("/v1/goals").await;
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    // What is wrong with the database is the Mac's business.
+    let answer: Value = response.json().await.unwrap();
+    assert_eq!(answer, json!({ "error": "internal error" }));
+    let error = mac.last_error().unwrap();
+    assert_eq!(
+        (error.step, error.path.as_str(), error.status),
+        (Some(IphoneSyncStep::Goals), "GET /v1/goals", 500)
+    );
+    assert!(error.message.contains("no such table"), "{}", error.message);
+    assert!((error.time - now()).abs() < 60);
+
+    // The later steps work, which mends nothing.
+    iphone.segments().await;
+    assert_eq!(mac.last_error(), Some(error));
+    iphone.changes(0).await;
+    assert_eq!(mac.last_error(), None);
+}
+
+#[tokio::test]
+async fn a_failure_of_the_details_lasts_as_long_as_its_sync() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+    let refused = async || {
+        let request = iphone.send(Method::PUT, "/v1/details");
+        let response = request.json(&json!({ "weight": {} })).send().await;
+        assert_eq!(response.unwrap().status(), StatusCode::UNPROCESSABLE_ENTITY);
+    };
+    let step = || mac.last_error().map(|error| error.step);
+    let details = Some(Some(IphoneSyncStep::Details));
+    refused().await;
+    // The activities follow in the same sync.
+    iphone.changes(0).await;
+    assert_eq!(step(), details);
+    iphone.changes(0).await;
+    assert_eq!(step(), None);
+
+    refused().await;
+    iphone.changes(0).await;
+    iphone.get("/v1/details").await;
+    assert_eq!(step(), None);
+}
+
+#[tokio::test]
+async fn keeps_only_what_is_a_failure() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+
+    // Waits for its plan; a kind and a path only a later app knows.
+    let waiting = iphone
+        .send(Method::PUT, "/v1/entries/sessions/a")
+        .json(&json!({ "changed": 1, "value": session("none", "2026-01-05") }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(waiting.status(), StatusCode::NOT_FOUND);
+    for path in ["/v1/entries/later", "/v1/later"] {
+        assert_eq!(iphone.get(path).await.status(), StatusCode::NOT_FOUND);
+    }
+    // Not the paired iPhone.
+    let stranger = Iphone::near(&mac).get("/v1/goals").await;
+    assert_eq!(stranger.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(mac.last_error(), None);
+
+    let missing = iphone.get("/v1/activities/file/none").await;
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    let error = mac.last_error().unwrap();
+    assert_eq!(
+        (error.step, error.path.as_str(), error.status),
+        (
+            Some(IphoneSyncStep::Activities),
+            "GET /v1/activities/file/none",
+            404
+        )
+    );
+
+    // One that isn't as agreed is answered before it is read.
+    let status = iphone.put_days(&json!({ "days": 1 })).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let error = mac.last_error().unwrap();
+    assert_eq!(error.step, Some(IphoneSyncStep::DailyValues));
+    assert!(error.message.contains("days"), "{}", error.message);
+}
+
+#[tokio::test]
+async fn a_failure_goes_with_its_iphone() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+    mac.lose("goals");
+    iphone.get("/v1/goals").await;
+    assert!(mac.last_error().is_some());
+    mac.service.switch(false).unwrap();
+    assert!(mac.last_error().is_some());
+    mac.service.disconnect(false).unwrap();
+    assert_eq!(mac.last_error(), None);
+    mac.service.switch(true).unwrap();
+    Iphone::paired(&mac).await;
+    assert_eq!(mac.last_error(), None);
+}
+
+#[tokio::test]
+async fn a_request_that_fails_after_disconnecting_is_not_kept() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+    mac.lose("activities");
+    iphone.get("/v1/activities?since=0").await;
+    assert!(mac.last_error().is_some());
+
+    // It waits for the database until the iPhone is disconnected.
+    let (is_held, held) = std::sync::mpsc::channel();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let host = mac.host.clone();
+    let holder = std::thread::spawn(move || {
+        let _conn = host.db().conn().unwrap();
+        is_held.send(()).unwrap();
+        released.recv().unwrap();
+    });
+    held.recv().unwrap();
+    let request = iphone.send(Method::GET, "/v1/activities?since=0").send();
+    let request = tokio::spawn(request);
+    // It has arrived once it has cleared what failed before.
+    for _ in 0..500 {
+        if mac.last_error().is_none() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(mac.last_error(), None);
+    mac.service.disconnect(false).unwrap();
+    release.send(()).unwrap();
+    holder.join().unwrap();
+    assert_eq!(
+        request.await.unwrap().unwrap().status(),
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
+    assert_eq!(mac.last_error(), None);
 }

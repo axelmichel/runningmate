@@ -3,7 +3,7 @@
 use std::{sync::Arc, time::Instant};
 
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     extract::{DefaultBodyLimit, Path, Query, Request, State},
     http::{StatusCode, header},
     middleware::{self, Next},
@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     Shared,
+    failure::{Cause, failure_in},
     pairing::{Confirmed, VALID_FOR},
     random_id,
     spake2::Message,
@@ -92,11 +93,20 @@ pub(super) fn router(shared: App) -> Router {
 }
 
 /// An error as `{"error": "…"}`.
-struct ApiError(StatusCode, String);
+struct ApiError {
+    status: StatusCode,
+    message: String,
+    /// What only this Mac is to know of it.
+    cause: Option<String>,
+}
 
 impl ApiError {
     fn new(status: StatusCode, message: impl Into<String>) -> Self {
-        Self(status, message.into())
+        Self {
+            status,
+            message: message.into(),
+            cause: None,
+        }
     }
 }
 
@@ -108,7 +118,10 @@ impl From<AppError> for ApiError {
             // The rest is the Mac's business, e.g. paths on its disk.
             other => {
                 eprintln!("request of the iPhone failed: {other}");
-                Self::new(StatusCode::INTERNAL_SERVER_ERROR, "internal error")
+                Self {
+                    cause: Some(other.to_string()),
+                    ..Self::new(StatusCode::INTERNAL_SERVER_ERROR, "internal error")
+                }
             }
         }
     }
@@ -116,7 +129,9 @@ impl From<AppError> for ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        (self.0, Json(serde_json::json!({ "error": self.1 }))).into_response()
+        let body = Json(serde_json::json!({ "error": self.message }));
+        let cause = Cause(self.cause.unwrap_or(self.message));
+        (self.status, Extension(cause), body).into_response()
     }
 }
 
@@ -137,7 +152,7 @@ async fn blocking<T: Send + 'static>(
         })
 }
 
-/// Lets only the paired iPhone through, before its request is read.
+/// Lets only the paired iPhone through, before its request is read, and notes if that fails.
 async fn authorize(State(shared): State<App>, request: Request, next: Next) -> Response {
     let token = request
         .headers()
@@ -145,7 +160,7 @@ async fn authorize(State(shared): State<App>, request: Request, next: Next) -> R
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.strip_prefix("Bearer "))
         .and_then(|token| BASE64.decode(token).ok());
-    let known = blocking(shared, move |shared| {
+    let known = blocking(shared.clone(), move |shared| {
         Ok(match token {
             Some(token) => shared.knows(&token)?,
             None => false,
@@ -153,10 +168,29 @@ async fn authorize(State(shared): State<App>, request: Request, next: Next) -> R
     })
     .await;
     match known {
-        Ok(true) => next.run(request).await,
+        Ok(true) => noting_failure(&shared, request, next).await,
         Ok(false) => ApiError::new(StatusCode::UNAUTHORIZED, "not paired").into_response(),
         Err(e) => e.into_response(),
     }
+}
+
+/// Answers a request of the paired iPhone and keeps for the status whether that failed.
+async fn noting_failure(shared: &Shared, request: Request, next: Next) -> Response {
+    let method = request.method().clone();
+    let path = request.uri().path().to_owned();
+    // The secrets were read just now, so this doesn't wait for the keychain.
+    if let Ok(mut state) = shared.state() {
+        state.failure.follow(&method, &path);
+    }
+    let (error, response) = failure_in(&method, &path, next.run(request).await).await;
+    if let Some(error) = error
+        && let Ok(mut state) = shared.state()
+        // It can have been disconnected meanwhile.
+        && state.secrets.as_ref().is_some_and(|s| s.device.is_some())
+    {
+        state.failure.note(error);
+    }
+    response
 }
 
 #[derive(Deserialize)]

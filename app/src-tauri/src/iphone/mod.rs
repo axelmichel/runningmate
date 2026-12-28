@@ -5,6 +5,7 @@
 //! `docs/adr/0016-daily-values-from-the-iphone.md`.
 
 mod bonjour;
+mod failure;
 mod pairing;
 mod server;
 mod spake2;
@@ -25,6 +26,7 @@ use ts_rs::TS;
 
 use self::{
     bonjour::{Announce, Bonjour},
+    failure::{IphoneError, LastFailure},
     pairing::{Confirmed, Failure, Pairing},
     store::{Device, Identity, Secrets, Store, System},
 };
@@ -50,6 +52,7 @@ struct State {
     /// Read from the keychain once, when first needed.
     secrets: Option<Secrets>,
     pairing: Pairing,
+    failure: LastFailure,
 }
 
 /// Shared by the commands and the requests of the iPhone.
@@ -98,6 +101,8 @@ impl Shared {
             };
             self.store.save(&secrets)?;
             state.secrets = Some(secrets);
+            // That of another iPhone.
+            state.failure = LastFailure::default();
         }
         Ok(())
     }
@@ -157,6 +162,8 @@ pub struct IphoneStatus {
     pub request: Option<IphoneRequest>,
     /// Why the last code can't be used any more.
     pub failure: Option<IphoneFailure>,
+    /// What failed in the last sync since the app was started, until the next one begins.
+    pub last_error: Option<IphoneError>,
 }
 
 /// The listening service; dropping it stops it.
@@ -299,6 +306,7 @@ impl Service {
                 Failure::TooManyTries => IphoneFailure::TooManyTries,
                 Failure::Expired => IphoneFailure::Expired,
             }),
+            last_error: state.failure.error().cloned(),
         })
     }
 
