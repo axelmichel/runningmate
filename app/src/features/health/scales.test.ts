@@ -36,9 +36,11 @@ describe("health scales", () => {
     expect(changeOf(0, 50)).toBeNull();
   });
 
-  it("clamps the marker to the scale", () => {
+  it("puts the marker into its segment, all of which are equally wide", () => {
+    expect(position(FORM_SCALE, -60)).toBe(0);
     expect(position(FORM_SCALE, -50)).toBe(0);
-    expect(position(FORM_SCALE, -5)).toBe(50);
+    expect(position(FORM_SCALE, -30)).toBe(20);
+    expect(position(FORM_SCALE, -2.5)).toBe(50);
     expect(position(FORM_SCALE, 99)).toBe(100);
   });
 });

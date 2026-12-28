@@ -99,6 +99,19 @@
   --on-new-label: #ffffff;
   --new-dot: #e13342;
   /* How a training session went, as on the iPhone. */
+  /* The levels of a scale, from the lowest to the highest. */
+  --level-1: #35193e;
+  --level-2: #701f57;
+  --level-3: #ad1759;
+  --level-4: #e13342;
+  --level-5: #f37651;
+  /* The zones of the form. */
+  --form-risk: #ad1759;
+  --form-optimal: #701f57;
+  --form-grey: #c9c9c9;
+  --form-fresh: #f37651;
+  --form-transition: #e3cfdd;
+  --fatigue: #f37651;
   --verdict-done: #05966a;
   --verdict-partial: #b4530a;
   --verdict-harder: #c2410d;
@@ -164,6 +177,19 @@
   --tile-walking: #302217;
   --new-label: #f6b48f;
   --on-new-label: #35193e;
+  /* The levels of a scale, from the lowest to the highest. */
+  --level-1: #ad1759;
+  --level-2: #e13342;
+  --level-3: #f37651;
+  --level-4: #f6b48f;
+  --level-5: #fde3d4;
+  /* The zones of the form. */
+  --form-risk: #f37651;
+  --form-optimal: #e13342;
+  --form-grey: #4a4a4a;
+  --form-fresh: #fde3d4;
+  --form-transition: #4a2d25;
+  --fatigue: #fde3d4;
   --verdict-done: #34d39a;
   --verdict-partial: #fbbf25;
   --verdict-harder: #fb923d;
@@ -341,6 +367,11 @@
 .direction-arrow svg {
   display: block;
   stroke: var(--map-arrow);
+}
+
+/* Its button is the browser's own, which is black otherwise. */
+.dark input[type="date"] {
+  color-scheme: dark;
 }
 
 /* The zoom buttons in the look of the other buttons. */

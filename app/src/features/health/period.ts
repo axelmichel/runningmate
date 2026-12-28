@@ -1,7 +1,11 @@
+import { daysBetween } from "@/features/training/training-math";
 import { toDateRange, type RangeInput } from "@/features/connectors/range";
 
 /** Quick choices for the period, in months. */
 export const PRESET_MONTHS = [1, 3, 6, 12] as const;
+
+/** What the period is chosen by: the last months, or a first and last day. */
+export type Preset = (typeof PRESET_MONTHS)[number] | "custom";
 
 /** Months shown when the page opens. */
 export const DEFAULT_MONTHS = 3;
@@ -22,3 +26,6 @@ export function periodBounds(range: RangeInput): { from: number; to: number } | 
   const { from, to } = toDateRange(range);
   return from !== undefined && to !== undefined && from <= to ? { from, to } : null;
 }
+
+/** Days from the first to the last one, both included. */
+export const periodDays = ({ from, to }: RangeInput) => daysBetween(from, to) + 1;

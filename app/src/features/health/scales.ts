@@ -10,7 +10,7 @@ export type Segment = {
   color: string;
 };
 
-export type Scale = { segments: Segment[]; min: number; max: number };
+export type Scale = { segments: Segment[] };
 
 export const CARDIO_LEVELS: Record<CardioLevel, string> = {
   poor: tk("Poor"),
@@ -20,23 +20,16 @@ export const CARDIO_LEVELS: Record<CardioLevel, string> = {
   superior: tk("Superior"),
 };
 
-/** Light to dark: the darker, the fitter. */
-const CARDIO_COLORS = ["#f6b48f", "#f37651", "#e13342", "#ad1759", "#701f57"];
-
 /** VO2max scale for an age group from the lower bounds of Fair, Good, Excellent, Superior. */
 export function cardioScale(bounds: [number, number, number, number]): Scale {
-  const min = Math.floor(bounds[0] - 6);
-  const max = Math.ceil(bounds[3] + 6);
-  const edges = [min, ...bounds, max];
+  const edges = [Math.floor(bounds[0] - 6), ...bounds, Math.ceil(bounds[3] + 6)];
   const labels = Object.values(CARDIO_LEVELS);
   return {
-    min,
-    max,
     segments: labels.map((label, i) => ({
       label,
       from: edges[i],
       to: edges[i + 1],
-      color: CARDIO_COLORS[i],
+      color: `var(--level-${i + 1})`,
     })),
   };
 }
@@ -46,43 +39,41 @@ export function cardioScale(bounds: [number, number, number, number]): Scale {
  * makes the zones independent of the size of RunningMate's load numbers.
  */
 export const FORM_SCALE: Scale = {
-  min: -50,
-  max: 40,
   segments: [
     {
       label: tk("High risk"),
       description: tk("Fatigue is far above your fitness; too much of this risks overtraining."),
       from: -50,
       to: -30,
-      color: "#e13342",
+      color: "var(--form-risk)",
     },
     {
       label: tk("Optimal"),
       description: tk("A productive training load: your fitness is building."),
       from: -30,
       to: -10,
-      color: "#701f57",
+      color: "var(--form-optimal)",
     },
     {
       label: tk("Grey zone"),
       description: tk("Maintaining: not much building, not much recovering."),
       from: -10,
       to: 5,
-      color: "#a1a1aa",
+      color: "var(--form-grey)",
     },
     {
       label: tk("Fresh"),
       description: tk("Rested and fit: a good time for a race or a test."),
       from: 5,
       to: 20,
-      color: "#f37651",
+      color: "var(--form-fresh)",
     },
     {
       label: tk("Transition"),
       description: tk("Very rested: without training your fitness starts to drop."),
       from: 20,
       to: 40,
-      color: "#f6b48f",
+      color: "var(--form-transition)",
     },
   ],
 };
@@ -107,8 +98,10 @@ export function segmentOf(scale: Scale, value: number): Segment {
   return scale.segments.find((s) => value < s.to) ?? scale.segments[scale.segments.length - 1];
 }
 
-/** Position of a value on the scale, 0–100 %. */
+/** Position of a value on the scale, 0–100 %, where each segment is equally wide. */
 export function position(scale: Scale, value: number): number {
-  const share = (value - scale.min) / (scale.max - scale.min);
-  return Math.min(100, Math.max(0, share * 100));
+  const segment = segmentOf(scale, value);
+  const share = (value - segment.from) / (segment.to - segment.from);
+  const segments = scale.segments.indexOf(segment) + Math.min(1, Math.max(0, share));
+  return (segments / scale.segments.length) * 100;
 }

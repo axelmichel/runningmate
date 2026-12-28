@@ -43,14 +43,16 @@ vi.mock("react-leaflet", () => ({ MapContainer: () => null, useMap: () => {} }))
 vi.mock("leaflet", () => ({ default: {} }));
 vi.mock("@/features/detail/basemap", () => ({ Basemap: () => null, MapCredit: () => null }));
 vi.mock("@/components/media-lightbox", nothing("MediaLightbox"));
-vi.mock("@/features/goals/goal-form-dialog", nothing("GoalFormDialog"));
-vi.mock("@/features/segments/segment-detail-dialog", nothing("SegmentDetailDialog"));
+vi.mock("@/features/goals/goal-panel", nothing("GoalPanel"));
+vi.mock("@/features/detail/map-frame", () => {
+  const nothing = () => null;
+  return { MapFrame: nothing, TrackLine: nothing, EndMarks: nothing };
+});
 vi.mock("@/features/compare/compare-charts", () => {
   const chart = () => () => null;
   return { OverlayCharts: chart(), RaceChart: chart(), SplitsChart: chart() };
 });
 vi.mock("@/features/compare/use-compare-data", () => ({ useCompareData: () => [run(1), run(2)] }));
-vi.mock("@/features/segments/segment-highlights", nothing("SegmentHighlights"));
 vi.mock("@/features/training/coach-note", nothing("CoachNote"));
 vi.mock("@/features/training/plan-wizard-dialog", nothing("PlanWizardDialog"));
 vi.mock("@/features/training/session-dialog", nothing("SessionDialog"));
@@ -69,11 +71,11 @@ const { MediaLightbox } = await import("@/components/media-lightbox");
 const { OverlayCharts, RaceChart, SplitsChart } = await import("@/features/compare/compare-charts");
 const { ComparePage } = await import("@/features/compare/compare-page");
 const { ActivityPage } = await import("@/features/detail/activity-page");
-const { SegmentDetailDialog } = await import("@/features/segments/segment-detail-dialog");
 const { ColumnsContext } = await import("@/hooks/use-frame");
 const { PageColumns } = await import("@/components/page");
 const { Choices } = await import("@/components/choice");
 const { Button } = await import("@/components/ui/button");
+const { ActionRow } = await import("@/components/form-parts");
 const { DialogFrame } = await import("@/components/dialog-frame");
 const { ActivityList } = await import("@/features/activities/activity-list");
 const { FilterDialog } = await import("@/features/activities/filter-dialog");
@@ -93,6 +95,10 @@ const segment = {
   avgGrade: 4,
   elevationGain: 20,
   tries: 1,
+  activities: 1,
+  best: [],
+  latest: null,
+  bestThisYear: null,
   points: [],
 };
 const goal = {
@@ -138,8 +144,9 @@ const plan = {
     doneKm: 0,
   },
   sessions: [],
-  weeks: [{ week: 0, start: "2026-11-30", phase: "base", plannedKm: 0, doneKm: 0 }],
+  weeks: [{ week: 0, start: "2026-11-30", phase: "base", easier: false, plannedKm: 0, doneKm: 0 }],
   paces: null,
+  racePace: null,
   goal: null,
 };
 const run = (id: number) => ({
@@ -232,7 +239,7 @@ describe("a training plan", () => {
   it("is renamed in a dialog", () => {
     const dialog = () => elements((e) => e.type === DialogFrame);
     const rename = () => {
-      const { onClick } = element((e) => e.type === Button && e.props.title === "Rename").props;
+      const { onClick } = element((e) => e.type === ActionRow && e.props.label === "Rename").props;
       (onClick as () => void)();
       show();
     };
@@ -303,24 +310,11 @@ describe("an activity on a page", () => {
     plan.sessions = sessions;
   });
 
-  it("opens from a segment, whose window is back after it", () => {
-    backend.data = { routeSegments: [segment] };
+  it("opens from the ranking of a segment", () => {
+    const pass = { id: 1, activityId: 7, date: 1, elapsed: 60, avgHeartRate: null, rank: 1 };
+    backend.data = { routeSegments: [segment], routeSegment: { segment, leaderboard: [pass] } };
     show(<SegmentsPage />);
-    const dialog = () => element((e) => e.type === SegmentDetailDialog).props;
-    (
-      element((e) => "segments" in e.props && "onOpen" in e.props).props.onOpen as (
-        n: number,
-      ) => void
-    )(1);
-    show();
-    expect(dialog().segmentId).toBe(1);
-    opens(7, () => open(SegmentDetailDialog, "onOpenActivity")(7));
-    open(SegmentDetailDialog, "onOpenActivity")(7);
-    wait();
-    expect(dialog().segmentId).toBeNull();
-    open(ActivityPage, "onClose")(7);
-    show();
-    expect(dialog().segmentId).toBe(1);
+    opens(7, () => button()());
   });
 
   it("opens from the comparison and its charts", () => {
