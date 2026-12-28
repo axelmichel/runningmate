@@ -74,9 +74,13 @@ before you pair again.
 
 - An activity from the iPhone is imported like a file: the same duplicate check applies, and one without GPS waits
   under [Waiting for a route](#files-without-gps).
-- If an activity was changed on both, the later change wins. Title and comment on the Mac stay, and so do its shoes or bike;
+- If an activity was changed on both, the later change wins. The shoes or bike on the Mac stay;
   only when the sport changes between a ride and a run or walk, the shoe or bike is removed. Activities edited or
   corrected before the update that brought this connection count as changed at the update.
+- Title and comment are synced in both directions, each on its own: of two changes the later one wins, and clearing is a
+  change, too. The iPhone calls the comment **Description**. Titles RunningMate made up on import, such as **Run in the
+  Morning**, stay on the Mac. If you clear a title on the iPhone, the Mac makes up one again. This needs a current
+  RunningMate on both.
 - An activity deleted on one device is deleted on the other, even if it was changed there afterwards. If Apple Health
   has the same run twice, it stays until both are deleted. What was deleted in Apple Health before pairing isn't deleted
   on the Mac.

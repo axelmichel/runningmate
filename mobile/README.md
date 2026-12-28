@@ -133,6 +133,13 @@ shows up or a kind is missing, allow the access in the Health app: profile pictu
 RunningMate. (iOS does not tell apps what was denied.) The row under **Connections** names the way in
 the Settings app: Health > Data Access & Devices > RunningMate.
 
+## Title and description
+The pencil on the screen of an activity opens a sheet for its title and a short description; both are optional, of any
+length, and cleared by emptying the field. A title takes the place of the sport wherever the app names the activity: in the
+lists, on its screen, in the choice between those of a day, in the analysis and on the map. The last three shorten a long
+one. The description is only on the screen of the activity. With a paired Mac both are
+[synced](#titles-and-descriptions-on-both).
+
 ## Map
 **Open map** shows the route on a map with four layers only: ground, green areas, water and roads, also
 small streams, tracks and paths. It has no names, houses or symbols. One finger moves it, two zoom.
@@ -304,6 +311,13 @@ turn it on.
 - Name, height and your own VO2max stay on the Mac. If RunningMate there is too old to
   match details, the activities are exchanged all the same.
 
+### Titles and descriptions on both
+[Title and description](#title-and-description) are exchanged in both directions
+([ADR-0018](../docs/adr/0018-title-and-description.md)); the desktop app calls the description comment. Each has its own
+time: the later change wins, that of the Mac if both are equally late, and clearing is a change, too. The iPhone does not
+get titles the Mac made up on import. A change is told at once if the Mac is within reach. What belongs to an activity the
+Mac does not have waits. An app on the Mac that is too old for it is no error.
+
 ### Shoes and bikes on both
 [Shoes and bikes](#shoes-and-bikes) are exchanged in both directions, and what you chose for each activity
 ([ADR-0015](../docs/adr/0015-sync-in-both-directions.md)). The later change wins. Those of the same name are one, a
@@ -416,6 +430,8 @@ Local Network.
   of them with the runs that count.
 - `lib/goals/goals_controller.dart`: all goals and whose numbers count for them. `goal_draft.dart`: one while it is
   entered. `mac_names.dart`: the names the desktop app makes up, by its words.
+- `lib/mac/captions.dart`: titles and descriptions of the activities and their exchange with the Mac, by the rules of
+  `db/captions.rs` in the desktop app.
 - `lib/health/health_store.dart`: the database, with [sqflite](https://pub.dev/packages/sqflite):
   activities and what of them counts for the trend, daily values, the course of days, the details of the settings, the goals, the map, how far Apple Health was read,
   which activities are new and which were deleted.
