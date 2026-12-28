@@ -2,6 +2,8 @@
 import type { IphoneError } from "./IphoneError";
 import type { IphoneFailure } from "./IphoneFailure";
 import type { IphoneRequest } from "./IphoneRequest";
+import type { IphoneSyncProgress } from "./IphoneSyncProgress";
+import type { IphoneSyncResult } from "./IphoneSyncResult";
 import type { PairedIphone } from "./PairedIphone";
 
 export type IphoneStatus = { 
@@ -16,4 +18,12 @@ failure: IphoneFailure | null,
 /**
  * What failed in the last sync since the app was started, until the next one begins.
  */
-lastError: IphoneError | null, };
+lastError: IphoneError | null, 
+/**
+ * How far the running sync is; `None` without one, or if the iPhone doesn't say.
+ */
+syncing: IphoneSyncProgress | null, 
+/**
+ * How the last sync since the app was started ended.
+ */
+lastResult: IphoneSyncResult | null, };

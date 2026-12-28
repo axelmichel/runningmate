@@ -2,16 +2,19 @@
 
 use std::path::{Path, PathBuf};
 
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use super::{import, repair};
 use crate::{
     db::Db,
     error::AppResult,
     importer::WeatherPoint,
-    iphone::{Host, IphoneStatus, Service},
+    iphone::{Host, IphoneStatus, IphoneSyncProgress, Service},
     settings,
 };
+
+/// How far the sync of the iPhone is, or `null` once it has ended.
+const SYNC_EVENT: &str = "iphone://sync";
 
 /// The running app, as the service needs it.
 pub struct AppHost {
@@ -40,6 +43,10 @@ impl Host for AppHost {
         if let Err(e) = repair::recomputed(&self.app, self.db(), activity_id, weather) {
             eprintln!("updating an activity from the iPhone failed: {e}");
         }
+    }
+
+    fn syncing(&self, progress: Option<&IphoneSyncProgress>) {
+        let _ = self.app.emit(SYNC_EVENT, progress);
     }
 }
 

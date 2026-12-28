@@ -11,6 +11,7 @@ use tempfile::TempDir;
 use super::{
     failure::IphoneSyncStep,
     pairing::{MAX_TRIES, fingerprint, iphone::Phone},
+    progress::{IphoneDailyValues, IphoneSyncCounts, IphoneSyncOutcome, SILENCE},
     *,
 };
 use crate::{
@@ -37,6 +38,8 @@ struct HostData {
     db: Db,
     dir: TempDir,
     seen: Mutex<Vec<(&'static str, i64)>>,
+    /// How far the sync was with each report, `None` at its end.
+    progress: Mutex<Vec<Option<(IphoneSyncStep, u32)>>>,
 }
 
 impl Host for TestHost {
@@ -56,6 +59,10 @@ impl Host for TestHost {
     fn replaced(&self, activity_id: i64, weather: Option<WeatherPoint>) {
         assert!(weather.is_some());
         self.0.seen.lock().unwrap().push(("replaced", activity_id));
+    }
+    fn syncing(&self, progress: Option<&IphoneSyncProgress>) {
+        let told = progress.map(|p| (p.phase, p.done));
+        self.0.progress.lock().unwrap().push(told);
     }
 }
 
@@ -135,6 +142,7 @@ impl Mac {
             db: Db::open_in_memory().unwrap(),
             dir: tempfile::tempdir().unwrap(),
             seen: Mutex::default(),
+            progress: Mutex::default(),
         }));
         Self::started_with(host, MemoryStore::default())
     }
@@ -345,7 +353,9 @@ async fn runs_and_is_announced_only_while_switched_on() {
             paired: None,
             request: None,
             failure: None,
-            last_error: None
+            last_error: None,
+            syncing: None,
+            last_result: None
         }
     );
     assert_eq!(*mac.announcer.current.lock().unwrap(), None);
@@ -582,6 +592,134 @@ async fn disconnecting_locks_the_iphone_out() {
     Iphone::paired(&mac).await;
 }
 
+fn running(id: &str, phase: &str, done: u32, total: u32) -> Value {
+    json!({ "id": id, "phase": phase, "done": done, "total": total, "startedAt": 1_790_000_000 })
+}
+
+fn finished(id: &str, outcome: &str) -> Value {
+    json!({
+        "id": id,
+        "finishedAt": 1_790_000_060,
+        "outcome": outcome,
+        "counts": { "sent": 12, "received": 3, "deleted": 1, "failed": 0 },
+        "dailyValues": "sent",
+        "days": 366,
+    })
+}
+
+impl Iphone {
+    /// Tells how far its sync is, or how it ended.
+    async fn tell(&self, body: &Value) -> StatusCode {
+        let request = self.send(Method::PUT, "/v1/sync").json(body);
+        request.send().await.unwrap().status()
+    }
+
+    async fn report(&self, body: &Value) {
+        assert_eq!(self.tell(body).await, StatusCode::NO_CONTENT);
+    }
+}
+
+#[tokio::test]
+async fn follows_the_sync_of_the_iphone_to_its_result() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+    let status = || mac.service.status().unwrap();
+    assert_eq!((status().syncing, status().last_result), (None, None));
+
+    iphone.report(&running("a", "activities", 12, 40)).await;
+    let progress = status().syncing.unwrap();
+    assert_eq!(
+        (progress.phase, progress.done, progress.total),
+        (IphoneSyncStep::Activities, 12, 40)
+    );
+    iphone.report(&running("a", "dailyValues", 62, 366)).await;
+    assert_eq!(status().syncing.unwrap().phase, IphoneSyncStep::DailyValues);
+
+    iphone.report(&finished("a", "complete")).await;
+    // One that was overtaken by the end.
+    iphone.report(&running("a", "dailyValues", 93, 366)).await;
+    assert_eq!(status().syncing, None);
+    let result = status().last_result.unwrap();
+    assert_eq!(result.outcome, IphoneSyncOutcome::Complete);
+    assert_eq!(
+        result.counts,
+        IphoneSyncCounts {
+            sent: 12,
+            received: 3,
+            deleted: 1,
+            failed: 0
+        }
+    );
+    assert_eq!(
+        (result.daily_values, result.days),
+        (IphoneDailyValues::Sent, 366)
+    );
+    // The windows hear of each.
+    assert_eq!(
+        *mac.host.0.progress.lock().unwrap(),
+        [
+            Some((IphoneSyncStep::Activities, 12)),
+            Some((IphoneSyncStep::DailyValues, 62)),
+            None,
+            None
+        ]
+    );
+
+    // The next one keeps the result until it ends, too.
+    iphone.report(&running("b", "details", 0, 0)).await;
+    assert!(status().syncing.is_some() && status().last_result.is_some());
+    // Switched off, nothing can follow.
+    mac.service.switch(false).unwrap();
+    assert_eq!(status().syncing, None);
+    assert!(status().last_result.is_some());
+    mac.service.disconnect(false).unwrap();
+    assert_eq!(status().last_result, None);
+}
+
+#[tokio::test]
+async fn takes_reports_only_from_the_paired_iphone_and_as_agreed() {
+    let mac = Mac::switched_on();
+    let stranger = Iphone::near(&mac);
+    let report = running("a", "activities", 1, 2);
+    assert_eq!(stranger.tell(&report).await, StatusCode::UNAUTHORIZED);
+    assert_eq!(mac.service.status().unwrap().syncing, None);
+
+    let iphone = Iphone::paired(&mac).await;
+    iphone.report(&report).await;
+    // A phase only a later iPhone app knows is no failure of the sync.
+    assert_eq!(
+        iphone.tell(&running("a", "later", 1, 2)).await,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(mac.last_error(), None);
+    mac.service.disconnect(false).unwrap();
+    assert_eq!(mac.service.status().unwrap().syncing, None);
+}
+
+#[tokio::test]
+async fn a_report_that_arrives_after_disconnecting_is_not_kept() {
+    let mac = Mac::switched_on();
+    Iphone::paired(&mac).await;
+    let report = || serde_json::from_value(finished("a", "complete")).unwrap();
+    mac.service.disconnect(false).unwrap();
+    let mut state = mac.service.shared.state().unwrap();
+    assert!(!state.take_report(report(), Instant::now()));
+    assert_eq!(state.sync.result(), None);
+}
+
+#[tokio::test]
+async fn any_request_shows_that_the_sync_goes_on() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+    let told = Instant::now();
+    let report = serde_json::from_value(running("a", "activities", 1, 2)).unwrap();
+    let state = || mac.service.shared.state().unwrap();
+    assert!(state().take_report(report, told));
+    assert!(state().sync.running(told + SILENCE).is_none());
+    iphone.changes(0).await;
+    assert!(state().sync.running(told + SILENCE).is_some());
+}
+
 #[tokio::test]
 async fn knows_when_the_iphone_last_synced() {
     let mac = Mac::switched_on();
@@ -589,16 +727,22 @@ async fn knows_when_the_iphone_last_synced() {
     let paired = || mac.service.status().unwrap().paired.unwrap();
     assert_eq!(paired().last_sync, None);
 
-    // The start of a sync, which may still be interrupted.
+    // Until the iPhone says that it has finished, it may still be interrupted.
     iphone.changes(0).await;
-    assert_eq!(paired().last_sync, None);
     iphone.segments().await;
+    iphone.report(&running("a", "dailyValues", 31, 366)).await;
+    iphone.report(&finished("a", "interrupted")).await;
+    assert_eq!(paired().last_sync, None);
+    iphone.report(&finished("b", "incomplete")).await;
+    assert!(paired().last_sync.unwrap() >= paired().paired_at);
+    mac.store.set_last_sync(0).unwrap();
+    iphone.report(&finished("c", "complete")).await;
     assert!(paired().last_sync.unwrap() >= paired().paired_at);
 
     // Nobody else's sync.
     mac.service.disconnect(false).unwrap();
     assert_eq!(
-        iphone.get("/v1/segments").await.status(),
+        iphone.tell(&finished("d", "complete")).await,
         StatusCode::UNAUTHORIZED
     );
     let another = Iphone::paired(&mac).await;
@@ -606,9 +750,10 @@ async fn knows_when_the_iphone_last_synced() {
     mac.store.set_last_sync(before).unwrap();
     assert_eq!(paired().last_sync, None);
 
-    // The iPhone gets its segments even if the time can't be stored.
+    // The result is known even if the time can't be stored.
     mac.store.broken.store(true, Ordering::SeqCst);
-    another.segments().await;
+    another.report(&finished("e", "complete")).await;
+    assert!(mac.service.status().unwrap().last_result.is_some());
     assert_eq!(mac.store.last_sync().unwrap(), Some(before));
 }
 

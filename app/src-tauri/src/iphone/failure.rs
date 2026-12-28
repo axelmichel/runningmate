@@ -6,14 +6,17 @@ use axum::{
     http::{Method, StatusCode},
     response::Response,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 /// More than any answer with an error has.
 const LONGEST_ANSWER: usize = 64 * 1024;
 
+/// Where the iPhone tells how far its sync is.
+pub const SYNC_PATH: &str = "/v1/sync";
+
 /// A part of a sync, in the order of one.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum IphoneSyncStep {
@@ -121,7 +124,8 @@ pub async fn failure_in(
 ) -> (Option<IphoneError>, Response) {
     let status = response.status();
     let step = IphoneSyncStep::of(path);
-    if !is_failure(status, step) {
+    // What the iPhone tells about its sync is none of it.
+    if path == SYNC_PATH || !is_failure(status, step) {
         return (None, response);
     }
     let (parts, body) = response.into_parts();

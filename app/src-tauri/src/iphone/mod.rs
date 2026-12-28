@@ -1,12 +1,13 @@
 //! The service the iPhone app pairs with, exchanges activities, goals, gear and the user's details
 //! through, sends its daily values to, and gets the segments from, in the local network only. It listens
 //! and is announced only while pairing is switched on. Protocol and reasons are in
-//! `docs/adr/0009-local-network-connection.md`, `docs/adr/0015-sync-in-both-directions.md` and
-//! `docs/adr/0016-daily-values-from-the-iphone.md`.
+//! `docs/adr/0009-local-network-connection.md`, `docs/adr/0015-sync-in-both-directions.md`,
+//! `docs/adr/0016-daily-values-from-the-iphone.md` and `docs/adr/0017-sync-progress-and-result.md`.
 
 mod bonjour;
 mod failure;
 mod pairing;
+mod progress;
 mod server;
 mod spake2;
 mod store;
@@ -24,10 +25,12 @@ use rustls::{ServerConfig, pki_types::PrivatePkcs8KeyDer, version::TLS13};
 use serde::Serialize;
 use ts_rs::TS;
 
+pub use self::progress::IphoneSyncProgress;
 use self::{
     bonjour::{Announce, Bonjour},
     failure::{IphoneError, LastFailure},
     pairing::{Confirmed, Failure, Pairing},
+    progress::{IphoneSyncResult, Report, SyncState},
     store::{Device, Identity, Secrets, Store, System},
 };
 use crate::{
@@ -45,6 +48,8 @@ pub trait Host: Send + Sync + 'static {
     fn imported(&self, activity_id: i64, weather: Option<WeatherPoint>);
     /// The iPhone's version of an activity took the place of the one here.
     fn replaced(&self, activity_id: i64, weather: Option<WeatherPoint>);
+    /// The iPhone told how far its sync is, or with `None` that it has ended.
+    fn syncing(&self, progress: Option<&IphoneSyncProgress>);
 }
 
 #[derive(Default)]
@@ -53,6 +58,21 @@ struct State {
     secrets: Option<Secrets>,
     pairing: Pairing,
     failure: LastFailure,
+    sync: SyncState,
+}
+
+impl State {
+    fn is_paired(&self) -> bool {
+        self.secrets.as_ref().is_some_and(|s| s.device.is_some())
+    }
+
+    /// Whether the report still counts: the iPhone can have been disconnected meanwhile.
+    fn take_report(&mut self, report: Report, now: Instant) -> bool {
+        if self.is_paired() {
+            self.sync.take(report, now);
+        }
+        self.is_paired()
+    }
 }
 
 /// Shared by the commands and the requests of the iPhone.
@@ -75,11 +95,7 @@ impl Shared {
     }
 
     fn is_paired(&self) -> AppResult<bool> {
-        Ok(self
-            .state()?
-            .secrets
-            .as_ref()
-            .is_some_and(|s| s.device.is_some()))
+        Ok(self.state()?.is_paired())
     }
 
     /// Whether `token` is the paired iPhone's.
@@ -101,8 +117,9 @@ impl Shared {
             };
             self.store.save(&secrets)?;
             state.secrets = Some(secrets);
-            // That of another iPhone.
+            // Those of another iPhone.
             state.failure = LastFailure::default();
+            state.sync = SyncState::default();
         }
         Ok(())
     }
@@ -164,6 +181,10 @@ pub struct IphoneStatus {
     pub failure: Option<IphoneFailure>,
     /// What failed in the last sync since the app was started, until the next one begins.
     pub last_error: Option<IphoneError>,
+    /// How far the running sync is; `None` without one, or if the iPhone doesn't say.
+    pub syncing: Option<IphoneSyncProgress>,
+    /// How the last sync since the app was started ended.
+    pub last_result: Option<IphoneSyncResult>,
 }
 
 /// The listening service; dropping it stops it.
@@ -232,7 +253,9 @@ impl Service {
             self.start()?;
         } else {
             *self.running()? = None;
-            self.shared.state()?.pairing = Pairing::default();
+            let mut state = self.shared.state()?;
+            state.pairing = Pairing::default();
+            state.sync.stop();
         }
         self.shared.store.switch(on)
     }
@@ -307,6 +330,8 @@ impl Service {
                 Failure::Expired => IphoneFailure::Expired,
             }),
             last_error: state.failure.error().cloned(),
+            syncing: state.sync.running(Instant::now()).cloned(),
+            last_result: state.sync.result().cloned(),
         })
     }
 

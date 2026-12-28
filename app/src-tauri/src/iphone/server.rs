@@ -15,8 +15,9 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     Shared,
-    failure::{Cause, failure_in},
+    failure::{Cause, SYNC_PATH, failure_in},
     pairing::{Confirmed, VALID_FOR},
+    progress::{IphoneSyncOutcome, Report},
     random_id,
     spake2::Message,
 };
@@ -38,6 +39,8 @@ use crate::{
 
 /// A pairing request is a name and a few keys.
 const PAIRING_BODY: usize = 16 * 1024;
+/// How far a sync is, or how it ended.
+const SYNC_BODY: usize = 16 * 1024;
 /// The details are a few numbers.
 const DETAILS_BODY: usize = 16 * 1024;
 /// A training plan with where it started from, or a goal with a long name.
@@ -53,6 +56,9 @@ pub(super) fn router(shared: App) -> Router {
     let details = Router::new()
         .route("/v1/details", get(list_details).put(change_details))
         .layer(DefaultBodyLimit::max(DETAILS_BODY));
+    let sync = Router::new()
+        .route(SYNC_PATH, put(receive_report))
+        .layer(DefaultBodyLimit::max(SYNC_BODY));
     let entries = Router::new()
         .route("/v1/entries/{kind}", get(list_entries))
         .route(
@@ -83,6 +89,7 @@ pub(super) fn router(shared: App) -> Router {
         .merge(entries)
         .merge(gear)
         .merge(daily_values)
+        .merge(sync)
         .route_layer(middleware::from_fn_with_state(shared.clone(), authorize));
     let pairing = Router::new()
         .route("/v1/pairing", post(begin))
@@ -181,12 +188,13 @@ async fn noting_failure(shared: &Shared, request: Request, next: Next) -> Respon
     // The secrets were read just now, so this doesn't wait for the keychain.
     if let Ok(mut state) = shared.state() {
         state.failure.follow(&method, &path);
+        state.sync.heard(Instant::now());
     }
     let (error, response) = failure_in(&method, &path, next.run(request).await).await;
     if let Some(error) = error
         && let Ok(mut state) = shared.state()
         // It can have been disconnected meanwhile.
-        && state.secrets.as_ref().is_some_and(|s| s.device.is_some())
+        && state.is_paired()
     {
         state.failure.note(error);
     }
@@ -503,16 +511,39 @@ struct Segments {
     segments: Vec<HandedOver>,
 }
 
-/// The segments with every pass; they are kept on the Mac only (ADR-0015). The iPhone gets them at
-/// the end of every sync, after the activities, goals and training, so that counts as synced.
+/// The segments with every pass; they are kept on the Mac only (ADR-0015).
 async fn list_segments(State(shared): State<App>) -> ApiResult<Json<Segments>> {
     blocking(shared, move |shared| {
         let segments = route_segments::hand_over(&*shared.host.db().conn()?)?;
-        if let Err(e) = shared.store.set_last_sync(chrono::Utc::now().timestamp()) {
+        Ok(Json(Segments { segments }))
+    })
+    .await
+}
+
+/// Takes how far the sync of the iPhone is, or how it ended (ADR-0017).
+async fn receive_report(
+    State(shared): State<App>,
+    Json(report): Json<Report>,
+) -> ApiResult<StatusCode> {
+    blocking(shared, move |shared| {
+        let has_synced = matches!(
+            &report,
+            Report::Finished(result) if result.outcome != IphoneSyncOutcome::Interrupted
+        );
+        let running = {
+            let mut state = shared.state()?;
+            let now = Instant::now();
+            if !state.take_report(report, now) {
+                return Err(ApiError::new(StatusCode::UNAUTHORIZED, "not paired"));
+            }
+            state.sync.running(now).cloned()
+        };
+        if has_synced && let Err(e) = shared.store.set_last_sync(chrono::Utc::now().timestamp()) {
             // Only the time shown on the Mac is older then.
             eprintln!("noting the sync of the iPhone failed: {e}");
         }
-        Ok(Json(Segments { segments }))
+        shared.host.syncing(running.as_ref());
+        Ok(StatusCode::NO_CONTENT)
     })
     .await
 }
