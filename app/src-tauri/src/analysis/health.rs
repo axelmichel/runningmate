@@ -193,13 +193,7 @@ fn cardio_fitness(
         },
     };
     let end = DateTime::from_timestamp(to, 0).map(|t| t.date_naive());
-    let age = user.and_then(|u| {
-        u.birthday
-            .as_deref()
-            .zip(end)
-            .and_then(|(birthday, end)| users::age_on(birthday, end))
-            .or(u.age)
-    });
+    let age = user.zip(end).and_then(|(user, end)| user.age_on(end));
     let rating = match (vo2max, age, user.and_then(|u| u.gender)) {
         (Some(vo2max), Some(age), Some(gender)) => Some(cardio::rating(vo2max, age, gender)),
         _ => None,
@@ -283,5 +277,22 @@ mod tests {
         // One run (5 km in 25 minutes) is too few for an estimate, and there is no profile.
         assert_eq!(report.cardio.runs, 1);
         assert_eq!(report.cardio.vo2max, None);
+    }
+
+    #[test]
+    fn rates_with_the_age_from_the_birthday_only() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        conn.execute(
+            "INSERT INTO users (age, gender, vo2max) VALUES (60, 'male', 45)",
+            [],
+        )
+        .unwrap();
+        // May 2025.
+        let cardio = || report(&conn, 0, 1_746_530_314).unwrap().cardio;
+        assert_eq!((cardio().age, cardio().rating.is_some()), (None, false));
+        conn.execute("UPDATE users SET birthday = '1985-05-06'", [])
+            .unwrap();
+        assert_eq!((cardio().age, cardio().rating.is_some()), (Some(40), true));
     }
 }

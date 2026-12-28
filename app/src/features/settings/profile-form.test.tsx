@@ -54,6 +54,7 @@ vi.mock("@/components/ui/select", () => ({
   SelectValue: () => null,
 }));
 
+const { setLanguage } = await import("@/i18n");
 const { ProfileFormView } = await import("./profile-form");
 
 const USER = {
@@ -61,17 +62,18 @@ const USER = {
   name: "Me",
   weight: 70,
   height: 175,
-  birthday: "29.02.1980",
+  birthday: "1980-02-29",
   hrMin: 50,
   hrMax: 185,
   gender: "female",
 } as User;
 
-function show(user: User | null) {
+function html(user: User | null): string {
   seen.next = 0;
   seen.options.length = 0;
-  renderToStaticMarkup(<ProfileFormView user={user} />);
+  return renderToStaticMarkup(<ProfileFormView user={user} />);
 }
+const show = (user: User | null) => void html(user);
 const field = (name: string) => seen.fields.get(`profile-${name}`) as Field;
 const type = (name: string, value: string) => field(name).onChange({ target: { value } });
 const sex = () => seen.sex as Choice;
@@ -136,6 +138,27 @@ describe("the profile form", () => {
         },
       },
     ]);
+  });
+
+  it("shows and saves the birthday as an ISO date, written out in the app language", () => {
+    for (const [language, written] of [
+      ["en", "Feb 29, 1980"],
+      ["de", "29.02.1980"],
+      ["fr", "29 févr. 1980"],
+    ]) {
+      setLanguage(language);
+      expect(html(USER), language).toContain(`>${written}</p>`);
+    }
+    setLanguage("en");
+    expect(field("birthday")).toMatchObject({ type: "date", value: "1980-02-29" });
+    expect(saved()).toEqual([
+      "save_user",
+      { input: expect.objectContaining({ birthday: "1980-02-29" }) },
+    ]);
+    // Nothing is written out without a whole date.
+    for (const birthday of [null, "1899-02-28"]) {
+      expect(html({ ...USER, birthday } as User)).not.toMatch(/1980|1899/);
+    }
   });
 
   it("follows it in the saved fields, too", () => {

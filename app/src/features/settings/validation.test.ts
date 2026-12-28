@@ -14,7 +14,7 @@ const valid = {
   name: "Me",
   weight: "68",
   height: "168",
-  birthday: "31.10.1968",
+  birthday: "1968-10-31",
   hrMin: "50",
   hrMax: "185",
 };
@@ -52,17 +52,21 @@ describe("settings validation", () => {
       name: "Me",
       weight: 68,
       height: 168,
-      birthday: "31.10.1968",
+      birthday: "1968-10-31",
       hrMax: 185,
       gender: "male",
     });
   });
 
   it("checks birthdays as real past dates", () => {
-    expect(isBirthday("31.10.1968")).toBe(true);
-    expect(isBirthday("31.02.1990")).toBe(false);
-    expect(isBirthday("1968-10-31")).toBe(false);
-    expect(isBirthday("01.01.2999")).toBe(false);
+    const today = new Date(2026, 4, 6, 12);
+    expect(isBirthday("1968-10-31", today)).toBe(true);
+    expect(isBirthday("2026-05-06", today)).toBe(true);
+    expect(isBirthday("2026-05-07", today)).toBe(false);
+    expect(isBirthday("1901-01-01", today)).toBe(true);
+    expect(isBirthday("1900-12-31", today)).toBe(false);
+    expect(isBirthday("1990-02-31", today)).toBe(false);
+    expect(isBirthday("31.10.1968", today)).toBe(false);
   });
 
   it("requires ascending zones", () => {

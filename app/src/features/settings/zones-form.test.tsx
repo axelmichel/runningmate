@@ -12,7 +12,6 @@ const EMPTY: User = {
   weight: null,
   height: null,
   birthday: null,
-  age: null,
   hrMin: null,
   hrMax: null,
   vo2max: null,
@@ -35,7 +34,7 @@ describe("the zones form", () => {
     const known = "from your maximum heart rate or age";
     const assumed = "a maximum heart rate of 180 bpm";
     expect(form(EMPTY)).toContain(assumed);
-    for (const detail of [{ hrMax: 185 }, { birthday: "29.02.1980", age: 46 }, { age: 46 }]) {
+    for (const detail of [{ hrMax: 185 }, { birthday: "1980-02-29" }]) {
       const html = form({ ...EMPTY, ...detail });
       expect(html).toContain(known);
       expect(html).not.toContain(assumed);

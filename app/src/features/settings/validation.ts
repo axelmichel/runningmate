@@ -20,11 +20,11 @@ export type Errors<T> = Partial<Record<keyof T, string>>;
 
 const number = (value: string) => (value.trim() === "" ? Number.NaN : Number(value));
 
-/** "DD.MM.YYYY" for a real past date, the format it is stored in. */
+/** "YYYY-MM-DD" for a real day that isn't in the future, the format it is stored in. */
 export function isBirthday(value: string, today = new Date()): boolean {
-  const match = value.trim().match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
+  const match = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!match) return false;
-  const [day, month, year] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
   const date = new Date(year, month - 1, day);
   return (
     date.getFullYear() === year &&
@@ -49,7 +49,9 @@ export function validateProfile(form: ProfileForm): Errors<ProfileForm> {
   if (entered("height") && !(Number.isInteger(height) && height >= 100 && height <= 250)) {
     errors.height = tk("Height in cm, between 100 and 250.");
   }
-  if (entered("birthday") && !isBirthday(form.birthday)) errors.birthday = tk("Use DD.MM.YYYY.");
+  if (entered("birthday") && !isBirthday(form.birthday)) {
+    errors.birthday = tk("Enter a date after 1900 that is not in the future.");
+  }
   if (entered("hrMin") && !(Number.isInteger(hrMin) && hrMin >= 30 && hrMin <= 120)) {
     errors.hrMin = tk("Resting heart rate between 30 and 120 bpm.");
   }

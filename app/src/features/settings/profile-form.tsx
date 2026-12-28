@@ -16,13 +16,14 @@ import {
 } from "@/components/ui/select";
 import { t, tk } from "@/i18n";
 import { api } from "@/lib/api";
+import { formatDate } from "@/lib/format";
 
-import { profileInput, validateProfile, type ProfileForm } from "./validation";
+import { isBirthday, profileInput, validateProfile, type ProfileForm } from "./validation";
 import { invalidateZones } from "./zones";
 
-const FIELDS: { key: keyof ProfileForm; label: string; placeholder?: string; type?: string }[] = [
+const FIELDS: { key: keyof ProfileForm; label: string; type?: string }[] = [
   { key: "name", label: tk("Name") },
-  { key: "birthday", label: tk("Birthday"), placeholder: tk("DD.MM.YYYY") },
+  { key: "birthday", label: tk("Birthday"), type: "date" },
   { key: "weight", label: tk("Weight (kg)"), type: "number" },
   { key: "height", label: tk("Height (cm)"), type: "number" },
   { key: "hrMin", label: tk("Resting heart rate (bpm)"), type: "number" },
@@ -82,17 +83,23 @@ export function ProfileFormView({ user }: { user: User | null }) {
       }}
     >
       <div className="grid gap-4 sm:grid-cols-2">
-        {FIELDS.map(({ key, label, placeholder, type }) => (
-          <div key={key} className="grid gap-1.5">
+        {FIELDS.map(({ key, label, type }) => (
+          <div key={key} className="grid content-start gap-1.5">
             <Label htmlFor={`profile-${key}`}>{t(label)}</Label>
             <Input
               id={`profile-${key}`}
               type={type}
-              placeholder={placeholder && t(placeholder)}
               value={form[key]}
               aria-invalid={touched && Boolean(errors[key])}
               onChange={(event) => setEdits({ ...edits, [key]: event.target.value })}
             />
+            {/* The date field follows the system's language, not the app's. */}
+            {key === "birthday" && isBirthday(form.birthday) && (
+              <p className="text-xs text-muted-foreground">
+                {/* Without a zone the time is local, so the day stays the same. */}
+                {formatDate(new Date(`${form.birthday}T00:00`).getTime() / 1000)}
+              </p>
+            )}
             {touched && errors[key] && <p className="text-xs text-destructive">{t(errors[key])}</p>}
           </div>
         ))}

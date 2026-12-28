@@ -977,4 +977,46 @@ END"#,
             "UPDATE connector_links SET linked_at = 0 WHERE direction = 'export'",
         ],
     ),
+    // Pictures and a map that were stored as paths or HTML; nothing reads them any more.
+    (
+        76,
+        &[
+            "ALTER TABLE runs DROP COLUMN track_img",
+            "ALTER TABLE runs DROP COLUMN elevation_img",
+            "ALTER TABLE runs DROP COLUMN map_html",
+            "ALTER TABLE walking DROP COLUMN track_img",
+            "ALTER TABLE walking DROP COLUMN elevation_img",
+            "ALTER TABLE walking DROP COLUMN map_html",
+            "ALTER TABLE cycling DROP COLUMN track_img",
+            "ALTER TABLE cycling DROP COLUMN elevation_img",
+            "ALTER TABLE cycling DROP COLUMN map_html",
+        ],
+    ),
+    // The birthday from "DD.MM.YYYY" (day and month also with one digit) to "YYYY-MM-DD". What
+    // is no day stays. It is the same birthday, so the time it last changed stays too; else it
+    // would win over a change on the iPhone (`db::details`).
+    (
+        77,
+        &[
+            "CREATE TEMP TABLE birthday_stamps AS SELECT id, birthday_changed FROM users",
+            r#"WITH parts AS (
+    SELECT id, substr(day, 1, instr(day, '.') - 1) AS d,
+        substr(day, instr(day, '.') + 1) AS rest
+    FROM (SELECT id, trim(birthday) AS day FROM users)
+    WHERE day GLOB '[0-9].[0-9].[0-9][0-9][0-9][0-9]'
+        OR day GLOB '[0-9].[0-9][0-9].[0-9][0-9][0-9][0-9]'
+        OR day GLOB '[0-9][0-9].[0-9].[0-9][0-9][0-9][0-9]'
+        OR day GLOB '[0-9][0-9].[0-9][0-9].[0-9][0-9][0-9][0-9]'
+), iso AS (
+    SELECT id, printf('%s-%02d-%02d', substr(rest, instr(rest, '.') + 1),
+        CAST(substr(rest, 1, instr(rest, '.') - 1) AS INTEGER), CAST(d AS INTEGER)) AS day
+    FROM parts
+)
+UPDATE users SET birthday = iso.day FROM iso
+WHERE users.id = iso.id AND date(iso.day, '+0 days') = iso.day"#,
+            "UPDATE users SET birthday_changed =
+    (SELECT birthday_changed FROM birthday_stamps s WHERE s.id = users.id)",
+            "DROP TABLE birthday_stamps",
+        ],
+    ),
 ];

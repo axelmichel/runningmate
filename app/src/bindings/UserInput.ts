@@ -6,6 +6,6 @@ import type { Gender } from "./Gender";
  */
 export type UserInput = { name?: string, weight?: number, height?: number, 
 /**
- * "DD.MM.YYYY".
+ * "YYYY-MM-DD".
  */
 birthday?: string, hrMin?: number, hrMax?: number, gender?: Gender, };

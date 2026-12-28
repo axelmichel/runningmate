@@ -151,7 +151,7 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         let conn = db.conn().unwrap();
 
-        assert_eq!(current_version(&conn).unwrap(), 75);
+        assert_eq!(current_version(&conn).unwrap(), 77);
         assert_eq!(
             columns(&conn, "activities"),
             [
@@ -193,14 +193,19 @@ mod tests {
                 "fastest_pace",
                 "slowest_pace",
                 "pause",
-                "track_img",
-                "elevation_img",
-                "map_html",
                 "activity_id",
                 "shoe_id",
                 "avg_gap"
             ]
         );
+        for table in ["runs", "walking", "cycling"] {
+            for gone in ["track_img", "elevation_img", "map_html"] {
+                assert!(
+                    !columns(&conn, table).contains(&gone.to_string()),
+                    "{table} {gone}"
+                );
+            }
+        }
         assert!(columns(&conn, "walking").contains(&"shoe_id".to_string()));
         assert!(columns(&conn, "cycling").contains(&"bike_id".to_string()));
         assert_eq!(
@@ -280,6 +285,7 @@ mod tests {
              INSERT INTO bikes (id, name) VALUES (8, 'Road');
              INSERT INTO runs (activity_id, shoe_id, elevation_gain, avg_speed, avg_pace, avg_heart_rate, pause)
              VALUES (1, 7, 0, 10, '06:00', 140, '00:00');
+             UPDATE runs SET track_img = 'a.png', elevation_img = 'b.png', map_html = '<p>';
              INSERT INTO cycling (activity_id, bike_id, elevation_gain, avg_speed, avg_pace, avg_heart_rate, pause)
              VALUES (2, 8, 0, 10, '06:00', 140, '00:00');
              INSERT INTO walking (activity_id, shoe_id, elevation_gain, avg_speed, avg_pace, avg_heart_rate, pause)
@@ -319,6 +325,24 @@ mod tests {
         assert_eq!(changed(2), 1_700_100_000);
         assert!((changed(3) - chrono::Utc::now().timestamp()).abs() < 60);
         assert_eq!(changed(4), 1_700_300_000);
+        for table in ["runs", "walking", "cycling"] {
+            let kept: Vec<(i64, String)> = conn
+                .prepare(&format!(
+                    "SELECT activity_id, avg_pace FROM {table} ORDER BY 1"
+                ))
+                .unwrap()
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap();
+            let pace = |id| (id, "06:00".to_string());
+            let expected = match table {
+                "runs" => vec![pace(1)],
+                "cycling" => vec![pace(2)],
+                _ => vec![pace(3), pace(4)],
+            };
+            assert_eq!(kept, expected, "{table}");
+        }
         // When the details were entered isn't known.
         let weight = details::read(&conn).unwrap().weight;
         assert_eq!((weight.value, weight.changed), (Some(70.0), None));
@@ -380,7 +404,7 @@ mod tests {
 
             let db = Db::from_connection(conn).unwrap();
             let mut conn = db.conn().unwrap();
-            assert_eq!(current_version(&conn).unwrap(), 75);
+            assert_eq!(current_version(&conn).unwrap(), 77);
             let source: (String, String) = conn
                 .query_row("SELECT source, source_id FROM activities", [], |row| {
                     Ok((row.get(0)?, row.get(1)?))
@@ -390,6 +414,58 @@ mod tests {
             assert!(columns(&conn, "deleted_sources").contains(&"id_tells".to_string()));
             // Once is enough.
             migrate(&mut conn).unwrap();
+        }
+    }
+
+    #[test]
+    fn rewrites_old_birthdays_as_iso_days_without_changing_when_they_were() {
+        for (old, new) in [
+            (Some("31.10.1968"), Some("1968-10-31")),
+            (Some("1.3.1980"), Some("1980-03-01")),
+            (Some("01.3.1980"), Some("1980-03-01")),
+            (Some("1.03.1980"), Some("1980-03-01")),
+            (Some(" 29.02.1980 "), Some("1980-02-29")),
+            (Some("1980-02-29"), Some("1980-02-29")),
+            (Some("31.02.1990"), Some("31.02.1990")),
+            (Some("1968"), Some("1968")),
+            (Some(""), Some("")),
+            (None, None),
+        ] {
+            // Also without a time of the last change.
+            for stamp in [Some(5_i64), None] {
+                let mut conn = Connection::open_in_memory().unwrap();
+                current_version(&conn).unwrap();
+                for (version, statements) in migrations::MIGRATIONS.iter().filter(|(v, _)| *v <= 75)
+                {
+                    for statement in *statements {
+                        conn.execute_batch(statement).unwrap();
+                    }
+                    conn.execute("INSERT INTO schema_version VALUES (?1)", [version])
+                        .unwrap();
+                }
+                conn.execute(
+                    "INSERT INTO users (name, weight, birthday) VALUES ('Me', 70, ?1)",
+                    [old],
+                )
+                .unwrap();
+                conn.execute("UPDATE users SET birthday_changed = ?1", [stamp])
+                    .unwrap();
+
+                migrate(&mut conn).unwrap();
+                type Row = (String, f64, Option<String>, Option<i64>);
+                let row: Row = conn
+                    .query_row(
+                        "SELECT name, weight, birthday, birthday_changed FROM users",
+                        [],
+                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                    )
+                    .unwrap();
+                assert_eq!(
+                    row,
+                    ("Me".into(), 70.0, new.map(String::from), stamp),
+                    "{old:?}"
+                );
+            }
         }
     }
 

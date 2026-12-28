@@ -30,11 +30,7 @@ pub fn save_heart_rate_zones(db: State<'_, Db>, input: ZonesInput) -> AppResult<
 pub fn suggested_heart_rate_zones(db: State<'_, Db>) -> AppResult<[i64; 5]> {
     let user = users::get(&*db.conn()?)?.ok_or_else(|| AppError::NotFound("user".into()))?;
     let today = chrono::Local::now().date_naive();
-    let age = user
-        .birthday
-        .as_deref()
-        .and_then(|birthday| users::age_on(birthday, today))
-        .or(user.age);
+    let age = user.age_on(today);
     Ok(users::suggested_zones(user.hr_max, age))
 }
 
@@ -93,4 +89,31 @@ pub fn delete_equipment(
     let mut conn = db.conn()?;
     users::delete_equipment(&mut conn, kind, id)?;
     users::list_equipment(&conn, kind)
+}
+
+#[cfg(test)]
+mod tests {
+    // Without the mock app on Windows, see Cargo.toml.
+    #[cfg(not(windows))]
+    #[test]
+    fn suggests_zones_for_the_age_from_the_birthday_only() {
+        use chrono::Datelike;
+        use tauri::Manager;
+
+        use super::*;
+
+        let app = tauri::test::mock_app();
+        app.manage(Db::open_in_memory().unwrap());
+        let sql = |sql: &str| {
+            let db = app.state::<Db>();
+            db.conn().unwrap().execute(sql, []).unwrap();
+        };
+        let suggested = || suggested_heart_rate_zones(app.state::<Db>()).unwrap();
+        sql("INSERT INTO users (age) VALUES (60)");
+        assert_eq!(suggested(), users::suggested_zones(None, None));
+        // The first of January has always passed.
+        let born = chrono::Local::now().year() - 30;
+        sql(&format!("UPDATE users SET birthday = '{born}-01-01'"));
+        assert_eq!(suggested(), users::suggested_zones(None, Some(30)));
+    }
 }

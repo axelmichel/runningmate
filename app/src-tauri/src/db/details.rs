@@ -3,15 +3,11 @@
 //! decided on the iPhone (`mobile/lib/profile/matching.dart`); here it is only read and stored.
 //! Name, height and own VO2max stay on the Mac.
 
-use chrono::NaiveDate;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Deserializer, Serialize};
 
-use super::users::{self, BIRTHDAY_FORMAT, Gender, User, ZoneMethod};
+use super::users::{self, Gender, User, ZoneMethod};
 use crate::error::{AppError, AppResult};
-
-/// Dates cross the network as "YYYY-MM-DD".
-const DAY_FORMAT: &str = "%Y-%m-%d";
 
 /// A detail; empty without a value. With a time it was removed then, else nothing is known of it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -108,10 +104,7 @@ pub fn read(conn: &Connection) -> AppResult<Details> {
     let [birthday, sex, weight, maximum, resting, zones] = changed.unwrap_or_default();
     Ok(Details {
         birthday: Detail {
-            value: user
-                .and_then(|u| u.birthday.as_deref())
-                .and_then(|b| NaiveDate::parse_from_str(b.trim(), BIRTHDAY_FORMAT).ok())
-                .map(|day| day.format(DAY_FORMAT).to_string()),
+            value: user.and_then(|u| u.birthday.clone()),
             changed: birthday,
         },
         sex: Detail {
@@ -155,16 +148,11 @@ pub fn apply(conn: &mut Connection, changes: &Changes) -> AppResult<()> {
         let birthday = change
             .value
             .as_deref()
-            .map(|day| {
-                NaiveDate::parse_from_str(day, DAY_FORMAT)
-                    .map(|day| day.format(BIRTHDAY_FORMAT).to_string())
-                    .map_err(|_| AppError::Invalid(format!("birthday must be YYYY-MM-DD: {day}")))
-            })
+            .map(users::checked_birthday)
             .transpose()?;
-        let age = birthday.as_deref().map(users::age_today).transpose()?;
         tx.execute(
-            "UPDATE users SET birthday = ?1, age = ?2 WHERE id = ?3",
-            params![birthday, age, id],
+            "UPDATE users SET birthday = ?1 WHERE id = ?2",
+            params![birthday, id],
         )?;
     }
     if let Some(change) = &changes.sex
@@ -268,7 +256,7 @@ mod tests {
             name: Some("Me".into()),
             weight: Some(70.0),
             height: Some(175),
-            birthday: Some("29.02.1980".into()),
+            birthday: Some("1980-02-29".into()),
             hr_min: Some(50),
             hr_max: Some(185),
             gender: Some(Gender::Female),
@@ -368,7 +356,7 @@ mod tests {
         let edits: [(usize, Edit, Edit); 5] = [
             (
                 0,
-                |i| i.birthday = Some("01.03.1980".into()),
+                |i| i.birthday = Some("1980-03-01".into()),
                 |i| i.birthday = None,
             ),
             (1, |i| i.gender = Some(Gender::Male), |i| i.gender = None),
@@ -443,8 +431,7 @@ mod tests {
         )
         .unwrap();
         let user = users::get(&conn).unwrap().unwrap();
-        assert_eq!(user.birthday.as_deref(), Some("01.12.2000"));
-        assert_eq!(user.age, Some(users::age_today("01.12.2000").unwrap()));
+        assert_eq!(user.birthday.as_deref(), Some("2000-12-01"));
         assert_eq!(user.weight, Some(72.1));
         assert_eq!(user.zone_method, ZoneMethod::PercentMax);
         // Own bounds stay when another method is chosen.
@@ -482,8 +469,7 @@ mod tests {
         )
         .unwrap();
         let user = users::get(&conn).unwrap().unwrap();
-        // Nor may the age stay, which is used without a birthday.
-        assert_eq!((user.birthday, user.age), (None, None));
+        assert_eq!(user.birthday, None);
         assert_eq!((user.gender, user.weight), (None, None));
         assert_eq!((user.hr_min, user.hr_max), (None, None));
         assert_eq!((user.custom_zones, user.zones), (None, None));

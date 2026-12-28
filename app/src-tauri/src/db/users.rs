@@ -9,8 +9,8 @@ use ts_rs::TS;
 use super::value::{bool_or, opt_f64, opt_i64, opt_string};
 use crate::error::{AppError, AppResult};
 
-/// Format the birthday is stored in.
-pub(super) const BIRTHDAY_FORMAT: &str = "%d.%m.%Y";
+/// Format the birthday is stored in and crosses the network as: ISO "YYYY-MM-DD".
+const BIRTHDAY_FORMAT: &str = "%Y-%m-%d";
 
 /// Sex for the VO2max comparison tables, which only exist for men and women.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -98,10 +98,8 @@ pub struct User {
     /// cm.
     #[ts(type = "number | null")]
     pub height: Option<i64>,
-    /// "DD.MM.YYYY".
+    /// "YYYY-MM-DD"; `None` for what isn't a day in this format.
     pub birthday: Option<String>,
-    #[ts(type = "number | null")]
-    pub age: Option<i64>,
     #[ts(type = "number | null")]
     pub hr_min: Option<i64>,
     #[ts(type = "number | null")]
@@ -132,7 +130,7 @@ pub struct UserInput {
     #[serde(default)]
     #[ts(optional, type = "number")]
     pub height: Option<i64>,
-    /// "DD.MM.YYYY".
+    /// "YYYY-MM-DD".
     #[serde(default)]
     #[ts(optional)]
     pub birthday: Option<String>,
@@ -160,9 +158,24 @@ pub struct ZonesInput {
     pub zones: Option<[i64; 5]>,
 }
 
-/// Age in whole years on `today` for a "DD.MM.YYYY" birthday.
+impl User {
+    /// Age in whole years on `day`, only ever from the birthday.
+    pub fn age_on(&self, day: NaiveDate) -> Option<i64> {
+        self.birthday.as_deref().and_then(|b| age_on(b, day))
+    }
+}
+
+fn parse_birthday(birthday: &str) -> Option<NaiveDate> {
+    NaiveDate::parse_from_str(birthday.trim(), BIRTHDAY_FORMAT).ok()
+}
+
+fn birthday_text(born: NaiveDate) -> String {
+    born.format(BIRTHDAY_FORMAT).to_string()
+}
+
+/// Age in whole years on `today` for a "YYYY-MM-DD" birthday.
 pub fn age_on(birthday: &str, today: NaiveDate) -> Option<i64> {
-    let born = NaiveDate::parse_from_str(birthday.trim(), BIRTHDAY_FORMAT).ok()?;
+    let born = parse_birthday(birthday)?;
     let mut age = today.year() - born.year();
     if (today.month(), today.day()) < (born.month(), born.day()) {
         age -= 1;
@@ -248,8 +261,10 @@ pub fn get(conn: &Connection) -> AppResult<Option<User>> {
                 name: opt_string(row, "name")?,
                 weight: opt_f64(row, "weight")?,
                 height: opt_i64(row, "height")?,
-                birthday: opt_string(row, "birthday")?,
-                age: opt_i64(row, "age")?,
+                birthday: opt_string(row, "birthday")?
+                    .as_deref()
+                    .and_then(parse_birthday)
+                    .map(birthday_text),
                 hr_min,
                 hr_max,
                 vo2max: opt_f64(row, "vo2max")?,
@@ -264,10 +279,12 @@ pub fn get(conn: &Connection) -> AppResult<Option<User>> {
         .optional()?)
 }
 
-/// Age today for a "DD.MM.YYYY" birthday.
-pub(super) fn age_today(birthday: &str) -> AppResult<i64> {
-    age_on(birthday, Local::now().date_naive())
-        .ok_or_else(|| AppError::Invalid(format!("birthday must be DD.MM.YYYY: {birthday}")))
+/// The birthday as it is stored, if it is a "YYYY-MM-DD" day that isn't in the future.
+pub(super) fn checked_birthday(birthday: &str) -> AppResult<String> {
+    parse_birthday(birthday)
+        .filter(|born| *born <= Local::now().date_naive())
+        .map(birthday_text)
+        .ok_or_else(|| AppError::Invalid(format!("birthday must be YYYY-MM-DD: {birthday}")))
 }
 
 /// The two heart rates can each be missing, but not contradict each other.
@@ -288,16 +305,16 @@ pub(super) fn check_bounds(bounds: &[i64; 5]) -> AppResult<()> {
     Ok(())
 }
 
-/// Creates the user or updates the existing one; the age is derived from the birthday. Every
-/// detail can be empty.
+/// Creates the user or updates the existing one. Every detail can be empty.
 pub fn save(conn: &Connection, input: &UserInput) -> AppResult<User> {
     let filled = |text: &Option<String>| {
         let text = text.as_deref().map(str::trim).filter(|t| !t.is_empty());
         text.map(String::from)
     };
     let name = filled(&input.name);
-    let birthday = filled(&input.birthday);
-    let age = birthday.as_deref().map(age_today).transpose()?;
+    let birthday = filled(&input.birthday)
+        .map(|day| checked_birthday(&day))
+        .transpose()?;
     if input.weight.is_some_and(|w| w <= 0.0) || input.height.is_some_and(|h| h <= 0) {
         return Err(AppError::Invalid(
             "weight and height must be positive".into(),
@@ -307,12 +324,11 @@ pub fn save(conn: &Connection, input: &UserInput) -> AppResult<User> {
     let gender = input.gender.map(Gender::as_str);
     match get(conn)? {
         Some(user) => conn.execute(
-            "UPDATE users SET name = ?1, weight = ?2, age = ?3, height = ?4, hr_min = ?5,
-                hr_max = ?6, birthday = ?7, gender = ?8 WHERE id = ?9",
+            "UPDATE users SET name = ?1, weight = ?2, height = ?3, hr_min = ?4, hr_max = ?5,
+                birthday = ?6, gender = ?7 WHERE id = ?8",
             params![
                 name,
                 input.weight,
-                age,
                 input.height,
                 input.hr_min,
                 input.hr_max,
@@ -322,12 +338,11 @@ pub fn save(conn: &Connection, input: &UserInput) -> AppResult<User> {
             ],
         )?,
         None => conn.execute(
-            "INSERT INTO users (name, weight, age, height, hr_min, hr_max, birthday, gender)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO users (name, weight, height, hr_min, hr_max, birthday, gender)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 name,
                 input.weight,
-                age,
                 input.height,
                 input.hr_min,
                 input.hr_max,
@@ -513,7 +528,7 @@ mod tests {
             name: Some("Me".into()),
             weight: Some(68.0),
             height: Some(168),
-            birthday: Some("31.10.1968".into()),
+            birthday: Some("1968-10-31".into()),
             hr_min: Some(50),
             hr_max: Some(185),
             gender: Some(Gender::Male),
@@ -523,9 +538,47 @@ mod tests {
     #[test]
     fn age_counts_completed_years() {
         let day = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).unwrap();
-        assert_eq!(age_on("31.10.1968", day(2026, 10, 30)), Some(57));
-        assert_eq!(age_on("31.10.1968", day(2026, 10, 31)), Some(58));
-        assert_eq!(age_on("1968-10-31", day(2026, 1, 1)), None);
+        assert_eq!(age_on("1968-10-31", day(2026, 10, 30)), Some(57));
+        assert_eq!(age_on("1968-10-31", day(2026, 10, 31)), Some(58));
+        assert_eq!(age_on("31.10.1968", day(2026, 1, 1)), None);
+    }
+
+    #[test]
+    fn reads_and_writes_only_iso_birthdays() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        for bad in ["31.10.1968", "1968-02-31", "2999-01-01", "1968"] {
+            let input = UserInput {
+                birthday: Some(bad.into()),
+                ..input()
+            };
+            assert!(save(&conn, &input).is_err(), "{bad}");
+        }
+        let stored = save(&conn, &input()).unwrap();
+        assert_eq!(stored.birthday.as_deref(), Some("1968-10-31"));
+        // What isn't such a day says nothing, and no age is left over from before.
+        for other in ["31.10.1968", "1968-02-31", "1968"] {
+            conn.execute("UPDATE users SET birthday = ?1, age = 58", [other])
+                .unwrap();
+            let user = get(&conn).unwrap().unwrap();
+            assert_eq!(user.birthday, None, "{other}");
+            assert_eq!(user.age_on(Local::now().date_naive()), None);
+        }
+    }
+
+    #[test]
+    fn the_stored_age_is_left_alone() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        let age = || -> Option<i64> {
+            conn.query_row("SELECT age FROM users", [], |row| row.get(0))
+                .unwrap()
+        };
+        save(&conn, &input()).unwrap();
+        assert_eq!(age(), None);
+        conn.execute("UPDATE users SET age = 99", []).unwrap();
+        save(&conn, &input()).unwrap();
+        assert_eq!(age(), Some(99));
     }
 
     #[test]
@@ -735,7 +788,7 @@ mod tests {
                 ..UserInput::default()
             };
             let user = save(&conn, &blank).unwrap();
-            assert_eq!((user.name, user.birthday, user.age), (None, None, None));
+            assert_eq!((user.name, user.birthday), (None, None));
             assert_eq!((user.weight, user.height), (None, None));
             assert_eq!((user.hr_min, user.hr_max, user.gender), (None, None, None));
         }

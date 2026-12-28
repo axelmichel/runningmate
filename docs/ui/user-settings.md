@@ -9,7 +9,7 @@ and **Bikes** become available once you have saved a profile or your iPhone has 
 Fill in what you like and click **Save**. Every field is optional; emptying one removes what was there.
 
 - **Name**
-- **Birthday**, as DD.MM.YYYY. Your age is calculated from it, for the suggested heart-rate zones and for rating your
+- **Birthday**, picked in the date field and written out below it. Your age is calculated from it, for the suggested heart-rate zones and for rating your
   cardio fitness.
 - **Weight (kg)**, between 20 and 300. Used for the calories and the power estimate of each activity.
 - **Height (cm)**, between 100 and 250.

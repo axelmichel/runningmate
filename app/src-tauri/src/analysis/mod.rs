@@ -189,11 +189,7 @@ pub fn training_effect(
         Some(u) => HeartRateBasis::resolve(
             u.hr_max,
             u.zones.map(|z| z.upper[4]).or(u.custom_zones.map(|z| z[4])),
-            u.birthday
-                .as_deref()
-                .zip(day)
-                .and_then(|(birthday, day)| users::age_on(birthday, day))
-                .or(u.age),
+            day.and_then(|day| u.age_on(day)),
             u.hr_min,
         ),
         None => HeartRateBasis::resolve(None, None, None, None),
@@ -465,6 +461,33 @@ mod tests {
         assert!(profile.peak_epoc > effect.peak_epoc);
         assert_eq!(heart_rate_trend(&conn, 1).unwrap().points.len(), 1);
         assert_eq!(fitness_trend(&conn, 1).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn the_training_effect_takes_the_age_from_the_birthday_only() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        // May 2025.
+        insert_activity(&conn, 1, "Running", 1_746_530_314, 2.0, "Run");
+        conn.execute(
+            "INSERT INTO activity_details (activity_id, segment_id, seg_distance, seg_time_start,
+                seg_time_end, seg_avg_pace, seg_avg_heart_rate)
+             VALUES ('1', 0, 1.0, '2025-05-06 11:18:34+00:00', '2025-05-06 11:25:06+00:00',
+                6.5, 150)",
+            [],
+        )
+        .unwrap();
+        conn.execute("INSERT INTO users (age) VALUES (60)", [])
+            .unwrap();
+        let effect = || {
+            let effect = training_effect(&conn, 1, Path::new("/nonexistent"));
+            let effect = effect.unwrap().unwrap();
+            (effect.max_heart_rate, effect.max_heart_rate_source)
+        };
+        assert_eq!(effect().1, training_effect::MaxHeartRateSource::Default);
+        conn.execute("UPDATE users SET birthday = '1985-05-06'", [])
+            .unwrap();
+        assert_eq!(effect(), (180, training_effect::MaxHeartRateSource::Age));
     }
 
     #[test]

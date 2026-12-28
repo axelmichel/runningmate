@@ -40,7 +40,7 @@ export function ZonesFormView({ user }: { user: User }) {
   const [method, setMethod] = useState<ZoneMethod>(user.zoneMethod);
   const custom = method === "custom";
   const suggested = useQuery({
-    queryKey: ["suggestedZones", user.hrMax, user.age, user.birthday],
+    queryKey: ["suggestedZones", user.hrMax, user.birthday],
     queryFn: api.suggestedHeartRateZones,
     enabled: custom && user.customZones == null,
   });
@@ -107,7 +107,7 @@ export function ZonesFormView({ user }: { user: User }) {
         <>
           {user.customZones == null && (
             <p className="text-sm text-muted-foreground">
-              {user.hrMax || user.birthday || user.age
+              {user.hrMax || user.birthday
                 ? t(
                     "Suggested from your maximum heart rate or age (60–100 %). Adjust and save them.",
                   )
