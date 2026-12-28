@@ -32,6 +32,8 @@ describe("the Sync dialog", () => {
       request: null,
       failure: null,
       lastError: null,
+      syncing: null,
+      lastResult: null,
     });
     const html = renderToStaticMarkup(
       <QueryClientProvider client={client}>

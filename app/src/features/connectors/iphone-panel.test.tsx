@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import type { DailyValuesInfo } from "@/bindings/DailyValuesInfo";
 import type { IphoneStatus } from "@/bindings/IphoneStatus";
 import { formatDateTime } from "@/lib/format";
 
@@ -14,14 +15,17 @@ const OFF: IphoneStatus = {
   request: null,
   failure: null,
   lastError: null,
+  syncing: null,
+  lastResult: null,
 };
 const ON: IphoneStatus = { ...OFF, on: true };
 const PAIRED = { name: "Test phone", pairedAt: 1_700_000_000, lastSync: null };
 const REQUEST = { id: "a", name: "Test phone", checking: false, triesLeft: 3, wrongCode: false };
 
-function panel(status: IphoneStatus): string {
+function panel(status: IphoneStatus, dailyValues?: DailyValuesInfo): string {
   const client = new QueryClient();
   client.setQueryData(["iphone"], status);
+  client.setQueryData(["dailyValues"], dailyValues);
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <IphonePanel />
@@ -100,6 +104,45 @@ describe("the iPhone panel", () => {
     });
     expect(html).toContain("Sync failed at goals: disk full");
     expect(html).toContain(`${formatDateTime(time)} · GET /v1/goals · 500`);
+  });
+
+  it("shows how far the sync is, and then what came of it", () => {
+    const syncing = { id: "a", phase: "activities", done: 12, total: 40, startedAt: 0 } as const;
+    const html = panel({ ...ON, paired: PAIRED, syncing });
+    expect(html).toContain("Syncing activities 12/40");
+    expect(html).toContain("translateX(-70%)");
+    expect(html).not.toContain("not synced yet");
+
+    const lastResult = {
+      id: "a",
+      finishedAt: Math.floor(Date.now() / 1000),
+      outcome: "complete",
+      counts: { sent: 12, received: 3, deleted: 0, failed: 0 },
+      dailyValues: "sent",
+      days: 366,
+    } as const;
+    const after = panel({ ...ON, paired: PAIRED, lastResult });
+    expect(after).toContain(
+      "iPhone synced just now · 12 from the iPhone, 3 to the iPhone · daily values: 366 days",
+    );
+    expect(after).not.toContain('data-slot="progress"');
+    expect(panel(ON)).not.toContain("not synced yet");
+  });
+
+  it("tells how many daily values are stored, as of when and up to which day", () => {
+    const none = { days: 0, asOf: null, last: null, hasValues: false };
+    const some = { days: 366, asOf: 1_790_000_000, last: "2026-09-21", hasValues: true };
+    const block = "Daily values from the iPhone";
+    const html = panel({ ...ON, paired: PAIRED }, some);
+    expect(html).toContain(block);
+    expect(html).toContain(`366 days, as of ${formatDateTime(some.asOf)}`);
+    expect(html).toContain("Last day: Sep 21, 2026");
+    const empty = panel({ ...ON, paired: PAIRED }, none);
+    expect(empty).toContain("None stored.");
+    expect(empty).not.toContain("Last day");
+    // They stay after disconnecting.
+    expect(panel(ON, some)).toContain(block);
+    expect(panel(ON, none)).not.toContain(block);
   });
 
   it("looks again only while an iPhone may ask", () => {

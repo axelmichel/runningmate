@@ -91,5 +91,11 @@
   "Show {{count}} activities_one": "Show {{count}} activity",
   "Show {{count}} activities_other": "Show {{count}} activities",
   "{{count}}-day average_one": "{{count}}-day average",
-  "{{count}}-day average_other": "{{count}}-day average"
+  "{{count}}-day average_other": "{{count}}-day average",
+  "daily values: {{count}} days_one": "daily values: {{days}} day",
+  "daily values: {{count}} days_other": "daily values: {{days}} days",
+  "{{count}} deleted_one": "{{count}} deleted",
+  "{{count}} deleted_other": "{{count}} deleted",
+  "{{count}} failed_one": "{{count}} failed",
+  "{{count}} failed_other": "{{count}} failed"
 }

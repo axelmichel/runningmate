@@ -1,6 +1,7 @@
-import { Smartphone } from "lucide-react";
+import { RefreshCw, Smartphone } from "lucide-react";
 import { useEffect, useEffectEvent } from "react";
 
+import { Progress } from "@/components/ui/progress";
 import {
   Sidebar,
   SidebarContent,
@@ -48,26 +49,45 @@ function EntryButton({
   );
 }
 
-function StateOfSync({ state: { text, isCurrent } }: { state: SyncState }) {
+/** How far the sync is, or how the last one ended; leads to the connection with the iPhone. */
+function StateOfSync({
+  state: { text, running, isCurrent },
+  onClick,
+}: {
+  state: SyncState;
+  onClick: () => void;
+}) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <div
-          role="img"
+        <button
+          type="button"
+          data-slot="sync-state"
           aria-label={text}
-          className="mt-3 flex items-center gap-2.5 overflow-x-clip border-t p-3 pb-0 text-[13px] leading-[17px] text-sidebar-muted group-data-[collapsible=icon]:mt-0 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:px-0 group-data-[collapsible=icon]:pt-2.5"
+          onClick={onClick}
+          className="mt-3 flex cursor-pointer items-center gap-2.5 overflow-x-clip border-t p-3 pb-0 text-left text-[13px] leading-[17px] text-sidebar-muted outline-none hover:text-sidebar-foreground focus-visible:text-sidebar-foreground focus-visible:underline group-data-[collapsible=icon]:mt-0 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:px-0 group-data-[collapsible=icon]:pt-2.5"
         >
           <span className="relative shrink-0">
-            <Smartphone className="size-5" />
-            {isCurrent && (
+            {running ? (
+              <RefreshCw className="size-5 animate-spin" />
+            ) : (
+              <Smartphone className="size-5" />
+            )}
+            {isCurrent && !running && (
               <span className="absolute -right-1 -bottom-0.5 hidden size-[9px] rounded-full bg-success group-data-[collapsible=icon]:block" />
             )}
           </span>
           {/* As wide as in the open sidebar from the start, so that it doesn't wrap anew while that opens. */}
           <span className="w-[152px] shrink-0 break-words group-data-[collapsible=icon]:hidden">
             {text}
+            {running && (
+              <Progress
+                value={running.percent}
+                className={cn("mt-1.5", running.percent === null && "animate-pulse")}
+              />
+            )}
           </span>
-        </div>
+        </button>
       </TooltipTrigger>
       <TooltipContent side="right">{text}</TooltipContent>
     </Tooltip>
@@ -78,11 +98,12 @@ type AppSidebarProps = {
   page: Page;
   onOpen: (destination: Destination) => void;
   sync: SyncState | null;
+  onSync: () => void;
   /** Whether it is open, and over the content where there is no room beside it. */
   panel: SidePanel;
 };
 
-export function AppSidebar({ page, onOpen, sync, panel }: AppSidebarProps) {
+export function AppSidebar({ page, onOpen, sync, onSync, panel }: AppSidebarProps) {
   const { floats } = panel;
   const close = useEffectEvent(() => panel.setOpen(false));
   useEffect(() => {
@@ -155,7 +176,7 @@ export function AppSidebar({ page, onOpen, sync, panel }: AppSidebarProps) {
         </SidebarContent>
         <SidebarFooter className="gap-0 px-3 pt-3 pb-[18px]">
           <SidebarMenu className="gap-0.5">{FOOTER.map(button)}</SidebarMenu>
-          {sync && <StateOfSync state={sync} />}
+          {sync && <StateOfSync state={sync} onClick={andClose(onSync)} />}
         </SidebarFooter>
       </Sidebar>
     </>

@@ -1232,5 +1232,21 @@
   "goals": "Ziele",
   "training plans": "Trainingspläne",
   "segments": "Abschnitte",
-  "daily values": "Tageswerte"
+  "daily values": "Tageswerte",
+  "Syncing {{step}} {{done}}/{{total}}": "Synchronisiere {{step}} {{done}}/{{total}}",
+  "Syncing {{step}}…": "Synchronisiere {{step}} …",
+  "daily values: {{count}} days_one": "Tageswerte: {{days}} Tag",
+  "daily values: {{count}} days_other": "Tageswerte: {{days}} Tage",
+  "daily values not sent yet": "Tageswerte noch nicht gesendet",
+  "daily values not sent: RunningMate on this computer is too old": "Tageswerte nicht gesendet: RunningMate auf diesem Computer ist zu alt",
+  "daily values not sent: switched off on the iPhone": "Tageswerte nicht gesendet: auf dem iPhone ausgeschaltet",
+  "daily values not all sent, tried again with the next sync": "Tageswerte nicht alle gesendet, neuer Versuch bei der nächsten Synchronisierung",
+  "{{sent}} from the iPhone, {{received}} to the iPhone": "{{sent}} vom iPhone, {{received}} ans iPhone",
+  "{{count}} deleted_one": "{{count}} gelöscht",
+  "{{count}} deleted_other": "{{count}} gelöscht",
+  "{{count}} failed_one": "{{count}} fehlgeschlagen",
+  "{{count}} failed_other": "{{count}} fehlgeschlagen",
+  "not everything was synced": "nicht alles abgeglichen",
+  "Sync interrupted {{ago}}": "Synchronisierung unterbrochen {{ago}}",
+  "Last day: {{date}}": "Letzter Tag: {{date}}"
 }

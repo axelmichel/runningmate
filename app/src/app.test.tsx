@@ -98,6 +98,8 @@ const paired = (
   request: null,
   failure: null,
   lastError,
+  syncing: null,
+  lastResult: null,
 });
 
 /** A sync just now that failed at the goals. */
@@ -144,6 +146,7 @@ const entry = (label: string) =>
     const [, name] = e.props.children as unknown as [unknown, { props: { children: string } }];
     return name.props.children === label;
   });
+const syncEntry = () => element((e) => e.props["data-slot"] === "sync-state");
 const button = (label: string) =>
   element((e) => e.type === "button" && e.props["aria-label"] === label);
 const menu = (id: string) => {
@@ -498,7 +501,7 @@ describe("the sidebar", () => {
   });
 
   it("tells the state of the sync", () => {
-    const state = () => element((e) => e.props.role === "img" && "aria-label" in e.props);
+    const state = syncEntry;
     const text = "iPhone synced just now";
     expect(state().props["aria-label"]).toBe("iPhone paired, not synced yet");
     expect(show()).not.toContain("bg-success");
@@ -508,6 +511,27 @@ describe("the sidebar", () => {
     start(1440, {}, failed());
     expect(state().props["aria-label"]).toBe(FAILED);
     expect(show()).not.toContain("bg-success");
+  });
+});
+
+describe("the state of the sync in the sidebar", () => {
+  it("shows how far a running one is", () => {
+    expect(show()).not.toContain("animate-spin");
+    const syncing = { id: "a", phase: "activities", done: 12, total: 40, startedAt: 0 } as const;
+    start(1440, {}, { ...paired(Math.floor(Date.now() / 1000)), syncing });
+    expect(syncEntry().props["aria-label"]).toBe("Syncing activities 12/40");
+    const html = show();
+    expect(html).toContain("animate-spin");
+    expect(html).toContain("translateX(-70%)");
+    expect(html).not.toContain("bg-success");
+  });
+
+  it.each([1440, 960])("leads to the connection with the iPhone, %i px wide", (width) => {
+    start(width);
+    if (width === 960) toggle();
+    click(syncEntry());
+    expect(element((e) => e.type === ConnectorsDialog).props.connector).toBe("iphone");
+    expect(sidebar()).toBe(width === 960 ? "collapsed" : "expanded");
   });
 });
 

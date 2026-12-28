@@ -1,12 +1,36 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { IphoneError } from "@/bindings/IphoneError";
+import type { IphoneStatus } from "@/bindings/IphoneStatus";
+import type { IphoneSyncProgress } from "@/bindings/IphoneSyncProgress";
+import type { IphoneSyncResult } from "@/bindings/IphoneSyncResult";
 
 const query = vi.hoisted(() => ({
   data: undefined as unknown,
   options: {} as { refetchInterval: (query: { state: { status: string } }) => number | false },
+  invalidated: [] as unknown[],
+  tell: undefined as undefined | ((event: { payload: unknown }) => void),
+}));
+vi.mock("react", async (original) => ({
+  ...(await original<typeof import("react")>()),
+  useEffect: (effect: () => void) => effect(),
+}));
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: async (name: string, tell: typeof query.tell) => {
+    if (name === "iphone://sync") query.tell = tell;
+    return () => {};
+  },
 }));
 vi.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({
+    setQueryData: (_: unknown, update: (data: unknown) => unknown) => {
+      query.data = update(query.data);
+    },
+    invalidateQueries: (filter: unknown) => {
+      query.invalidated.push(filter);
+      return Promise.resolve();
+    },
+  }),
   useQuery: (options: typeof query.options) => {
     query.options = options;
     return { data: query.data };
@@ -17,19 +41,41 @@ vi.mock("@/hooks/use-now", () => ({ useNow: () => NOW }));
 const NOW = 1_790_000_000;
 const { syncState, useSyncState } = await import("./sync-state");
 
-const status = (lastSync: number | null, on = true) => ({
+const status = (lastSync: number | null, on = true): IphoneStatus => ({
   on,
   paired: { name: "iPhone", pairedAt: NOW - 90 * 86_400, lastSync },
   request: null,
   failure: null,
-  lastError: null as IphoneError | null,
+  lastError: null,
+  syncing: null,
+  lastResult: null,
+});
+
+const progress = (over: Partial<IphoneSyncProgress> = {}): IphoneSyncProgress => ({
+  id: "a",
+  phase: "activities",
+  done: 12,
+  total: 40,
+  startedAt: NOW - 5,
+  ...over,
+});
+
+const result = (over: Partial<IphoneSyncResult> = {}): IphoneSyncResult => ({
+  id: "a",
+  finishedAt: NOW - 120,
+  outcome: "complete",
+  counts: { sent: 12, received: 3, deleted: 0, failed: 0 },
+  dailyValues: "sent",
+  days: 366,
+  ...over,
 });
 
 describe("the state of the sync", () => {
   it("is that no iPhone is paired", () => {
-    const none = { on: true, paired: null, request: null, failure: null, lastError: null };
+    const none = { ...status(null), paired: null };
     expect(syncState(none, NOW)).toEqual({
       text: "No iPhone paired",
+      running: null,
       hasFailed: false,
       isCurrent: false,
       isPaired: false,
@@ -40,6 +86,7 @@ describe("the state of the sync", () => {
   it("is that the iPhone hasn't synced yet", () => {
     expect(syncState(status(null), NOW)).toEqual({
       text: "iPhone paired, not synced yet",
+      running: null,
       hasFailed: false,
       isCurrent: false,
       isPaired: true,
@@ -57,6 +104,7 @@ describe("the state of the sync", () => {
   ])("after %i s is %s", (seconds, text, isCurrent) => {
     expect(syncState(status(NOW - seconds), NOW)).toEqual({
       text: `iPhone synced ${text}`,
+      running: null,
       hasFailed: false,
       isCurrent,
       isPaired: true,
@@ -95,6 +143,7 @@ describe("the state of the sync", () => {
     ] as const)("at %s names it, also if the sync went on to its end", (step, name) => {
       expect(syncState(failed(step), NOW)).toEqual({
         text: `Sync failed at ${name}: full · 2 min ago`,
+        running: null,
         hasFailed: true,
         isCurrent: false,
         isPaired: true,
@@ -111,6 +160,87 @@ describe("the state of the sync", () => {
         "Sync failed at goals: full · just now · not reachable while switched off",
       );
     });
+  });
+
+  describe("while one runs", () => {
+    it.each([
+      [progress(), "Syncing activities 12/40", 30],
+      [progress({ phase: "dailyValues", done: 62, total: 366 }), "Syncing daily values 62/366", 17],
+      [progress({ phase: "segments", done: 0, total: 0 }), "Syncing segments…", null],
+    ])("tells the phase and how far it is", (syncing, text, percent) => {
+      expect(syncState({ ...status(NOW - 60), syncing }, NOW)).toMatchObject({
+        text,
+        running: { percent },
+      });
+    });
+
+    it("tells that and not how the one before ended", () => {
+      const lastError = { step: null, path: "", status: 500, message: "full", time: NOW };
+      const state = syncState(
+        { ...status(null), lastError, lastResult: result(), syncing: progress() },
+        NOW,
+      );
+      expect(state.text).toBe("Syncing activities 12/40");
+    });
+  });
+
+  describe("after its end", () => {
+    const after = (over: Partial<IphoneSyncResult>) =>
+      syncState({ ...status(NOW - 120), lastResult: result(over) }, NOW);
+    const nothing = { sent: 0, received: 0, deleted: 0, failed: 0 };
+
+    it.each<[Partial<IphoneSyncResult>, string]>([
+      [{}, "12 from the iPhone, 3 to the iPhone · daily values: 366 days"],
+      [{ counts: nothing, days: 1 }, "daily values: 1 day"],
+      [{ counts: nothing, days: 0 }, "daily values not sent yet"],
+      [
+        { counts: { ...nothing, deleted: 2 }, dailyValues: "off" },
+        "2 deleted · daily values not sent: switched off on the iPhone",
+      ],
+      [
+        { counts: { sent: 1, received: 0, deleted: 0, failed: 1 }, outcome: "incomplete" },
+        "not everything was synced · 1 from the iPhone, 0 to the iPhone, 1 failed · daily values: 366 days",
+      ],
+      [
+        { counts: nothing, outcome: "incomplete", dailyValues: "tooOld", days: 0 },
+        "not everything was synced · daily values not sent: RunningMate on this computer is too old",
+      ],
+      [
+        { counts: nothing, outcome: "incomplete", dailyValues: "failed" },
+        "not everything was synced · daily values not all sent, tried again with the next sync",
+      ],
+    ])("tells the result %j", (over, text) => {
+      const state = after(over);
+      expect(state.text).toBe(`iPhone synced 2 min ago · ${text}`);
+      expect(state.hasFailed).toBe(over.outcome === "incomplete");
+      expect(state.isCurrent).toBe(over.outcome !== "incomplete");
+    });
+
+    it("tells that it was interrupted, and nothing of what was exchanged", () => {
+      expect(after({ outcome: "interrupted" })).toMatchObject({
+        text: "Sync interrupted 2 min ago",
+        hasFailed: true,
+        isCurrent: false,
+      });
+    });
+
+    it("tells it also if the time couldn't be stored", () => {
+      const state = syncState({ ...status(null), lastResult: result() }, NOW);
+      expect(state.text).toMatch(/^iPhone synced 2 min ago · 12 from/);
+    });
+  });
+
+  it("follows what the backend tells, and asks how it ended", () => {
+    query.data = undefined;
+    useSyncState();
+    query.tell!({ payload: progress() });
+    expect(query.data).toBeUndefined();
+    query.data = status(NOW - 60);
+    query.tell!({ payload: progress() });
+    expect(useSyncState()?.text).toBe("Syncing activities 12/40");
+    expect(query.invalidated).toEqual([]);
+    query.tell!({ payload: null });
+    expect(query.invalidated).toEqual([{ queryKey: ["iphone"] }]);
   });
 
   it("is asked for again and again, but not after an error", () => {

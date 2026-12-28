@@ -168,7 +168,13 @@ function App() {
           frame.sidebar.floats && "[&_[data-slot=sidebar-gap]]:w-(--sidebar-width-icon)",
         )}
       >
-        <AppSidebar page={page} onOpen={open} sync={sync} panel={frame.sidebar} />
+        <AppSidebar
+          page={page}
+          onOpen={open}
+          sync={sync}
+          onSync={() => setConnector("iphone")}
+          panel={frame.sidebar}
+        />
         {/* Isolated, so maps with their high layers stay below the sidebar. */}
         <SidebarInset className="group/inset isolate h-svh min-w-0 overflow-hidden bg-page">
           {/* Kept below an open activity, but unseen: WebKit paints maps above what lies over them. */}

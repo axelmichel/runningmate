@@ -25,7 +25,12 @@ vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: seen.invalidate }),
   useQuery: (options: Query) => {
     seen.queries.push(options);
-    return { data: options.queryKey[0] === "iphone" ? seen.status : { days: seen.days } };
+    return {
+      data:
+        options.queryKey[0] === "iphone"
+          ? seen.status
+          : { days: seen.days, asOf: null, last: null },
+    };
   },
   useMutation: (options: Mutation) => {
     seen.mutations.push(options);
@@ -73,6 +78,8 @@ const ON: IphoneStatus = {
   request: null,
   failure: null,
   lastError: null,
+  syncing: null,
+  lastResult: null,
 };
 
 function show(status: IphoneStatus): ReactElement {

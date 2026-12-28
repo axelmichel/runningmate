@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Unplug } from "lucide-react";
 import { useState } from "react";
 
+import type { DailyValuesInfo } from "@/bindings/DailyValuesInfo";
 import type { IphoneError } from "@/bindings/IphoneError";
 import type { IphoneRequest } from "@/bindings/IphoneRequest";
 import type { IphoneStatus } from "@/bindings/IphoneStatus";
@@ -19,12 +20,17 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+import { parseLocalDay } from "@/features/dashboard/dashboard";
+import { dailyValuesStored } from "@/features/settings/daily-values-text";
+import { useNow } from "@/hooks/use-now";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 import { CODE_LENGTH, codeDigits, needsPolling } from "./iphone-code";
-import { failureText } from "./sync-state";
+import { failureText, lastSyncText, percentOf, progressText } from "./sync-state";
 
 const QUERY_KEY = ["iphone"];
 /** An iPhone asks and confirms on its own, so the panel looks again this often (ms). */
@@ -105,6 +111,36 @@ function SyncFailure({ error }: { error: IphoneError }) {
   );
 }
 
+/** How far the running sync is, or what came of the last one. */
+function SyncStatus({ status }: { status: IphoneStatus }) {
+  const now = useNow(30_000);
+  const { syncing } = status;
+  if (!syncing) return <p className="text-sm">{lastSyncText(status, now)}</p>;
+  const percent = percentOf(syncing);
+  return (
+    <div className="grid gap-2 text-sm">
+      <p>{progressText(syncing)}</p>
+      <Progress value={percent} className={cn(percent === null && "animate-pulse")} />
+    </div>
+  );
+}
+
+/** How many daily values are stored here, as of when and up to which day. */
+function StoredDailyValues({ info }: { info: DailyValuesInfo }) {
+  const last = info.last === null ? null : parseLocalDay(info.last);
+  return (
+    <div className="grid gap-0.5 border-t pt-4 text-sm">
+      <span className="font-medium">{t("Daily values from the iPhone")}</span>
+      <span className="text-muted-foreground">{dailyValuesStored(info)}</span>
+      {last && (
+        <span className="text-muted-foreground">
+          {t("Last day: {{date}}", { date: formatDate(last.getTime() / 1000) })}
+        </span>
+      )}
+    </div>
+  );
+}
+
 /** Asks what becomes of the daily values when the iPhone that sent them is disconnected. */
 function DisconnectDialog({
   open,
@@ -143,14 +179,15 @@ function DisconnectDialog({
 /** The switch, then the paired iPhone or the way to pair one. */
 export function IphonePanelView({
   status,
-  hasDailyValues,
+  dailyValues,
   busy,
   error,
   onSwitch,
   onDisconnect,
 }: {
   status: IphoneStatus;
-  hasDailyValues: boolean;
+  /** Nothing until it is known. */
+  dailyValues: DailyValuesInfo | undefined;
   busy: boolean;
   error: unknown;
   onSwitch: (on: boolean) => void;
@@ -158,6 +195,7 @@ export function IphonePanelView({
 }) {
   const [confirming, setConfirming] = useState(false);
   const { on, paired, request, failure, lastError } = status;
+  const hasDailyValues = (dailyValues?.days ?? 0) > 0;
   return (
     <div className="grid gap-4">
       <div className="grid gap-2">
@@ -219,7 +257,9 @@ export function IphonePanelView({
           </div>
         )
       )}
+      {paired && <SyncStatus status={status} />}
       {lastError && <SyncFailure error={lastError} />}
+      {dailyValues && (paired || hasDailyValues) && <StoredDailyValues info={dailyValues} />}
       {error != null && (
         <p role="alert" className="text-xs break-words text-destructive">
           {String(error)}
@@ -252,7 +292,7 @@ export function IphonePanel() {
   return (
     <IphonePanelView
       status={status.data}
-      hasDailyValues={(dailyValues.data?.days ?? 0) > 0}
+      dailyValues={dailyValues.data}
       busy={turn.isPending || disconnect.isPending}
       error={turn.error ?? disconnect.error}
       onSwitch={(on) => turn.mutate(on)}
