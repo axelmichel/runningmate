@@ -67,11 +67,10 @@ export function formatPace(minutesPerKm: number | null | undefined): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }
 
-/** Stored "MM:SS" paces/pauses → "M:SS"; repairs "08:60" style values of earlier versions. */
+/** Stored "MM:SS" paces/pauses → "M:SS". */
 export function formatMinSec(value: string | null | undefined): string {
   const match = value?.match(/^(\d+):(\d+)$/);
-  if (!match) return value || "–";
-  return formatPace(Number(match[1]) + Number(match[2]) / 60).replace("–", "0:00");
+  return match ? `${Number(match[1])}:${match[2]}` : value || "–";
 }
 
 /** Unix timestamp → localised date and time. */

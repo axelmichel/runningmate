@@ -352,6 +352,71 @@ fn tolerance_is_one_percent_or_fifty_metres() {
 }
 
 #[test]
+fn stored_paces_of_60_seconds_become_the_next_minute_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open_in_memory().unwrap();
+    let columns = ["avg_pace", "fastest_pace", "slowest_pace", "pause"];
+    let values = [
+        (Some("08:60"), Some("09:00")),
+        (Some("00:60"), Some("01:00")),
+        (Some("99:60"), Some("100:00")),
+        (Some("08:59"), Some("08:59")),
+        (Some("10:00"), Some("10:00")),
+        (Some(""), Some("")),
+        (None, None),
+    ];
+    let tables = ["runs", "walking", "cycling"];
+    let insert = |table: &str, id: usize, value: Option<&str>| {
+        let sql = format!(
+            "INSERT INTO {table} (activity_id, elevation_gain, avg_speed, avg_heart_rate,
+                avg_pace, fastest_pace, slowest_pace, pause)
+             VALUES (?1, 0, 10, 140, ?2, ?2, ?2, ?2)"
+        );
+        db.conn()
+            .unwrap()
+            .execute(&sql, params![id as i64, value])
+            .unwrap();
+    };
+    for table in tables {
+        for (id, (before, _)) in values.iter().enumerate() {
+            insert(table, id, *before);
+        }
+    }
+    apply_data_fixes(&db, dir.path(), "en").unwrap();
+    // Once: what comes later is not touched again.
+    insert("runs", values.len(), Some("08:60"));
+    apply_data_fixes(&db, dir.path(), "en").unwrap();
+
+    let conn = db.conn().unwrap();
+    for table in tables {
+        for column in columns {
+            let stored: Vec<Option<String>> = conn
+                .prepare(&format!(
+                    "SELECT {column} FROM {table} WHERE activity_id < ?1 ORDER BY activity_id"
+                ))
+                .unwrap()
+                .query_map([values.len() as i64], |r| r.get(0))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap();
+            let expected: Vec<Option<String>> = values
+                .iter()
+                .map(|(_, after)| after.map(String::from))
+                .collect();
+            assert_eq!(stored, expected, "{table}.{column}");
+        }
+    }
+    let later: String = conn
+        .query_row(
+            "SELECT avg_pace FROM runs WHERE activity_id = ?1",
+            [values.len() as i64],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(later, "08:60");
+}
+
+#[test]
 fn energy_is_recomputed_once_and_keeps_edits() {
     use crate::db::Db;
 

@@ -830,7 +830,33 @@ fn mark_data_fix(db: &Db, name: &str) -> AppResult<()> {
     Ok(())
 }
 
-/// Corrects what earlier versions stored, each fix once per database: when corrected recordings
+/// Paces and pauses ("MM:SS") that were rounded to 60 seconds, such as "08:60", become the next
+/// minute.
+fn normalise_paces(db: &Db) -> AppResult<()> {
+    let mut conn = db.conn()?;
+    let tx = conn.transaction()?;
+    for table in ["runs", "walking", "cycling"] {
+        for column in ["avg_pace", "fastest_pace", "slowest_pace", "pause"] {
+            let seconds = format!(
+                "(CAST({column} AS INTEGER) * 60
+                    + CAST(substr({column}, instr({column}, ':') + 1) AS INTEGER))"
+            );
+            tx.execute(
+                &format!(
+                    "UPDATE {table}
+                     SET {column} = printf('%02d:%02d', {seconds} / 60, {seconds} % 60)
+                     WHERE {column} GLOB '[0-9]*:60'"
+                ),
+                [],
+            )?;
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// Corrects what earlier versions stored, each fix once per database: paces of 60 seconds
+/// ([`normalise_paces`]), when corrected recordings
 /// changed ([`date_corrected_files`]), activities dated by a clock jump
 /// ([`fix_clock_jumps`]), calories and power from the ACSM estimates
 /// ([`recompute_energy`]), pauses and segment cuts ([`recompute_pauses_and_segments`]), then
@@ -842,6 +868,11 @@ pub fn apply_data_fixes(
     language: &str,
 ) -> AppResult<Vec<WeatherPoint>> {
     let mut weather = Vec::new();
+    // Quick, and the app shows stored paces as they are.
+    if !data_fix_applied(db, "paces-60")? {
+        normalise_paces(db)?;
+        mark_data_fix(db, "paces-60")?;
+    }
     // First and quick: an iPhone may already be sending its versions.
     if !data_fix_applied(db, "corrected-files")? {
         date_corrected_files(db, imports_dir)?;

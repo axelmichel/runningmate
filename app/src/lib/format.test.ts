@@ -35,7 +35,7 @@ describe("format", () => {
 
   it("normalises stored MM:SS values", () => {
     expect(formatMinSec("06:45")).toBe("6:45");
-    expect(formatMinSec("08:60")).toBe("9:00");
+    expect(formatMinSec("10:05")).toBe("10:05");
     expect(formatMinSec("00:00")).toBe("0:00");
     expect(formatMinSec(null)).toBe("–");
   });
