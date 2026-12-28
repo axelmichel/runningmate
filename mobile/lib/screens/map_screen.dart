@@ -233,7 +233,7 @@ class _MapScreenState extends State<MapScreen> {
   }
 }
 
-/// The sport and when it began.
+/// What the activity is called and when it began.
 class _Title extends StatelessWidget {
   const _Title(this.activity);
 
@@ -261,7 +261,7 @@ class _Title extends StatelessWidget {
             Semantics(
               header: true,
               child: Text(
-                texts.sport(activity.sport),
+                texts.shortTitleOf(activity),
                 style: theme.textTheme.titleSmall!.copyWith(fontSize: 15),
               ),
             ),

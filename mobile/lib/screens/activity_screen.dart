@@ -25,6 +25,7 @@ import '../widgets/sport_icon.dart';
 import 'activity_values.dart';
 import 'analysis_screen.dart';
 import 'calendar_strip.dart';
+import 'caption_sheet.dart';
 import 'gear_choice.dart';
 import 'goal_cards.dart';
 import 'goals_screen.dart';
@@ -311,7 +312,12 @@ class _ActivityScreenState extends State<ActivityScreen> {
     final details = _details.value;
     final passes = widget.mac.segments.passesIn(activity);
     return [
-      _Title(activity),
+      _Title(
+        activity,
+        onEdit: () => CaptionSheet.open(context, activity, widget.mac),
+      ),
+      if (activity.caption[CaptionPart.comment] case final description?)
+        Text(description, style: Theme.of(context).textTheme.bodyMedium),
       ActivityValues(details ?? activity),
       if (widget.mac.goals.stars(widget.health.now())[activity.id]
           case final goals?)
@@ -399,16 +405,18 @@ class _ActivityScreenState extends State<ActivityScreen> {
   }
 }
 
-/// The sport with its icon, and when the activity started.
+/// What the activity is called, with the icon of its sport, and when it started.
 class _Title extends StatelessWidget {
-  const _Title(this.activity);
+  const _Title(this.activity, {required this.onEdit});
 
   final Workout activity;
+  final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context) {
     final texts = Texts.of(context);
     final theme = Theme.of(context).textTheme;
+    final colors = Theme.of(context).extension<AppColors>()!;
     return Row(
       spacing: 12,
       children: [
@@ -420,7 +428,7 @@ class _Title extends StatelessWidget {
               Semantics(
                 header: true,
                 child: Text(
-                  texts.sport(activity.sport),
+                  texts.titleOf(activity),
                   style: theme.headlineSmall,
                 ),
               ),
@@ -430,6 +438,15 @@ class _Title extends StatelessWidget {
               ),
             ],
           ),
+        ),
+        IconButton(
+          tooltip: texts.editTitleAndDescription,
+          onPressed: onEdit,
+          style: IconButton.styleFrom(
+            fixedSize: const Size.square(AppSpacing.tapTarget),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          icon: LineIcon(LineIcons.pencil, size: 20, color: colors.textMuted),
         ),
       ],
     );

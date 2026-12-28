@@ -113,7 +113,7 @@ class WorkoutTile extends StatelessWidget {
                     spacing: 8,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text(texts.sport(workout.sport), style: theme.titleSmall),
+                      Text(texts.titleOf(workout), style: theme.titleSmall),
                       if (isNew)
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 7),

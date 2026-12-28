@@ -238,7 +238,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
                     ),
                     Text(
                       [
-                        texts.sport(widget.activity.sport),
+                        texts.shortTitleOf(widget.activity),
                         texts.shortDay(widget.activity.start),
                         texts.timeOfDay(widget.activity.start),
                       ].join(' · '),

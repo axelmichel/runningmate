@@ -226,6 +226,9 @@ void main() {
     await at('day');
     await tap(tester, find.textContaining(texts.kilometers(7000)));
     await at('activity');
+    await tap(tester, find.byTooltip(texts.editTitleAndDescription));
+    await at('title of an activity');
+    await tap(tester, text(texts.done));
     await tap(tester, text(texts.gearOfActivity(GearKind.shoes)));
     await at('shoes of an activity');
     await tap(tester, text(texts.cancel));
@@ -482,6 +485,7 @@ void main() {
       'Watch', //
       'Apple Watch', 'Geist · SIL Open Font License', 'VO2max', 'GAP',
       'Karvonen', 'Import', 'Version', 'Distance', 'Source', 'Pause',
+      'Description',
       'Segments',
       '2 segments',
       'Base',

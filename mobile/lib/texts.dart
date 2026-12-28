@@ -563,6 +563,12 @@ class Texts {
     DailyValuesOnMac dailyValues,
   ) => [
     ?_detailsLeft(details),
+    if (failed.contains(SyncStep.captions))
+      _text(
+        'titles and descriptions were not updated',
+        'les titres et descriptions n’ont pas été mis à jour',
+        'Titel und Beschreibungen wurden nicht aktualisiert',
+      ),
     if (failed.contains(SyncStep.gear))
       _text(
         'your shoes and bikes were not updated',
@@ -1853,14 +1859,46 @@ class Texts {
     return _text(english, french, german);
   }
 
-  /// To tell the activities of a day apart: sport and distance, or duration without one.
-  String activityName(Workout activity) => [
-    sport(activity.sport),
-    switch (activity.distanceMeters) {
-      final distance? => kilometers(distance),
-      null => clock(activity.duration),
-    },
-  ].join(' · ');
+  /// What the user calls the activity, else its sport.
+  String titleOf(Workout activity) =>
+      activity.caption[CaptionPart.title] ?? sport(activity.sport);
+
+  /// The same where there is only a part of a line for it.
+  String shortTitleOf(Workout activity) {
+    const most = 28;
+    final title = titleOf(activity).characters;
+    return title.length > most
+        ? '${title.take(most - 1).string.trimRight()}…'
+        : title.string;
+  }
+
+  /// To tell the activities of a day apart: the title, else sport and distance, or duration without
+  /// one.
+  String activityName(Workout activity) =>
+      activity.caption.containsKey(CaptionPart.title)
+      ? shortTitleOf(activity)
+      : [
+          sport(activity.sport),
+          switch (activity.distanceMeters) {
+            final distance? => kilometers(distance),
+            null => clock(activity.duration),
+          },
+        ].join(' · ');
+
+  String get titleAndDescription => _text(
+    'Title and description',
+    'Titre et description',
+    'Titel und Beschreibung',
+  );
+  String get editTitleAndDescription => _text(
+    'Edit title and description',
+    'Modifier le titre et la description',
+    'Titel und Beschreibung bearbeiten',
+  );
+  String captionPart(CaptionPart part) => switch (part) {
+    CaptionPart.title => _text('Title', 'Titre', 'Titel'),
+    CaptionPart.comment => _text('Description', 'Description', 'Beschreibung'),
+  };
 
   String number(num value, {int decimals = 0}) =>
       NumberFormat.decimalPatternDigits(
