@@ -110,6 +110,37 @@ void main() {
     expect(track.end.difference(track.start), const Duration(seconds: 11));
   });
 
+  test('leaves out numbers that are none', () {
+    final tcx = writeTcx(
+      run.withDetails(
+        [point(0), point(60), point(120)],
+        [HeartRatePoint(start, 100), HeartRatePoint(at(60), 130)],
+      ),
+    );
+    Track without(String tag, String value) => readTcx(
+      tcx.replaceFirst(RegExp('<$tag>[^<]+</$tag>'), '<$tag>$value</$tag>'),
+    );
+    for (final value in ['NaN', 'Infinity', '-1e999']) {
+      expect(
+        [
+          for (final point in without('AltitudeMeters', value).route)
+            point.altitude,
+        ],
+        [null, 12.5, 12.5],
+      );
+      for (final tag in ['LatitudeDegrees', 'LongitudeDegrees']) {
+        expect(
+          [for (final point in without(tag, value).route) point.time],
+          [at(60), at(120)],
+        );
+      }
+      expect(
+        [for (final beat in without('Value', value).heartRate) beat.bpm],
+        [130],
+      );
+    }
+  });
+
   test('refuses what is no recording', () {
     for (final text in [
       '',

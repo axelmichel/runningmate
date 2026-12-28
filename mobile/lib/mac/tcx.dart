@@ -156,6 +156,10 @@ typedef TrackPoint = ({
   double? bpm,
 });
 
+/// [value] unless it is no number: files can say `NaN`, which cannot be stored.
+double? _finite(double? value) =>
+    value != null && value.isFinite ? value : null;
+
 /// The recording made of [points]; throws a [FormatException] if there are none.
 Track trackFrom(List<TrackPoint> points) {
   if (points.isEmpty) throw const FormatException('no times in this file');
@@ -167,17 +171,21 @@ Track trackFrom(List<TrackPoint> points) {
     route: [
       for (final (index, (time: _, :latitude, :longitude, :altitude, bpm: _))
           in points.indexed)
-        if (latitude != null && longitude != null)
+        if ((_finite(latitude), _finite(longitude)) case (
+          final latitude?,
+          final longitude?,
+        ))
           RoutePoint(
             time: times[index],
             latitude: latitude,
             longitude: longitude,
-            altitude: altitude,
+            altitude: _finite(altitude),
           ),
     ],
     heartRate: [
       for (final (index, point) in points.indexed)
-        if (point.bpm case final bpm?) HeartRatePoint(times[index], bpm),
+        if (_finite(point.bpm) case final bpm?)
+          HeartRatePoint(times[index], bpm),
     ],
   );
 }
