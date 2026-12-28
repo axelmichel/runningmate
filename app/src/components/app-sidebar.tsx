@@ -55,7 +55,7 @@ function StateOfSync({ state: { text, isCurrent } }: { state: SyncState }) {
         <div
           role="img"
           aria-label={text}
-          className="mt-3 flex items-center gap-2.5 border-t p-3 pb-0 text-[13px] leading-[17px] text-sidebar-muted group-data-[collapsible=icon]:mt-0 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:px-0 group-data-[collapsible=icon]:pt-2.5"
+          className="mt-3 flex items-center gap-2.5 overflow-x-clip border-t p-3 pb-0 text-[13px] leading-[17px] text-sidebar-muted group-data-[collapsible=icon]:mt-0 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:px-0 group-data-[collapsible=icon]:pt-2.5"
         >
           <span className="relative shrink-0">
             <Smartphone className="size-5" />
@@ -63,7 +63,10 @@ function StateOfSync({ state: { text, isCurrent } }: { state: SyncState }) {
               <span className="absolute -right-1 -bottom-0.5 hidden size-[9px] rounded-full bg-success group-data-[collapsible=icon]:block" />
             )}
           </span>
-          <span className="group-data-[collapsible=icon]:hidden">{text}</span>
+          {/* As wide as in the open sidebar from the start, so that it doesn't wrap anew while that opens. */}
+          <span className="w-[152px] shrink-0 break-words group-data-[collapsible=icon]:hidden">
+            {text}
+          </span>
         </div>
       </TooltipTrigger>
       <TooltipContent side="right">{text}</TooltipContent>

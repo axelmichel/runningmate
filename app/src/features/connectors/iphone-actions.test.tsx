@@ -67,7 +67,13 @@ vi.mock("@/components/ui/alert-dialog", () => {
 
 const { IphonePanel } = await import("./iphone-panel");
 
-const ON: IphoneStatus = { on: true, paired: null, request: null, failure: null };
+const ON: IphoneStatus = {
+  on: true,
+  paired: null,
+  request: null,
+  failure: null,
+  lastError: null,
+};
 
 function show(status: IphoneStatus): ReactElement {
   seen.status = status;

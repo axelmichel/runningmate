@@ -89,12 +89,24 @@ const guard = {
   asking: false,
 };
 
-const paired = (lastSync: number | null): IphoneStatus => ({
+const paired = (
+  lastSync: number | null,
+  lastError: IphoneStatus["lastError"] = null,
+): IphoneStatus => ({
   on: true,
   paired: { name: "iPhone", pairedAt: 1, lastSync },
   request: null,
   failure: null,
+  lastError,
 });
+
+/** A sync just now that failed at the goals. */
+const failed = () => {
+  const time = Math.floor(Date.now() / 1000);
+  const error = { path: "GET /v1/goals", status: 500, message: "disk full", time };
+  return paired(time, { step: "goals", ...error });
+};
+const FAILED = "Sync failed at goals: disk full · just now";
 
 function start(
   width: number,
@@ -493,6 +505,9 @@ describe("the sidebar", () => {
     start(1440, {}, paired(Math.floor(Date.now() / 1000)));
     expect(state().props["aria-label"]).toBe(text);
     expect(show()).toContain("bg-success");
+    start(1440, {}, failed());
+    expect(state().props["aria-label"]).toBe(FAILED);
+    expect(show()).not.toContain("bg-success");
   });
 });
 
@@ -516,6 +531,9 @@ describe("the head of the page", () => {
       start(1440, {}, paired(Math.floor(Date.now() / 1000)));
       menu(id);
       expect(subtitle()).toBe("Synced with your iPhone");
+      start(1440, {}, failed());
+      menu(id);
+      expect(subtitle()).toBe(FAILED);
     },
   );
 

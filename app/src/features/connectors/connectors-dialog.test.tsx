@@ -26,7 +26,13 @@ afterEach(() => vi.unstubAllGlobals());
 describe("the Sync dialog", () => {
   it("has an entry for the iPhone with its panel", () => {
     const client = new QueryClient();
-    client.setQueryData(["iphone"], { on: false, paired: null, request: null, failure: null });
+    client.setQueryData(["iphone"], {
+      on: false,
+      paired: null,
+      request: null,
+      failure: null,
+      lastError: null,
+    });
     const html = renderToStaticMarkup(
       <QueryClientProvider client={client}>
         <ConnectorsDialog connector="iphone" onConnectorChange={() => {}} />

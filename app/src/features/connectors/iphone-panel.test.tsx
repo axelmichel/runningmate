@@ -3,11 +3,18 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import type { IphoneStatus } from "@/bindings/IphoneStatus";
+import { formatDateTime } from "@/lib/format";
 
 import { codeDigits, needsPolling } from "./iphone-code";
 import { IphonePanel } from "./iphone-panel";
 
-const OFF: IphoneStatus = { on: false, paired: null, request: null, failure: null };
+const OFF: IphoneStatus = {
+  on: false,
+  paired: null,
+  request: null,
+  failure: null,
+  lastError: null,
+};
 const ON: IphoneStatus = { ...OFF, on: true };
 const PAIRED = { name: "Test phone", pairedAt: 1_700_000_000, lastSync: null };
 const REQUEST = { id: "a", name: "Test phone", checking: false, triesLeft: 3, wrongCode: false };
@@ -81,6 +88,18 @@ describe("the iPhone panel", () => {
     expect(on).not.toContain("Waiting for an iPhone");
     expect(on).not.toContain("not reachable");
     expect(panel({ ...OFF, paired: PAIRED })).toContain("not reachable while switched off");
+  });
+
+  it("says at which step the last sync failed, why and when", () => {
+    expect(panel({ ...ON, paired: PAIRED })).not.toContain('role="alert"');
+    const time = 1_790_000_000;
+    const html = panel({
+      ...ON,
+      paired: PAIRED,
+      lastError: { step: "goals", path: "GET /v1/goals", status: 500, message: "disk full", time },
+    });
+    expect(html).toContain("Sync failed at goals: disk full");
+    expect(html).toContain(`${formatDateTime(time)} · GET /v1/goals · 500`);
   });
 
   it("looks again only while an iPhone may ask", () => {

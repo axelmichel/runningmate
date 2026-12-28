@@ -145,7 +145,9 @@ function App() {
     : isStart && sync?.hasSynced
       ? sync.text
       : (page === "goals" || page === "training") && sync?.hasSynced
-        ? t("Synced with your iPhone")
+        ? sync.hasFailed
+          ? sync.text
+          : t("Synced with your iPhone")
         : page === "segments"
           ? segments &&
             t("{{count}} segment · mark new ones on the map of an activity", {

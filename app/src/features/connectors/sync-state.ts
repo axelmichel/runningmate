@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 
+import type { IphoneError } from "@/bindings/IphoneError";
 import type { IphoneStatus } from "@/bindings/IphoneStatus";
+import type { IphoneSyncStep } from "@/bindings/IphoneSyncStep";
 import { useNow } from "@/hooks/use-now";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
@@ -21,8 +23,27 @@ export function ago(time: number, now: number): string {
   return t("on {{date}}", { date: formatDate(time) });
 }
 
+const STEPS: Record<IphoneSyncStep, () => string> = {
+  details: () => t("your details"),
+  activities: () => t("activities"),
+  gear: () => t("shoes and bikes"),
+  goals: () => t("goals"),
+  training: () => t("training plans"),
+  segments: () => t("segments"),
+  dailyValues: () => t("daily values"),
+};
+
+/** "Sync failed at goals: …" */
+export function failureText({ step, message }: IphoneError): string {
+  return step
+    ? t("Sync failed at {{step}}: {{message}}", { step: STEPS[step](), message })
+    : t("Sync failed: {{message}}", { message });
+}
+
 export type SyncState = {
   text: string;
+  /** Something failed in the last sync; the text says what. */
+  hasFailed: boolean;
   /** Synced within a day, and the iPhone can sync again. */
   isCurrent: boolean;
   isPaired: boolean;
@@ -30,18 +51,26 @@ export type SyncState = {
 };
 
 /** How far the exchange with the iPhone has come. */
-export function syncState({ on, paired }: IphoneStatus, now: number): SyncState {
+export function syncState({ on, paired, lastError }: IphoneStatus, now: number): SyncState {
   if (!paired) {
-    return { text: t("No iPhone paired"), isCurrent: false, isPaired: false, hasSynced: false };
+    return {
+      text: t("No iPhone paired"),
+      hasFailed: false,
+      isCurrent: false,
+      isPaired: false,
+      hasSynced: false,
+    };
   }
   const { lastSync } = paired;
-  const synced =
-    lastSync === null
+  const synced = lastError
+    ? `${failureText(lastError)} · ${ago(lastError.time, now)}`
+    : lastSync === null
       ? t("iPhone paired, not synced yet")
       : t("iPhone synced {{ago}}", { ago: ago(lastSync, now) });
   return {
     text: on ? synced : `${synced} · ${t("not reachable while switched off")}`,
-    isCurrent: on && lastSync !== null && now - lastSync < DAY,
+    hasFailed: lastError !== null,
+    isCurrent: on && !lastError && lastSync !== null && now - lastSync < DAY,
     isPaired: true,
     hasSynced: lastSync !== null,
   };

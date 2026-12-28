@@ -1224,5 +1224,14 @@
   "{{name}} from {{lowest}} to {{highest}}": "{{name}} von {{lowest}} bis {{highest}}",
   "{{value}} short": "es fehlten {{value}}",
   "X 16:9": "X 16:9",
-  "Facebook": "Facebook"
+  "Facebook": "Facebook",
+  "Sync failed at {{step}}: {{message}}": "Synchronisierung fehlgeschlagen ({{step}}): {{message}}",
+  "Sync failed: {{message}}": "Synchronisierung fehlgeschlagen: {{message}}",
+  "your details": "deine Angaben",
+  "activities": "Aktivitäten",
+  "shoes and bikes": "Schuhe und Räder",
+  "goals": "Ziele",
+  "training plans": "Trainingspläne",
+  "segments": "Abschnitte",
+  "daily values": "Tageswerte"
 }

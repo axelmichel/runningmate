@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Unplug } from "lucide-react";
 import { useState } from "react";
 
+import type { IphoneError } from "@/bindings/IphoneError";
 import type { IphoneRequest } from "@/bindings/IphoneRequest";
 import type { IphoneStatus } from "@/bindings/IphoneStatus";
 import {
@@ -20,9 +21,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 
 import { CODE_LENGTH, codeDigits, needsPolling } from "./iphone-code";
+import { failureText } from "./sync-state";
 
 const QUERY_KEY = ["iphone"];
 /** An iPhone asks and confirms on its own, so the panel looks again this often (ms). */
@@ -91,6 +93,18 @@ function Failure({ failure }: { failure: NonNullable<IphoneStatus["failure"]> })
   );
 }
 
+/** The request of the last sync that failed. */
+function SyncFailure({ error }: { error: IphoneError }) {
+  return (
+    <div role="alert" className="grid gap-0.5 text-sm">
+      <p className="break-words text-destructive">{failureText(error)}</p>
+      <p className="text-xs break-words text-muted-foreground">
+        {`${formatDateTime(error.time)} · ${error.path} · ${error.status}`}
+      </p>
+    </div>
+  );
+}
+
 /** Asks what becomes of the daily values when the iPhone that sent them is disconnected. */
 function DisconnectDialog({
   open,
@@ -143,7 +157,7 @@ export function IphonePanelView({
   onDisconnect: (deletesDailyValues: boolean) => void;
 }) {
   const [confirming, setConfirming] = useState(false);
-  const { on, paired, request, failure } = status;
+  const { on, paired, request, failure, lastError } = status;
   return (
     <div className="grid gap-4">
       <div className="grid gap-2">
@@ -205,6 +219,7 @@ export function IphonePanelView({
           </div>
         )
       )}
+      {lastError && <SyncFailure error={lastError} />}
       {error != null && (
         <p role="alert" className="text-xs break-words text-destructive">
           {String(error)}
