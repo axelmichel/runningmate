@@ -112,6 +112,14 @@ class MacSync {
       if (refusal.notPaired) rethrow;
       _failed++;
       _incomplete |= refusal.isTemporary;
+    } on MacUnreachable {
+      rethrow;
+    } on HealthLocked {
+      rethrow;
+    } catch (_) {
+      // Also an error in the app, such as something it cannot store: tried again the next time.
+      _failed++;
+      _incomplete = true;
     }
   }
 

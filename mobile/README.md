@@ -279,6 +279,10 @@ or by pulling down under **Connections**. The button then says what happened, su
   the same distance but another time, it does not take the one from the iPhone.
 - What fails for a moment is caught up on the next time. What the Mac could not use is only sent
   again after it changed.
+- An error with one activity keeps none of the others from being exchanged. After the activities come shoes and bikes, goals,
+  training, segments and daily values; each is exchanged even if one before failed, and the button and **Connections** say
+  what was not updated. Coordinates, altitudes and heart rates in a file of the Mac that are no numbers, such as `NaN`, are left
+  out.
 
 ### Details on both
 Birthday, sex, weight, both heart rates, the method of the zones and your own limits are matched with

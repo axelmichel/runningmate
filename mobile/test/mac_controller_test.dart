@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show Locale;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:runningmate_companion/health/health_controller.dart';
@@ -6,6 +7,8 @@ import 'package:runningmate_companion/health/health_source.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/mac/mac_controller.dart';
 import 'package:runningmate_companion/mac/mac_link.dart';
+import 'package:runningmate_companion/mac/mac_sync.dart';
+import 'package:runningmate_companion/texts.dart';
 
 import 'fake_health.dart';
 import 'fake_mac.dart';
@@ -320,5 +323,167 @@ void main() {
       mac.requests.where((request) => request.startsWith('PUT')),
       hasLength(1),
     );
+  });
+
+  group('a file of the Mac with a number that is none', () {
+    for (final (name, tag) in [
+      ('altitude', 'AltitudeMeters'),
+      ('latitude', 'LatitudeDegrees'),
+      ('heart rate', 'Value'),
+    ]) {
+      for (final value in ['NaN', '1e999']) {
+        test(
+          '($name $value) is taken without it, and all else follows',
+          () async {
+            final start = DateTime(2030, 5, 19, 8);
+            final tcx = trackOf(start, const Duration(hours: 1));
+            final broken = tcx.replaceFirst(
+              RegExp('<$tag>[^<]+</$tag>'),
+              '<$tag>$value</$tag>',
+            );
+            expect(broken, isNot(tcx));
+            mac
+              ..pair()
+              ..add(const Origin('file', 'old'), start, tcx: broken);
+            await controller.setSendsDailyValues(true);
+            final done = (await controller.readAndSync())! as SyncDone;
+            expect(done.exchanged.failed, 0);
+            expect(done.failed, isEmpty);
+            expect(mac.requests, contains('PUT daily-values'));
+            final route = await testStore.activities();
+            expect({for (final a in route) a.id}, {'a', 'file/old'});
+          },
+        );
+      }
+    }
+  });
+
+  test('an unexpected error with one activity is one with that', () async {
+    mac
+      ..pair()
+      // Changed before the first exchange: only one that is not complete asks for it again.
+      ..add(
+        const Origin('file', '1'),
+        DateTime(2030, 5, 18, 8),
+        changed: mac.seconds - 60,
+      )
+      ..add(const Origin('file', '2'), DateTime(2030, 5, 19, 8))
+      ..onRequest = (request) {
+        if (request == 'GET file/1') throw StateError('not expected');
+      };
+    Future<Exchanged> sync() async =>
+        ((await controller.readAndSync())! as SyncDone).exchanged;
+    expect(await sync(), (sent: 1, received: 1, deleted: 0, failed: 1));
+    expect(mac.requests, contains('GET segments'));
+    mac.onRequest = null;
+    expect(await sync(), (sent: 0, received: 1, deleted: 0, failed: 0));
+  });
+
+  test('a Mac that is gone during an activity ends the exchange', () async {
+    mac
+      ..pair()
+      ..onRequest = (request) {
+        if (request == 'PUT healthkit/a') mac.isReachable = false;
+      };
+    expect(await controller.readAndSync(), isA<MacNotReached>());
+    expect(mac.requests.last, 'PUT healthkit/a');
+  });
+
+  group('a failed step keeps none of the later ones from running:', () {
+    const lastOf = {
+      SyncStep.gear: 'GET gear',
+      SyncStep.goals: 'GET goals',
+      SyncStep.training: 'GET entries/plans',
+      SyncStep.segments: 'GET segments',
+      SyncStep.dailyValues: 'PUT daily-values',
+    };
+    const says = {
+      SyncStep.gear: 'your shoes and bikes were not updated',
+      SyncStep.goals: 'your goals were not updated',
+      SyncStep.training: 'your training plans were not updated',
+      SyncStep.segments: 'your segments were not updated',
+      SyncStep.dailyValues: 'your daily values were not updated',
+    };
+
+    Future<SyncDone> sync() async =>
+        (await controller.readAndSync())! as SyncDone;
+
+    void isNamed(SyncDone done, SyncStep step) {
+      expect(done.failed, {step});
+      expect(done.isComplete, isFalse);
+      expect(controller.syncedAt, now);
+      expect(
+        Texts(const Locale('en')).syncOutcome(done).toLowerCase(),
+        contains(says[step]),
+      );
+    }
+
+    setUp(() async {
+      mac.pair();
+      await controller.open();
+      await controller.setSendsDailyValues(true);
+      // That begins an exchange of its own.
+      do {
+        await pumpEventQueue();
+      } while (controller.isSyncing);
+      mac.requests.clear();
+    });
+
+    for (final step in SyncStep.values) {
+      for (final error in [
+        const MacRefusal(500),
+        const MacUnreachable('interrupted'),
+        StateError('not expected'),
+      ]) {
+        test('${step.name}, $error', () async {
+          // So that there are some to send.
+          health.stepsFrom[morning] = 4000;
+          mac.onRequest = (request) {
+            if (request == lastOf[step]) throw error;
+          };
+          isNamed(await sync(), step);
+          expect(mac.requests, containsAllInOrder(lastOf.values));
+          mac.onRequest = null;
+          expect((await sync()).failed, isEmpty);
+        });
+      }
+    }
+
+    test('also if only what was stored cannot be shown', () async {
+      health.stepsFrom[morning] = 4000;
+      mac.segments.add(SegmentOnMac(1, 'Hill', []));
+      final database = await testStore.database;
+      await database.execute('''
+        CREATE TRIGGER broken AFTER INSERT ON segments
+        BEGIN UPDATE segments SET value = 'no json'; END''');
+      isNamed(await sync(), SyncStep.segments);
+      expect(mac.requests.last, 'PUT daily-values');
+    });
+
+    test('disconnected on the Mac meanwhile, it ends', () async {
+      mac.onRequest = (request) {
+        if (request == 'GET goals') mac.token = null;
+      };
+      expect(await controller.readAndSync(), isA<DisconnectedByMac>());
+      expect(mac.requests.last, 'GET goals');
+    });
+
+    test('locked meanwhile, the iPhone tries again later', () async {
+      mac.onRequest = (request) {
+        if (request == 'GET goals') throw const HealthLocked();
+      };
+      expect(await controller.readAndSync(), isNull);
+      expect(mac.requests.last, 'GET goals');
+    });
+  });
+
+  test('an unexpected error is an outcome, and the next one works', () async {
+    mac
+      ..pair()
+      ..onRequest = (_) => throw StateError('not expected');
+    expect(await controller.readAndSync(), isA<SyncFailed>());
+    expect(controller.outcome, isA<SyncFailed>());
+    mac.onRequest = null;
+    expect(await controller.readAndSync(), isA<SyncDone>());
   });
 }

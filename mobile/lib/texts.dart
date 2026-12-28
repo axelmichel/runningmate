@@ -452,47 +452,20 @@ class Texts {
     SyncDone(
       exchanged: (sent: 0, received: 0, deleted: 0, failed: 0),
       :final details,
-      :final hasGoals,
-      :final hasGear,
-      :final hasTraining,
-      :final hasSegments,
-      :final hasDailyValues,
+      :final failed,
       :final isComplete,
     ) =>
-      switch (_left(
-        details,
-        hasGoals: hasGoals,
-        hasGear: hasGear,
-        hasTraining: hasTraining,
-        hasSegments: hasSegments,
-        hasDailyValues: hasDailyValues,
-      )) {
+      switch (_left(details, failed)) {
         [] => isComplete ? allSynced : notAllSynced,
         final left => _capitalized(left.join(', ')),
       },
-    SyncDone(
-      :final exchanged,
-      :final details,
-      :final hasGoals,
-      :final hasGear,
-      :final hasTraining,
-      :final hasSegments,
-      :final hasDailyValues,
-    ) =>
-      [
-        _sent(exchanged.sent),
-        _received(exchanged.received),
-        if (exchanged.deleted > 0) _deleted(exchanged.deleted),
-        if (exchanged.failed > 0) _failed(exchanged.failed),
-        ..._left(
-          details,
-          hasGoals: hasGoals,
-          hasGear: hasGear,
-          hasTraining: hasTraining,
-          hasSegments: hasSegments,
-          hasDailyValues: hasDailyValues,
-        ),
-      ].join(', '),
+    SyncDone(:final exchanged, :final details, :final failed) => [
+      _sent(exchanged.sent),
+      _received(exchanged.received),
+      if (exchanged.deleted > 0) _deleted(exchanged.deleted),
+      if (exchanged.failed > 0) _failed(exchanged.failed),
+      ..._left(details, failed),
+    ].join(', '),
     MacNotReached() => macNotReached,
     DisconnectedByMac() => '$disconnectedByMac. $pairAgain',
     HealthNotRead() => readFailed,
@@ -558,40 +531,33 @@ class Texts {
   }
 
   /// What did not work beside the activities.
-  List<String> _left(
-    DetailsMatch details, {
-    required bool hasGoals,
-    required bool hasGear,
-    required bool hasTraining,
-    required bool hasSegments,
-    required bool hasDailyValues,
-  }) => [
+  List<String> _left(DetailsMatch details, Set<SyncStep> failed) => [
     ?_detailsLeft(details),
-    if (!hasGear)
+    if (failed.contains(SyncStep.gear))
       _text(
         'your shoes and bikes were not updated',
         'tes chaussures et vélos n’ont pas été mis à jour',
         'deine Schuhe und Räder wurden nicht aktualisiert',
       ),
-    if (!hasGoals)
+    if (failed.contains(SyncStep.goals))
       _text(
         'your goals were not updated',
         'tes objectifs n’ont pas été mis à jour',
         'deine Ziele wurden nicht aktualisiert',
       ),
-    if (!hasTraining)
+    if (failed.contains(SyncStep.training))
       _text(
         'your training plans were not updated',
         'tes plans d’entraînement n’ont pas été mis à jour',
         'deine Trainingspläne wurden nicht aktualisiert',
       ),
-    if (!hasSegments)
+    if (failed.contains(SyncStep.segments))
       _text(
         'your segments were not updated',
         'tes segments n’ont pas été mis à jour',
         'deine Abschnitte wurden nicht aktualisiert',
       ),
-    if (!hasDailyValues)
+    if (failed.contains(SyncStep.dailyValues))
       _text(
         'your daily values were not updated',
         'tes valeurs du jour n’ont pas été mises à jour',

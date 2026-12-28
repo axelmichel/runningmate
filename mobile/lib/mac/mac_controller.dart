@@ -33,50 +33,46 @@ sealed class SyncOutcome {
   const SyncOutcome();
 }
 
+/// What is exchanged after the activities, in this order. Each is exchanged even if one before failed.
+enum SyncStep { gear, goals, training, segments, dailyValues }
+
 class SyncDone extends SyncOutcome {
   const SyncDone(
     this.exchanged, {
     this.details = DetailsMatch.off,
-    this.hasGoals = true,
-    this.hasGear = true,
-    this.hasTraining = true,
+    this.failed = const {},
     this.isTrainingTold = true,
-    this.hasSegments = true,
-    this.hasDailyValues = true,
   });
 
   final Exchanged exchanged;
   final DetailsMatch details;
 
+  /// The steps that did not work.
+  final Set<SyncStep> failed;
+
   /// Whether the goals are the same on both now, with the numbers of the Mac. Otherwise what is
   /// missing follows with the next exchange.
-  final bool hasGoals;
+  bool get hasGoals => !failed.contains(SyncStep.goals);
 
   /// The same for the shoes and bikes, and for what was done with them.
-  final bool hasGear;
+  bool get hasGear => !failed.contains(SyncStep.gear);
 
   /// The same for the training plans and their sessions.
-  final bool hasTraining;
+  bool get hasTraining => !failed.contains(SyncStep.training);
 
   /// Whether the Mac took all of them. Without an error some can still wait, such as a session for
   /// its run.
   final bool isTrainingTold;
 
   /// Whether the segments are those the Mac has now.
-  final bool hasSegments;
+  bool get hasSegments => !failed.contains(SyncStep.segments);
 
   /// Whether the Mac has the daily values it is to have.
-  final bool hasDailyValues;
+  bool get hasDailyValues => !failed.contains(SyncStep.dailyValues);
 
   /// Whether nothing is left to exchange, apart from the [details].
   bool get isComplete =>
-      exchanged.failed == 0 &&
-      hasGoals &&
-      hasGear &&
-      hasTraining &&
-      isTrainingTold &&
-      hasSegments &&
-      hasDailyValues;
+      exchanged.failed == 0 && failed.isEmpty && isTrainingTold;
 }
 
 /// How the last match of the details went.
@@ -337,21 +333,21 @@ class MacController extends ChangeNotifier {
         background: background,
       ).run();
       // After the activities, as the choices are about them.
-      final hasGear = await _exchangeGear(link);
-      // Then these, as what was just exchanged counts.
-      final hasGoals = await _exchangeGoals(link);
-      // Then the plans, which refer to goals, and their sessions, which refer to activities.
-      final hasTraining = await _exchangeTraining(link);
+      final failed = {
+        if (!await _exchangeGear(link)) SyncStep.gear,
+        // Then these, as what was just exchanged counts.
+        if (!await _exchangeGoals(link)) SyncStep.goals,
+        // Then the plans, which refer to goals, and their sessions, which refer to activities.
+        if (!await _exchangeTraining(link)) SyncStep.training,
+        // The Mac has searched the activities it just got.
+        if (!await _getSegments(link)) SyncStep.segments,
+        if (!await _sendDailyValues(link)) SyncStep.dailyValues,
+      };
       return SyncDone(
         exchanged,
         details: details,
-        hasGear: hasGear,
-        hasGoals: hasGoals,
-        hasTraining: hasTraining,
+        failed: failed,
         isTrainingTold: training.isTold,
-        // The Mac has searched the activities it just got.
-        hasSegments: await _getSegments(link),
-        hasDailyValues: await _sendDailyValues(link),
       );
     } finally {
       link.close();
@@ -361,108 +357,93 @@ class MacController extends ChangeNotifier {
     }
   });
 
-  /// Exchanges the shoes and bikes and what was done with them. Returns as [_exchangeGoals].
-  Future<bool> _exchangeGear(MacLink link) async {
-    var worked = false;
-    try {
-      worked = await exchangeGear(_entries, _gear, link);
-    } on MacUnreachable {
-      // What was exchanged until then is shown.
-    } on MacRefusal catch (refusal) {
-      if (refusal.notPaired) rethrow;
-    }
-    await gear.load();
-    return worked;
+  /// Does one step and shows what is stored then with [load], also what was exchanged before it was
+  /// interrupted. Returns whether both worked; whatever went wrong, the next step can go on.
+  Future<bool> _step(
+    Future<bool> Function() exchange,
+    Future<void> Function() load,
+  ) async {
+    final worked = await _attempt(exchange);
+    final isShown = await _attempt(() async {
+      await load();
+      return true;
+    });
+    return worked && isShown;
   }
 
-  /// Exchanges the goals and gets the numbers for them. Returns whether that worked; the activities
-  /// are exchanged anyway.
-  Future<bool> _exchangeGoals(MacLink link) async {
-    var worked = false;
+  static Future<bool> _attempt(Future<bool> Function() work) async {
+    try {
+      return await work();
+    } on MacRefusal catch (refusal) {
+      if (refusal.notPaired) rethrow;
+      return false;
+    } on HealthLocked {
+      rethrow;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Exchanges the shoes and bikes and what was done with them.
+  Future<bool> _exchangeGear(MacLink link) =>
+      _step(() => exchangeGear(_entries, _gear, link), gear.load);
+
+  /// Exchanges the goals and gets the numbers for them.
+  Future<bool> _exchangeGoals(MacLink link) => _step(() async {
     try {
       final exchanged = await exchangeEntries(EntryKind.goals, _entries, link);
       await _store.setGoals(await link.goals());
-      worked = exchanged;
-    } on MacUnreachable {
-      // What was exchanged until then is shown.
+      return exchanged;
     } on MacRefusal catch (refusal) {
-      if (refusal.notPaired) rethrow;
-      if (refusal.isUnknown) {
-        await _store.setGoals(null);
-        worked = true;
-      }
+      if (!refusal.isUnknown) rethrow;
+      await _store.setGoals(null);
+      return true;
     }
-    await goals.load();
-    return worked;
-  }
+  }, goals.load);
 
-  /// Exchanges the plans, then their sessions. Returns as [_exchangeGoals].
-  Future<bool> _exchangeTraining(MacLink link) async {
-    var worked = false;
-    try {
-      await training.dropLostLinks();
-      final plans = await exchangeEntries(EntryKind.plans, _entries, link);
-      final sessions = await exchangeEntries(
-        EntryKind.sessions,
-        _entries,
-        link,
-        asOnMac: (session) async => switch (session['activity']) {
-          {'source': final String source, 'id': final String id} => {
-            ...session,
-            'activity': linkTo(await _store.asOnMac(Origin(source, id))),
-          },
-          _ => session,
+  /// Exchanges the plans, then their sessions.
+  Future<bool> _exchangeTraining(MacLink link) => _step(() async {
+    await training.dropLostLinks();
+    final plans = await exchangeEntries(EntryKind.plans, _entries, link);
+    final sessions = await exchangeEntries(
+      EntryKind.sessions,
+      _entries,
+      link,
+      asOnMac: (session) async => switch (session['activity']) {
+        {'source': final String source, 'id': final String id} => {
+          ...session,
+          'activity': linkTo(await _store.asOnMac(Origin(source, id))),
         },
-      );
-      worked = plans && sessions;
-    } on MacUnreachable {
-      // What was exchanged until then is shown.
-    } on MacRefusal catch (refusal) {
-      if (refusal.notPaired) rethrow;
-    }
-    await training.load();
-    return worked;
-  }
+        _ => session,
+      },
+    );
+    return plans && sessions;
+  }, training.load);
 
-  /// Takes over the segments of the Mac. Returns whether that worked; also if its app is too old to
-  /// hand them over.
-  Future<bool> _getSegments(MacLink link) async {
-    var worked = false;
+  /// Takes over the segments of the Mac; those from before are shown if that fails. An app that is too
+  /// old to hand them over is no failure.
+  Future<bool> _getSegments(MacLink link) => _step(() async {
     try {
       await _segments.replace(await link.segments(), at: health.now());
-      worked = true;
-    } on MacUnreachable {
-      // Those from before are shown.
     } on MacRefusal catch (refusal) {
-      if (refusal.notPaired) rethrow;
-      worked = refusal.isUnknown;
+      if (!refusal.isUnknown) rethrow;
     }
-    await segments.load();
-    return worked;
-  }
+    return true;
+  }, segments.load);
 
-  /// Returns whether the daily values are on the Mac as they are to be, also if its app is too old
-  /// for them.
-  Future<bool> _sendDailyValues(MacLink link) async {
-    var worked = false;
-    try {
-      _isTooOldForDailyValues = !await exchangeDailyValues(
-        health,
-        _daily,
-        link,
-        // So that the Mac counts the same periods of it.
-        stepsFrom: goals.firstDayOf(GoalMetric.steps),
-        isOn: () => _sendsDailyValues,
-      );
-      worked = true;
-    } on MacUnreachable {
-      // The others follow with the next exchange.
-    } on MacRefusal catch (refusal) {
-      if (refusal.notPaired) rethrow;
-    }
-    await _loadDaily();
-    return worked;
-  }
+  /// Brings the daily values on the Mac to what they are to be. An app that is too old for them is no
+  /// failure.
+  Future<bool> _sendDailyValues(MacLink link) => _step(() async {
+    _isTooOldForDailyValues = !await exchangeDailyValues(
+      health,
+      _daily,
+      link,
+      // So that the Mac counts the same periods of it.
+      stepsFrom: goals.firstDayOf(GoalMetric.steps),
+      isOn: () => _sendsDailyValues,
+    );
+    return true;
+  }, _loadDaily);
 
   Future<void> _loadDaily() async {
     final (:isOn, :isToDelete, :mayBeThere) = await _daily.state();
@@ -582,7 +563,8 @@ class MacController extends ChangeNotifier {
       return refusal.notPaired ? const DisconnectedByMac() : const SyncFailed();
     } on HealthLocked {
       return null;
-    } on Exception {
+    } catch (_) {
+      // Also an error in the app: without an outcome nobody would know, and no exchange would follow.
       return const SyncFailed();
     }
   }
