@@ -99,7 +99,7 @@ empty. Then, without a Mac, or if the Mac answers `404` as it doesn't know this 
 
 ## Consequences
 
-- `activities.changed_at` (migration 68) records the last change. Triggers keep it, so the Python app is covered too.
+- `activities.changed_at` (migration 68) records the last change. Triggers keep it, so every writer is covered.
 - Changes are compared by the clocks of both devices. A time in the future counts as now.
 - `users.*_changed` (migration 69) records the last change of each detail, also of removed ones, with triggers as well.
   What was entered before has no time.

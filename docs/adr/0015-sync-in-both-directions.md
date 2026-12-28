@@ -157,7 +157,7 @@ a Mac, and until its numbers are there, the iPhone counts its own activities.
 ## Consequences
 
 - Migration 70 adds `uid` and `changed_at` to `goals`, `training_plans`, `training_sessions`, `shoes` and `bikes`, and
-  the table `deleted_entries`. Triggers keep them, so every writer is covered, the Python app too. Entries from before
+  the table `deleted_entries`. Triggers keep them, so every writer is covered. Entries from before
   get an ID and count as changed when they were made, or at 0 if that isn't known.
 - Migration 71 adds `gear_changed` to `activities`, with triggers as well. What was chosen before counts as chosen at 0.
   `db/gear.rs` has the rules of the Mac for it, `mobile/lib/gear/` those of the iPhone.

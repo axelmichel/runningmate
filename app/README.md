@@ -1,8 +1,8 @@
 # RunningMate (Tauri)
 
-Rust + Tauri 2 rewrite of RunningMate, with a React + TypeScript frontend built on
-[shadcn/ui](https://ui.shadcn.com/) and Tailwind CSS. It reads the same `~/RunningData` folder as
-the Python app.
+The RunningMate desktop app: Rust + Tauri 2, with a React + TypeScript frontend built on
+[shadcn/ui](https://ui.shadcn.com/) and Tailwind CSS. It keeps its data in the `~/RunningData`
+folder.
 
 ## Prerequisites
 
