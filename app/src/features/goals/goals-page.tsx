@@ -1,88 +1,104 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Archive, ArchiveRestore, Pencil, Plus, Star, Target, Trash2 } from "lucide-react";
-import { useState, type CSSProperties } from "react";
-import { toast } from "sonner";
+import { Star, Target } from "lucide-react";
+import { useState, type ReactNode } from "react";
 
 import type { Goal } from "@/bindings/Goal";
 import type { GoalProgress } from "@/bindings/GoalProgress";
 import type { GoalStatus } from "@/bindings/GoalStatus";
-import { CardGrid, PageBody } from "@/components/page";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { PageBody, WideColumns } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SportChoices } from "@/features/activities/sport-choices";
-import { SPORT_COLORS, VIEW_MODES, type ViewMode } from "@/features/activities/view-mode";
+import { SPORT_COLORS, type ViewMode } from "@/features/activities/view-mode";
+import { parseLocalDay } from "@/features/dashboard/dashboard";
 import { ActivityPage } from "@/features/detail/activity-page";
 import { clickActivity } from "@/features/detail/open-activity";
+import { useColumns } from "@/hooks/use-frame";
 import { t, tk, withLabel } from "@/i18n";
-import { api } from "@/lib/api";
 import { formatDate, formatDuration, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-import { GoalFormDialog } from "./goal-form-dialog";
 import {
   describeGoal,
   formatGoalValue,
   goalHint,
-  invalidateGoals,
   isKnownHere,
   stepsAsOf,
+  streakText,
   windowLabel,
   windowPercent,
 } from "./goal-math";
+import { GoalPanel } from "./goal-panel";
+import { GoalStanding } from "./goal-standing";
 import { useGoalProgress } from "./use-goals";
 
+/** Of a goal that doesn't repeat. */
 const STATUS_LABELS: Record<GoalStatus, string> = {
-  upcoming: tk("Upcoming"),
-  active: tk("Active"),
+  upcoming: tk("Not started yet"),
+  active: tk("Not reached yet"),
   achieved: tk("Reached"),
   missed: tk("Missed"),
   ended: tk("Ended"),
 };
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Fact({ label, value }: { label: string; value: string }) {
   return (
-    <div>
-      <div className="text-sm font-semibold tabular-nums">{value}</div>
-      <div className="text-xs text-muted-foreground">{label}</div>
+    <div className="min-w-0 flex-1">
+      <div className="text-[13px] leading-[18px] text-muted-foreground">{label}</div>
+      <div className="text-base leading-[21px] font-semibold tabular-nums">{value}</div>
     </div>
   );
 }
 
-/** Earlier windows, oldest left, filled where the target was reached. */
+/** Earlier windows, oldest left, full where the target was reached. */
 function History({ progress }: { progress: GoalProgress }) {
-  const { spec } = progress.goal;
+  const { spec, view } = progress.goal;
   const windows = [...progress.history].reverse();
   if (windows.length === 0) return null;
   return (
-    <div className="flex gap-1" aria-label={t("Earlier periods")}>
+    <div role="group" aria-label={t("Earlier periods")} className="flex h-11 items-end gap-1">
       {windows.map((window) => {
-        const reached = window.achievedAt !== null;
+        const label = withLabel(
+          windowLabel(spec, window),
+          formatGoalValue(spec.metric, window.value),
+        );
         return (
-          <div
-            key={window.start}
-            title={withLabel(windowLabel(spec, window), formatGoalValue(spec.metric, window.value))}
-            className={cn("h-5 flex-1 rounded-sm", reached ? "bg-(--goal-color)" : "bg-muted")}
-            style={
-              reached ? undefined : { opacity: 0.4 + 0.6 * (windowPercent(spec, window) / 100) }
-            }
-          />
+          <div key={window.start} title={label} className="flex h-full flex-1 items-end">
+            <div
+              role="img"
+              aria-label={label}
+              // Still to be seen for a period without anything.
+              className="min-h-1 w-full rounded-sm"
+              style={{
+                height: `${windowPercent(spec, window)}%`,
+                background: SPORT_COLORS[view],
+                opacity: window.achievedAt !== null ? 1 : 0.35,
+              }}
+            />
+          </div>
         );
       })}
+    </div>
+  );
+}
+
+/** What the goal asks for unless its name says it, its dates and its current period. */
+function Dates({ progress }: { progress: GoalProgress }) {
+  const { goal, current } = progress;
+  const words = describeGoal(goal.spec);
+  const day = (date: string) => formatDate(parseLocalDay(date)!.getTime() / 1000);
+  const range = goal.end
+    ? `${day(goal.start)} – ${day(goal.end)}`
+    : t("Since {{date}}", { date: day(goal.start) });
+  const asOf = stepsAsOf(progress);
+  return (
+    <div className="text-[13px] leading-[18px] text-muted-foreground">
+      <p>{[...(goal.name === words ? [] : [words]), range].join(" · ")}</p>
+      {goal.spec.repeat && <p>{withLabel(t("Now"), windowLabel(goal.spec, current))}</p>}
+      {asOf && <p>{asOf}</p>}
     </div>
   );
 }
@@ -90,247 +106,165 @@ function History({ progress }: { progress: GoalProgress }) {
 function GoalCard({
   progress,
   now,
+  isEdited,
   onEdit,
-  onDelete,
   onOpenActivity,
 }: {
   progress: GoalProgress;
   now: number;
+  isEdited: boolean;
   onEdit: () => void;
-  onDelete: () => void;
   onOpenActivity: (id: number) => void;
 }) {
-  const queryClient = useQueryClient();
-  const { goal, current, status } = progress;
+  const { goal, current, status, lastHit, bestDuration } = progress;
   const { spec } = goal;
-  const Icon = VIEW_MODES.find((v) => v.mode === goal.view)?.icon ?? VIEW_MODES[0].icon;
-  const style = { "--goal-color": SPORT_COLORS[goal.view] } as CSSProperties;
-  const archive = useMutation({
-    mutationFn: () => api.archiveGoal(goal.id, !goal.archived),
-    onSuccess: () => invalidateGoals(queryClient),
-    onError: (error) => toast.error(t("Could not save: {{error}}", { error: String(error) })),
-  });
-  const hint = goalHint(progress, now);
-  const asOf = stepsAsOf(progress);
-  const range = goal.end
-    ? `${formatDate(Date.parse(`${goal.start}T00:00`) / 1000)} – ${formatDate(Date.parse(`${goal.end}T00:00`) / 1000)}`
-    : t("Since {{date}}", { date: formatDate(Date.parse(`${goal.start}T00:00`) / 1000) });
+  const isKnown = isKnownHere(progress);
+  const isBestSoFar = spec.perActivity && current.achievedAt === null && current.value > 0;
+  const state = isKnown
+    ? [...(isBestSoFar ? [t("best so far")] : []), goalHint(progress, now)]
+        .filter(Boolean)
+        .join(" · ")
+    : t("State on the iPhone");
 
   return (
     <Card
-      className={cn("grid grid-cols-[minmax(0,1fr)] gap-4 p-4", goal.archived && "opacity-70")}
-      style={style}
+      className={cn(
+        "min-w-0 content-start gap-3.5 rounded-[18px] p-4",
+        goal.archived && "opacity-70",
+        isEdited && "border-primary",
+      )}
     >
-      <div className="flex items-start gap-3">
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-(--goal-color)">
-          <Icon className="size-5" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="min-w-0 truncate font-semibold">{goal.name}</span>
-            <Badge variant={status === "achieved" ? "default" : "secondary"}>
-              {t(STATUS_LABELS[status])}
-            </Badge>
-            {goal.archived && <Badge variant="outline">{t("Archived")}</Badge>}
-          </div>
-          <div className="line-clamp-2 text-xs text-muted-foreground">
-            {describeGoal(spec)} · {range}
-          </div>
-        </div>
-        <div className="flex shrink-0">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            title={t("Edit")}
-            aria-label={t("Edit")}
-            onClick={onEdit}
-          >
-            <Pencil />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            title={goal.archived ? t("Restore") : t("Archive")}
-            aria-label={goal.archived ? t("Restore") : t("Archive")}
-            disabled={archive.isPending}
-            onClick={() => archive.mutate()}
-          >
-            {goal.archived ? <ArchiveRestore /> : <Archive />}
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            title={t("Delete")}
-            aria-label={t("Delete")}
-            onClick={onDelete}
-          >
-            <Trash2 />
-          </Button>
-        </div>
-      </div>
-      <div className="grid gap-1.5">
-        <div className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
-          <span>{windowLabel(spec, current)}</span>
-          {hint && <span className="truncate">{hint}</span>}
-        </div>
-        {isKnownHere(progress) ? (
-          <>
-            <div className="text-lg font-semibold tabular-nums">
-              {spec.perActivity && current.achievedAt === null && current.value > 0 && (
-                <span className="mr-1 text-sm font-normal text-muted-foreground">
-                  {t("Best so far")}
-                </span>
-              )}
-              {formatGoalValue(spec.metric, current.value)}
-              <span className="text-sm font-normal text-muted-foreground">
-                {" "}
-                / {formatGoalValue(spec.metric, spec.target)}
-              </span>
-            </div>
-            <Progress
-              value={windowPercent(spec, current)}
-              className="h-2 **:data-[slot=progress-indicator]:bg-(--goal-color)"
-            />
-            {asOf && <div className="text-xs text-muted-foreground">{asOf}</div>}
-          </>
-        ) : (
-          <div className="text-sm text-muted-foreground">{t("State on the iPhone")}</div>
-        )}
-      </div>
+      <GoalStanding
+        progress={progress}
+        state={state}
+        badge={goal.archived && <Badge variant="outline">{t("Archived")}</Badge>}
+      />
+      <Dates progress={progress} />
       <History progress={progress} />
-      {isKnownHere(progress) && (
-        <div className="flex flex-wrap items-end gap-x-8 gap-y-2">
-          {spec.repeat && (
-            <>
-              <Stat
-                label={t("Periods reached")}
-                value={`${formatNumber(progress.achieved)} / ${formatNumber(progress.windows)}`}
-              />
-              <Stat label={t("In a row")} value={formatNumber(progress.streak)} />
-            </>
-          )}
-          {spec.metric !== "steps" && (
-            <Stat label={t("Activities with a star")} value={formatNumber(progress.hits)} />
-          )}
-          {progress.bestDuration !== null && (
-            <Stat label={t("Best time")} value={formatDuration(progress.bestDuration)} />
-          )}
-          {progress.lastHit && (
-            <button
-              type="button"
-              title={t("Open details")}
-              className="ml-auto flex min-w-0 items-center gap-1.5 rounded-md text-left text-xs text-muted-foreground hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-              onClick={() => onOpenActivity(progress.lastHit!.id)}
-            >
-              <Star className="size-3.5 shrink-0 fill-current text-primary" />
-              <span data-private className="truncate">
-                {progress.lastHit.title || t("Activity")} · {formatDate(progress.lastHit.date)}
-              </span>
-            </button>
+      {(spec.metric !== "steps" || bestDuration !== null) && (
+        <div className="flex gap-3">
+          <Fact label={t("Activities with a star")} value={formatNumber(progress.hits)} />
+          {bestDuration !== null && (
+            <Fact label={t("Best time")} value={formatDuration(bestDuration)} />
           )}
         </div>
       )}
+      {lastHit && (
+        <button
+          type="button"
+          title={t("Open details")}
+          className="flex w-fit max-w-full items-center gap-1.5 rounded-md text-left text-[13px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          onClick={() => onOpenActivity(lastHit.id)}
+        >
+          <Star aria-hidden className="size-3.5 shrink-0 fill-current text-primary" />
+          <span data-private className="truncate">
+            {lastHit.title || t("Activity")} · {formatDate(lastHit.date)}
+          </span>
+        </button>
+      )}
+      <div className="flex items-start gap-3 border-t pt-3">
+        {spec.repeat ? (
+          // Unknown steps can't be counted.
+          isKnown && (
+            <>
+              <Fact
+                label={t("Reached")}
+                value={t("{{value}} of {{target}}", {
+                  value: formatNumber(progress.achieved),
+                  target: formatNumber(progress.windows),
+                })}
+              />
+              <Fact label={t("In a row")} value={streakText(spec, progress.streak)} />
+            </>
+          )
+        ) : (
+          <>
+            {isKnown && <Fact label={t("Status")} value={t(STATUS_LABELS[status])} />}
+            <Fact label={t("Period")} value={windowLabel(spec, current)} />
+          </>
+        )}
+        <Button
+          size="xl"
+          variant="outline"
+          aria-pressed={isEdited}
+          className="-my-1 ml-auto px-3 text-sm text-primary"
+          onClick={onEdit}
+        >
+          {t("Edit")}
+        </Button>
+      </div>
     </Card>
   );
 }
 
-/** Every goal with its progress, by sport; new goals are made here. */
+/** Every goal with its progress, by sport; at the right they are made and changed. */
 export function GoalsPage({ dataDir }: { dataDir?: string }) {
-  const queryClient = useQueryClient();
   const [now] = useState(() => Math.floor(Date.now() / 1000));
   const [view, setView] = useState<ViewMode>("All");
   const [showArchived, setShowArchived] = useState(false);
   const [editing, setEditing] = useState<Goal | null>(null);
-  const [formOpen, setFormOpen] = useState(false);
-  const [deleting, setDeleting] = useState<Goal | null>(null);
   const [activityId, setActivityId] = useState<number | null>(null);
   const { data: goals, isPending } = useGoalProgress(showArchived);
   const shown = (goals ?? []).filter((p) => view === "All" || p.goal.view === view);
 
-  const remove = useMutation({
-    mutationFn: (id: number) => api.deleteGoal(id),
-    onSuccess: () => {
-      invalidateGoals(queryClient);
-      toast.success(t("Goal deleted"));
-    },
-    onError: (error) => toast.error(t("Could not delete: {{error}}", { error: String(error) })),
-  });
-
   return (
     <>
       <PageBody>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <SportChoices value={view} onChange={setView} />
-          <div className="ml-2 flex items-center gap-2">
+          <Label htmlFor="goals-archived" className="font-normal">
             <Checkbox
               id="goals-archived"
               checked={showArchived}
               onCheckedChange={(checked) => setShowArchived(checked === true)}
             />
-            <Label htmlFor="goals-archived" className="font-normal">
-              {t("Show archived")}
-            </Label>
-          </div>
-          <Button
-            size="sm"
-            className="ml-auto"
-            onClick={() => {
-              setEditing(null);
-              setFormOpen(true);
-            }}
-          >
-            <Plus />
-            {t("New goal")}
-          </Button>
+            {t("Show archived")}
+          </Label>
         </div>
-        {isPending ? (
-          <Skeleton className="h-64 w-full" />
-        ) : shown.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 py-16 text-center text-sm text-muted-foreground">
-            <Target className="size-8" />
-            {t("No goals yet. Set one for a distance, a time, a climb, activities or steps.")}
-          </div>
-        ) : (
-          <CardGrid>
-            {shown.map((progress) => (
-              <GoalCard
-                key={progress.goal.id}
-                progress={progress}
-                now={now}
-                onEdit={() => {
-                  setEditing(progress.goal);
-                  setFormOpen(true);
-                }}
-                onDelete={() => setDeleting(progress.goal)}
-                onOpenActivity={(id) => clickActivity(id, setActivityId)}
-              />
-            ))}
-          </CardGrid>
-        )}
+        <WideColumns
+          wide={
+            isPending ? (
+              <Skeleton className="h-64 w-full" />
+            ) : shown.length === 0 ? (
+              <div className="flex flex-col items-center gap-2 py-16 text-center text-sm text-muted-foreground">
+                <Target className="size-8" />
+                {view === "All"
+                  ? t("No goals yet. Set one for a distance, a time, a climb, activities or steps.")
+                  : t("No goals for this sport.")}
+              </div>
+            ) : (
+              <GoalCards>
+                {shown.map((progress) => (
+                  <GoalCard
+                    key={progress.goal.id}
+                    progress={progress}
+                    now={now}
+                    isEdited={progress.goal.id === editing?.id}
+                    onEdit={() => setEditing(progress.goal)}
+                    onOpenActivity={(id) => clickActivity(id, setActivityId)}
+                  />
+                ))}
+              </GoalCards>
+            )
+          }
+          side={<GoalPanel goal={editing} onDone={() => setEditing(null)} />}
+        />
       </PageBody>
-      <GoalFormDialog open={formOpen} goal={editing} onClose={() => setFormOpen(false)} />
-      <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("Delete this goal?")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t(
-                "The goal and the stars it gave are removed; the activities stay as they are. Archive it instead to keep them.",
-              )}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => deleting && remove.mutate(deleting.id)}
-            >
-              {t("Delete")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
       <ActivityPage activityId={activityId} onClose={() => setActivityId(null)} dataDir={dataDir} />
     </>
+  );
+}
+
+/** In as many columns as there is room for beside the panel. */
+function GoalCards({ children }: { children: ReactNode }) {
+  return (
+    <div
+      className={cn(
+        "grid items-start gap-x-6 gap-y-3.5",
+        useColumns() === 3 ? "grid-cols-2" : "grid-cols-[minmax(0,1fr)]",
+      )}
+    >
+      {children}
+    </div>
   );
 }

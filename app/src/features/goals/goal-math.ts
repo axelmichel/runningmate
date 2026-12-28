@@ -9,7 +9,6 @@ import type { GoalSpec } from "@/bindings/GoalSpec";
 import type { GoalWindow } from "@/bindings/GoalWindow";
 import type { ViewMode } from "@/bindings/ViewMode";
 import { localDay } from "@/features/dashboard/dashboard";
-import type { Errors } from "@/features/settings/validation";
 import { t, tk } from "@/i18n";
 import {
   formatDate,
@@ -17,7 +16,6 @@ import {
   formatDuration,
   formatHours,
   formatNumber,
-  parseDuration,
 } from "@/lib/format";
 
 /** Longest window of a "days" goal, as in `src-tauri/src/db/goals.rs`. */
@@ -32,128 +30,129 @@ export const METRICS: { metric: GoalMetric; label: string; unit: string }[] = [
   { metric: "steps", label: tk("Steps"), unit: "" },
 ];
 
-export const PERIODS: { period: GoalPeriod; label: string }[] = [
-  { period: "week", label: tk("Week") },
-  { period: "month", label: tk("Month") },
-  { period: "year", label: tk("Year") },
-  { period: "days", label: tk("Number of days") },
-  { period: "open", label: tk("No period") },
+/** The periods to choose from. A "day" is a number of days, namely one. */
+export type GoalSpan = GoalPeriod | "day";
+
+export const SPANS: { span: GoalSpan; label: string }[] = [
+  { span: "day", label: tk("Day") },
+  { span: "week", label: tk("Week") },
+  { span: "month", label: tk("Month") },
+  { span: "year", label: tk("Year") },
+  { span: "days", label: tk("Number of days") },
+  { span: "open", label: tk("No period") },
 ];
 
-/** Steps are for a day, a week or a month; a day is one of the "days" goals. */
-const STEP_PERIODS: typeof PERIODS = [
-  { period: "days", label: tk("Day") },
-  { period: "week", label: tk("Week") },
-  { period: "month", label: tk("Month") },
-];
+/** Steps are for a day, a week or a month. */
+export const spansFor = (metric: GoalMetric) => (metric === "steps" ? SPANS.slice(0, 3) : SPANS);
 
-export const periodsFor = (metric: GoalMetric) => (metric === "steps" ? STEP_PERIODS : PERIODS);
-
-/** The goal form as typed; `target` is in km, hours, m, activities or steps. */
+/**
+ * A goal as far as it is entered, as `GoalDraft` of the iPhone app. A new one begins without kind,
+ * value and period: the app never suggests them.
+ */
 export type GoalForm = {
+  /** Empty for what the goal asks for. */
   name: string;
   view: ViewMode;
-  metric: GoalMetric;
-  target: string;
+  metric: GoalMetric | null;
+  /** km, seconds, m, activities or steps. */
+  target: number | null;
   perActivity: boolean;
-  /** "H:MM:SS", optional. */
-  maxDuration: string;
-  period: GoalPeriod;
-  days: string;
+  /** Seconds; `null` for no limit. */
+  maxDuration: number | null;
+  span: GoalSpan | null;
+  /** For the span "days". */
+  days: number | null;
   repeat: boolean;
   /** "YYYY-MM-DD". */
   start: string;
-  /** Runs for good; `end` is kept but not used. */
-  endless: boolean;
-  end: string;
+  /** `null` runs for good. */
+  end: string | null;
 };
 
 export function emptyGoalForm(today = new Date()): GoalForm {
   return {
     name: "",
     view: "All",
-    metric: "distance",
-    target: "",
+    metric: null,
+    target: null,
     perActivity: false,
-    maxDuration: "",
-    period: "week",
-    days: "30",
+    maxDuration: null,
+    span: null,
+    days: null,
     repeat: true,
     start: localDay(today),
-    endless: true,
-    end: "",
+    end: null,
   };
 }
 
 export function goalForm(goal: Goal): GoalForm {
   const { spec } = goal;
   return {
-    name: goal.name,
+    // A made-up name follows the goal.
+    name: goal.name === describeGoal(spec) ? "" : goal.name,
     view: goal.view,
     metric: spec.metric,
-    target: String(spec.metric === "duration" ? spec.target / 3600 : spec.target),
+    target: spec.target,
     perActivity: spec.perActivity,
-    maxDuration: spec.maxDuration ? formatDuration(spec.maxDuration) : "",
-    period: spec.period,
-    days: String(spec.days ?? 30),
-    repeat: spec.repeat,
+    maxDuration: spec.maxDuration ?? null,
+    span: spec.period === "days" && spec.days === 1 ? "day" : spec.period,
+    days: spec.days ?? null,
+    // Without a period it says nothing about the next one.
+    repeat: spec.repeat || spec.period === "open",
     start: goal.start,
-    endless: goal.end === null,
-    end: goal.end ?? "",
+    end: goal.end,
   };
 }
 
-const number = (value: string) => (value.trim() === "" ? Number.NaN : Number(value));
 /** "YYYY-MM-DD" with a four-digit year; a date field gives "0026-…" for a year typed as 26. */
 const isDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && value >= "1900";
 
-/** The form with another metric; a period steps don't have becomes a week. */
+/** The form with another metric. What was entered for the one before means nothing for it. */
 export function withMetric(form: GoalForm, metric: GoalMetric): GoalForm {
-  const isAllowed = periodsFor(metric).some(({ period }) => period === form.period);
-  return { ...form, metric, period: isAllowed ? form.period : "week" };
+  if (metric === form.metric) return form;
+  const isAllowed = spansFor(metric).some(({ span }) => span === form.span);
+  return {
+    ...form,
+    metric,
+    target: null,
+    maxDuration: null,
+    span: isAllowed ? form.span : null,
+  };
 }
 
 /** Whether the goal is for a sport: steps are counted all day. */
-export const allowsSport = (form: GoalForm) => form.metric !== "steps";
-/** Whether the number of days is asked for: steps are for a single one. */
-export const allowsDays = (form: GoalForm) => form.period === "days" && form.metric !== "steps";
+export const allowsSport = ({ metric }: GoalForm) => metric !== null && metric !== "steps";
 /** Whether the form allows one activity to reach the goal, and a time limit for it. */
-export const allowsPerActivity = (form: GoalForm) =>
-  form.metric !== "count" && form.metric !== "steps";
+export const allowsPerActivity = (form: GoalForm) => allowsSport(form) && form.metric !== "count";
 export const allowsTimeLimit = (form: GoalForm) =>
   form.perActivity && allowsPerActivity(form) && form.metric !== "duration";
+export const allowsRepeat = (form: GoalForm) => form.span !== "open";
 
-/** Messages are translation keys. */
-export function validateGoal(form: GoalForm): Errors<GoalForm> {
-  const errors: Errors<GoalForm> = {};
-  const target = number(form.target);
-  if (!(target > 0)) errors.target = tk("Enter a target above zero");
-  if (allowsTimeLimit(form) && form.maxDuration.trim() && !parseDuration(form.maxDuration))
-    errors.maxDuration = tk("Use H:MM:SS");
-  const days = number(form.days);
-  if (allowsDays(form) && !(Number.isInteger(days) && days >= 1 && days <= MAX_DAYS))
-    errors.days = tk("Enter 1 to 3650 days");
-  if (!isDate(form.start)) errors.start = tk("Pick a start date");
-  if (!form.endless) {
-    if (!isDate(form.end)) errors.end = tk("Pick an end date");
-    else if (isDate(form.start) && form.end < form.start)
-      errors.end = tk("The end can't be before the start");
-  }
-  return errors;
+/** What has to be entered next, as a translation key; `null` once it is a goal. */
+export function goalGap(form: GoalForm): string | null {
+  const { metric, target, span, days, start, end } = form;
+  if (metric === null) return tk("What do you want to reach?");
+  if (target === null || !(target > 0)) return tk("Enter a target");
+  if (span === null) return tk("Choose a period");
+  if (span === "days" && !(days !== null && days >= 1 && days <= MAX_DAYS))
+    return tk("Enter 1 to 3650 days");
+  if (!isDate(start)) return tk("Pick a start date");
+  if (end !== null && !isDate(end)) return tk("Pick an end date");
+  if (end !== null && end < start) return tk("The end can't be before the start");
+  return null;
 }
 
+/** Only for a form without a gap. */
 export function goalSpec(form: GoalForm): GoalSpec {
-  const target = number(form.target);
-  const perActivity = form.perActivity && allowsPerActivity(form);
-  const maxDuration = allowsTimeLimit(form) ? parseDuration(form.maxDuration) : null;
+  const { metric, target, span, days } = form;
   return {
-    metric: form.metric,
-    target: form.metric === "duration" ? Math.round(target * 3600) : target,
-    perActivity,
-    ...(maxDuration ? { maxDuration } : {}),
-    period: form.period,
-    ...(form.period === "days" ? { days: allowsDays(form) ? number(form.days) : 1 } : {}),
-    repeat: form.repeat && form.period !== "open",
+    metric: metric!,
+    target: target!,
+    perActivity: form.perActivity && allowsPerActivity(form),
+    ...(allowsTimeLimit(form) && form.maxDuration ? { maxDuration: form.maxDuration } : {}),
+    period: span === "day" ? "days" : span!,
+    ...(span === "day" ? { days: 1 } : span === "days" ? { days: days! } : {}),
+    repeat: form.repeat && allowsRepeat(form),
   };
 }
 
@@ -165,7 +164,7 @@ export function goalInput(form: GoalForm): GoalInput {
     view: allowsSport(form) ? form.view : "All",
     spec,
     start: form.start,
-    end: form.endless ? null : form.end,
+    end: form.end,
   };
 }
 
@@ -285,6 +284,14 @@ export function goalHint(progress: GoalProgress, now: number): string | null {
         : left;
     }
   }
+}
+
+/** "2 weeks": how many periods in a row were reached. */
+export function streakText({ period, days }: GoalSpec, count: number): string {
+  if (period === "week") return t("{{count}} week", { count });
+  if (period === "month") return t("{{count}} month", { count });
+  if (period === "year") return t("{{count}} year", { count });
+  return days === 1 ? t("{{count}} day", { count }) : t("{{count}} period", { count });
 }
 
 /** Everything that shows goals or the stars of activities. */
