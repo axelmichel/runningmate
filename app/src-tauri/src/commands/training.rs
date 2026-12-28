@@ -4,14 +4,14 @@ use crate::{
     db::{
         Db,
         training::{
-            self, PlanDetail, PlanSession, PlanSummary, SessionInput, TrainingPlan, TrainingSession,
+            self, PlanDetail, PlanSession, PlanSummary, RunChoices, SessionChange, SessionInput,
+            TrainingPlan, TrainingSession,
         },
     },
     error::AppResult,
     training::{
         baseline::Baseline,
         generator::{PlanInput, Preview},
-        matching::MatchedRun,
     },
 };
 
@@ -72,13 +72,14 @@ pub fn delete_training_plan(db: State<'_, Db>, id: i64) -> AppResult<()> {
     training::delete(&*db.conn()?, id)
 }
 
+/// Changes the task of a session, its run and whether it is skipped.
 #[tauri::command(async)]
-pub fn update_training_session(
+pub fn change_training_session(
     db: State<'_, Db>,
     id: i64,
-    input: SessionInput,
+    change: SessionChange,
 ) -> AppResult<TrainingSession> {
-    training::update_session(&*db.conn()?, id, &input)
+    training::change_session(&*db.conn()?, id, &change)
 }
 
 #[tauri::command(async)]
@@ -95,28 +96,16 @@ pub fn delete_training_session(db: State<'_, Db>, id: i64) -> AppResult<()> {
     training::delete_session(&*db.conn()?, id)
 }
 
+/// The runs to choose from for a session, as it is entered.
 #[tauri::command(async)]
-pub fn skip_training_session(
+pub fn training_run_choices(
     db: State<'_, Db>,
     id: i64,
-    skipped: bool,
-) -> AppResult<TrainingSession> {
-    training::skip_session(&*db.conn()?, id, skipped)
-}
-
-#[tauri::command(async)]
-pub fn link_training_session(
-    db: State<'_, Db>,
-    id: i64,
-    activity_id: Option<i64>,
-    unlinked: bool,
-) -> AppResult<TrainingSession> {
-    training::link_session(&*db.conn()?, id, activity_id, unlinked)
-}
-
-#[tauri::command(async)]
-pub fn training_link_candidates(db: State<'_, Db>, id: i64) -> AppResult<Vec<MatchedRun>> {
-    training::link_candidates(&*db.conn()?, id)
+    date: String,
+    distance: f64,
+    chosen: Option<i64>,
+) -> AppResult<RunChoices> {
+    training::run_choices(&*db.conn()?, id, &date, distance, chosen)
 }
 
 /// Sessions from `from` to `to` ("YYYY-MM-DD", both included), for the start page.

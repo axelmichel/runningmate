@@ -1,280 +1,330 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TriangleAlert } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
+import type { Baseline } from "@/bindings/Baseline";
+import type { PlanInput } from "@/bindings/PlanInput";
 import type { Preview } from "@/bindings/Preview";
 import type { TrainingPlan } from "@/bindings/TrainingPlan";
+import { Choices } from "@/components/choice";
+import { DIALOG_BUTTON, DialogFrame } from "@/components/dialog-frame";
+import { FormSection, SwitchRow } from "@/components/form-parts";
+import { numberFormat, TIME_FORMAT } from "@/components/stepper-format";
+import { StepperRow } from "@/components/stepper-row";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { dayTitle, weekdayAndDate } from "@/features/calendar/period-texts";
 import { invalidateGoals } from "@/features/goals/goal-math";
-import { parseLocalDay } from "@/features/dashboard/dashboard";
 import { t, withLabel } from "@/i18n";
 import { api } from "@/lib/api";
-import { formatDate, formatNumber } from "@/lib/format";
+import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import {
-  KIND_COLORS,
+  LONGEST_RACE,
+  MOST_WEEKS,
+  emptyPlanForm,
+  firstTargetTime,
+  goalOfPlan,
+  planGaps,
+  planInput,
+  toggleDay,
+  warningTexts,
+  type PlanForm,
+  type PlanGap,
+  type WarnedField,
+} from "./plan-form";
+import {
   KIND_LABELS,
-  LENGTHS,
-  PHASE_LABELS,
   RACES,
   TARGETS,
-  emptyPlanForm,
   invalidateTraining,
-  paceRangeLabel,
-  planInput,
-  suggestedName,
-  validatePlan,
-  warningText,
+  isEasy,
+  phaseText,
+  plannedKm,
   weekdayNames,
-  type PlanForm,
 } from "./training-math";
 
-function Field({
-  id,
-  label,
-  error,
-  hint,
-  children,
-}: {
-  id?: string;
-  label: string;
-  error?: string;
-  hint?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="grid content-start gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      {children}
-      {error ? (
-        <p className="text-xs text-destructive">{t(error)}</p>
-      ) : (
-        hint && <p className="text-xs text-muted-foreground">{hint}</p>
-      )}
-    </div>
-  );
-}
+type StepProps = {
+  form: PlanForm;
+  set: (change: Partial<PlanForm>) => void;
+  gaps: PlanGap[];
+  /** The value a warning led to. */
+  focus: WarnedField | null;
+};
 
-/** Buttons for one choice out of a few. */
-function Choices<T extends string | number>({
-  value,
-  options,
-  onChange,
-}: {
-  value: T;
-  options: { value: T; label: string; hint?: string }[];
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div className="flex flex-wrap gap-2">
-      {options.map((option) => (
-        <Button
-          key={option.value}
-          type="button"
-          size="sm"
-          title={option.hint}
-          variant={value === option.value ? "default" : "outline"}
-          onClick={() => onChange(option.value)}
-        >
-          {option.label}
-        </Button>
-      ))}
-    </div>
-  );
-}
+const whole = (value: number | null) => (value === null ? null : Math.round(value));
 
-const day = (value: string) => (parseLocalDay(value)?.getTime() ?? 0) / 1000;
-
-function TargetStep({ form, set, show }: StepProps) {
+function TargetStep({ form, set, gaps, focus }: StepProps) {
   return (
-    <div className="grid gap-4">
-      <Field label={t("Training for")}>
+    <>
+      <FormSection title={t("Training for")}>
         <Choices
+          label={t("Training for")}
+          options={TARGETS.map(({ target, label }) => ({ value: target, label: t(label) }))}
           value={form.target}
-          options={TARGETS.map(({ target, label, hint }) => ({
-            value: target,
-            label: t(label),
-            hint: t(hint),
-          }))}
           onChange={(target) => set({ target })}
         />
-        <p className="text-xs text-muted-foreground">
-          {t(TARGETS.find((x) => x.target === form.target)!.hint)}
-        </p>
-      </Field>
+      </FormSection>
       {form.target === "race" && (
         <>
-          <Field label={t("Distance")} error={show("distance")}>
+          <FormSection title={t("Distance")}>
             <Choices
-              value={form.race}
+              label={t("Distance")}
               options={RACES.map(({ race, label }) => ({ value: race, label: t(label) }))}
+              value={form.race}
               onChange={(race) => set({ race })}
             />
-            {form.race === "custom" && (
-              <Input
-                aria-label={t("Distance in km")}
-                placeholder="km"
-                inputMode="decimal"
-                className="w-32"
-                value={form.distance}
-                onChange={(event) => set({ distance: event.target.value })}
-              />
-            )}
-          </Field>
-          <Field
-            id="plan-time"
-            label={t("Target time (optional)")}
-            error={show("targetTime")}
-            hint={t("Sets the race pace; without it the pace comes from your runs")}
-          >
-            <Input
-              id="plan-time"
-              className="w-40"
-              placeholder="H:MM:SS"
-              value={form.targetTime}
-              onChange={(event) => set({ targetTime: event.target.value })}
+          </FormSection>
+          {form.race === "custom" && (
+            <StepperRow
+              name={t("Distance")}
+              detail={
+                gaps.includes("distance")
+                  ? t("{{from}} to {{to}} km", { from: 1, to: LONGEST_RACE })
+                  : undefined
+              }
+              value={form.otherKm}
+              step={1}
+              most={LONGEST_RACE}
+              unit="km"
+              format={numberFormat(2)}
+              onChange={(otherKm) => set({ otherKm })}
             />
-          </Field>
+          )}
+          <StepperRow
+            name={t("Target time")}
+            detail={t("Optional")}
+            value={form.targetTime}
+            step={30}
+            first={firstTargetTime(form)}
+            format={TIME_FORMAT}
+            autoFocus={focus === "targetTime"}
+            onChange={(targetTime) => set({ targetTime: whole(targetTime) })}
+          />
         </>
       )}
-    </div>
+    </>
   );
 }
 
-function ScheduleStep({ form, set, show }: StepProps) {
-  const names = weekdayNames("short");
-  const toggle = (d: number) =>
-    set({ days: form.days.includes(d) ? form.days.filter((x) => x !== d) : [...form.days, d] });
+function ScheduleStep({ form, set, gaps, focus }: StepProps) {
+  const [short, long] = [weekdayNames("short"), weekdayNames("long")];
   return (
-    <div className="grid gap-4">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field id="plan-start" label={t("Start")} error={show("start")}>
-          <Input
-            id="plan-start"
-            type="date"
-            value={form.start}
-            onChange={(event) => set({ start: event.target.value })}
-          />
-        </Field>
-        <Field id="plan-weeks" label={t("Weeks")} error={show("weeks")}>
-          <div className="flex gap-2">
+    <>
+      <FormSection title={t("Period")}>
+        <Card className="gap-0 divide-y rounded-[18px] py-0 pr-3.5 pl-4">
+          <div className="flex min-h-15 items-center justify-between gap-3 py-2">
+            <Label htmlFor="plan-start" className="text-base font-medium">
+              {t("Start")}
+            </Label>
             <Input
-              id="plan-weeks"
-              className="w-20"
-              inputMode="numeric"
-              value={form.weeks}
-              onChange={(event) => set({ weeks: event.target.value })}
-            />
-            <Choices
-              value={Number(form.weeks)}
-              options={LENGTHS.map((weeks) => ({
-                value: weeks,
-                label: weeks === 12 ? t("3 months") : String(weeks),
-              }))}
-              onChange={(weeks) => set({ weeks: String(weeks) })}
+              id="plan-start"
+              type="date"
+              value={form.start}
+              aria-invalid={gaps.includes("start")}
+              className="h-11 w-40 rounded-[13px] px-3 text-[15px] md:text-[15px]"
+              onChange={(event) => set({ start: event.target.value })}
             />
           </div>
-        </Field>
-      </div>
-      <Field label={t("Training days")} error={show("days")}>
-        <div className="flex gap-1">
-          {names.map((name, d) => (
-            <Button
-              key={d}
-              type="button"
-              size="sm"
-              className="w-12"
-              variant={form.days.includes(d) ? "default" : "outline"}
-              onClick={() => toggle(d)}
-            >
-              {name}
-            </Button>
-          ))}
+          <StepperRow
+            name={t("Weeks")}
+            detail={
+              gaps.includes("weeks")
+                ? t("{{from}} to {{to}}", { from: 1, to: MOST_WEEKS })
+                : undefined
+            }
+            value={form.weeks}
+            step={1}
+            most={MOST_WEEKS}
+            isInCard
+            format={numberFormat()}
+            autoFocus={focus === "weeks"}
+            onChange={(weeks) => set({ weeks: whole(weeks) })}
+          />
+        </Card>
+      </FormSection>
+      <FormSection title={t("Training days")}>
+        <div className="grid grid-cols-7 gap-1.5">
+          {short.map((name, day) => {
+            const isOn = form.days.includes(day);
+            return (
+              <button
+                key={day}
+                type="button"
+                aria-pressed={isOn}
+                aria-label={long[day]}
+                className={cn(
+                  "h-12 rounded-[13px] border bg-card text-[15px] font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
+                  isOn && "border-primary bg-primary text-primary-foreground hover:bg-primary/90",
+                )}
+                onClick={() => set(toggleDay(form, day))}
+              >
+                {name}
+              </button>
+            );
+          })}
         </div>
-      </Field>
-      <Field
-        label={t("Long run")}
-        error={show("longDay")}
-        hint={form.target === "race" ? t("The race is on this day of the last week") : undefined}
-      >
+      </FormSection>
+      <FormSection title={t("Long run on")}>
         <Choices
+          label={t("Long run on")}
+          options={form.days.map((day) => ({
+            value: day,
+            label: long[day].charAt(0).toLocaleUpperCase() + long[day].slice(1),
+          }))}
           value={form.longDay}
-          options={[...form.days].sort((a, b) => a - b).map((d) => ({ value: d, label: names[d] }))}
           onChange={(longDay) => set({ longDay })}
         />
-      </Field>
-      <Field id="plan-name" label={t("Name")}>
-        <Input
-          id="plan-name"
-          value={form.name}
-          placeholder={suggestedName(form)}
-          onChange={(event) => set({ name: event.target.value })}
-        />
-      </Field>
-    </div>
+        {form.target === "race" && (
+          <p className="text-[13px] leading-[18px] text-muted-foreground">
+            {t("The race is on this day of the last week")}
+          </p>
+        )}
+      </FormSection>
+    </>
   );
 }
 
-/** The weeks of the preview, one row each with its sessions. */
-export function PreviewWeeks({ preview }: { preview: Preview }) {
-  const weeks = new Map<number, Preview["sessions"]>();
-  for (const session of preview.sessions) {
-    weeks.set(session.week, [...(weeks.get(session.week) ?? []), session]);
-  }
+/** What may make a plan less good, and a way to where it can be changed. It keeps none from being made. */
+function Warnings({
+  preview,
+  input,
+  baseline,
+  onAction,
+}: {
+  preview: Preview;
+  input: PlanInput;
+  baseline: Baseline;
+  onAction: (field: WarnedField) => void;
+}) {
+  if (preview.warnings.length === 0) return null;
   return (
-    <div className="grid max-h-64 gap-1 overflow-y-auto pr-1 text-xs">
-      {[...weeks].map(([week, sessions]) => (
-        <div key={week} className="flex items-center gap-2">
-          <span className="w-16 shrink-0 text-muted-foreground">
-            {t("Week {{week}}", { week: week + 1 })}
-          </span>
-          <span className="w-20 shrink-0 truncate">{t(PHASE_LABELS[sessions[0].phase])}</span>
-          <span className="w-14 shrink-0 text-right tabular-nums">
-            {formatNumber(
-              sessions.reduce((sum, s) => sum + s.distance, 0),
-              0,
-            )}{" "}
-            km
-          </span>
-          <div className="flex min-w-0 flex-1 gap-1">
-            {sessions.map((s) => (
-              <span
-                key={s.date}
-                title={withLabel(
-                  formatDate(day(s.date)),
-                  `${t(KIND_LABELS[s.kind])}, ${formatNumber(s.distance, 1)} km`,
-                )}
-                className="h-4 rounded-sm"
-                style={{
-                  background: KIND_COLORS[s.kind],
-                  width: `${Math.max(8, s.distance * 2)}px`,
-                }}
-              />
-            ))}
+    <Card className="gap-0 divide-y rounded-[18px] px-4 py-1">
+      {preview.warnings.map((warning) => {
+        const { title, text, action } = warningTexts(warning, input, baseline);
+        return (
+          <div key={warning.code} className="flex gap-3 py-3">
+            <TriangleAlert aria-hidden className="mt-px size-5 shrink-0 text-(--verdict-partial)" />
+            <div className="min-w-0 flex-1">
+              <h3 className="text-[15px] leading-5 font-semibold">{title}</h3>
+              <p className="mt-0.5 text-sm text-muted-foreground">{text}</p>
+              {action && (
+                <button
+                  type="button"
+                  className="mt-2 rounded-sm text-sm font-semibold text-primary outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                  onClick={() => onAction(action.field)}
+                >
+                  {action.label}
+                </button>
+              )}
+            </div>
           </div>
+        );
+      })}
+    </Card>
+  );
+}
+
+/** What the plan starts from. */
+function BaselineCard({ baseline }: { baseline: Baseline }) {
+  const runs = Math.round(baseline.runsPerWeek * 10) / 10;
+  const facts = [
+    { value: `${formatNumber(baseline.weeklyKm)} km`, name: t("a week") },
+    { value: t("{{count}} run", { count: runs, value: plannedKm(runs) }), name: t("a week") },
+    {
+      value: baseline.longestKm > 0 ? `${plannedKm(baseline.longestKm)} km` : "–",
+      name: t("longest"),
+    },
+    { value: baseline.vdot === null ? "–" : formatNumber(baseline.vdot), name: "VO2max" },
+  ];
+  return (
+    <Card className="gap-2.5 rounded-[18px] px-4 py-3.5">
+      <h3 className="text-[15px] leading-5 font-semibold">{t("Your last 6 months")}</h3>
+      <div className="grid grid-cols-4 gap-2.5">
+        {facts.map(({ value, name }, i) => (
+          <div key={i}>
+            <div className="text-[17px] leading-[22px] font-semibold whitespace-nowrap tabular-nums">
+              {value}
+            </div>
+            <div className="text-[13px] leading-[18px] text-muted-foreground">{name}</div>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+const BAR = 24;
+
+/** The weeks of the plan, each with its sessions as bars as high as they are long. */
+export function PreviewCard({ preview, input }: { preview: Preview; input: PlanInput }) {
+  const { sessions, weeks, end } = preview;
+  const longest = Math.max(...sessions.map(({ distance }) => distance));
+  const color = (isCalm: boolean) => (isCalm ? "var(--primary)" : "var(--sport-running)");
+  return (
+    <Card className="gap-2 rounded-[18px] px-4 py-3.5">
+      <div>
+        <h3 className="text-[17px] leading-[22px] font-semibold">{input.name}</h3>
+        <p className="text-[13px] leading-[18px] text-muted-foreground">
+          {t("{{count}} session until {{end}}", {
+            count: sessions.length,
+            end: weekdayAndDate(end),
+          })}
+        </p>
+      </div>
+      {weeks.map((week, i) => (
+        <div key={i} className="flex min-h-9 items-center gap-2 text-sm">
+          <span className="w-[22px] font-semibold tabular-nums">{i + 1}</span>
+          <span className="min-w-0 flex-1 text-[13px] text-muted-foreground">
+            {phaseText(week)}
+          </span>
+          <span className="flex w-24 items-end gap-1" style={{ height: BAR }}>
+            {sessions
+              .filter((session) => session.week === i)
+              .map(({ date, kind, distance }) => (
+                <span
+                  key={date}
+                  title={withLabel(
+                    dayTitle(date, input.start),
+                    `${t(KIND_LABELS[kind])}, ${plannedKm(distance)} km`,
+                  )}
+                  className="flex-1 rounded-[3px]"
+                  style={{
+                    height: Math.max(3, (BAR * distance) / longest),
+                    background: color(isEasy(kind)),
+                  }}
+                />
+              ))}
+          </span>
+          <span className="w-14 text-right font-semibold whitespace-nowrap tabular-nums">
+            {plannedKm(week.plannedKm)} km
+          </span>
         </div>
       ))}
-    </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        {[true, false].map((isCalm) => (
+          <span key={String(isCalm)} className="flex items-center gap-1.5">
+            <span className="size-2.5 rounded-[3px]" style={{ background: color(isCalm) }} />
+            {isCalm ? t("easy") : t("Tempo, intervals, race")}
+          </span>
+        ))}
+      </div>
+    </Card>
   );
 }
 
-function PreviewStep({ form, set }: StepProps) {
+function PreviewStep({
+  form,
+  set,
+  onAction,
+}: StepProps & { onAction: (field: WarnedField) => void }) {
   const input = planInput(form);
-  const { data: baseline } = useQuery({
+  const { data: baseline, error: baselineError } = useQuery({
     queryKey: ["training", "baseline"],
     queryFn: api.trainingBaseline,
   });
@@ -282,89 +332,41 @@ function PreviewStep({ form, set }: StepProps) {
     queryKey: ["training", "preview", input],
     queryFn: () => api.previewTrainingPlan(input),
   });
+  if (error || baselineError) {
+    return <p className="text-sm text-destructive">{String(error ?? baselineError)}</p>;
+  }
+  if (!preview || !baseline) return <Skeleton className="h-64 w-full" />;
   return (
-    <div className="grid gap-4">
-      {baseline && (
-        <div className="rounded-md bg-muted/50 p-3 text-xs">
-          <div className="mb-1 font-medium">{t("Your last 6 months")}</div>
-          {baseline.runs === 0
-            ? t("No runs yet; the plan starts gently.")
-            : [
-                t("{{km}} km a week lately", { km: formatNumber(baseline.weeklyKm, 0) }),
-                t("{{runs}} runs a week", { runs: formatNumber(baseline.runsPerWeek, 1) }),
-                t("longest run {{km}} km", { km: formatNumber(baseline.longestKm, 1) }),
-                baseline.vdot !== null && `VO2max ${formatNumber(baseline.vdot, 0)}`,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-        </div>
-      )}
-      {error ? (
-        <p className="text-xs text-destructive">{String(error)}</p>
-      ) : !preview ? (
-        <Skeleton className="h-40 w-full" />
-      ) : (
-        <>
-          {preview.warnings.map((warning) => (
-            <div
-              key={warning.code}
-              className="flex gap-2 text-xs text-amber-700 dark:text-amber-400"
-            >
-              <TriangleAlert className="size-4 shrink-0" />
-              {warningText(warning)}
-            </div>
-          ))}
-          <div className="text-xs text-muted-foreground">
-            {t("{{sessions}} sessions until {{end}}", {
-              sessions: preview.sessions.length,
-              end: formatDate(day(preview.end)),
-            })}
-            {preview.paces &&
-              ` · ${t("easy")} ${paceRangeLabel(preview.paces.easy)} · ${t("threshold")} ${paceRangeLabel(preview.paces.threshold)}`}
-          </div>
-          <PreviewWeeks preview={preview} />
-        </>
-      )}
-      <div className="flex items-center gap-2">
-        <Checkbox
-          id="plan-goal"
-          checked={form.createGoal}
-          onCheckedChange={(checked) => set({ createGoal: checked === true })}
+    <>
+      <Warnings preview={preview} input={input} baseline={baseline} onAction={onAction} />
+      <BaselineCard baseline={baseline} />
+      <PreviewCard preview={preview} input={input} />
+      <Card className="rounded-[18px] px-4 py-0.5">
+        <SwitchRow
+          label={t("Also create as a goal")}
+          detail={goalOfPlan(input, preview)}
+          isOn={form.createGoal}
+          onChange={(createGoal) => set({ createGoal })}
         />
-        <Label htmlFor="plan-goal" className="font-normal">
-          {form.target === "race"
-            ? t("Also set a goal: the race distance by the race day")
-            : t("Also set a goal: the plan's weekly km every week")}
-        </Label>
-      </div>
-    </div>
+      </Card>
+    </>
   );
 }
 
-type StepProps = {
-  form: PlanForm;
-  set: (change: Partial<PlanForm>) => void;
-  show: (key: keyof PlanForm) => string | undefined;
-};
+/** What has to be right to leave each step. */
+const STEPS: PlanGap[][] = [["distance"], ["start", "weeks"], []];
 
-const STEPS = [TargetStep, ScheduleStep, PreviewStep];
-/** Fields checked before leaving each step. */
-const STEP_FIELDS: (keyof PlanForm)[][] = [
-  ["distance", "targetTime"],
-  ["start", "weeks", "days", "longDay"],
-  [],
-];
-
-function Wizard({ onDone }: { onDone: (plan?: TrainingPlan) => void }) {
+function Wizard({ onClose }: { onClose: (plan?: TrainingPlan) => void }) {
   const queryClient = useQueryClient();
   const [form, setForm] = useState(() => emptyPlanForm());
   const [step, setStep] = useState(0);
-  const [touched, setTouched] = useState(false);
-  const errors = validatePlan(form);
-  const set = (change: Partial<PlanForm>) => setForm((current) => ({ ...current, ...change }));
-  const show = (key: keyof PlanForm) => (touched ? errors[key] : undefined);
-  const stepValid = STEP_FIELDS[step].every((key) => !errors[key]);
-  const Step = STEPS[step];
+  const [focus, setFocus] = useState<WarnedField | null>(null);
+  const isLast = step === STEPS.length - 1;
+  const gaps = planGaps(form);
+  const go = (next: number, field: WarnedField | null = null) => {
+    setFocus(field);
+    setStep(next);
+  };
 
   const create = useMutation({
     mutationFn: () => api.createTrainingPlan(planInput(form), form.createGoal),
@@ -372,45 +374,63 @@ function Wizard({ onDone }: { onDone: (plan?: TrainingPlan) => void }) {
       invalidateTraining(queryClient);
       if (form.createGoal) invalidateGoals(queryClient);
       toast.success(t("Training plan created"));
-      onDone(plan);
+      onClose(plan);
     },
     onError: (error) => toast.error(t("Could not save: {{error}}", { error: String(error) })),
   });
+  const canGoOn = !STEPS[step].some((gap) => gaps.includes(gap)) && !create.isPending;
+  const props: StepProps = {
+    form,
+    gaps,
+    focus,
+    set: (change) => setForm((current) => ({ ...current, ...change })),
+  };
 
   return (
-    <form
-      className="grid gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        setTouched(true);
-        if (!stepValid) return;
-        setTouched(false);
-        if (step < STEPS.length - 1) setStep(step + 1);
-        else create.mutate();
+    <DialogFrame
+      open
+      onClose={() => onClose()}
+      title={t("New training plan")}
+      description={t("Step {{step}} of {{steps}}", { step: step + 1, steps: STEPS.length })}
+      className="sm:max-w-[500px]"
+      onSubmit={() => {
+        if (!canGoOn) return;
+        if (isLast) create.mutate();
+        else go(step + 1);
       }}
+      actions={
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            className={DIALOG_BUTTON}
+            disabled={step === 0 || create.isPending}
+            onClick={() => go(step - 1)}
+          >
+            {t("Back")}
+          </Button>
+          <Button type="submit" className={DIALOG_BUTTON} disabled={!canGoOn}>
+            {isLast ? t("Create plan") : t("Next")}
+          </Button>
+        </>
+      }
     >
-      <div className="flex gap-1">
-        {STEPS.map((_, i) => (
-          <div
-            key={i}
-            className={cn("h-1 flex-1 rounded-full bg-muted", i <= step && "bg-primary")}
-          />
-        ))}
+      <div className="grid gap-4">
+        <div aria-hidden className="flex gap-1">
+          {STEPS.map((_, i) => (
+            <div
+              key={i}
+              className={cn("h-1 flex-1 rounded-full", i <= step ? "bg-primary" : "bg-border")}
+            />
+          ))}
+        </div>
+        {step === 0 && <TargetStep {...props} />}
+        {step === 1 && <ScheduleStep {...props} />}
+        {step === 2 && (
+          <PreviewStep {...props} onAction={(field) => go(field === "weeks" ? 1 : 0, field)} />
+        )}
       </div>
-      <Step form={form} set={set} show={show} />
-      <DialogFooter>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => (step === 0 ? onDone() : setStep(step - 1))}
-        >
-          {step === 0 ? t("Cancel") : t("Back")}
-        </Button>
-        <Button type="submit" disabled={create.isPending}>
-          {step < STEPS.length - 1 ? t("Next") : t("Create plan")}
-        </Button>
-      </DialogFooter>
-    </form>
+    </DialogFrame>
   );
 }
 
@@ -422,19 +442,5 @@ export function PlanWizardDialog({
   open: boolean;
   onClose: (plan?: TrainingPlan) => void;
 }) {
-  return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>{t("New training plan")}</DialogTitle>
-          <DialogDescription>
-            {t(
-              "The plan builds on your runs of the last 6 months: an easy start, a long run, and faster sessions that get you closer to the target.",
-            )}
-          </DialogDescription>
-        </DialogHeader>
-        {open && <Wizard onDone={onClose} />}
-      </DialogContent>
-    </Dialog>
-  );
+  return open ? <Wizard onClose={onClose} /> : null;
 }

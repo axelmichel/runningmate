@@ -2,61 +2,28 @@ import { describe, expect, it } from "vitest";
 
 import {
   addDays,
-  emptyPlanForm,
-  nextMonday,
-  planInput,
+  firstPlan,
+  phaseText,
+  plansInRow,
   sessionDetail,
   structureLabel,
   targetLabel,
-  validatePlan,
+  weekOf,
   weekdayOf,
 } from "./training-math";
 
-describe("training math", () => {
-  it("starts a new plan on the next Monday", () => {
-    // Sunday 15 November 2026, Monday 16 November.
-    expect(nextMonday(new Date(2026, 10, 15))).toBe("2026-11-16");
-    expect(nextMonday(new Date(2026, 10, 16))).toBe("2026-11-16");
-    expect(nextMonday(new Date(2026, 10, 17))).toBe("2026-11-23");
-  });
+import type { PlanStatus } from "@/bindings/PlanStatus";
+import type { PlanSummary } from "@/bindings/PlanSummary";
 
+const summary = (id: number, status: PlanStatus, archived = false) =>
+  ({ plan: { id, archived }, status }) as PlanSummary;
+
+describe("training math", () => {
   it("counts days and weekdays in local time", () => {
     expect(addDays("2026-12-30", 3)).toBe("2027-01-02");
     expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
     expect(weekdayOf("2026-11-16")).toBe(0);
     expect(weekdayOf("2026-11-22")).toBe(6);
-  });
-
-  it("turns the form into a plan input", () => {
-    const form = { ...emptyPlanForm(new Date(2026, 10, 15)), race: "half" as const };
-    expect(planInput({ ...form, targetTime: "1:45:00", days: [6, 1, 3] })).toEqual({
-      name: "Half marathon in 1:45:00",
-      target: "race",
-      distance: 21.0975,
-      targetTime: 6300,
-      start: "2026-11-16",
-      weeks: 8,
-      days: [1, 3, 6],
-      longDay: 6,
-    });
-    expect(planInput({ ...form, target: "shape", name: " Winter " })).toMatchObject({
-      name: "Winter",
-      distance: null,
-      targetTime: null,
-    });
-    expect(planInput({ ...form, race: "custom", distance: "15,5" }).distance).toBe(15.5);
-  });
-
-  it("checks the form", () => {
-    const form = emptyPlanForm(new Date(2026, 10, 15));
-    expect(validatePlan(form)).toEqual({});
-    expect(Object.keys(validatePlan({ ...form, race: "custom", distance: "" }))).toEqual([
-      "distance",
-    ]);
-    expect(Object.keys(validatePlan({ ...form, targetTime: "fast" }))).toEqual(["targetTime"]);
-    expect(Object.keys(validatePlan({ ...form, weeks: "0" }))).toEqual(["weeks"]);
-    expect(Object.keys(validatePlan({ ...form, days: [1, 3] }))).toEqual(["longDay"]);
-    expect(Object.keys(validatePlan({ ...form, days: [] }))).toEqual(["days"]);
   });
 
   it("describes sessions", () => {
@@ -81,5 +48,39 @@ describe("training math", () => {
     expect(targetLabel({ target: "fitness", distance: null, targetTime: null })).toBe(
       "More fitness",
     );
+  });
+
+  it("puts the plans side by side: active, planned with the next one first, ended", () => {
+    const newestFirst = [
+      summary(6, "upcoming"),
+      summary(5, "upcoming"),
+      summary(4, "active"),
+      summary(3, "active", true),
+      summary(2, "finished"),
+      summary(1, "finished"),
+    ];
+    const ids = plansInRow(newestFirst).map(({ plan }) => plan.id);
+    expect(ids).toEqual([4, 3, 5, 6, 2, 1]);
+  });
+
+  it("shows an archived plan first only without another one", () => {
+    expect(firstPlan([])).toBeNull();
+    expect(firstPlan([summary(1, "active", true), summary(2, "finished")])).toBe(2);
+    expect(firstPlan([summary(1, "active", true)])).toBe(1);
+  });
+
+  it("knows the week of a day, at most the first or last one", () => {
+    const plan = { start: "2026-12-07", weeks: 2 };
+    expect(
+      ["2026-12-01", "2026-12-07", "2026-12-13", "2026-12-14", "2026-12-20", "2026-12-21"].map(
+        (day) => weekOf(plan, day),
+      ),
+    ).toEqual([0, 0, 0, 1, 1, 1]);
+  });
+
+  it("says that a week is easier, but not twice", () => {
+    expect(phaseText({ phase: "build", easier: false })).toBe("Build");
+    expect(phaseText({ phase: "build", easier: true })).toBe("Build, easier");
+    expect(phaseText({ phase: "recovery", easier: true })).toBe("Easier week");
   });
 });

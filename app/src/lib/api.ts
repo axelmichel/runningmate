@@ -37,7 +37,6 @@ import type { ImportOutcome } from "@/bindings/ImportOutcome";
 import type { ImportSummary } from "@/bindings/ImportSummary";
 import type { IphoneStatus } from "@/bindings/IphoneStatus";
 import type { LibraryAsset } from "@/bindings/LibraryAsset";
-import type { MatchedRun } from "@/bindings/MatchedRun";
 import type { Media } from "@/bindings/Media";
 import type { MonthView } from "@/bindings/MonthView";
 import type { PendingRoute } from "@/bindings/PendingRoute";
@@ -49,9 +48,11 @@ import type { PlanSummary } from "@/bindings/PlanSummary";
 import type { Preview } from "@/bindings/Preview";
 import type { RouteHeatmap } from "@/bindings/RouteHeatmap";
 import type { RouteSegment } from "@/bindings/RouteSegment";
+import type { RunChoices } from "@/bindings/RunChoices";
 import type { SampleEdit } from "@/bindings/SampleEdit";
 import type { SegmentDetail } from "@/bindings/SegmentDetail";
 import type { SegmentRow } from "@/bindings/SegmentRow";
+import type { SessionChange } from "@/bindings/SessionChange";
 import type { SessionInput } from "@/bindings/SessionInput";
 import type { ShrinkPreview } from "@/bindings/ShrinkPreview";
 import type { ShrinkSummary } from "@/bindings/ShrinkSummary";
@@ -255,17 +256,15 @@ export const api = {
   archiveTrainingPlan: (id: number, archived: boolean) =>
     invoke<TrainingPlan>("archive_training_plan", { id, archived }),
   deleteTrainingPlan: (id: number) => invoke<void>("delete_training_plan", { id }),
-  updateTrainingSession: (id: number, input: SessionInput) =>
-    invoke<TrainingSession>("update_training_session", { id, input }),
+  /** Changes the task of a session, its run and whether it is skipped; `null` stays as it is. */
+  changeTrainingSession: (id: number, change: SessionChange) =>
+    invoke<TrainingSession>("change_training_session", { id, change }),
   addTrainingSession: (planId: number, input: SessionInput) =>
     invoke<TrainingSession>("add_training_session", { planId, input }),
   deleteTrainingSession: (id: number) => invoke<void>("delete_training_session", { id }),
-  skipTrainingSession: (id: number, skipped: boolean) =>
-    invoke<TrainingSession>("skip_training_session", { id, skipped }),
-  /** Links a run by hand; `null` goes back to automatic matching unless `unlinked`. */
-  linkTrainingSession: (id: number, activityId: number | null, unlinked: boolean) =>
-    invoke<TrainingSession>("link_training_session", { id, activityId, unlinked }),
-  trainingLinkCandidates: (id: number) => invoke<MatchedRun[]>("training_link_candidates", { id }),
+  /** The runs to choose from for a session if it were on `date` with `distance` km. */
+  trainingRunChoices: (id: number, date: string, distance: number, chosen: number | null) =>
+    invoke<RunChoices>("training_run_choices", { id, date, distance, chosen }),
   /** Sessions from `from` to `to` ("YYYY-MM-DD", both included) of the plans in use. */
   trainingSessionsBetween: (from: string, to: string) =>
     invoke<PlanSession[]>("training_sessions_between", { from, to }),

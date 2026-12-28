@@ -29,6 +29,20 @@ export function dayTitle(day: string, today: string): string {
 export const longDay = (day: string) =>
   format({ weekday: "long", day: "numeric", month: "long" }).format(parseLocalDay(day)!);
 
+/** "Thu, December 24". */
+export const weekdayAndDate = (day: string) =>
+  withoutStop(
+    format({ weekday: "short", day: "numeric", month: "long" }).format(parseLocalDay(day)!),
+  );
+
+/** "Dec 24"; with the year if it isn't that of `today`. */
+export const dateInYear = (day: string, today: string) =>
+  format({
+    day: "numeric",
+    month: "short",
+    ...(year(day) !== year(today) && { year: "numeric" }),
+  }).format(parseLocalDay(day)!);
+
 /** "Dec 1 – 31"; with the years if they aren't that of `today`. */
 export function dayRange({ first, last }: Days, today: string, month: "long" | "short" = "short") {
   const isThisYear = year(first) === year(today) && year(last) === year(today);

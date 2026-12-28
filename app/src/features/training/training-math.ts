@@ -2,8 +2,8 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import type { PaceRange } from "@/bindings/PaceRange";
 import type { Phase } from "@/bindings/Phase";
-import type { PlanInput } from "@/bindings/PlanInput";
-import type { PlanWarning } from "@/bindings/PlanWarning";
+import type { PlanStatus } from "@/bindings/PlanStatus";
+import type { PlanSummary } from "@/bindings/PlanSummary";
 import type { SessionKind } from "@/bindings/SessionKind";
 import type { SessionStatus } from "@/bindings/SessionStatus";
 import type { Structure } from "@/bindings/Structure";
@@ -11,14 +11,15 @@ import type { TrainingPlan } from "@/bindings/TrainingPlan";
 import type { TrainingSession } from "@/bindings/TrainingSession";
 import type { TrainingTarget } from "@/bindings/TrainingTarget";
 import type { Verdict } from "@/bindings/Verdict";
+import type { WeekSummary } from "@/bindings/WeekSummary";
 import { localDay, parseLocalDay } from "@/features/dashboard/dashboard";
 import i18n, { t, tk } from "@/i18n";
-import { formatDuration, formatNumber, formatPace, parseDuration } from "@/lib/format";
+import { formatDuration, formatNumber, formatPace } from "@/lib/format";
 
-export const TARGETS: { target: TrainingTarget; label: string; hint: string }[] = [
-  { target: "race", label: tk("A race"), hint: tk("5 km, 10 km, half marathon, marathon") },
-  { target: "shape", label: tk("Get in shape"), hint: tk("Mostly easy runs, one faster run") },
-  { target: "fitness", label: tk("More fitness"), hint: tk("Intervals and tempo runs") },
+export const TARGETS: { target: TrainingTarget; label: string }[] = [
+  { target: "race", label: tk("Race") },
+  { target: "shape", label: tk("Get in shape") },
+  { target: "fitness", label: tk("More fitness") },
 ];
 
 export type RaceChoice = "5" | "10" | "half" | "marathon" | "custom";
@@ -30,9 +31,6 @@ export const RACES: { race: RaceChoice; km?: number; label: string }[] = [
   { race: "marathon", km: 42.195, label: tk("Marathon") },
   { race: "custom", label: tk("Other distance") },
 ];
-
-/** Plan lengths offered, in weeks. */
-export const LENGTHS = [4, 6, 8, 12, 16];
 
 export const KIND_LABELS: Record<SessionKind, string> = {
   easy: tk("Easy run"),
@@ -46,20 +44,21 @@ export const KIND_LABELS: Record<SessionKind, string> = {
 /** Whether the fast parts count, not the whole run. */
 export const hasWork = (kind: SessionKind) => kind === "tempo" || kind === "intervals";
 
+/** Where it is clear that it is a run. */
+export const KIND_CHOICES: Record<SessionKind, string> = {
+  easy: tk("Easy"),
+  recovery: tk("Recovery"),
+  long: tk("Long"),
+  tempo: tk("Tempo"),
+  intervals: tk("Intervals"),
+  race: tk("Race"),
+};
+
 /** Whether it is to be run calmly. */
-const isEasy = (kind: SessionKind) => kind === "easy" || kind === "recovery" || kind === "long";
+export const isEasy = (kind: SessionKind) =>
+  kind === "easy" || kind === "recovery" || kind === "long";
 
 export const KINDS = Object.keys(KIND_LABELS) as SessionKind[];
-
-/** Colours of the session kinds, from calm to hard. */
-export const KIND_COLORS: Record<SessionKind, string> = {
-  easy: "var(--chart-5)",
-  recovery: "var(--chart-5)",
-  long: "var(--chart-4)",
-  tempo: "var(--chart-3)",
-  intervals: "var(--chart-2)",
-  race: "var(--chart-1)",
-};
 
 export const PHASE_LABELS: Record<Phase, string> = {
   base: tk("Base"),
@@ -68,6 +67,10 @@ export const PHASE_LABELS: Record<Phase, string> = {
   taper: tk("Taper"),
   recovery: tk("Easier week"),
 };
+
+/** "Build, easier". */
+export const phaseText = ({ phase, easier }: Pick<WeekSummary, "phase" | "easier">) =>
+  [t(PHASE_LABELS[phase]), ...(easier && phase !== "recovery" ? [t("easier")] : [])].join(", ");
 
 export const VERDICT_LABELS: Record<Verdict, string> = {
   planned: tk("Planned"),
@@ -79,16 +82,20 @@ export const VERDICT_LABELS: Record<Verdict, string> = {
   skipped: tk("Skipped"),
 };
 
-/** Text colours of the verdicts. */
+/** Text colours of the verdicts, those of their signs. */
 export const VERDICT_COLORS: Record<Verdict, string> = {
   planned: "text-muted-foreground",
-  done: "text-emerald-600 dark:text-emerald-400",
-  partial: "text-amber-600 dark:text-amber-400",
-  tooHard: "text-orange-600 dark:text-orange-400",
-  tooEasy: "text-sky-600 dark:text-sky-400",
-  missed: "text-destructive",
-  skipped: "text-muted-foreground",
+  done: "text-(--verdict-done)",
+  partial: "text-(--verdict-partial)",
+  tooHard: "text-(--verdict-harder)",
+  tooEasy: "text-(--verdict-easier)",
+  missed: "text-(--verdict-none)",
+  skipped: "text-(--verdict-none)",
 };
+
+/** Whether a run did the session in another way than planned. */
+export const differs = (verdict: Verdict) =>
+  verdict === "partial" || verdict === "tooHard" || verdict === "tooEasy";
 
 /** Short weekday names, Monday (0) first. */
 export function weekdayNames(style: "narrow" | "short" | "long" = "short"): string[] {
@@ -106,6 +113,33 @@ export function addDays(day: string, days: number): string {
 /** Weekday of a "YYYY-MM-DD", 0 = Monday. */
 export function weekdayOf(day: string): number {
   return ((parseLocalDay(day)?.getDay() ?? 1) + 6) % 7;
+}
+
+/** Days from `from` to `day`, both "YYYY-MM-DD"; below zero if it is earlier. */
+export const daysBetween = (from: string, day: string) =>
+  Math.round((parseLocalDay(day)!.getTime() - parseLocalDay(from)!.getTime()) / 86_400_000);
+
+/** The week `today` is in, from 0 on: the first one before the plan, the last one after it. */
+export const weekOf = ({ start, weeks }: Pick<TrainingPlan, "start" | "weeks">, today: string) =>
+  Math.min(weeks - 1, Math.max(0, Math.floor(daysBetween(start, today) / 7)));
+
+/**
+ * The plans side by side, as on the iPhone: the active ones, then those planned, the next one first,
+ * then those that ended, the newest first. `plans` are the newest first.
+ */
+export function plansInRow(plans: PlanSummary[]): PlanSummary[] {
+  const of = (status: PlanStatus) => plans.filter((plan) => plan.status === status);
+  return [...of("active"), ...of("upcoming").reverse(), ...of("finished")];
+}
+
+/** Which of them is shown first; an archived one only if there is no other. */
+export const firstPlan = (inRow: PlanSummary[]): number | null =>
+  (inRow.find(({ plan }) => !plan.archived) ?? inRow[0])?.plan.id ?? null;
+
+/** "10.5" or "21", as km are planned. */
+export function plannedKm(km: number): string {
+  const tenths = Math.round(km * 10) / 10;
+  return formatNumber(tenths, Number.isInteger(tenths) ? 0 : 1);
 }
 
 /** Seconds per km → "M:SS". */
@@ -155,29 +189,6 @@ export function targetLabel(plan: Pick<TrainingPlan, "target" | "distance" | "ta
   return plan.targetTime
     ? t("{{distance}} in {{time}}", { distance, time: formatDuration(plan.targetTime) })
     : distance;
-}
-
-export function warningText(warning: PlanWarning): string {
-  switch (warning.code) {
-    case "tooShort":
-      return t("Plans for this distance usually take {{weeks}} weeks or more.", {
-        weeks: warning.weeks,
-      });
-    case "lowVolume":
-      return t(
-        "You ran little lately; this distance usually builds on about {{km}} km a week. The plan starts gently.",
-        { km: formatNumber(warning.km) },
-      );
-    case "noPaces":
-      return t(
-        "There are too few runs to work out paces, so the sessions only have distances. Enter a target time or your VO2max in the profile.",
-      );
-    case "ambitious":
-      return t(
-        "The target time needs a VO2max of about {{vdot}}, well above your current one. Training starts from where you are.",
-        { vdot: formatNumber(warning.vdot) },
-      );
-  }
 }
 
 /** One line on how the run did against the session. */
@@ -255,97 +266,6 @@ export function whyDifferent({ session, check }: SessionStatus): string {
       ? [t("Run easy sessions so calmly that you can still hold a conversation.")]
       : []),
   ].join(" ");
-}
-
-/** What the plan wizard edits; numbers stay text until saved. */
-export type PlanForm = {
-  name: string;
-  target: TrainingTarget;
-  race: RaceChoice;
-  /** km, for another distance. */
-  distance: string;
-  /** "H:MM:SS", optional. */
-  targetTime: string;
-  start: string;
-  weeks: string;
-  days: number[];
-  longDay: number;
-  createGoal: boolean;
-};
-
-/** The Monday after `today`, or `today` when it is a Monday. */
-export function nextMonday(today = new Date()): string {
-  const offset = (8 - today.getDay()) % 7;
-  return localDay(new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset));
-}
-
-export function emptyPlanForm(today = new Date()): PlanForm {
-  return {
-    name: "",
-    target: "race",
-    race: "10",
-    distance: "",
-    targetTime: "",
-    start: nextMonday(today),
-    weeks: "8",
-    days: [1, 3, 6],
-    longDay: 6,
-    createGoal: false,
-  };
-}
-
-function raceKm(form: PlanForm): number | null {
-  if (form.target !== "race") return null;
-  const preset = RACES.find((r) => r.race === form.race)?.km;
-  if (preset !== undefined) return preset;
-  const km = Number(form.distance.replace(",", "."));
-  return form.distance.trim() && Number.isFinite(km) ? km : NaN;
-}
-
-export function validatePlan(form: PlanForm): Partial<Record<keyof PlanForm, string>> {
-  const errors: Partial<Record<keyof PlanForm, string>> = {};
-  const km = raceKm(form);
-  if (km !== null && !(km >= 1 && km <= 100)) {
-    errors.distance = tk("Enter a distance between 1 and 100 km");
-  }
-  if (form.target === "race" && form.targetTime.trim() && !parseDuration(form.targetTime)) {
-    errors.targetTime = tk("Enter the time as H:MM:SS");
-  }
-  if (!parseLocalDay(form.start)) errors.start = tk("Pick a start date");
-  const weeks = Number(form.weeks);
-  if (!Number.isInteger(weeks) || weeks < 1 || weeks > 52) {
-    errors.weeks = tk("Between 1 and 52 weeks");
-  }
-  if (form.days.length === 0) errors.days = tk("Pick at least one day");
-  else if (!form.days.includes(form.longDay)) {
-    errors.longDay = tk("The long run must be on a training day");
-  }
-  return errors;
-}
-
-/** A name from the target, for when none is given. */
-export function suggestedName(form: PlanForm): string {
-  const km = raceKm(form);
-  const time = form.target === "race" ? parseDuration(form.targetTime) : null;
-  return targetLabel({
-    target: form.target,
-    distance: km !== null && Number.isFinite(km) ? km : null,
-    targetTime: time,
-  });
-}
-
-export function planInput(form: PlanForm): PlanInput {
-  const km = raceKm(form);
-  return {
-    name: form.name.trim() || suggestedName(form),
-    target: form.target,
-    distance: km,
-    targetTime: form.target === "race" ? parseDuration(form.targetTime) : null,
-    start: form.start,
-    weeks: Number(form.weeks),
-    days: [...form.days].sort((a, b) => a - b),
-    longDay: form.longDay,
-  };
 }
 
 export function invalidateTraining(queryClient: QueryClient) {

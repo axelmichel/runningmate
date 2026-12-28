@@ -140,12 +140,24 @@ pub struct SessionDraft {
 pub enum PlanWarning {
     /// Fewer weeks than `weeks` are usual for the distance.
     TooShort { weeks: u32 },
-    /// The recent volume is far below the `km` per week the distance needs.
-    LowVolume { km: f64 },
+    /// The recent volume is far below the `km` per week the distance needs. `earlier`: the plan
+    /// starts with more than that, as the user ran so much before the last weeks.
+    LowVolume { km: f64, earlier: bool },
     /// No runs or profile value to take paces from; sessions only have distances.
     NoPaces,
     /// The target time needs a VDOT of `vdot`, well above the current one.
     Ambitious { vdot: f64 },
+}
+
+/// A week of a plan before any run.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PreviewWeek {
+    pub phase: Phase,
+    /// Planned lighter than the week before to recover.
+    pub easier: bool,
+    pub planned_km: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -153,12 +165,16 @@ pub enum PlanWarning {
 #[ts(export)]
 pub struct Preview {
     pub sessions: Vec<SessionDraft>,
+    /// Every week of the plan.
+    pub weeks: Vec<PreviewWeek>,
     pub warnings: Vec<PlanWarning>,
     /// "YYYY-MM-DD", the race day or the last day of the plan.
     pub end: String,
     pub paces: Option<Paces>,
     /// s/km aimed for in the race.
     pub race_pace: Option<f64>,
+    /// km of the goal that goes with the plan: those of the race, or of an average week.
+    pub goal_km: f64,
 }
 
 /// Where "Adapt plan" picks up: the week holding today, with the volume to go on from.
@@ -451,6 +467,50 @@ fn hard_session(
     }
 }
 
+/// The weeks of a plan with `sessions` as `(week, phase, km)`. Easier is, as `PlanProgress.weeks` in
+/// `mobile/lib/training/training.dart` has it, every fourth week before the race weeks, unless it was
+/// filled up again.
+pub fn weeks_of(
+    target: TrainingTarget,
+    count: u32,
+    sessions: impl Iterator<Item = (u32, Phase, f64)>,
+) -> Vec<PreviewWeek> {
+    let mut found: Vec<(Option<Phase>, f64)> = vec![(None, 0.0); count as usize];
+    for (week, phase, km) in sessions {
+        if let Some((first, sum)) = found.get_mut(week as usize) {
+            first.get_or_insert(phase);
+            *sum += km;
+        }
+    }
+    let taper = found
+        .iter()
+        .position(|(phase, _)| *phase == Some(Phase::Taper))
+        .unwrap_or(usize::MAX);
+    let mut before = 0.0;
+    (1..)
+        .zip(found)
+        .map(|(number, (phase, planned_km))| {
+            let phase = phase.unwrap_or(Phase::Base);
+            let easier = phase == Phase::Recovery
+                || target == TrainingTarget::Race
+                    && number % 4 == 0
+                    && number < taper
+                    && planned_km < before;
+            before = planned_km;
+            PreviewWeek {
+                phase,
+                easier,
+                planned_km,
+            }
+        })
+        .collect()
+}
+
+/// The range around the pace aimed for in a race.
+pub fn race_range(pace: f64) -> PaceRange {
+    PaceRange::around(pace, 3.0)
+}
+
 /// `structure` with fewer or shorter reps, so its work stays within `max_km`.
 fn fit(structure: Structure, pace: Option<f64>, max_km: f64) -> Structure {
     let work = structure.work_km(pace);
@@ -532,6 +592,7 @@ pub fn generate(
     if baseline.weekly_km < rules.needed_km * 0.5 {
         warnings.push(PlanWarning::LowVolume {
             km: rules.needed_km,
+            earlier: start_km > rules.needed_km,
         });
     }
 
@@ -560,7 +621,7 @@ pub fn generate(
         _ => None,
     }
     .filter(|_| input.target == TrainingTarget::Race);
-    let race_range = race_pace.map(|pace| PaceRange::around(pace, 3.0));
+    let race_range = race_pace.map(race_range);
     let easy = paces.map(|p| p.easy);
     let recovery = easy.map(|e| PaceRange {
         fast: e.slow - 10.0,
@@ -737,7 +798,19 @@ pub fn generate(
     }
     .unwrap_or_else(|| format_date(start + Days::new(u64::from(input.weeks) * 7 - 1)));
 
+    let km: f64 = sessions.iter().map(|s| s.distance).sum();
     Ok(Preview {
+        goal_km: match input.target {
+            TrainingTarget::Race => distance,
+            TrainingTarget::Shape | TrainingTarget::Fitness => {
+                (km / f64::from(input.weeks)).round().max(1.0)
+            }
+        },
+        weeks: weeks_of(
+            input.target,
+            input.weeks,
+            sessions.iter().map(|s| (s.week, s.phase, s.distance)),
+        ),
         sessions,
         warnings,
         end,
@@ -999,7 +1072,10 @@ mod tests {
             preview.warnings,
             [
                 PlanWarning::TooShort { weeks: 12 },
-                PlanWarning::LowVolume { km: 30.0 },
+                PlanWarning::LowVolume {
+                    km: 30.0,
+                    earlier: false
+                },
                 PlanWarning::NoPaces
             ]
         );
@@ -1069,5 +1145,69 @@ mod tests {
         assert!(validate(&input).is_err());
         input.distance = Some(10.0);
         assert!(validate(&input).is_ok());
+    }
+
+    #[test]
+    fn knows_the_easier_weeks() {
+        use Phase::{Base, Build, Recovery, Taper};
+        let easier = |target, weeks: &[(Phase, f64)]| -> Vec<usize> {
+            // Two sessions a week.
+            let sessions = (0..)
+                .zip(weeks)
+                .flat_map(|(week, &(phase, km))| [(week, phase, km / 2.0); 2]);
+            let weeks = weeks_of(target, weeks.len() as u32, sessions);
+            (0..)
+                .zip(weeks)
+                .filter(|(_, w)| w.easier)
+                .map(|(i, _)| i)
+                .collect()
+        };
+        let (race, shape) = (TrainingTarget::Race, TrainingTarget::Shape);
+        let light = [(Base, 20.0), (Base, 22.0), (Build, 24.0), (Build, 18.0)];
+        assert_eq!(easier(race, &light), [3]);
+        assert_eq!(easier(shape, &light), [0; 0]);
+        // Filled up again.
+        let full = [(Base, 20.0), (Base, 22.0), (Build, 24.0), (Build, 24.0)];
+        assert_eq!(easier(race, &full), [0; 0]);
+        // Right before the race weeks, or with one between.
+        let last = [light.as_slice(), &[(Taper, 10.0)]].concat();
+        assert_eq!(easier(race, &last), [0; 0]);
+        let earlier = [light.as_slice(), &[(Build, 24.0), (Taper, 10.0)]].concat();
+        assert_eq!(easier(race, &earlier), [3]);
+        assert_eq!(easier(shape, &[(Base, 20.0), (Recovery, 30.0)]), [1]);
+        // A week without a session.
+        let gap = weeks_of(race, 2, [(1, Build, 5.0)].into_iter());
+        assert_eq!(
+            (gap[0].phase, gap[0].planned_km, gap[1].phase),
+            (Base, 0.0, Build)
+        );
+    }
+
+    #[test]
+    fn tells_whether_more_was_run_before_the_last_weeks() {
+        let earlier = |weekly_km_long| {
+            let baseline = Baseline {
+                weekly_km_long,
+                ..baseline(5.0, 5.0, None)
+            };
+            let input = race(21.0975, 12, &[1, 3, 6]);
+            let km = rules(input.target, 21.0975).needed_km;
+            let warnings = generate(&baseline, &input, None).unwrap().warnings;
+            warnings.iter().find_map(|w| match w {
+                PlanWarning::LowVolume {
+                    km: needed,
+                    earlier,
+                } => {
+                    assert_eq!(*needed, km);
+                    Some(*earlier)
+                }
+                _ => None,
+            })
+        };
+        let needed = rules(TrainingTarget::Race, 21.0975).needed_km;
+        assert_eq!(earlier(5.0), Some(false));
+        // Exactly as much isn't more.
+        assert_eq!(earlier(needed / 0.8), Some(false));
+        assert_eq!(earlier(needed / 0.8 + 1.0), Some(true));
     }
 }
