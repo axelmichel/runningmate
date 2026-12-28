@@ -15,6 +15,9 @@ and your details with RunningMate on the Mac, and shows in English, French or Ge
   month calendar. The label stays until the next opening; coming back within 30 minutes is not one.
   Nothing is new before the first opening after the app has once read all activities.
 
+  While another day, week or month than the current one is shown, **Today**, **This week** or **This month**
+  beside the switch leads back to it.
+
   Tapping a day of the month or week filters the list,
 - an activity with its values, its route on the [map](#map), its heart rate curve and its source;
   route and heart rate are read when it is shown for the first time, and stored. A calendar strip
@@ -70,6 +73,8 @@ and your details with RunningMate on the Mac, and shows in English, French or Ge
   - **Week**: a bar per day, split into everyday and training, grey until the steps in training are
     known; and the average of each value against the week before.
   - **Month**: each day filled by its value, the highest and lowest and the change to the month before.
+
+  As with the activities, **Today**, **This week** or **This month** leads back from another one.
 
   What is usual comes from the 60 days before: the average of the steps, which include those in
   training, and for the values the range without the lowest and highest tenth. With fewer than 14

@@ -26,6 +26,9 @@ At the bottom:
 
 - **Search** (⌘F) opens the list of activities with the cursor in the search field, see
   [Search and filters](#search-and-filters).
+- **View → Current Period** (⌘T) is only in the menu: it leads the [start page](dashboard.md#moving-through-time) or the
+  [daily values](#daily-values) back to the current day, week or month. It does nothing while that is shown, or while an
+  activity is open.
 - **Settings** (⌘,) opens the app settings, see [Settings](settings.md). Your profile, shoes, bikes and heart-rate zones
   open from there, see [User settings](user-settings.md).
 - The last line tells how far a running sync with the iPhone is, else when it last synced and what came of it, or that it hasn't
@@ -61,6 +64,10 @@ iPhone, calculated by the same rules.
 The line below the title says how old they are. Without a sync the last ones stay, also once no iPhone is paired any more.
 The page opens on the last day the iPhone sent, and later days can't be chosen. As long as there are no values, it says how
 to get them; **Pair iPhone** opens the connection with the iPhone. The button at the top right opens the **Connections**.
+
+While another day, week or month is shown than that of the last day the iPhone sent, a button at the top right leads back
+to it, as does ⌘T. It reads **Today**, **This week** or **This month**, or **Last synced day**, **week** or **month** if
+the iPhone hasn't sent anything since that one began.
 
 **Your usual range** is the middle 80 percent of the last 60 days before the day shown, or before the week shown. It needs
 at least 14 values; with fewer there is no range, and nothing is called usual. A day that isn't over counts in totals, but

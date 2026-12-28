@@ -26,6 +26,9 @@ for a window of its own. Previous and next in the open activity walk through the
 The arrows turn to the month, week or year before or after. In the day view they turn the week above the day. You can't move
 past the current one. Click the name of the month, week, day or year to choose a **Date**, or **Today** to come back.
 
+While the day, week or month shown isn't the current one, **Today**, **This week** or **This month** at the top right
+leads back to it with one click, as do **View → Current Period** and ⌘T. The year and the list have no such button.
+
 Everything on the page follows, except the statistics on the right: they always count up to today.
 
 ## How activities are counted
