@@ -61,7 +61,7 @@ beforeEach(() => {
 describe("the overview", () => {
   it("leads to the map, and to where the shoes are picked", () => {
     open({});
-    // Of an activity without a file there is the image of the Python app.
+    // Of an activity without a file there is the image an earlier version wrote.
     expect(element((e) => e.type === RouteCard).props.dataDir).toBe("/data");
     press(({ children }) => [children].flat().includes("Open map"));
     expect(onOpen).toHaveBeenLastCalledWith("map");

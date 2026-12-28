@@ -162,7 +162,7 @@ const COLUMNS: Record<ColumnKey, Column> = {
 
 const BASE: ColumnKey[] = ["date", "title", "duration", "distance", "elevationGain", "avgSpeed"];
 
-/** Column sets per view, from `ui/table_builder.py`. */
+/** Column sets per view. */
 const VIEW_COLUMNS: Record<ViewMode, ColumnKey[]> = {
   All: ["type", "date", "title", "duration", "distance"],
   Running: [...BASE, "avgPace", "avgHeartRate", "totalSteps", "pause"],

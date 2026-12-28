@@ -21,7 +21,7 @@ export function effectLabel(value: number): string {
   return t(LABELS[effectLevel(value)]);
 }
 
-/** Wording for the effect score (1–12), from `ui/widget_trainings_effect.py`. */
+/** Wording for the effect score (1–12). */
 const DESCRIPTIONS: Record<number, string> = {
   1: tk("Recovery – minimal training stimulus, good for recovery."),
   2: tk("Recovery – very light effort, maintains fitness but doesn’t improve it."),

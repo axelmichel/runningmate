@@ -58,8 +58,8 @@ export function formatHours(seconds: number): string {
 }
 
 /**
- * Pace in decimal min/km → "M:SS". Rounds to whole seconds first, so 5.999 becomes "6:00"
- * instead of the Python app's "05:60".
+ * Pace in decimal min/km → "M:SS". Rounds to whole seconds first, so 5.999 becomes "6:00",
+ * not "5:60".
  */
 export function formatPace(minutesPerKm: number | null | undefined): string {
   if (minutesPerKm == null || !Number.isFinite(minutesPerKm) || minutesPerKm <= 0) return "–";
@@ -67,7 +67,7 @@ export function formatPace(minutesPerKm: number | null | undefined): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }
 
-/** Stored "MM:SS" paces/pauses → "M:SS"; repairs "08:60" style values written by Python. */
+/** Stored "MM:SS" paces/pauses → "M:SS"; repairs "08:60" style values of earlier versions. */
 export function formatMinSec(value: string | null | undefined): string {
   const match = value?.match(/^(\d+):(\d+)$/);
   if (!match) return value || "–";

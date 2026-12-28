@@ -34,7 +34,7 @@ const METHODS: [ZoneMethod, string, string][] = [
 
 const ROW = "grid grid-cols-[1rem_6rem_1fr_6rem] items-center gap-3";
 
-/** Zone method, zone upper bounds and VO2max (the "Heart Rate Zones" page of the Python settings). */
+/** Zone method, zone upper bounds and VO2max. */
 export function ZonesFormView({ user }: { user: User }) {
   const queryClient = useQueryClient();
   const [method, setMethod] = useState<ZoneMethod>(user.zoneMethod);

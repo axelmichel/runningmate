@@ -47,7 +47,7 @@ function Figure({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Twelve rising bars, filled up to the score (the Python `TrainingEffectChart`). */
+/** Twelve rising bars, filled up to the score. */
 function EffectMeter({ score }: { score: number }) {
   return (
     <div

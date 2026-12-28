@@ -38,7 +38,7 @@ const GENDERS: [Gender | typeof NO_GENDER, string][] = [
   ["male", tk("Male")],
 ];
 
-/** General user data (the "General" page of `window_user_settings.py`). */
+/** General user data. */
 export function ProfileFormView({ user }: { user: User | null }) {
   const queryClient = useQueryClient();
   // Only what was edited: the iPhone can change the other fields while the form is open.

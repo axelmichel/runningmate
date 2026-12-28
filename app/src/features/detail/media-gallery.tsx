@@ -68,7 +68,7 @@ function Thumbnail({
         <button type="button" className="size-full" onClick={onOpen} aria-label={t("Open")}>
           {media.mediaType === "video" ? (
             <>
-              {/* The first frame serves as the thumbnail (Python used OpenCV for this). */}
+              {/* The first frame serves as the thumbnail. */}
               <video src={src} preload="metadata" muted className="size-full object-cover" />
               <Play className="absolute inset-0 m-auto size-8 text-white drop-shadow" />
             </>

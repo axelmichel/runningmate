@@ -188,7 +188,7 @@ export function GarminPanel({ onRunningChange }: { onRunningChange: (running: bo
       <Section title={t("Import from Garmin Connect")}>
         <p className="text-sm text-muted-foreground">
           {t("Last sync: {{date}}", {
-            // Syncs from the Python app only left the synced day behind.
+            // Syncs of earlier versions only left the synced day behind.
             date: status.data.lastRun
               ? formatDateTime(status.data.lastRun)
               : status.data.lastSync

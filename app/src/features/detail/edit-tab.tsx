@@ -159,7 +159,7 @@ function updateOf(id: number, fields: Fields): ActivityUpdate | null {
   };
 }
 
-/** Edit page. Unlike the Python app, every field shown here is saved. */
+/** Edit page. Every field shown here is saved. */
 export function EditTab({
   activity,
   onClose,

@@ -20,7 +20,7 @@ export type Errors<T> = Partial<Record<keyof T, string>>;
 
 const number = (value: string) => (value.trim() === "" ? Number.NaN : Number(value));
 
-/** "DD.MM.YYYY" for a real past date, as stored by the Python app. */
+/** "DD.MM.YYYY" for a real past date, the format it is stored in. */
 export function isBirthday(value: string, today = new Date()): boolean {
   const match = value.trim().match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
   if (!match) return false;

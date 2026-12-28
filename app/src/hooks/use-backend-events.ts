@@ -12,7 +12,7 @@ export function useBackendEvents() {
   const queryClient = useQueryClient();
   const { setTheme } = useTheme();
 
-  // settings.json is the source of truth for the theme (shared with the Python app).
+  // settings.json is the source of truth for the theme.
   useEffect(() => {
     const apply = () => {
       api

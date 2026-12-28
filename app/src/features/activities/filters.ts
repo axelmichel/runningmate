@@ -52,7 +52,7 @@ export function toDraft(filter: ActivityFilter): Draft {
   };
 }
 
-/** Builds the filter; a max below its min is raised to the min, as the Python dialog did. */
+/** Builds the filter; a max below its min is raised to the min. */
 export function draftToFilter(draft: Draft, searchText?: string): ActivityFilter {
   const range = (min: number | undefined, max: number | undefined) =>
     [min, min != null && max != null && max < min ? min : max] as const;

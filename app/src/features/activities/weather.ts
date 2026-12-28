@@ -1,6 +1,6 @@
 import { t, tk } from "@/i18n";
 
-/** WMO weather code labels, from `utils/translations.py`. */
+/** WMO weather code labels. */
 const LABELS: Record<number, string> = {
   0: tk("Clear sky"),
   1: tk("Mainly clear"),

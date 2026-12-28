@@ -21,7 +21,7 @@ import { ZonesFormView } from "./zones-form";
 
 type Page = "profile" | "zones" | "shoes" | "bikes";
 
-/** User profile, heart-rate zones, shoes and bikes (`ui/window_user_settings.py`). */
+/** User profile, heart-rate zones, shoes and bikes. */
 export function UserSettingsDialog({
   open,
   onOpenChange,
@@ -35,7 +35,7 @@ export function UserSettingsDialog({
     queryFn: api.getUser,
     enabled: open,
   });
-  // Zones, shoes and bikes need a saved profile, as in Python.
+  // Zones, shoes and bikes need a saved profile.
   const items: (NavItem & { value: Page })[] = [
     { value: "profile", label: tk("Profile"), icon: UserRound },
     { value: "zones", label: tk("Heart rate zones"), icon: HeartPulse, disabled: !user },

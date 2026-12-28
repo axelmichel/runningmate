@@ -69,7 +69,7 @@ export function Titled({ title, children }: { title: string; children: ReactNode
   );
 }
 
-/** White-on-transparent route image written by the Python importer. */
+/** White-on-transparent route image that earlier versions wrote on import. */
 function TrackImage({ dataDir, fileId }: { dataDir: string; fileId: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) return null;
@@ -87,7 +87,7 @@ function TrackImage({ dataDir, fileId }: { dataDir: string; fileId: string }) {
 
 /**
  * The route on a map, with a button that saves it as an image; without the archived file the
- * Python image.
+ * image an earlier version wrote, if there is one.
  */
 export function RouteCard({
   activity,
@@ -130,7 +130,7 @@ export function RouteCard({
   return (
     <div className="group relative bg-muted" style={{ height }}>
       <RouteMap points={points} passes={passes} />
-      {/* White on transparent, for sharing or laying over photos (Python's _track.png). */}
+      {/* White on transparent, for sharing or laying over photos. */}
       <Button
         variant="secondary"
         size="icon-sm"

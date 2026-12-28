@@ -50,7 +50,7 @@ export function ActivityList({
   const [activeId, setActiveId] = useState<number | null>(null);
   const [detailId, setDetailId] = useState<number | null>(null);
 
-  // Switching view keeps the filter but starts over on page one, as the Python app did.
+  // Switching view keeps the filter but starts over on page one.
   const [shownView, setShownView] = useState(view);
   if (shownView !== view) {
     setShownView(view);
