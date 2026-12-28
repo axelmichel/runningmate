@@ -270,11 +270,16 @@ class SwitchCard extends StatelessWidget {
     this.detail, {
     required this.value,
     required this.onChanged,
+    this.status,
     super.key,
   });
 
   final String name;
   final String detail;
+
+  /// How it stands, below the detail.
+  final Widget? status;
+
   final bool value;
   final ValueChanged<bool>? onChanged;
 
@@ -291,7 +296,11 @@ class SwitchCard extends StatelessWidget {
               child: Padding(
                 // For a detail of several lines.
                 padding: const EdgeInsets.symmetric(vertical: 10),
-                child: NameAndDetail(name, detail),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 8,
+                  children: [NameAndDetail(name, detail), ?status],
+                ),
               ),
             ),
             AppSwitch(value: value, onChanged: onChanged),

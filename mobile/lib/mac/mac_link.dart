@@ -5,6 +5,7 @@ import '../health/model.dart';
 import '../profile/matching.dart';
 import '../segments/segment.dart';
 import 'entry_store.dart';
+import 'mac_sync.dart' show Exchanged;
 
 /// Where a Mac was found in the local network. [id] tells it from others: the first 16 hex digits
 /// of its certificate's fingerprint. It can have several [hosts], not all within reach.
@@ -89,7 +90,44 @@ typedef DetailChange = ({Object? value, int? seen});
 /// that was chosen, in Unix seconds.
 typedef MacGearChoice = ({Origin origin, String? gear, int changed});
 
-/// The requests of ADR-0009, ADR-0015 and ADR-0016. Each can throw [MacUnreachable] and [MacRefusal].
+/// The parts of an exchange, in its order. The Mac knows them by these names.
+enum SyncPhase {
+  details,
+  activities,
+  gear,
+  goals,
+  training,
+  segments,
+  dailyValues,
+}
+
+/// How far an exchange is. [total] is 0 if there is nothing to count.
+typedef SyncProgress = ({SyncPhase phase, int done, int total});
+
+/// How an exchange ended: with everything, with something left for the next one, or before its end.
+enum SyncEnd { complete, incomplete, interrupted }
+
+/// How the daily values on the Mac stand.
+enum DailyValuesState {
+  /// The user does not want them there.
+  off,
+  sent,
+
+  /// Its app does not know them.
+  tooOld,
+  failed,
+}
+
+/// What the Mac is told at the end; [days] is how many days of daily values it was sent so far.
+typedef SyncResult = ({
+  DateTime finishedAt,
+  SyncEnd outcome,
+  Exchanged counts,
+  DailyValuesState dailyValues,
+  int days,
+});
+
+/// The requests of ADR-0009 and ADR-0015 to ADR-0017. Each can throw [MacUnreachable] and [MacRefusal].
 abstract interface class MacLink {
   /// The SHA-256 of the Mac's certificate.
   Future<List<int>> fingerprint();
@@ -143,6 +181,16 @@ abstract interface class MacLink {
 
   /// Deletes all daily values it has.
   Future<void> deleteDailyValues();
+
+  /// Says how far the exchange with this ID is.
+  Future<void> tellProgress(
+    String id,
+    DateTime startedAt,
+    SyncProgress progress,
+  );
+
+  /// Says how it ended.
+  Future<void> tellResult(String id, SyncResult result);
 
   void close();
 }

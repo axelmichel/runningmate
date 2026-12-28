@@ -23,6 +23,7 @@ import 'package:runningmate_companion/theme/theme.dart';
 import 'package:runningmate_companion/widgets/app_back_button.dart';
 import 'package:runningmate_companion/widgets/app_switch.dart';
 import 'package:runningmate_companion/widgets/line_icon.dart';
+import 'package:runningmate_companion/widgets/progress_line.dart';
 
 import 'fake_health.dart';
 import 'fake_mac.dart';
@@ -195,6 +196,19 @@ void main() {
     );
     bool isOn(WidgetTester tester) => tester.widget<SwitchCard>(sends).value;
 
+    /// Beside the sign of a warning.
+    final tooOld = find.descendant(
+      of: find.ancestor(
+        of: find.byWidgetPredicate(
+          (widget) => widget is LineIcon && widget.icon == LineIcons.warning,
+        ),
+        matching: find.byType(Row),
+      ),
+      matching: find.text(
+        'Not sent: RunningMate on the Mac is too old. Update it.',
+      ),
+    );
+
     Future<void> tap(WidgetTester tester, String text) async {
       await tester.tap(find.text(text));
       await tester.pumpAndSettle();
@@ -266,6 +280,21 @@ void main() {
       expect(isOn(tester), isTrue);
       expect(mac.dailyValues[DateTime(2030, 5, 20)]!.$2.values.steps, 1200);
       expect(find.text('Everything is synced'), findsOneWidget);
+      expect(find.text('Sent: 366 days, last at 9:20\u202fAM'), findsOneWidget);
+      // The button beside the title says the same.
+      await tap(tester, 'Activities');
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Everything is synced · daily values: 366 days'),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 5));
+      now = now.add(const Duration(days: 1));
+      mac.isReachable = false;
+      await tap(tester, 'Connections');
+      await tester.pump(const Duration(seconds: 30));
+      expect(find.text('Sent: 366 days, last on May 20'), findsOneWidget);
     });
 
     testWidgets('can stay on the Mac or be deleted there', (tester) async {
@@ -294,11 +323,33 @@ void main() {
       // There is nothing more to ask about.
       mac.refusesDailyValues = 404;
       await turn(tester);
-      expect(find.text('Everything is synced'), findsOneWidget);
-      expect(find.textContaining('cannot take them yet'), findsOneWidget);
+      expect(find.text('Not everything was synced'), findsOneWidget);
+      expect(tooOld, findsOneWidget);
+      // Also after the app was started again, before the Mac is reached.
+      mac.found = [];
+      await open(tester, settle: false);
+      await tester.pump(second);
+      await tester.tap(find.text('Connections'));
+      await tester.pump(second);
+      expect(tooOld, findsOneWidget);
+      mac.found = [mac.address];
+      await waitForMac(tester);
+      await tap(tester, 'Activities');
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Your daily values were not sent, as RunningMate on the Mac is too old',
+        ),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 5));
+      await tap(tester, 'Connections');
+      expect(tooOld, findsOneWidget);
       await turn(tester);
       expect(find.text('Delete the daily values on the Mac?'), findsNothing);
-      expect(find.textContaining('cannot take them yet'), findsNothing);
+      expect(tooOld, findsNothing);
+      expect(find.text('Off'), findsOneWidget);
     });
 
     testWidgets('it says when they were not sent', (tester) async {
@@ -307,6 +358,10 @@ void main() {
       mac.refusesDailyValues = 500;
       await turn(tester);
       expect(find.text('Not everything was synced'), findsOneWidget);
+      expect(
+        find.text('Not all sent. It is tried again with the next sync.'),
+        findsOneWidget,
+      );
       await tap(tester, 'Activities');
       await tester.tap(button);
       await tester.pumpAndSettle();
@@ -332,6 +387,50 @@ void main() {
       expect(sends, findsNothing);
       expect(mac.dailyValues, isNotEmpty);
     });
+  });
+
+  testWidgets('shows how far the exchange is', (tester) async {
+    for (var i = 1; i <= 3; i++) {
+      addRun(
+        id: '$i',
+        start: morning.subtract(Duration(days: i)),
+      );
+    }
+    health.stepsFrom = {morning: 1200};
+    mac.pair();
+    final gates = {
+      for (final request in ['PUT healthkit/3', 'GET segments'])
+        request: Completer<void>(),
+    };
+    mac.onRequest = (request) => gates[request]?.future;
+    await open(tester, settle: false);
+    await tester.pump(second);
+    await tester.tap(find.text('Connections'));
+    await tester.pump(second);
+    double? share() =>
+        tester.widget<ProgressLine>(find.byType(ProgressLine)).share;
+    expect(find.text('Activities 2 of 3'), findsOneWidget);
+    expect(share(), 2 / 3);
+    gates['PUT healthkit/3']!.complete();
+    await tester.pump(second);
+    await tester.pump(second);
+    expect(find.text('Segments…'), findsOneWidget);
+    expect(share(), isNull);
+    gates['GET segments']!.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(ProgressLine), findsNothing);
+    expect(find.text('Everything is synced'), findsOneWidget);
+  });
+
+  test('says how far it is in every language', () {
+    const days = (phase: SyncPhase.dailyValues, done: 62, total: 365);
+    for (final (language, text) in [
+      ('en', 'Daily values 62 of 365 days'),
+      ('fr', 'Valeurs du jour 62 sur 365 jours'),
+      ('de', 'Tageswerte 62 von 365 Tagen'),
+    ]) {
+      expect(Texts(Locale(language)).syncProgress(days), text);
+    }
   });
 
   group('while pairing', () {

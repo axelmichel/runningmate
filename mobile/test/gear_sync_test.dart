@@ -104,6 +104,25 @@ void main() {
       }
     });
 
+    test('is counted while it goes to the Mac', () async {
+      app.addRun('b', morning.subtract(const Duration(days: 1)));
+      await add('Blue');
+      mac.isReachable = false;
+      await choose('Blue');
+      await choose('Blue', 'b');
+      await controller().sync();
+      mac.isReachable = true;
+      final counted = <SyncProgress?>[];
+      mac.onRequest = (request) {
+        if (request.startsWith('PUT gear')) counted.add(controller().progress);
+      };
+      await sync();
+      expect(counted, [
+        for (final done in [0, 1])
+          (phase: SyncPhase.gear, done: done, total: 2),
+      ]);
+    });
+
     test('comes from the Mac, and the kilometres move with it', () async {
       final ids = {
         for (final name in ['Blue', 'Trail'])

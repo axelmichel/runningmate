@@ -558,6 +558,43 @@ void main() {
     });
   });
 
+  test('tells how far an exchange is, and how it ended', () async {
+    answer = (204, null);
+    final link = paired();
+    final at = DateTime(2030, 5, 20, 9);
+    final seconds = at.millisecondsSinceEpoch ~/ 1000;
+    await link.tellProgress('a', at, (
+      phase: SyncPhase.dailyValues,
+      done: 62,
+      total: 366,
+    ));
+    await link.tellResult('a', (
+      finishedAt: at,
+      outcome: SyncEnd.incomplete,
+      counts: (sent: 12, received: 3, deleted: 1, failed: 2),
+      dailyValues: DailyValuesState.tooOld,
+      days: 0,
+    ));
+    expect([
+      for (final (request, token, _) in asked) (request, token),
+    ], List.filled(2, ('PUT /v1/sync', 'Bearer AQID')));
+    expect(jsonDecode(asked.first.$3), {
+      'id': 'a',
+      'phase': 'dailyValues',
+      'done': 62,
+      'total': 366,
+      'startedAt': seconds,
+    });
+    expect(jsonDecode(asked.last.$3), {
+      'id': 'a',
+      'finishedAt': seconds,
+      'outcome': 'incomplete',
+      'counts': {'sent': 12, 'received': 3, 'deleted': 1, 'failed': 2},
+      'dailyValues': 'tooOld',
+      'days': 0,
+    });
+  });
+
   test('tells the errors of the Mac apart', () async {
     final link = paired();
     for (final status in [401, 409, 410, 422, 503]) {

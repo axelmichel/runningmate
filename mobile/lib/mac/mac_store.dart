@@ -108,13 +108,15 @@ class MacStore {
       ..delete('mac_goals')
       ..delete(
         'state',
-        where: 'name IN (?, ?, ?, ?, ?)',
+        where: 'name IN (?, ?, ?, ?, ?, ?, ?)',
         whereArgs: const [
           _until,
           _syncedAt,
           hasSegments,
           DailyStore.isOn,
           DailyStore.isToDelete,
+          DailyStore.isTooOld,
+          DailyStore.sentAt,
         ],
       )
       // Another Mac has none of the entries until it was asked for them.

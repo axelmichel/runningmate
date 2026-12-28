@@ -18,15 +18,34 @@ class DailyStore {
   static const isOn = 'mac_daily';
   static const isToDelete = 'mac_daily_delete';
 
+  /// There if the app on the Mac was too old for them the last time, and when it last took some.
+  static const isTooOld = 'mac_daily_too_old';
+  static const sentAt = 'mac_daily_sent_at';
+
   static const table = 'sent_days';
 
-  Future<({bool isOn, bool isToDelete, bool mayBeThere})> state() async {
+  /// [daysSent] is how many days the Mac was sent, all exchanges together.
+  Future<
+    ({
+      bool isOn,
+      bool isToDelete,
+      bool mayBeThere,
+      bool isTooOld,
+      DateTime? lastSentAt,
+      int daysSent,
+    })
+  >
+  state() async {
     final database = await _database;
     final state = await HealthStore.stateOf(database);
+    final days = await sent();
     return (
       isOn: state.containsKey(isOn),
       isToDelete: state.containsKey(isToDelete),
-      mayBeThere: (await database.query(table, limit: 1)).isNotEmpty,
+      mayBeThere: days.isNotEmpty,
+      isTooOld: state.containsKey(isTooOld),
+      lastSentAt: HealthStore.timeOf(state[sentAt]),
+      daysSent: days.values.where((sent) => sent.isNotEmpty).length,
     );
   }
 
@@ -44,12 +63,18 @@ class DailyStore {
   Future<void> setToDelete() async =>
       HealthStore.setState(await _database, isToDelete, 1);
 
-  /// The Mac has none any more.
-  Future<void> setNoneThere() async =>
+  /// The Mac has none any more, or cannot have any as its app is too old.
+  Future<void> setNoneThere({required bool isTooOld}) async =>
       (await _database).transaction((transaction) async {
         await transaction.delete(table);
         await _unset(transaction, isToDelete);
+        await _unset(transaction, sentAt);
+        await _setTooOld(transaction, isTooOld);
       });
+
+  static Future<void> _setTooOld(Transaction transaction, bool tooOld) => tooOld
+      ? HealthStore.setState(transaction, isTooOld, 1)
+      : _unset(transaction, isTooOld);
 
   static Future<void> _unset(Transaction transaction, String name) =>
       transaction.delete('state', where: 'name = ?', whereArgs: [name]);
@@ -60,17 +85,25 @@ class DailyStore {
       DateTime.parse(row['day']! as String): row['sent']! as String,
   };
 
-  /// What is sent of [days]: empty before that, and as [asSent] once the Mac has them.
-  Future<void> setSent(Map<DateTime, String> days) async {
-    final batch = (await _database).batch();
-    for (final MapEntry(key: day, value: sent) in days.entries) {
-      batch.insert(table, {
-        'day': HealthStore.dayKey(day),
-        'sent': sent,
-      }, conflictAlgorithm: ConflictAlgorithm.replace);
-    }
-    await batch.commit(noResult: true);
-  }
+  /// What is sent of [days]: empty before that, and as [asSent] once the Mac took them [at] this time.
+  Future<void> setSent(Map<DateTime, String> days, {DateTime? at}) async =>
+      (await _database).transaction((transaction) async {
+        final batch = transaction.batch();
+        for (final MapEntry(key: day, value: sent) in days.entries) {
+          batch.insert(table, {
+            'day': HealthStore.dayKey(day),
+            'sent': sent,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+        await batch.commit(noResult: true);
+        if (at == null) return;
+        await HealthStore.setState(
+          transaction,
+          sentAt,
+          at.millisecondsSinceEpoch,
+        );
+        await _setTooOld(transaction, false);
+      });
 
   /// By this the days that changed are told. [training] is when the steps were training, null if
   /// that was not told.

@@ -15,6 +15,7 @@ import 'health/recording.dart';
 import 'health/training_effect.dart';
 import 'health/values.dart';
 import 'mac/mac_controller.dart';
+import 'mac/mac_link.dart' show DailyValuesState, SyncPhase, SyncProgress;
 import 'mac/mac_pairing.dart';
 import 'profile/matching.dart';
 import 'profile/profile.dart';
@@ -454,23 +455,47 @@ class Texts {
       :final details,
       :final failed,
       :final isComplete,
+      :final dailyValues,
     ) =>
-      switch (_left(details, failed)) {
-        [] => isComplete ? allSynced : notAllSynced,
+      switch (_left(details, failed, dailyValues)) {
+        [] => [
+          isComplete ? allSynced : notAllSynced,
+          ?_dailyValuesSent(dailyValues),
+        ].join(_between),
         final left => _capitalized(left.join(', ')),
       },
-    SyncDone(:final exchanged, :final details, :final failed) => [
-      _sent(exchanged.sent),
-      _received(exchanged.received),
-      if (exchanged.deleted > 0) _deleted(exchanged.deleted),
-      if (exchanged.failed > 0) _failed(exchanged.failed),
-      ..._left(details, failed),
-    ].join(', '),
+    SyncDone(
+      :final exchanged,
+      :final details,
+      :final failed,
+      :final dailyValues,
+    ) =>
+      [
+        _sent(exchanged.sent),
+        _received(exchanged.received),
+        if (exchanged.deleted > 0) _deleted(exchanged.deleted),
+        if (exchanged.failed > 0) _failed(exchanged.failed),
+        ?_dailyValuesSent(dailyValues),
+        ..._left(details, failed, dailyValues),
+      ].join(', '),
     MacNotReached() => macNotReached,
     DisconnectedByMac() => '$disconnectedByMac. $pairAgain',
     HealthNotRead() => readFailed,
     SyncFailed() => syncFailed,
   };
+
+  /// Between the parts of what the button beside the title says.
+  static const _between = ' · ';
+
+  /// `daily values: 366 days`; null if none were sent or something is wrong with them, see [_left].
+  String? _dailyValuesSent(DailyValuesOnMac dailyValues) =>
+      dailyValues.state != DailyValuesState.sent || dailyValues.days == 0
+      ? null
+      : _text(
+          'daily values: ${days(dailyValues.days)}',
+          'valeurs du jour\u00a0: ${days(dailyValues.days)}',
+          'Tageswerte: ${days(dailyValues.days)}',
+        );
 
   String _sent(int count) {
     final n = number(count);
@@ -519,7 +544,8 @@ class Texts {
     Iterable<(String name, ProviderProblem problem)> failing,
   ) {
     final parts = [
-      if (message != null && (failing.isEmpty || message != allSynced)) message,
+      for (final part in message?.split(_between) ?? const <String>[])
+        if (failing.isEmpty || part != allSynced) part,
       for (final (name, problem) in failing)
         _text(
           '$name: ${providerProblem(problem)}',
@@ -527,11 +553,15 @@ class Texts {
           '$name: ${providerProblem(problem)}',
         ),
     ];
-    return parts.isEmpty ? null : parts.join(' · ');
+    return parts.isEmpty ? null : _capitalized(parts.join(_between));
   }
 
   /// What did not work beside the activities.
-  List<String> _left(DetailsMatch details, Set<SyncStep> failed) => [
+  List<String> _left(
+    DetailsMatch details,
+    Set<SyncStep> failed,
+    DailyValuesOnMac dailyValues,
+  ) => [
     ?_detailsLeft(details),
     if (failed.contains(SyncStep.gear))
       _text(
@@ -562,6 +592,12 @@ class Texts {
         'your daily values were not updated',
         'tes valeurs du jour n’ont pas été mises à jour',
         'deine Tageswerte wurden nicht aktualisiert',
+      )
+    else if (dailyValues.state == DailyValuesState.tooOld)
+      _text(
+        'your daily values were not sent, as RunningMate on the Mac is too old',
+        'tes valeurs du jour n’ont pas été envoyées, car RunningMate sur le Mac est trop ancien',
+        'deine Tageswerte wurden nicht gesendet, weil RunningMate auf dem Mac zu alt ist',
       ),
   ];
 
@@ -615,6 +651,41 @@ class Texts {
       _text('Sync now', 'Synchroniser', 'Jetzt synchronisieren');
   String get syncing =>
       _text('Syncing…', 'Synchronisation…', 'Synchronisiere…');
+
+  /// `Activities 12 of 40`, or only the phase if there is nothing to count.
+  String syncProgress(SyncProgress progress) {
+    final (:phase, :done, :total) = progress;
+    final name = switch (phase) {
+      SyncPhase.details => _text(
+        'Your details',
+        'Tes données',
+        'Deine Angaben',
+      ),
+      SyncPhase.activities => workouts,
+      SyncPhase.gear => shoesAndBikes,
+      SyncPhase.goals => goals,
+      SyncPhase.training => training,
+      SyncPhase.segments => segments,
+      SyncPhase.dailyValues => dailyValues,
+    };
+    if (total == 0) return '$name…';
+    final n = number(done);
+    final all = number(total);
+    if (phase != SyncPhase.dailyValues) {
+      return _text(
+        '$name $n of $all',
+        '$name $n sur $all',
+        '$name $n von $all',
+      );
+    }
+    return _plural(
+      total,
+      ('$name $n of $all day', '$name $n of $all days'),
+      ('$name $n sur $all jour', '$name $n sur $all jours'),
+      ('$name $n von $all Tag', '$name $n von $all Tagen'),
+    );
+  }
+
   String get syncingBoth => _text(
     'iPhone and Mac are exchanging activities',
     'L’iPhone et le Mac échangent leurs activités',
@@ -706,11 +777,52 @@ class Texts {
     'Schritte, Schlaf, Ruhepuls, HRV, Gewicht und VO2max, zuerst die des letzten Jahres '
         'oder ab Beginn eines älteren Schrittziels. Direkt in deinem WLAN und nirgendwohin sonst.',
   );
-  String get macTooOldForDailyValues => _text(
-    'RunningMate on your Mac cannot take them yet. They are sent once it is updated.',
-    'RunningMate sur ton Mac ne peut pas encore les recevoir. Elles seront envoyées dès sa mise à jour.',
-    'RunningMate auf deinem Mac kann sie noch nicht annehmen. Sie werden gesendet, sobald es aktualisiert ist.',
-  );
+
+  /// How the daily values on the Mac stand.
+  String dailyValuesOnMac(DailyValuesOnMac dailyValues, DateTime now) {
+    final (:state, days: count, :lastSentAt) = dailyValues;
+    return switch (state) {
+      DailyValuesState.off => _text('Off', 'Désactivé', 'Aus'),
+      DailyValuesState.tooOld => _text(
+        'Not sent: RunningMate on the Mac is too old. Update it.',
+        'Non envoyées\u00a0: RunningMate sur le Mac est trop ancien. Mets-le à jour.',
+        'Nicht gesendet: RunningMate auf dem Mac ist zu alt. Aktualisiere es.',
+      ),
+      DailyValuesState.failed => _text(
+        'Not all sent. It is tried again with the next sync.',
+        'Pas toutes envoyées. Nouvel essai à la prochaine synchronisation.',
+        'Nicht alle gesendet. Die nächste Synchronisierung versucht es erneut.',
+      ),
+      DailyValuesState.sent when count == 0 => _text(
+        'Not sent yet',
+        'Pas encore envoyées',
+        'Noch nicht gesendet',
+      ),
+      DailyValuesState.sent => [
+        _text(
+          'Sent: ${days(count)}',
+          'Envoyées\u00a0: ${days(count)}',
+          'Gesendet: ${days(count)}',
+        ),
+        if (lastSentAt != null) _lastSent(lastSentAt, now),
+      ].join(', '),
+    };
+  }
+
+  /// `last at 10:42 AM`, on another day `last on Dec 24`.
+  String _lastSent(DateTime at, DateTime now) {
+    if (dayOf(at) == dayOf(now)) {
+      final time = atTime(at);
+      return _text(
+        'last at $time',
+        'dernier envoi à $time',
+        'zuletzt um $time',
+      );
+    }
+    final date = dayAndMonth(at);
+    return _text('last on $date', 'dernier envoi le $date', 'zuletzt am $date');
+  }
+
   String get dailyValuesToDelete => _text(
     'Those on the Mac are deleted as soon as it is reached.',
     'Celles du Mac seront supprimées dès qu’il sera joignable.',

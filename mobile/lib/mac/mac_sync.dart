@@ -6,6 +6,7 @@ import '../health/health_source.dart';
 import '../health/health_store.dart';
 import '../health/model.dart';
 import '../health/same_recording.dart';
+import 'entry_sync.dart' show OnProgress;
 import 'mac_link.dart';
 import 'mac_store.dart';
 import 'tcx.dart';
@@ -26,6 +27,14 @@ typedef Exchanged = ({
   int failed,
 });
 
+/// Before anything was, or if that is not known.
+const Exchanged nothingExchanged = (
+  sent: 0,
+  received: 0,
+  deleted: 0,
+  failed: 0,
+);
+
 /// Exchanges activities with the Mac: those of Apple Health go there, those the iPhone does not
 /// have come from there. The last change wins; deleting beats changing. What is done stays done if
 /// it is interrupted, and the next exchange goes on.
@@ -37,6 +46,7 @@ class MacSync {
     required this._link,
     required this.now,
     required this.background,
+    required this.onProgress,
   });
 
   final HealthSource _source;
@@ -46,6 +56,12 @@ class MacSync {
   final DateTime Function() now;
 
   final Background background;
+
+  /// Called after each activity and deletion.
+  final OnProgress onProgress;
+
+  int _done = 0;
+  int _total = 0;
 
   int _sent = 0;
   int _received = 0;
@@ -60,9 +76,29 @@ class MacSync {
     for (final (:origin, :start) in changes.deleted) {
       if (await _store.deleteAsOnMac(origin, start)) _deleted++;
     }
+    final today = now();
+    final lookAgain = DateTime(
+      today.year,
+      today.month,
+      today.day - lateArrivalDays,
+    );
+    final deletions = await _store.deletionsToTell();
+    final toSend = await _store.toSend(lookAgain: lookAgain);
+    final onMac = {
+      for (final listed in changes.activities) listed.origin.key: listed,
+    };
+    final own = {for (final activity in toSend) activity.origin.key};
+    _done = changes.deleted.length;
+    _total =
+        _done +
+        deletions.length +
+        toSend.length +
+        changes.activities
+            .where((listed) => !own.contains(listed.origin.key))
+            .length;
+    if (_total > 0) onProgress(_done, _total);
     final gone = <String>{};
-    for (final (:origin, :macKey, :start, :wasThere)
-        in await _store.deletionsToTell()) {
+    for (final (:origin, :macKey, :start, :wasThere) in deletions) {
       await _each(() async {
         // The other way round a failure would be forgotten: the Mac lists what it was told.
         if (macKey != null) await _link.delete(Origin.of(macKey), start);
@@ -72,16 +108,7 @@ class MacSync {
         if (wasThere && gone.add(macKey ?? origin.key)) _deleted++;
       });
     }
-    final today = now();
-    final lookAgain = DateTime(
-      today.year,
-      today.month,
-      today.day - lateArrivalDays,
-    );
-    final onMac = {
-      for (final listed in changes.activities) listed.origin.key: listed,
-    };
-    for (final activity in await _store.toSend(lookAgain: lookAgain)) {
+    for (final activity in toSend) {
       final listed = onMac.remove(activity.origin.key);
       await _each(() => _send(activity, listed, changes.activities));
     }
@@ -121,6 +148,7 @@ class MacSync {
       _failed++;
       _incomplete = true;
     }
+    onProgress(++_done, _total);
   }
 
   /// Sends [stored] if there is something new. [listed] is what the Mac changed of it: that is

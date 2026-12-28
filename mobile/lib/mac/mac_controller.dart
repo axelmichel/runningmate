@@ -27,11 +27,20 @@ import 'entry_sync.dart';
 import 'mac_link.dart';
 import 'mac_store.dart';
 import 'mac_sync.dart';
+import 'sync_report.dart';
 
 /// How an exchange with the Mac ended.
 sealed class SyncOutcome {
   const SyncOutcome();
 }
+
+/// How the daily values on the paired Mac stand: of how many days it was sent some, and when it last took
+/// some. Without any day [DailyValuesState.sent] says that they are still to be sent.
+typedef DailyValuesOnMac = ({
+  DailyValuesState state,
+  int days,
+  DateTime? lastSentAt,
+});
 
 /// What is exchanged after the activities, in this order. Each is exchanged even if one before failed.
 enum SyncStep { gear, goals, training, segments, dailyValues }
@@ -42,6 +51,7 @@ class SyncDone extends SyncOutcome {
     this.details = DetailsMatch.off,
     this.failed = const {},
     this.isTrainingTold = true,
+    this.dailyValues = (state: DailyValuesState.off, days: 0, lastSentAt: null),
   });
 
   final Exchanged exchanged;
@@ -67,12 +77,20 @@ class SyncDone extends SyncOutcome {
   /// Whether the segments are those the Mac has now.
   bool get hasSegments => !failed.contains(SyncStep.segments);
 
-  /// Whether the Mac has the daily values it is to have.
-  bool get hasDailyValues => !failed.contains(SyncStep.dailyValues);
+  /// How the daily values stood then.
+  final DailyValuesOnMac dailyValues;
+
+  /// Whether the Mac has the daily values it is to have. Its app can be too old for them.
+  bool get hasDailyValues =>
+      !failed.contains(SyncStep.dailyValues) &&
+      dailyValues.state != DailyValuesState.tooOld;
 
   /// Whether nothing is left to exchange, apart from the [details].
   bool get isComplete =>
-      exchanged.failed == 0 && failed.isEmpty && isTrainingTold;
+      exchanged.failed == 0 &&
+      failed.isEmpty &&
+      hasDailyValues &&
+      isTrainingTold;
 }
 
 /// How the last match of the details went.
@@ -196,9 +214,30 @@ class MacController extends ChangeNotifier {
   bool get isToDeleteDailyValues => _isToDeleteDailyValues;
   bool _isToDeleteDailyValues = false;
 
-  /// Whether its app was too old for them at the last exchange.
-  bool get isTooOldForDailyValues => _isTooOldForDailyValues;
+  /// Whether its app was too old for them the last time, also before the app was started.
   bool _isTooOldForDailyValues = false;
+  int _daysSent = 0;
+  DateTime? _daysSentAt;
+
+  /// How they stand on the paired Mac, as of the last exchange.
+  DailyValuesOnMac get dailyValues => _dailyValues(
+    hasFailed: switch (_outcome) {
+      SyncDone(:final failed) => failed.contains(SyncStep.dailyValues),
+      _ => false,
+    },
+  );
+
+  DailyValuesOnMac _dailyValues({required bool hasFailed}) => (
+    state: !_sendsDailyValues
+        ? DailyValuesState.off
+        : _isTooOldForDailyValues
+        ? DailyValuesState.tooOld
+        : hasFailed
+        ? DailyValuesState.failed
+        : DailyValuesState.sent,
+    days: _daysSent,
+    lastSentAt: _daysSentAt,
+  );
 
   /// Whether the paired Mac has the goals as they are here.
   bool get hasSyncedGoals =>
@@ -231,8 +270,12 @@ class MacController extends ChangeNotifier {
 
   Future<void> _last = Future.value();
 
-  /// The connection of the running exchange.
+  /// The connection of the running exchange, and what is told about it.
   MacLink? _link;
+  SyncReport? _report;
+
+  /// How far the running exchange is. Null without one, and until the Mac is reached.
+  SyncProgress? get progress => _report?.progress;
 
   /// The one of a match on its own, which does not wait for the activities.
   MacLink? _matchLink;
@@ -313,43 +356,26 @@ class MacController extends ChangeNotifier {
 
   Future<SyncOutcome?> _exchange(PairedMac mac) => _reaching(mac, (link) async {
     _link = link;
+    final report = _report = SyncReport(
+      link,
+      id: EntryStore.newId(),
+      startedAt: health.now(),
+      onChanged: notifyListeners,
+    );
     try {
-      // First, as the activities can take long.
-      final details = await _match(link);
-      // Before the Mac hears of a run deleted here: it takes the run off its session then, and as the
-      // later change that would win over what was entered here before.
-      if (await _entries.untold(EntryKind.sessions) != 0 &&
-          (await _store.deletionsToTell()).isNotEmpty) {
-        // The Mac forgets the goal of a plan that comes first.
-        await _exchangeGoals(link);
-        await _exchangeTraining(link);
+      final done = await _exchangeAll(link, report);
+      await report.finish(_result(done));
+      return done;
+    } on MacUnreachable {
+      rethrow;
+    } catch (error) {
+      if (error is! MacRefusal || !error.notPaired) {
+        await report.finish(_result(null));
       }
-      final exchanged = await MacSync(
-        source: _source,
-        health: _healthStore,
-        store: _store,
-        link: link,
-        now: health.now,
-        background: background,
-      ).run();
-      // After the activities, as the choices are about them.
-      final failed = {
-        if (!await _exchangeGear(link)) SyncStep.gear,
-        // Then these, as what was just exchanged counts.
-        if (!await _exchangeGoals(link)) SyncStep.goals,
-        // Then the plans, which refer to goals, and their sessions, which refer to activities.
-        if (!await _exchangeTraining(link)) SyncStep.training,
-        // The Mac has searched the activities it just got.
-        if (!await _getSegments(link)) SyncStep.segments,
-        if (!await _sendDailyValues(link)) SyncStep.dailyValues,
-      };
-      return SyncDone(
-        exchanged,
-        details: details,
-        failed: failed,
-        isTrainingTold: training.isTold,
-      );
+      rethrow;
     } finally {
+      report.close();
+      _report = null;
       link.close();
       // Also what was exchanged before it was interrupted.
       _syncedAt = await _store.syncedAt();
@@ -357,13 +383,81 @@ class MacController extends ChangeNotifier {
     }
   });
 
+  /// What the Mac is told of the end; [done] is null if something ended the exchange before.
+  SyncResult _result(SyncDone? done) {
+    final dailyValues = done?.dailyValues ?? this.dailyValues;
+    final isComplete =
+        done != null &&
+        done.isComplete &&
+        (done.details == DetailsMatch.off || done.details == DetailsMatch.done);
+    return (
+      finishedAt: health.now(),
+      outcome: done == null
+          ? SyncEnd.interrupted
+          : isComplete
+          ? SyncEnd.complete
+          : SyncEnd.incomplete,
+      counts: done?.exchanged ?? nothingExchanged,
+      dailyValues: dailyValues.state,
+      days: dailyValues.days,
+    );
+  }
+
+  Future<SyncDone> _exchangeAll(MacLink link, SyncReport report) async {
+    // First, as the activities can take long.
+    final details = await _match(link);
+    // Before the Mac hears of a run deleted here: it takes the run off its session then, and as the
+    // later change that would win over what was entered here before.
+    if (await _entries.untold(EntryKind.sessions) != 0 &&
+        (await _store.deletionsToTell()).isNotEmpty) {
+      // The Mac forgets the goal of a plan that comes first.
+      await _exchangeGoals(link, report);
+      await _exchangeTraining(link, report);
+    }
+    report.at(SyncPhase.activities);
+    final exchanged = await MacSync(
+      source: _source,
+      health: _healthStore,
+      store: _store,
+      link: link,
+      now: health.now,
+      background: background,
+      onProgress: (done, total) => report.at(SyncPhase.activities, done, total),
+    ).run();
+    // After the activities, as the choices are about them.
+    final failed = {
+      if (!await _exchangeGear(link, report)) SyncStep.gear,
+      // Then these, as what was just exchanged counts.
+      if (!await _exchangeGoals(link, report)) SyncStep.goals,
+      // Then the plans, which refer to goals, and their sessions, which refer to activities.
+      if (!await _exchangeTraining(link, report)) SyncStep.training,
+      // The Mac has searched the activities it just got.
+      if (!await _getSegments(link, report)) SyncStep.segments,
+      if (!await _sendDailyValues(link, report)) SyncStep.dailyValues,
+    };
+    return SyncDone(
+      exchanged,
+      details: details,
+      failed: failed,
+      isTrainingTold: training.isTold,
+      dailyValues: _dailyValues(
+        hasFailed: failed.contains(SyncStep.dailyValues),
+      ),
+    );
+  }
+
   /// Does one step and shows what is stored then with [load], also what was exchanged before it was
   /// interrupted. Returns whether both worked; whatever went wrong, the next step can go on.
   Future<bool> _step(
-    Future<bool> Function() exchange,
+    SyncReport report,
+    SyncPhase phase,
+    Future<bool> Function(OnProgress onProgress) exchange,
     Future<void> Function() load,
   ) async {
-    final worked = await _attempt(exchange);
+    report.at(phase);
+    final worked = await _attempt(
+      () => exchange((done, total) => report.at(phase, done, total)),
+    );
     final isShown = await _attempt(() async {
       await load();
       return true;
@@ -385,71 +479,97 @@ class MacController extends ChangeNotifier {
   }
 
   /// Exchanges the shoes and bikes and what was done with them.
-  Future<bool> _exchangeGear(MacLink link) =>
-      _step(() => exchangeGear(_entries, _gear, link), gear.load);
+  Future<bool> _exchangeGear(MacLink link, SyncReport report) => _step(
+    report,
+    SyncPhase.gear,
+    (onProgress) => exchangeGear(_entries, _gear, link, onProgress: onProgress),
+    gear.load,
+  );
 
   /// Exchanges the goals and gets the numbers for them.
-  Future<bool> _exchangeGoals(MacLink link) => _step(() async {
-    try {
-      final exchanged = await exchangeEntries(EntryKind.goals, _entries, link);
-      await _store.setGoals(await link.goals());
-      return exchanged;
-    } on MacRefusal catch (refusal) {
-      if (!refusal.isUnknown) rethrow;
-      await _store.setGoals(null);
-      return true;
-    }
-  }, goals.load);
+  Future<bool> _exchangeGoals(MacLink link, SyncReport report) =>
+      _step(report, SyncPhase.goals, (onProgress) async {
+        try {
+          final exchanged = await exchangeEntries(
+            EntryKind.goals,
+            _entries,
+            link,
+            onProgress: onProgress,
+          );
+          await _store.setGoals(await link.goals());
+          return exchanged;
+        } on MacRefusal catch (refusal) {
+          if (!refusal.isUnknown) rethrow;
+          await _store.setGoals(null);
+          return true;
+        }
+      }, goals.load);
 
   /// Exchanges the plans, then their sessions.
-  Future<bool> _exchangeTraining(MacLink link) => _step(() async {
-    await training.dropLostLinks();
-    final plans = await exchangeEntries(EntryKind.plans, _entries, link);
-    final sessions = await exchangeEntries(
-      EntryKind.sessions,
-      _entries,
-      link,
-      asOnMac: (session) async => switch (session['activity']) {
-        {'source': final String source, 'id': final String id} => {
-          ...session,
-          'activity': linkTo(await _store.asOnMac(Origin(source, id))),
-        },
-        _ => session,
-      },
-    );
-    return plans && sessions;
-  }, training.load);
+  Future<bool> _exchangeTraining(MacLink link, SyncReport report) =>
+      _step(report, SyncPhase.training, (onProgress) async {
+        await training.dropLostLinks();
+        final plans = await exchangeEntries(
+          EntryKind.plans,
+          _entries,
+          link,
+          onProgress: onProgress,
+        );
+        final sessions = await exchangeEntries(
+          EntryKind.sessions,
+          _entries,
+          link,
+          onProgress: onProgress,
+          asOnMac: (session) async => switch (session['activity']) {
+            {'source': final String source, 'id': final String id} => {
+              ...session,
+              'activity': linkTo(await _store.asOnMac(Origin(source, id))),
+            },
+            _ => session,
+          },
+        );
+        return plans && sessions;
+      }, training.load);
 
   /// Takes over the segments of the Mac; those from before are shown if that fails. An app that is too
   /// old to hand them over is no failure.
-  Future<bool> _getSegments(MacLink link) => _step(() async {
-    try {
-      await _segments.replace(await link.segments(), at: health.now());
-    } on MacRefusal catch (refusal) {
-      if (!refusal.isUnknown) rethrow;
-    }
-    return true;
-  }, segments.load);
+  Future<bool> _getSegments(MacLink link, SyncReport report) =>
+      _step(report, SyncPhase.segments, (_) async {
+        try {
+          await _segments.replace(await link.segments(), at: health.now());
+        } on MacRefusal catch (refusal) {
+          if (!refusal.isUnknown) rethrow;
+        }
+        return true;
+      }, segments.load);
 
   /// Brings the daily values on the Mac to what they are to be. An app that is too old for them is no
-  /// failure.
-  Future<bool> _sendDailyValues(MacLink link) => _step(() async {
-    _isTooOldForDailyValues = !await exchangeDailyValues(
-      health,
-      _daily,
-      link,
-      // So that the Mac counts the same periods of it.
-      stepsFrom: goals.firstDayOf(GoalMetric.steps),
-      isOn: () => _sendsDailyValues,
-    );
-    return true;
-  }, _loadDaily);
+  /// failure, but known then.
+  Future<bool> _sendDailyValues(MacLink link, SyncReport report) async {
+    // Turned off there is nothing to say about them.
+    if (!_sendsDailyValues && !_isToDeleteDailyValues) return true;
+    return _step(report, SyncPhase.dailyValues, (onProgress) async {
+      await exchangeDailyValues(
+        health,
+        _daily,
+        link,
+        // So that the Mac counts the same periods of it.
+        stepsFrom: goals.firstDayOf(GoalMetric.steps),
+        isOn: () => _sendsDailyValues,
+        onProgress: onProgress,
+      );
+      return true;
+    }, _loadDaily);
+  }
 
   Future<void> _loadDaily() async {
-    final (:isOn, :isToDelete, :mayBeThere) = await _daily.state();
-    _sendsDailyValues = isOn;
-    _isToDeleteDailyValues = isToDelete;
-    _mayHaveDailyValues = mayBeThere;
+    final state = await _daily.state();
+    _sendsDailyValues = state.isOn;
+    _isToDeleteDailyValues = state.isToDelete;
+    _mayHaveDailyValues = state.mayBeThere;
+    _isTooOldForDailyValues = state.isTooOld;
+    _daysSent = state.daysSent;
+    _daysSentAt = state.lastSentAt;
   }
 
   /// Lets the paired Mac have the daily values, beginning at once, or stops that, also in a running
@@ -490,12 +610,7 @@ class MacController extends ChangeNotifier {
     final outcome = await _reaching(mac, (link) async {
       _matchLink = link;
       try {
-        return SyncDone(const (
-          sent: 0,
-          received: 0,
-          deleted: 0,
-          failed: 0,
-        ), details: await _match(link, choices));
+        return SyncDone(nothingExchanged, details: await _match(link, choices));
       } finally {
         link.close();
         _matchLink = null;
@@ -517,6 +632,8 @@ class MacController extends ChangeNotifier {
     // Details that cannot be read are not missing ones.
     await profile.open();
     if (!profile.profile.matching.isOn) return _details = DetailsMatch.off;
+    // Not a match on its own.
+    if (link == _link) _report?.at(SyncPhase.details);
     try {
       _comparison = await details_match.matchDetails(
         profile,

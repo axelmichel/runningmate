@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../health/health_controller.dart';
 import '../mac/mac_controller.dart';
+import '../mac/mac_link.dart' show DailyValuesState;
 import '../open_link.dart';
 import '../providers.dart';
 import '../providers/provider_controller.dart';
@@ -12,6 +13,7 @@ import '../theme/colors.dart';
 import '../theme/theme.dart';
 import '../widgets/app_card.dart';
 import '../widgets/line_icon.dart';
+import '../widgets/progress_line.dart';
 import '../widgets/running_mate_mark.dart';
 import '../widgets/synced_mark.dart';
 import '../widgets/without_function.dart';
@@ -82,7 +84,8 @@ class _ConnectionsCardsState extends State<ConnectionsCards> {
       children: [
         TabTitle(texts.connections),
         _MacCard(mac: widget.mac, now: widget.health.now()),
-        if (widget.mac.isPaired) _DailyValuesCard(widget.mac),
+        if (widget.mac.isPaired)
+          _DailyValuesCard(widget.mac, now: widget.health.now()),
         if (connected.isNotEmpty) ...[
           section(texts.connected),
           _rows([
@@ -288,6 +291,7 @@ class _MacCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.extension<AppColors>()!;
     final (title, detail) = _state(texts);
+    final progress = mac.isSyncing ? mac.progress : null;
     final filled = FilledButton.styleFrom(
       minimumSize: const Size(0, 48),
       padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -324,14 +328,31 @@ class _MacCard extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: theme.textTheme.titleSmall,
                 ),
-                Text(
-                  detail,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall,
-                ),
+                if (progress == null)
+                  Text(
+                    detail,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall,
+                  ),
               ],
             ),
           ),
+          // Not in the live region, which would read out every step.
+          if (progress != null)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 10,
+              children: [
+                Text(
+                  texts.syncProgress(progress),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall,
+                ),
+                ProgressLine(
+                  progress.total == 0 ? null : progress.done / progress.total,
+                ),
+              ],
+            ),
           if (mac.comparison != null)
             OutlinedButton(
               onPressed: () =>
@@ -397,9 +418,10 @@ class _MacCard extends StatelessWidget {
 
 /// The switch for the daily values. Turned off, it asks what becomes of those on the Mac.
 class _DailyValuesCard extends StatelessWidget {
-  const _DailyValuesCard(this.mac);
+  const _DailyValuesCard(this.mac, {required this.now});
 
   final MacController mac;
+  final DateTime now;
 
   Future<void> _set(BuildContext context, bool sends) async {
     if (!await saying(context, mac.setSendsDailyValues(sends))) return;
@@ -421,13 +443,42 @@ class _DailyValuesCard extends StatelessWidget {
     final texts = Texts.of(context);
     return SwitchCard(
       texts.sendDailyValues,
-      mac.isToDeleteDailyValues
-          ? texts.dailyValuesToDelete
-          : mac.sendsDailyValues && mac.isTooOldForDailyValues
-          ? texts.macTooOldForDailyValues
-          : texts.sendDailyValuesHint,
+      texts.sendDailyValuesHint,
+      status: _status(context, texts),
       value: mac.sendsDailyValues,
       onChanged: (sends) => _set(context, sends),
+    );
+  }
+
+  /// How they stand on the Mac; that its app is too old for them stands out.
+  Widget _status(BuildContext context, Texts texts) {
+    final theme = Theme.of(context);
+    final colors = theme.extension<AppColors>()!;
+    final style = theme.textTheme.bodySmall!.copyWith(
+      height: 18 / 13,
+      fontWeight: FontWeight.w500,
+      color: colors.text,
+    );
+    if (mac.isToDeleteDailyValues) {
+      return Text(texts.dailyValuesToDelete, style: style);
+    }
+    final dailyValues = mac.dailyValues;
+    final text = Text(texts.dailyValuesOnMac(dailyValues, now), style: style);
+    if (dailyValues.state != DailyValuesState.tooOld) return text;
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: colors.partly.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          LineIcon(LineIcons.warning, size: 18, color: colors.partly),
+          Expanded(child: text),
+        ],
+      ),
     );
   }
 }

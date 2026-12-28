@@ -390,6 +390,19 @@ class FakeMac implements MacFinder, MacKeychain {
   /// Answers with this status to requests about them; 404 as its app is older.
   int? refusesDailyValues;
 
+  // How far an exchange is.
+
+  /// What it was told of the running exchange and of the ends, with their IDs. These requests are not
+  /// among the [requests].
+  final progress = <(String, SyncProgress)>[];
+  final results = <(String, SyncResult)>[];
+
+  /// Answers with this status to both; 404 as its app is older.
+  int? refusesReports;
+
+  /// Called before it takes them.
+  FutureOr<void> Function()? onReport;
+
   // Goals.
 
   Map<String, ({int changed, Map<String, dynamic> value})> get goalEntries =>
@@ -880,6 +893,28 @@ class _Link implements MacLink {
   Future<void> deleteDailyValues() async {
     await _aboutDailyValues('DELETE');
     _mac.dailyValues.clear();
+  }
+
+  Future<void> _aboutReports() async {
+    await _mac.onReport?.call();
+    if (!_isOpen || !_mac.isReachable) throw const MacUnreachable();
+    if (_mac.refusesReports case final status?) throw MacRefusal(status);
+  }
+
+  @override
+  Future<void> tellProgress(
+    String id,
+    DateTime startedAt,
+    SyncProgress progress,
+  ) async {
+    await _aboutReports();
+    _mac.progress.add((id, progress));
+  }
+
+  @override
+  Future<void> tellResult(String id, SyncResult result) async {
+    await _aboutReports();
+    _mac.results.add((id, result));
   }
 
   @override

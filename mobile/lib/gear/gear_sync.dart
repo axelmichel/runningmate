@@ -9,11 +9,19 @@ import 'gear_store.dart';
 Future<bool> exchangeGear(
   EntryStore entries,
   GearStore store,
-  MacLink link,
-) async {
+  MacLink link, {
+  required OnProgress onProgress,
+}) async {
   var worked = true;
   for (final kind in GearKind.values) {
-    worked = await exchangeEntries(kind.entries, entries, link) && worked;
+    worked =
+        await exchangeEntries(
+          kind.entries,
+          entries,
+          link,
+          onProgress: onProgress,
+        ) &&
+        worked;
   }
   final List<MacGearChoice> onMac;
   try {
@@ -22,7 +30,9 @@ Future<bool> exchangeGear(
     if (!refusal.isUnknown) rethrow;
     return worked;
   }
-  for (final choice in await store.match(onMac)) {
+  final toTell = await store.match(onMac);
+  if (toTell.isNotEmpty) onProgress(0, toTell.length);
+  for (final (index, choice) in toTell.indexed) {
     try {
       await link.sendGearChoice(choice);
     } on MacRefusal catch (refusal) {
@@ -30,6 +40,7 @@ Future<bool> exchangeGear(
       // Unknown is the activity: the choice waits until the Mac has it.
       if (!refusal.isUnknown) worked = false;
     }
+    onProgress(index + 1, toTell.length);
   }
   return worked;
 }

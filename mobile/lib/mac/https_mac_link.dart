@@ -397,6 +397,49 @@ class HttpsMacLink implements MacLink {
       _successful(_request('DELETE', ['daily-values']));
 
   @override
+  Future<void> tellProgress(
+    String id,
+    DateTime startedAt,
+    SyncProgress progress,
+  ) => _successful(
+    _request(
+      'PUT',
+      ['sync'],
+      json: {
+        'id': id,
+        'phase': progress.phase.name,
+        'done': progress.done,
+        'total': progress.total,
+        'startedAt': HealthStore.seconds(startedAt),
+      },
+    ),
+  );
+
+  @override
+  Future<void> tellResult(String id, SyncResult result) {
+    final (:sent, :received, :deleted, :failed) = result.counts;
+    return _successful(
+      _request(
+        'PUT',
+        ['sync'],
+        json: {
+          'id': id,
+          'finishedAt': HealthStore.seconds(result.finishedAt),
+          'outcome': result.outcome.name,
+          'counts': {
+            'sent': sent,
+            'received': received,
+            'deleted': deleted,
+            'failed': failed,
+          },
+          'dailyValues': result.dailyValues.name,
+          'days': result.days,
+        },
+      ),
+    );
+  }
+
+  @override
   void close() {
     _isClosed = true;
     _client.close(force: true);

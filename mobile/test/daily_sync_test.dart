@@ -396,6 +396,7 @@ void main() {
     await pumpEventQueue();
     expect(mac.dailyValues, isEmpty);
     expect(controller().isToDeleteDailyValues, isFalse);
+    expect(controller().dailyValues.lastSentAt, isNull);
   });
 
   test('the Mac can disconnect the iPhone meanwhile', () async {
@@ -409,21 +410,74 @@ void main() {
     expect(controller().sendsDailyValues, isFalse);
   });
 
-  test('a Mac that is too old for them is no error', () async {
-    mac.refusesDailyValues = 404;
+  test('how many the Mac was sent is known, also after a restart', () async {
     await sync();
+    expect(controller().dailyValues, (
+      state: DailyValuesState.off,
+      days: 0,
+      lastSentAt: null,
+    ));
     await turnOn();
+    final at = app.now;
+    // All of them, not only those of the last exchange.
     final done = await sync();
-    expect(done.hasDailyValues, isTrue);
-    expect(controller().isTooOldForDailyValues, isTrue);
-    expect(controller().mayHaveDailyValues, isFalse);
-
-    // Its app was updated.
-    mac.refusesDailyValues = null;
-    await sync();
-    expect(controller().isTooOldForDailyValues, isFalse);
-    expect(mac.dailyValues, hasLength(366));
+    expect(done.dailyValues, controller().dailyValues);
+    expect(mac.results.last.$2.dailyValues, DailyValuesState.sent);
+    expect(mac.results.last.$2.days, 366);
+    app.start();
+    await controller().open();
+    expect(controller().dailyValues, (
+      state: DailyValuesState.sent,
+      days: 366,
+      lastSentAt: at.add(const Duration(minutes: 1)),
+    ));
   });
+
+  test('the days are counted while they are sent', () async {
+    await sync();
+    final reached = Completer<void>();
+    final gate = Completer<void>();
+    var requests = 0;
+    mac.onRequest = (request) async {
+      if (request != 'PUT daily-values' || ++requests != 3) return;
+      reached.complete();
+      await gate.future;
+    };
+    final turning = turnOn();
+    await reached.future;
+    expect(controller().progress, (
+      phase: SyncPhase.dailyValues,
+      done: 62,
+      total: 366,
+    ));
+    gate.complete();
+    await turning;
+    expect(controller().progress, isNull);
+  });
+
+  test(
+    'a Mac that is too old for them is known, also after a restart',
+    () async {
+      mac.refusesDailyValues = 404;
+      await sync();
+      await turnOn();
+      final done = await sync();
+      expect(done.failed, isEmpty);
+      expect((done.hasDailyValues, done.isComplete), (false, false));
+      expect(mac.results.last.$2.outcome, SyncEnd.incomplete);
+      expect(mac.results.last.$2.dailyValues, DailyValuesState.tooOld);
+      expect(controller().mayHaveDailyValues, isFalse);
+      app.start();
+      await controller().open();
+      expect(controller().dailyValues.state, DailyValuesState.tooOld);
+
+      // Its app was updated.
+      mac.refusesDailyValues = null;
+      await sync();
+      expect(controller().dailyValues.state, DailyValuesState.sent);
+      expect(mac.dailyValues, hasLength(366));
+    },
+  );
 
   test('after an interruption those that are missing follow', () async {
     await sync();
@@ -457,6 +511,22 @@ void main() {
     final done = await sync();
     expect(done.hasDailyValues, isFalse);
     expect(done.hasSegments, isTrue);
+    expect(controller().dailyValues.state, DailyValuesState.failed);
+    expect(mac.results.last.$2.dailyValues, DailyValuesState.failed);
+  });
+
+  test('that one was too old says nothing of another', () async {
+    mac.refusesDailyValues = 404;
+    await sync();
+    await turnOn();
+    await controller().disconnect();
+    mac.pair();
+    await controller().pair(mac.stored!);
+    // Before it was asked.
+    mac.isReachable = false;
+    await controller().setSendsDailyValues(true);
+    expect(controller().dailyValues.state, DailyValuesState.sent);
+    expect(controller().dailyValues.days, 0);
   });
 
   test('another Mac gets none until the user wants that', () async {
@@ -468,6 +538,7 @@ void main() {
     expect(controller().sendsDailyValues, isFalse);
     expect(controller().mayHaveDailyValues, isFalse);
     expect(controller().isToDeleteDailyValues, isFalse);
+    expect(controller().dailyValues.lastSentAt, isNull);
     mac
       ..isReachable = true
       ..sentDays.clear();

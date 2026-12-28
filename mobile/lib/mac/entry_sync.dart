@@ -1,6 +1,9 @@
 import 'entry_store.dart';
 import 'mac_link.dart';
 
+/// Is called with how many of all are done, first with none, unless there is nothing to do.
+typedef OnProgress = void Function(int done, int total);
+
 /// Exchanges the entries of a [kind] with the Mac in both directions. Returns whether every one of
 /// them was; what did not is caught up on the next time. An app on the Mac that is too old for them
 /// is no error, and neither is something the Mac cannot take yet as it lacks what that refers to, such
@@ -10,6 +13,7 @@ Future<bool> exchangeEntries(
   EntryKind kind,
   EntryStore store,
   MacLink link, {
+  required OnProgress onProgress,
   Future<Map<String, dynamic>> Function(Map<String, dynamic> value)? asOnMac,
 }) async {
   final untold = await store.untold(kind);
@@ -22,6 +26,9 @@ Future<bool> exchangeEntries(
     return true;
   }
   final toTell = await store.match(kind, onMac);
+  final total = toTell.deleted.length + toTell.changed.length;
+  if (total > 0) onProgress(0, total);
+  var done = 0;
   var worked = true;
   var waits = false;
 
@@ -37,6 +44,7 @@ Future<bool> exchangeEntries(
         worked = false;
       }
     }
+    onProgress(++done, total);
   }
 
   for (final id in toTell.deleted) {

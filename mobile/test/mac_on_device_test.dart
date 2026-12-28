@@ -187,6 +187,9 @@ void main() {
       isOn: false,
       isToDelete: false,
       mayBeThere: false,
+      isTooOld: false,
+      lastSentAt: null,
+      daysSent: 0,
     ));
   });
 
