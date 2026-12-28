@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../theme/colors.dart';
 import '../widgets/app_card.dart';
+import '../widgets/progress_line.dart';
 
 /// How far a first read of everything is.
 class FirstReadCard extends StatelessWidget {
@@ -15,7 +15,6 @@ class FirstReadCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.extension<AppColors>()!;
     return AppCard(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -23,13 +22,7 @@ class FirstReadCard extends StatelessWidget {
         spacing: 10,
         children: [
           Text(text, style: theme.textTheme.bodySmall),
-          LinearProgressIndicator(
-            value: share,
-            minHeight: 6,
-            borderRadius: BorderRadius.circular(3),
-            color: colors.primary,
-            backgroundColor: colors.surface,
-          ),
+          ProgressLine(share),
         ],
       ),
     );
