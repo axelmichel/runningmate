@@ -5,6 +5,7 @@
 - Decision basis: decisions of 2026-12-26 (kept on both devices); plan, "Zu den Phasen 10, 11 und 13: Abgleich"
 - Extends [ADR-0009](0009-local-network-connection.md), and replaces there that goals only go from the Mac to the
   iPhone and that shoes and bikes stay on the Mac
+- Extended by [ADR-0017](0017-sync-progress-and-result.md): progress and result of a sync
 
 ## Context
 

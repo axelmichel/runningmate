@@ -5,6 +5,7 @@
 - Decision basis: decisions of 2026-12-26 (steps goals on both devices, daily values on the Mac); plans, iPhone phase 14
   and desktop phase D3
 - Extends [ADR-0009](0009-local-network-connection.md) and [ADR-0015](0015-sync-in-both-directions.md)
+- Extended by [ADR-0017](0017-sync-progress-and-result.md): a sync with a Mac that is too old for them isn't complete
 
 ## Context
 

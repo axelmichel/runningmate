@@ -5,6 +5,7 @@
 - Decision basis: O4 (direct connection in the local Wi-Fi with a short code, as in screen 08)
 - Extended by [ADR-0015](0015-sync-in-both-directions.md): goals and gear in both directions, segments from the Mac, then training
 - Extended by [ADR-0016](0016-daily-values-from-the-iphone.md): daily values to the Mac, if the user agrees
+- Extended by [ADR-0017](0017-sync-progress-and-result.md): progress and result of a sync
 
 ## Context
 
