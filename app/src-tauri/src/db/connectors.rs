@@ -134,8 +134,8 @@ pub struct ExportCandidate {
 }
 
 /// Activities since `since` (Unix timestamp) with an archived file that aren't linked to the
-/// connector yet. Files downloaded from Garmin by the Python app (`garmin_activity_…`) count as
-/// linked even though that app recorded no link.
+/// connector yet. Files downloaded from Garmin (`garmin_activity_…`) count as linked to it even
+/// without a recorded link, which earlier versions didn't write.
 pub fn export_candidates(
     conn: &Connection,
     connector: &str,

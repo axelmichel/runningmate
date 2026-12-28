@@ -1,10 +1,9 @@
-//! Grouping of raw activity type names into the app's views, ported from
-//! `processing/system_settings.py` (`ViewMode`, `map_activity_types`, `get_type_details`).
+//! Grouping of raw activity type names into the app's views, and the type details of each view.
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// The sports to choose from. Serialised with the Python `ViewMode` values.
+/// The sports to choose from. Goals are stored with these names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub enum ViewMode {

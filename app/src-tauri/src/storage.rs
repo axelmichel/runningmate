@@ -1,5 +1,4 @@
-//! Data folder statistics for the system settings, after `utils/media_stats.py` and
-//! `utils/folder_size.py`.
+//! Data folder statistics for the system settings.
 
 use std::{fs, path::Path};
 

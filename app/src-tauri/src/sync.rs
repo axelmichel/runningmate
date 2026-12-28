@@ -1,5 +1,5 @@
 //! Folder sync (e.g. an iCloud export folder) with its state in
-//! `~/RunningData/appdata/sync.json`, shared with the Python app (`ui/window_icloud_sync.py`).
+//! `~/RunningData/appdata/sync.json`.
 
 use std::{
     fs,
@@ -17,7 +17,7 @@ use crate::{error::AppResult, importer, paths};
 
 const FOLDER_KEY: &str = "icloud_folder";
 const LAST_SYNC_KEY: &str = "last_icloud_sync";
-/// Local time, as Python wrote it.
+/// Format of the last sync, in local time.
 const LAST_SYNC_FORMAT: &str = "%Y-%m-%d %H:%M:%S";
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -187,7 +187,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_python_sync_file_and_keeps_other_keys() {
+    fn reads_the_sync_file_and_keeps_other_keys() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("sync.json");
         fs::write(

@@ -1,7 +1,7 @@
-//! Fitness (CTL), fatigue (ATL) and form (TSB), ported from `ui/widget_fitness.py`.
+//! Fitness (CTL), fatigue (ATL) and form (TSB).
 //!
-//! As in Python, the averages advance once per day *with* training (rest days don't decay
-//! them), and the daily load is the mean segment load weighted by activity type.
+//! The averages advance once per day *with* training (rest days don't decay them), and the daily
+//! load is the mean segment load weighted by activity type.
 
 use std::collections::BTreeMap;
 
@@ -14,7 +14,7 @@ use crate::activity_type::ViewMode;
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct FitnessDay {
-    /// "YYYY-MM-DD" (UTC, as Python grouped it).
+    /// "YYYY-MM-DD" (UTC day).
     pub day: String,
     pub fitness: f64,
     pub fatigue: f64,

@@ -1,4 +1,4 @@
-//! Native menu, after `ui/main_menu.py`. App-specific items are sent to the frontend as `menu`
+//! Native menu. App-specific items are sent to the frontend as `menu`
 //! events carrying the item id; the standard items are handled by the OS. The menu is rebuilt
 //! in the app language whenever the language setting changes.
 

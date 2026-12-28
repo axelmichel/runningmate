@@ -1,5 +1,4 @@
-//! SQLite access. The database file is shared with the Python app, so the schema and the meaning
-//! of every column follow `database/database_handler.py`.
+//! SQLite access: opens the database, brings its schema up to date and reads and writes its tables.
 
 pub mod activities;
 pub mod ai_summaries;
@@ -33,7 +32,7 @@ use rusqlite::{Connection, Transaction};
 
 use crate::error::{AppError, AppResult};
 
-/// File name of the database inside the data folder, shared with the Python app.
+/// File name of the database inside the data folder.
 pub const DB_FILE_NAME: &str = "running_data.db";
 
 /// The app's single database connection, shared by all commands.
@@ -53,8 +52,8 @@ impl Db {
     }
 
     fn from_connection(mut conn: Connection) -> AppResult<Self> {
-        // rusqlite's bundled SQLite enables foreign keys by default; Python's sqlite3 doesn't,
-        // and the shared database has rows that would violate them. Match the Python app.
+        // rusqlite's bundled SQLite enables foreign keys by default, but existing databases have
+        // rows that would violate them, so they are off.
         conn.pragma_update(None, "foreign_keys", false)?;
         migrate(&mut conn)?;
         Ok(Self {
@@ -82,8 +81,8 @@ pub fn current_version(conn: &Connection) -> AppResult<i64> {
 
 /// Applies every migration above the current version, each in its own transaction.
 ///
-/// Unlike the Python app, which logs a failed migration and carries on with a half-migrated
-/// schema, a failure here rolls that migration back and is returned as an error.
+/// A failure rolls that migration back and is returned as an error, so the schema is never left
+/// half migrated.
 pub fn migrate(conn: &mut Connection) -> AppResult<()> {
     let current = current_version(conn)?;
     catch_up_on_sources(conn, current)?;
@@ -148,7 +147,7 @@ mod tests {
     }
 
     #[test]
-    fn fresh_database_matches_python_schema() {
+    fn fresh_database_has_the_expected_schema() {
         let db = Db::open_in_memory().unwrap();
         let conn = db.conn().unwrap();
 

@@ -1,4 +1,4 @@
-//! Garmin Connect sign-in and API access, ported from `garth` (used by `garminconnect`).
+//! Garmin Connect sign-in and API access.
 //!
 //! Sign-in uses Garmin's SSO web form, then trades the resulting ticket for an OAuth1 token
 //! (valid for about a year) and that for a short-lived OAuth2 bearer token for API calls.
@@ -17,7 +17,7 @@ const SSO: &str = "https://sso.garmin.com/sso";
 const SSO_EMBED: &str = "https://sso.garmin.com/sso/embed";
 const OAUTH_BASE: &str = "https://connectapi.garmin.com/oauth-service/oauth/";
 const API_BASE: &str = "https://connectapi.garmin.com";
-/// Garmin's mobile-app OAuth consumer, published by garth.
+/// Garmin's mobile-app OAuth consumer, published by the `garth` library.
 const CONSUMER_URL: &str = "https://thegarth.s3.amazonaws.com/oauth_consumer.json";
 const API_USER_AGENT: &str = "GCM-iOS-5.7.2.1";
 const OAUTH_USER_AGENT: &str = "com.garmin.android.apps.connectmobile";

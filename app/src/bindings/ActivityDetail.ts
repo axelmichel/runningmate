@@ -32,7 +32,7 @@ addedAt: number | null,
  */
 isNew: boolean, edited: boolean, 
 /**
- * Saved on the edit page, or given a comment or media (the Python app never set `edited`,
+ * Saved on the edit page, or given a comment or media (earlier versions never set `edited`,
  * so older activities only show their review through these). The detail window opens on
  * the edit page until this is true.
  */

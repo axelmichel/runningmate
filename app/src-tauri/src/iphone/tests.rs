@@ -666,7 +666,7 @@ async fn lists_only_what_changed_since() {
         }
         conn.execute("UPDATE activities SET file_id = 'run ' || id", [])
             .unwrap();
-        // Entered by hand in the Python app: nothing to name or fetch it by.
+        // Entered by hand, without a file: nothing to name or fetch it by.
         conn.execute("UPDATE activities SET file_id = NULL WHERE id = 4", [])
             .unwrap();
         for (id, changed) in [(1, 99), (2, 100), (3, 101)] {
@@ -1140,7 +1140,7 @@ async fn goals_come_with_the_activities_they_count() {
 }
 
 #[tokio::test]
-async fn goals_come_although_the_python_app_left_other_types_in_an_activity() {
+async fn goals_come_although_an_activity_has_values_of_other_types() {
     let mac = Mac::switched_on();
     let iphone = Iphone::paired(&mac).await;
     {
@@ -1229,7 +1229,7 @@ async fn goals_of_the_mac_are_listed_with_id_and_last_change() {
         json!({ "entries": [], "deleted": [listed["id"]] })
     );
 
-    // A goal of the Python app says nothing the iPhone could use.
+    // A goal of an earlier version says nothing the iPhone could use.
     conn()
         .execute(
             "INSERT INTO goals (name, goal_type, parameters) VALUES ('Old', 'distance', '{}')",
@@ -1981,7 +1981,7 @@ async fn a_linked_run_without_a_name_keeps_no_session_from_the_iphone() {
     let mut linked = session("p1", "2023-11-14");
     linked["activity"] = json!({ "source": "healthkit", "id": "A1" });
     iphone.put_gear("sessions/s1", 6, &linked).await;
-    // As one entered by hand in the Python app. The connection is given back at once.
+    // As one entered by hand, without a file. The connection is given back at once.
     let changed = mac.host.db().conn().unwrap().execute(
         "UPDATE activities SET source = 'file', source_id = NULL, file_id = NULL",
         [],

@@ -220,7 +220,7 @@ impl Synced for Plans {
     }
 }
 
-/// How the iPhone knows an activity. One entered by hand in the Python app has no ID to name it by.
+/// How the iPhone knows an activity. One entered by hand, without a file, has no ID to name it by.
 fn activity_of(conn: &Connection, id: i64) -> AppResult<Option<ExchangedActivity>> {
     Ok(
         sources::origin(conn, id)?.and_then(|Origin { source, id }| {

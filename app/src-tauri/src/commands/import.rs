@@ -345,8 +345,8 @@ pub fn set_sync_folder(folder: String) -> AppResult<FolderSyncStatus> {
     sync::set_folder(&folder)
 }
 
-/// Imports the `.tcx` files changed since the last sync straight from the sync folder (Python
-/// copied them into `imports` first), newest first and within the optional range. The sync
+/// Imports the `.tcx` files changed since the last sync straight from the sync folder,
+/// newest first and within the optional range. The sync
 /// time is only recorded for a complete, unrestricted sync without failures, so nothing is
 /// skipped.
 #[tauri::command]

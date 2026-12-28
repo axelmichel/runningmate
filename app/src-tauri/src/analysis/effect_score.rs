@@ -1,6 +1,5 @@
-//! Effect score (1–12) and recovery time, ported unchanged from `ui/widget_trainings_effect.py`:
-//! the app's own heuristic from split averages compared with the last 90 days, shown beside the
-//! EPOC-based training effect (`training_effect.rs`).
+//! Effect score (1–12) and recovery time: the app's own heuristic from split averages compared
+//! with the last 90 days, shown beside the EPOC-based training effect (`training_effect.rs`).
 
 use serde::Serialize;
 use ts_rs::TS;
@@ -108,7 +107,7 @@ mod tests {
     }
 
     #[test]
-    fn matches_python_formula() {
+    fn follows_the_formula() {
         // HR 147, pace 6.6, speed 2.5: load = 147 * 6.6 / 3.5 = 277.2; zone factor 2.35;
         // (277.2 * 2.35 / (250 + 1))^0.8 * 6 = 2.838… * … → rounded.
         let current = averages(147.0, 6.6, 2.5);

@@ -1,5 +1,5 @@
-//! Garmin credentials in the system keychain (service `garmin`), shared with the Python app,
-//! which stored `username` and `password` there via the `keyring` package.
+//! Garmin credentials in the system keychain (service `garmin`): the token, and
+//! `username` and `password` where an earlier version stored them.
 
 use keyring::Entry;
 
@@ -45,7 +45,7 @@ pub fn save_token(token: &OAuth1Token) -> AppResult<()> {
         .map_err(keychain)
 }
 
-/// Username and password saved by the Python app, if any.
+/// Username and password saved by an earlier version, if any.
 pub fn legacy_login() -> AppResult<Option<(String, String)>> {
     Ok(match (read(USERNAME)?, read(PASSWORD)?) {
         (Some(user), Some(password)) => Some((user, password)),
@@ -53,7 +53,7 @@ pub fn legacy_login() -> AppResult<Option<(String, String)>> {
     })
 }
 
-/// Forgets the token and any password the Python app saved.
+/// Forgets the token and any password an earlier version saved.
 pub fn forget() -> AppResult<()> {
     remove(TOKEN)?;
     remove(USERNAME)?;

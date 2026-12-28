@@ -43,7 +43,7 @@ pub fn get(conn: &Connection, activity_id: i64) -> AppResult<Option<Weather>> {
 }
 
 pub fn upsert(conn: &Connection, activity_id: i64, weather: &Weather) -> AppResult<()> {
-    // `weather.activity_id` is a TEXT column in the Python schema.
+    // `weather.activity_id` is a TEXT column.
     conn.execute(
         "INSERT INTO weather (activity_id, max_temp, min_temp, precipitation, max_wind_speed,
             weather_code)

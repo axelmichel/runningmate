@@ -28,7 +28,7 @@ impl MediaType {
         }
     }
 
-    /// Media type for a file extension, as accepted by the Python upload dialog.
+    /// Media type for a file extension, `None` for one that can't be added.
     pub fn from_extension(extension: &str) -> Option<Self> {
         match extension.to_ascii_lowercase().as_str() {
             "png" | "jpg" | "jpeg" | "heic" => Some(Self::Image),

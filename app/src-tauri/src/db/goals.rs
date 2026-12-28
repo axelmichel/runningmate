@@ -276,7 +276,7 @@ fn view_of(row: &Row) -> rusqlite::Result<String> {
     Ok(view.unwrap_or_else(|| view_name(ViewMode::All)))
 }
 
-/// The goal of a row; `None` for one this version can't use: written by the Python app, or of a kind
+/// The goal of a row; `None` for one this version can't use: written by an earlier one, or of a kind
 /// only a newer iPhone app knows. Those stay as they are and are left out everywhere.
 fn goal_from_row(row: &Row) -> rusqlite::Result<Option<Goal>> {
     let parameters: String = row.get("parameters")?;
@@ -402,7 +402,7 @@ impl Synced for Goals {
     }
 
     fn value(&self, _: &Connection, row: &Row) -> AppResult<Option<Value>> {
-        // As `Parameters`, for any kind. Rows of the Python app have no start.
+        // As `Parameters`, for any kind. Rows of earlier versions have no start.
         let parameters: String = row.get("parameters")?;
         let Ok(mut spec) = serde_json::from_str::<Map<String, Value>>(&parameters) else {
             return Ok(None);
@@ -498,7 +498,7 @@ impl Activity {
     }
 }
 
-/// Every activity, oldest first. The Python app left numbers of other types in some rows, see
+/// Every activity, oldest first. Earlier versions left numbers of other types in some rows, see
 /// `db::value`; one without a usable time counts for no goal.
 fn load_activities(conn: &Connection) -> AppResult<Vec<Activity>> {
     let mut stmt = conn.prepare(

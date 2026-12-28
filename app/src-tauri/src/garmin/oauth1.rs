@@ -1,4 +1,4 @@
-//! OAuth 1.0a request signing (HMAC-SHA1, RFC 5849), as `requests_oauthlib` does it for garth.
+//! OAuth 1.0a request signing (HMAC-SHA1, RFC 5849).
 
 use base64::Engine;
 use hmac::{Hmac, KeyInit, Mac};

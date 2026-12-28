@@ -1,6 +1,5 @@
-//! Detail-window analyses that the Python app computed inside its widgets
-//! (`ui/widget_trainings_effect.py`, `widget_fitness.py`, `widget_heart_rate_zones.py`,
-//! `widget_heart_rate_tendency.py`) or rendered from re-parsed TCX data (charts and maps).
+//! Analyses of activities: training effect, effect score, fitness, heart-rate zones and trend,
+//! and the data of the charts and maps, read from the archived TCX file.
 
 pub mod cardio;
 pub mod comparison;
@@ -263,7 +262,7 @@ pub fn effect_score(conn: &Connection, id: i64) -> AppResult<EffectScore> {
         [id.to_string()],
         averages_from_row,
     )?;
-    // Python only scores activities where every average is non-zero.
+    // Only activities where every average is non-zero get a score.
     let Some(current) = current.filter(|c| {
         [c.heart_rate, c.power, c.speed, c.pace]
             .iter()
@@ -358,7 +357,7 @@ pub struct HeartRatePoint {
     #[ts(type = "number")]
     pub date: i64,
     pub avg_heart_rate: f64,
-    /// Rolling mean over the last 30 activities, as in Python.
+    /// Rolling mean over the last 30 activities.
     pub trend: f64,
 }
 

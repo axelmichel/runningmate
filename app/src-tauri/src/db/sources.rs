@@ -38,8 +38,8 @@ pub struct Origin {
 
 impl Origin {
     /// The origin a `file_id` tells: Garmin downloads are named
-    /// `garmin_activity_{date}_{id}` (by this app and the Python one), activities from the
-    /// iPhone as in [`Self::file_id`], anything else is a file.
+    /// `garmin_activity_{date}_{id}`, activities from the iPhone as in
+    /// [`Self::file_id`], anything else is a file.
     pub fn of_file(file_id: &str) -> Self {
         if let Some((source, id)) = file_id
             .strip_prefix(IPHONE_PREFIX)
@@ -109,8 +109,8 @@ impl Origin {
     }
 }
 
-/// The stored origin of an activity; for rows without one (written by the Python app since the
-/// upgrade) what the file name tells.
+/// The stored origin of an activity; for rows without one (written by an earlier version
+/// after the upgrade) what the file name tells.
 pub fn origin(conn: &Connection, activity_id: i64) -> AppResult<Option<Origin>> {
     let row: Option<(Option<String>, Option<String>, Option<String>)> = conn
         .query_row(
@@ -126,7 +126,7 @@ pub fn origin(conn: &Connection, activity_id: i64) -> AppResult<Option<Origin>> 
 }
 
 /// When the activity's recording starts (Unix seconds): the first time in its file, which
-/// stays when the date is edited or a route is drawn. Rows without one (Python app) use the date.
+/// stays when the date is edited or a route is drawn. Rows without one use the date.
 fn start_of(conn: &Connection, activity_id: i64) -> AppResult<i64> {
     Ok(conn.query_row(
         "SELECT COALESCE(file_start, CAST(date AS INTEGER), 0) FROM activities WHERE id = ?1",
@@ -157,7 +157,7 @@ pub fn by_origin(conn: &Connection, origin: &Origin) -> AppResult<Option<i64>> {
     if stored.is_some() {
         return Ok(stored);
     }
-    // Rows of the Python app, see `origin`.
+    // Rows without a source, see `origin`.
     let mut unnamed =
         conn.prepare("SELECT id, file_id FROM activities WHERE source IS NULL AND file_id <> ''")?;
     for row in unnamed.query_map([], |row| Ok((row.get(0)?, row.get::<_, String>(1)?)))? {
@@ -491,7 +491,7 @@ mod tests {
     }
 
     #[test]
-    fn finds_activities_of_the_python_app_by_their_file_name() {
+    fn finds_activities_without_a_source_by_their_file_name() {
         let db = Db::open_in_memory().unwrap();
         let conn = db.conn().unwrap();
         insert_activity(&conn, 1, "Running", 10_000, 5.0, "x");

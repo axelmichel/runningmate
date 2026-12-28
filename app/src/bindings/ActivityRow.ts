@@ -42,7 +42,7 @@ elevationGain: number | null,
  */
 avgSpeed: number | null, 
 /**
- * "MM:SS" per km, as stored by the Python importer.
+ * "MM:SS" per km, as the importer stores it.
  */
 avgPace: string | null, avgHeartRate: number | null, avgPower: number | null, avgSteps: number | null, totalSteps: number | null, 
 /**

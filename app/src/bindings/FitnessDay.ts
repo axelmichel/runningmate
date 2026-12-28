@@ -2,6 +2,6 @@
 
 export type FitnessDay = { 
 /**
- * "YYYY-MM-DD" (UTC, as Python grouped it).
+ * "YYYY-MM-DD" (UTC day).
  */
 day: string, fitness: number, fatigue: number, form: number, };

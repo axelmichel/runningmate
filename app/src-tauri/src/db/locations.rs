@@ -32,7 +32,7 @@ const HAS_GPS: &str = "d.seg_latitude IS NOT NULL AND d.seg_longitude IS NOT NUL
 
 /// Start of an activity: its first segment with a position.
 pub fn start_point(conn: &Connection, activity_id: i64) -> AppResult<Option<(f64, f64)>> {
-    // `activity_details.activity_id` is a TEXT column in the Python schema.
+    // `activity_details.activity_id` is a TEXT column.
     Ok(conn
         .query_row(
             &format!(
@@ -260,7 +260,7 @@ mod tests {
             insert_activity(&conn, 2, "Running", 1_700_100_000, 5.0, "Treadmill");
             insert_activity(&conn, 3, "Running", 1_700_200_000, 8.0, "New run");
             segment(&conn, 1, 0, Some((47.98, 7.86)));
-            // No GPS at all (zeros from the Python importer count as none).
+            // No GPS at all (zeros, stored for a missing position, count as none).
             segment(&conn, 2, 0, None);
             segment(&conn, 2, 1, Some((0.0, 0.0)));
             // The first segment lost its position; the start is the second one's.

@@ -1,5 +1,4 @@
-//! Activity list, detail, edit and delete — the Rust counterpart of the `fetch_*`, `update_*`
-//! and `delete_activity` methods in `database/database_handler.py`.
+//! Activity list, detail, edit and delete.
 //!
 //! Values are returned raw (Unix timestamps, seconds, km); formatting happens in the frontend.
 
@@ -181,7 +180,7 @@ pub struct ActivityRow {
     pub elevation_gain: Option<f64>,
     /// km/h.
     pub avg_speed: Option<f64>,
-    /// "MM:SS" per km, as stored by the Python importer.
+    /// "MM:SS" per km, as the importer stores it.
     pub avg_pace: Option<String>,
     #[ts(type = "number | null")]
     pub avg_heart_rate: Option<i64>,
@@ -437,7 +436,7 @@ pub struct ActivityDetail {
     /// Imported but not yet reviewed.
     pub is_new: bool,
     pub edited: bool,
-    /// Saved on the edit page, or given a comment or media (the Python app never set `edited`,
+    /// Saved on the edit page, or given a comment or media (earlier versions never set `edited`,
     /// so older activities only show their review through these). The detail window opens on
     /// the edit page until this is true.
     pub reviewed: bool,
@@ -665,8 +664,7 @@ pub fn get(conn: &Connection, id: i64) -> AppResult<ActivityDetail> {
     })?)
 }
 
-/// Fields the edit page can change. Unlike the Python edit page, which only saved title,
-/// comment and type detail, every field shown is saved.
+/// Fields the edit page can change; every field shown there is saved.
 #[derive(Debug, Clone, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -719,7 +717,7 @@ pub fn update(conn: &mut Connection, update: &ActivityUpdate) -> AppResult<()> {
 }
 
 /// Assigns a shoe or bike (or none) to an activity and moves the activity's distance from the
-/// previous one to the new one, as `ui/widget_shoes.py` and `ui/widget_bikes.py` do.
+/// previous one to the new one.
 pub fn set_equipment(
     conn: &mut Connection,
     activity_id: i64,
@@ -822,7 +820,7 @@ pub(crate) fn origin_of(row: &Row) -> rusqlite::Result<(String, String)> {
     Ok(
         match (opt_string(row, "source")?, opt_string(row, "source_id")?) {
             (Some(source), Some(id)) => (source, id),
-            // Rows of the Python app, see `sources::origin`.
+            // Rows without a source, see `sources::origin`.
             _ => {
                 let origin = sources::Origin::of_file(&row.get::<_, String>("file_id")?);
                 (origin.source, origin.id.unwrap_or_default())
@@ -869,7 +867,7 @@ pub fn set_changed_at(conn: &Connection, id: i64, time: i64) -> AppResult<()> {
 /// Files of a deleted activity, for the caller to remove from disk.
 #[derive(Debug, Default, PartialEq)]
 pub struct DeletedFiles {
-    /// Archive name, for `{file_id}.tcx.tar.gz`, its original and the Python images.
+    /// Archive name, for `{file_id}.tcx.tar.gz`, its original and the images of earlier versions.
     pub file_id: Option<String>,
     /// Photos and videos as stored: copies in the media folder or linked originals.
     pub media: Vec<String>,
@@ -924,7 +922,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::db::Db;
 
-    /// Inserts an activity plus its per-type row the way the Python importer does.
+    /// Inserts an activity plus its per-type row the way the importer does.
     pub(crate) fn insert_activity(
         conn: &Connection,
         id: i64,

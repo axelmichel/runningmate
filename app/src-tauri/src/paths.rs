@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use crate::error::{AppError, AppResult};
 
-/// Name of the data folder in the user's home directory, shared with the Python app.
+/// Name of the data folder in the user's home directory.
 const DATA_DIR_NAME: &str = "RunningData";
 
 /// Overrides the data folder, e.g. to develop against a copy of the real data.

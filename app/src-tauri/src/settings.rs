@@ -1,5 +1,5 @@
-//! System settings in `~/RunningData/appdata/settings.json`, shared with the Python app
-//! (`processing/system_settings.py`). Keys this app doesn't know are kept when saving.
+//! System settings in `~/RunningData/appdata/settings.json`. Keys this app doesn't know are
+//! kept when saving.
 
 use std::{fs, path::Path};
 

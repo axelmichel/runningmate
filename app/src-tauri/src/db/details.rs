@@ -118,7 +118,7 @@ pub fn read(conn: &Connection) -> AppResult<Details> {
             value: user.and_then(|u| u.gender),
             changed: sex,
         },
-        // The Python app stored 0 for missing numbers.
+        // Earlier versions stored 0 for missing numbers.
         weight: Detail {
             value: user.and_then(|u| u.weight).filter(|w| *w > 0.0),
             changed: weight,
@@ -334,7 +334,7 @@ mod tests {
     fn a_stored_zero_is_no_value() {
         let db = Db::open_in_memory().unwrap();
         let conn = db.conn().unwrap();
-        // As the Python app stored missing numbers.
+        // As earlier versions stored missing numbers.
         conn.execute(
             "INSERT INTO users (weight, hr_max, hr_min) VALUES (0, 0, 0)",
             [],

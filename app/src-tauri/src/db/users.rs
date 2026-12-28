@@ -1,4 +1,4 @@
-//! User profile, heart-rate zones, shoes and bikes, ported from `database/user_settings.py`.
+//! User profile, heart-rate zones, shoes and bikes.
 //! The app has a single user: the first row of `users`.
 
 use chrono::{Datelike, Local, NaiveDate};
@@ -9,7 +9,7 @@ use ts_rs::TS;
 use super::value::{bool_or, opt_f64, opt_i64, opt_string};
 use crate::error::{AppError, AppResult};
 
-/// Birthday format stored by the Python app.
+/// Format the birthday is stored in.
 pub(super) const BIRTHDAY_FORMAT: &str = "%d.%m.%Y";
 
 /// Sex for the VO2max comparison tables, which only exist for men and women.
@@ -180,7 +180,7 @@ fn share_of(base: i64, max: i64) -> ZoneBounds {
 }
 
 /// The zones in effect, the one place every consumer gets them from (via [`get`] or [`zones`]):
-/// - `Custom`: the saved bounds; zone 1 starts at half of the zone 5 bound, as in Python.
+/// - `Custom`: the saved bounds; zone 1 starts at half of the zone 5 bound.
 /// - `PercentMax`: 60/70/80/90/100 % of the maximum heart rate, zone 1 from 50 %.
 /// - `Karvonen`: rest + p × (max − rest) for the same shares p.
 ///
@@ -215,8 +215,8 @@ pub fn zones(conn: &Connection) -> AppResult<Option<ZoneBounds>> {
 const ASSUMED_MAXIMUM: i64 = 180;
 
 /// Suggested custom bounds: the `PercentMax` zones of the profile's maximum heart rate or,
-/// without one, of `220 - age`, or of [`ASSUMED_MAXIMUM`]. (The Python app subtracted the age from
-/// the profile value too, so a measured maximum of 185 at 56 gave a zone 5 of 129.)
+/// without one, of `220 - age`, or of [`ASSUMED_MAXIMUM`]. The age is never subtracted
+/// from the profile's value, which is a measured maximum.
 pub fn suggested_zones(hr_max: Option<i64>, age: Option<i64>) -> [i64; 5] {
     let max = hr_max
         .filter(|m| *m > 0)
@@ -436,7 +436,7 @@ pub fn list_equipment(conn: &Connection, kind: EquipmentKind) -> AppResult<Vec<E
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-/// Adds a shoe or bike with zero distance. (The Python `insert_bike` swapped weight and status.)
+/// Adds a shoe or bike with zero distance.
 pub fn add_equipment(
     conn: &Connection,
     kind: EquipmentKind,
@@ -477,8 +477,8 @@ pub fn set_equipment_in_use(
     Ok(())
 }
 
-/// Deletes a shoe or bike and unassigns it from activities. Foreign keys are off in the
-/// shared database, so `ON DELETE SET NULL` never ran in the Python app.
+/// Deletes a shoe or bike and unassigns it from activities. Foreign keys are off (see
+/// `Db`), so `ON DELETE SET NULL` doesn't do it.
 pub fn delete_equipment(conn: &mut Connection, kind: EquipmentKind, id: i64) -> AppResult<()> {
     let tx = conn.transaction()?;
     delete_and_unassign(&tx, kind, id)?;

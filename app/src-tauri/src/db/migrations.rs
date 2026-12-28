@@ -1,9 +1,9 @@
 //! SQLite schema migrations.
 //!
-//! Versions 1–55 are copied verbatim from the Python app (`database/migrations.py`, generated
-//! from the source rather than retyped) so both apps can open the same `running_data.db`.
-//! Applied versions are recorded in `schema_version`, exactly as the Python app does. New
-//! migrations go at the end with a higher version number and must only add to the schema.
+//! Versions 1–55 are the history existing databases went through, so they stay word for word as
+//! they are. Applied versions are recorded in `schema_version`. New migrations go at the end with
+//! a higher version number and must only add to the schema, so that an older version of the app
+//! can still open the database.
 //!
 //! Number 67 was given twice, here and on the branch `fix/ai-coach`, which cleans up after the first
 //! version with it. The one here keeps the number, as released databases have it, and
@@ -12,8 +12,8 @@
 
 /// Gives a table what its entries need to be synced with the iPhone (`db::synced`): `uid`, the same
 /// on both devices, and `changed_at`, Unix seconds. `$made` is when an entry from before was made.
-/// Triggers keep both, so every writer is covered, the Python app too. A change is always later
-/// than the one before it, even if the clock was set back. `$column`s are what counts as one.
+/// Triggers keep both, so every writer is covered. A change is always later than the one
+/// before it, even if the clock was set back. `$column`s are what counts as one.
 macro_rules! synced {
     ($table:literal, $made:literal, $($column:literal),+) => {
         concat!(
@@ -573,8 +573,7 @@ SET elevation_gain = (
     result TEXT NOT NULL
 )"#],
     ),
-    // Rust-only migrations from here on. They only add to the schema, so the Python app
-    // (which stops at 55) can still open the database.
+    // From here on migrations only add to the schema, see above.
     (
         56,
         &[r#"CREATE TABLE IF NOT EXISTS connector_links (
@@ -766,10 +765,10 @@ WHERE source IS NULL"#,
         ],
     ),
     // When each activity last changed (Unix seconds), so the iPhone is told what is new and the
-    // last change wins (`iphone`). Triggers keep it, so every writer is covered, the Python app
-    // too. Activities from before count as changed when they took place, those edited by hand as
-    // changed now: when that was isn't known, and an older version must not undo it. Corrected
-    // recordings only show in their files (data fix "corrected-files").
+    // last change wins (`iphone`). Triggers keep it, so every writer is covered. Activities
+    // from before count as changed when they took place, those edited by hand as changed now: when
+    // that was isn't known, and an older version must not undo it. Corrected recordings only show
+    // in their files (data fix "corrected-files").
     (
         68,
         &[
@@ -794,7 +793,7 @@ END"#,
     ),
     // When each of the user's details last changed (Unix seconds), also when it was removed, so
     // the iPhone can match them (`db::details`). NULL: not since this migration. Triggers keep it,
-    // so every writer is covered, the Python app too. The zones are one: method and own bounds.
+    // so every writer is covered. The zones are one: method and own bounds.
     (
         69,
         &[
@@ -935,8 +934,8 @@ END"#,
 )"#,
         ],
     ),
-    // The activities added since the app was last opened (`db::new_activities`), also by the Python
-    // app. An id can be given again after its activity was deleted.
+    // The activities added since the app was last opened (`db::new_activities`), whoever
+    // wrote them. An id can be given again after its activity was deleted.
     (
         73,
         &[
@@ -969,8 +968,8 @@ END"#,
             "ALTER TABLE daily_values ADD COLUMN training_steps TEXT",
         ],
     ),
-    // When an activity was added; NULL: before this was noted, or by the Python app. When it was
-    // uploaded isn't known any more either: each sync wrote its own time over that of the upload.
+    // When an activity was added; NULL: before this was noted. When it was uploaded isn't known any
+    // more either: each sync wrote its own time over that of the upload.
     (
         75,
         &[
