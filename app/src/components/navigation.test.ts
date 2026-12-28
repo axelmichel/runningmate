@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { expect, it } from "vitest";
 
-import { FOOTER, GROUPS } from "./navigation";
+import { CURRENT_PERIOD, FOOTER, GROUPS } from "./navigation";
 
 const SYMBOLS = { CmdOrCtrl: "⌘", Shift: "⇧" };
 
@@ -17,6 +17,6 @@ it("names the shortcuts the menu has", () => {
       return [id, held.join("") + letter];
     }),
   );
-  const entries = [...GROUPS.flatMap((group) => group.entries), ...FOOTER];
+  const entries = [...GROUPS.flatMap((group) => group.entries), ...FOOTER, CURRENT_PERIOD];
   expect(new Map(entries.map(({ id, shortcut }) => [id, shortcut]))).toEqual(shortcuts);
 });

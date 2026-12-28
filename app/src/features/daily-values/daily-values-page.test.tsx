@@ -47,11 +47,13 @@ vi.mock("@/components/ui/sheet", () => ({
   SheetDescription: "p",
 }));
 
+const { BackSlotContext } = await import("@/components/back-slot");
+const { Switch } = await import("@/components/choice");
 const { PageColumns } = await import("@/components/page");
 const { Button } = await import("@/components/ui/button");
 const { Input } = await import("@/components/ui/input");
 const { Sheet } = await import("@/components/ui/sheet");
-const { DateChoice } = await import("@/features/calendar/period-head");
+const { DateChoice, TurnButton } = await import("@/features/calendar/period-head");
 const { timeOfDay } = await import("@/features/calendar/period-texts");
 const { DailyValuesPage } = await import("./daily-values-page");
 const { Explanation } = await import("./explanation");
@@ -671,5 +673,101 @@ describe("the goals", () => {
     goals = [goal("Weekly", weekly, "2030-10-28", { asOf: null })];
     show();
     expect(standing()).toBe("No daily goal on this day");
+  });
+});
+
+describe("the way back to the current period", () => {
+  /** What the menu and its shortcut call. */
+  const slot: { current: (() => void) | null } = { current: null };
+  const openPage = () =>
+    show(
+      <BackSlotContext value={slot}>
+        <DailyValuesPage isPaired onConnect={onConnect} onGoals={onGoals} />
+      </BackSlotContext>,
+    );
+  const offered = () =>
+    elements((e) => e.type === Button && String(e.props.title).endsWith("(⌘T)"));
+  const labels = () => offered().map((e) => e.props.title);
+  const back = () => {
+    (offered()[0].props.onClick as () => void)();
+    return show();
+  };
+  const VIEWS = {
+    Day: ["Previous week", "daily_values_day", "2030-11-02", "2030-10-26"],
+    Week: ["Previous week", "daily_values_week", "2030-10-28", "2030-10-21"],
+    Month: ["Previous month", "daily_values_month", "2030-11-01", "2030-10-01"],
+  };
+
+  it.each([
+    // The iPhone sent up to today.
+    ["2030-11-02", "Day", "Today"],
+    ["2030-11-02", "Week", "This week"],
+    ["2030-11-02", "Month", "This month"],
+    // Up to yesterday, in the same week and month.
+    ["2030-11-03", "Day", "Last synced day"],
+    ["2030-11-03", "Week", "This week"],
+    ["2030-11-03", "Month", "This month"],
+    // Longer ago.
+    ["2030-12-20", "Day", "Last synced day"],
+    ["2030-12-20", "Week", "Last synced week"],
+    ["2030-12-20", "Month", "Last synced month"],
+  ] as const)("on %s, %s: is “%s”, and brings it back", (now, view, label) => {
+    const [previous, command, current, before] = VIEWS[view];
+    example(autumn, "2030-11-02", now);
+    openPage();
+    click(view);
+    expect(labels()).toEqual([]);
+    expect(slot.current).toBeNull();
+    click(previous);
+    expect(asked(command)).toMatchObject({ day: before });
+    expect(labels()).toEqual([`${label} (⌘T)`]);
+    back();
+    expect(asked(command)).toMatchObject({ day: current });
+    expect(labels()).toEqual([]);
+    // The same from the menu.
+    click(previous);
+    slot.current!();
+    show();
+    expect(asked(command)).toMatchObject({ day: current });
+    expect(slot.current).toBeNull();
+  });
+
+  it("is not there while nothing came", () => {
+    info = { days: 0, asOf: null, last: null, hasValues: false };
+    openPage();
+    expect(labels()).toEqual([]);
+    expect(slot.current).toBeNull();
+  });
+
+  it.each([
+    ["de", ["Letzter gesendeter Tag", "Letzte gesendete Woche", "Letzter gesendeter Monat"]],
+    ["fr", ["Dernier jour envoyé", "Dernière semaine envoyée", "Dernier mois envoyé"]],
+  ])("speaks %s", (language, expected) => {
+    example(autumn, "2030-11-02", "2030-12-20");
+    setLanguage(language);
+    openPage();
+    const names =
+      language === "de"
+        ? [
+            ["Tag", "Vorherige Woche"],
+            ["Woche", "Vorherige Woche"],
+            ["Monat", "Vorheriger Monat"],
+          ]
+        : [
+            ["Jour", "Semaine précédente"],
+            ["Semaine", "Semaine précédente"],
+            ["Mois", "Mois précédent"],
+          ];
+    for (const [i, view] of ["day", "week", "month"].entries()) {
+      const { onChange } = element(
+        (e) => e.type === Switch && (e.props.options as { value: string }[])[0].value === "day",
+      ).props;
+      (onChange as (value: string) => void)(view);
+      show();
+      const previous = element((e) => e.type === TurnButton && e.props.label === names[i][1]);
+      (previous.props.onClick as () => void)();
+      show();
+      expect(labels()).toEqual([`${expected[i]} (⌘T)`]);
+    }
   });
 });

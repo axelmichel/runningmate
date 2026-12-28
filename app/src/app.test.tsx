@@ -35,7 +35,13 @@ vi.mock("@/hooks/use-theme", () => ({ useTheme: () => ({ setTheme: backend.setTh
 
 /** What the pages get to show an activity over them. */
 const over = vi.hoisted(
-  () => ({}) as { props: object; slot: ActivitySlot; compare: ReturnType<typeof useOpenCompare> },
+  () =>
+    ({}) as {
+      props: object;
+      slot: ActivitySlot;
+      compare: ReturnType<typeof useOpenCompare>;
+      back: { current: (() => void) | null };
+    },
 );
 
 // The pages only tell which one is shown, and in how many columns.
@@ -45,10 +51,12 @@ const page = vi.hoisted(() => (name: string) => async () => {
   const { ActivitySlotContext } = await import("@/features/detail/activity-slot");
   const { OpenCompareContext } = await import("@/features/compare/compare-context");
   const { useContext } = await import("react");
+  const { BackSlotContext } = await import("@/components/back-slot");
   const Page = (props: object) => {
     over.props = props;
     over.slot = useContext(ActivitySlotContext);
     over.compare = useContext(OpenCompareContext);
+    over.back = useContext(BackSlotContext)!;
     return createElement("main", null, `${name}, ${useColumns()} columns`);
   };
   return { [`${name}Page`]: Page };
@@ -375,6 +383,23 @@ describe("what the backend tells", () => {
 });
 
 describe("what is no page", () => {
+  it("goes back to the current period from the menu, unless an activity lies over it", () => {
+    const back = vi.fn();
+    // Without anything to go back to, nothing happens.
+    menu("current-period");
+    expect(shown()[0]).toBe("Calendar");
+    over.back.current = back;
+    menu("current-period");
+    expect(back).toHaveBeenCalledOnce();
+    expect(shown()[0]).toBe("Calendar");
+    over.slot.onOpened(() => {});
+    menu("current-period");
+    expect(back).toHaveBeenCalledOnce();
+    over.slot.onOpened(null);
+    menu("current-period");
+    expect(back).toHaveBeenCalledTimes(2);
+  });
+
   it("opens the list for the search, with the cursor in the field, from everywhere", () => {
     const state = () => [calendar().isList, calendar().isSearching];
     expect(state()).toEqual([false, false]);

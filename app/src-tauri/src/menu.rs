@@ -15,12 +15,13 @@ const HELP_URL: &str = "https://axelmichel.github.io/runningmate/";
 
 /// The items sent to the frontend, with their shortcuts. `app/src/components/navigation.ts` shows the
 /// shortcuts of the pages in the sidebar.
-const APP_ITEMS: [(&str, Option<&str>); 14] = [
+const APP_ITEMS: [(&str, Option<&str>); 15] = [
     ("about", None),
     ("settings", Some("CmdOrCtrl+,")),
     ("user", None),
     ("sync", Some("CmdOrCtrl+O")),
     ("search", Some("CmdOrCtrl+F")),
+    ("current-period", Some("CmdOrCtrl+T")),
     ("calendar", Some("CmdOrCtrl+Shift+D")),
     ("daily-values", Some("CmdOrCtrl+Shift+V")),
     ("goals", Some("CmdOrCtrl+Shift+O")),
@@ -59,6 +60,7 @@ struct Labels {
     select_all: &'static str,
     view: &'static str,
     search: &'static str,
+    current_period: &'static str,
     activities: &'static str,
     daily_values: &'static str,
     goals: &'static str,
@@ -97,6 +99,7 @@ const EN: Labels = Labels {
     select_all: "Select All",
     view: "View",
     search: "Search",
+    current_period: "Current Period",
     activities: "Activities",
     daily_values: "Daily Values",
     goals: "Goals",
@@ -135,6 +138,7 @@ const DE: Labels = Labels {
     select_all: "Alles auswählen",
     view: "Darstellung",
     search: "Suchen",
+    current_period: "Aktueller Zeitraum",
     activities: "Aktivitäten",
     daily_values: "Tageswerte",
     goals: "Ziele",
@@ -173,6 +177,7 @@ const FR: Labels = Labels {
     select_all: "Tout sélectionner",
     view: "Présentation",
     search: "Rechercher",
+    current_period: "Période actuelle",
     activities: "Activités",
     daily_values: "Valeurs du jour",
     goals: "Objectifs",
@@ -220,6 +225,7 @@ fn build<R: Runtime, M: Manager<R>>(manager: &M, language: &str) -> tauri::Resul
     // One entry for every way of getting activities in or out (see the Connections dialog).
     let connections = item("sync", l.connections)?;
     let search = item("search", l.search)?;
+    let current_period = item("current-period", l.current_period)?;
     let activities = item("calendar", l.activities)?;
     let daily_values = item("daily-values", l.daily_values)?;
     let goals = item("goals", l.goals)?;
@@ -263,6 +269,7 @@ fn build<R: Runtime, M: Manager<R>>(manager: &M, language: &str) -> tauri::Resul
         .build()?;
     let view = SubmenuBuilder::new(manager, l.view)
         .item(&search)
+        .item(&current_period)
         .separator()
         .item(&activities)
         .item(&daily_values)

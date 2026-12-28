@@ -9,6 +9,7 @@ import type { PlanSession } from "@/bindings/PlanSession";
 import type { Verdict } from "@/bindings/Verdict";
 import type { ViewMode } from "@/bindings/ViewMode";
 import { DOUBLE_CLICK } from "@/features/detail/open-activity";
+import { setLanguage } from "@/i18n";
 import { close, element, elements, openWindow, show } from "@/test/app-window";
 
 import type { Shown } from "./period";
@@ -60,6 +61,7 @@ const { Popover } = await import("@/components/ui/popover");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { Input } = await import("@/components/ui/input");
 const { ColumnsContext } = await import("@/hooks/use-frame");
+const { BackSlotContext } = await import("@/components/back-slot");
 const { ActivityCard } = await import("./activity-card");
 const { CalendarPage } = await import("./calendar-page");
 const { SessionMark } = await import("./session-mark");
@@ -1114,5 +1116,85 @@ describe("the page", () => {
     }
     click("Day");
     expect(show().includes("grid-cols-[repeat(2")).toBe(columns === 3);
+  });
+});
+
+describe("the way back to the current period", () => {
+  /** What the menu and its shortcut call. */
+  const slot: { current: (() => void) | null } = { current: null };
+  const openPage = () =>
+    open(
+      <BackSlotContext value={slot}>
+        <Page />
+      </BackSlotContext>,
+    );
+  const offered = () =>
+    elements((e) => e.type === Button && String(e.props.title).endsWith("(⌘T)")).map(
+      (e) => e.props.title,
+    );
+  const title = (label: string) => {
+    const { props } = element((e) => e.type === Button && e.props.title === `${label} (⌘T)`);
+    (props.onClick as () => void)();
+    return show();
+  };
+
+  it.each([
+    ["Day", "Today", "Previous week", "2026-12-17"],
+    ["Week", "This week", "Previous week", "2026-12-20"],
+    ["Month", "This month", "Previous month", "2026-11-30"],
+  ])("%s: is offered only away from it, and brings it back", (view, label, previous, day) => {
+    openPage();
+    click(view);
+    expect(offered()).toEqual([]);
+    expect(slot.current).toBeNull();
+    click(previous);
+    expect(app.shown.day).toBe(day);
+    expect(offered()).toEqual([`${label} (⌘T)`]);
+    title(label);
+    expect(app.shown).toMatchObject({ day: null, picked: null });
+    expect(offered()).toEqual([]);
+    // The same from the menu.
+    click(previous);
+    slot.current!();
+    show();
+    expect(app.shown.day).toBeNull();
+    expect(slot.current).toBeNull();
+  });
+
+  it("is offered on a later day, too", () => {
+    answers.training_sessions_between = [session(1, "2026-12-25", "planned")];
+    openPage();
+    click("Day");
+    pick("Friday");
+    expect(offered()).toEqual(["Today (⌘T)"]);
+    title("Today");
+    expect(app.shown.day).toBeNull();
+  });
+
+  it("is not there for a year or the list, which have no such period", () => {
+    openPage();
+    click("Week");
+    click("Previous week");
+    for (const view of ["Year", "List"]) {
+      click(view);
+      expect(offered()).toEqual([]);
+      expect(slot.current).toBeNull();
+    }
+    click("Year");
+    click("Previous year");
+    expect(offered()).toEqual([]);
+  });
+
+  it.each([
+    ["de", ["Heute", "Diese Woche", "Dieser Monat"]],
+    ["fr", ["Aujourd’hui", "Cette semaine", "Ce mois-ci"]],
+  ])("speaks %s", (language, labels) => {
+    setLanguage(language);
+    for (const [i, kind] of (["day", "week", "month"] as const).entries()) {
+      app = { ...app, shown: { kind, day: "2026-10-01", picked: null } };
+      openPage();
+      expect(offered()).toEqual([`${labels[i]} (⌘T)`]);
+    }
+    setLanguage("en");
   });
 });

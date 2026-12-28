@@ -2,10 +2,10 @@ import type { GoalProgress } from "@/bindings/GoalProgress";
 import { parseLocalDay } from "@/features/dashboard/dashboard";
 import { daysLeft, formatGoalValue, isKnownHere } from "@/features/goals/goal-math";
 import { VERDICT_LABELS } from "@/features/training/training-math";
-import i18n, { t } from "@/i18n";
+import i18n, { t, tk } from "@/i18n";
 import { formatNumber } from "@/lib/format";
 
-import type { DayMark, Days, Period } from "./period";
+import { isIn, periodOf, type DayMark, type Days, type Period } from "./period";
 
 const format = (options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat(i18n.language, options);
@@ -137,3 +137,20 @@ export const markTexts = ({ verdict, isPlanned }: DayMark): string[] => [
   ...(verdict ? [t(VERDICT_LABELS[verdict])] : []),
   ...(isPlanned ? [t("Training planned")] : []),
 ];
+
+/** By whether it holds today, or only the last day there is something of. */
+const BACK_LABELS = {
+  day: [tk("Today"), tk("Last synced day")],
+  week: [tk("This week"), tk("Last synced week")],
+  month: [tk("This month"), tk("Last synced month")],
+};
+
+/**
+ * What leads back to the current day, week or month, from `latest`, the last day to turn to. `null`
+ * while that is shown, and for a year, which has no way back of its own.
+ */
+export function backLabel(period: Period, latest: string, today: string): string | null {
+  if (period.kind === "year" || isIn(period, latest)) return null;
+  const [current, synced] = BACK_LABELS[period.kind];
+  return t(isIn(periodOf(period.kind, latest), today) ? current : synced);
+}

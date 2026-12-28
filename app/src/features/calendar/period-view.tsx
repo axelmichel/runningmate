@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import type { ActivityFilter } from "@/bindings/ActivityFilter";
 import type { PlanSession } from "@/bindings/PlanSession";
 import type { ViewMode } from "@/bindings/ViewMode";
+import { BackToCurrent } from "@/components/back-to-current";
 import { PageBody, PageColumns } from "@/components/page";
 import { byDay, localDay } from "@/features/dashboard/dashboard";
 import { FitnessAndForm } from "@/features/dashboard/fitness-and-form";
@@ -44,7 +45,7 @@ import {
   type Shown,
 } from "./period";
 import { PeriodCard } from "./period-card";
-import { emptyText, periodTitle } from "./period-texts";
+import { backLabel, emptyText, periodTitle } from "./period-texts";
 import { Sessions } from "./sessions";
 import { useActivitiesOf } from "./use-activities";
 
@@ -159,6 +160,7 @@ export function PeriodView({
 
   return (
     <>
+      <BackToCurrent label={backLabel(period, today, today)} onBack={choice.onToday} />
       <PageBody>
         {toolbar}
         {kind === "day" ? (

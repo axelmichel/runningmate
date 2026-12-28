@@ -13,6 +13,7 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { AppSidebar } from "@/components/app-sidebar";
+import { BackSlotContext } from "@/components/back-slot";
 import { pageTitle, type Destination, type Page } from "@/components/navigation";
 import { PageAction, PageHeader } from "@/components/page";
 import { HeadSlotContext } from "@/components/head-slot";
@@ -81,6 +82,8 @@ function App() {
   const onOpened = useCallback((close: (() => void) | null) => {
     closeActivity.current = close;
   }, []);
+  // What leads the page back to the current day, week or month, while it shows another one.
+  const back = useRef<(() => void) | null>(null);
   const activitySlot = useMemo(() => ({ element: slot, onOpened }), [slot, onOpened]);
   const guard = useGuard();
   useBackendEvents();
@@ -123,6 +126,9 @@ function App() {
         return setUserSettingsOpen(true);
       case "about":
         return setAboutOpen(true);
+      case "current-period":
+        // Below an open activity it would change the page unseen.
+        return closeActivity.current ? undefined : back.current?.();
       default:
         return goTo(destination);
     }
@@ -190,55 +196,57 @@ function App() {
               <div ref={setHeadSlot} className="contents" />
             </PageHeader>
             <div className="min-h-0 flex-1">
-              <HeadSlotContext value={headSlot}>
-                <ActivitySlotContext value={activitySlot}>
-                  <ColumnsContext value={frame.columns}>
-                    {page === "calendar" ? (
-                      <CalendarPage
-                        shown={shown}
-                        onShownChange={setShown}
-                        isList={isList}
-                        onListChange={setList}
-                        view={viewMode}
-                        onViewChange={setViewMode}
-                        filter={filter}
-                        onFilterChange={setFilter}
-                        isSearching={isSearching}
-                        onSearched={() => setSearching(false)}
-                        details={frame.details}
-                        dataDir={info?.dataDir}
-                        onHealth={() => setPage("health")}
-                        onGoals={() => setPage("goals")}
-                        onTraining={() => setPage("training")}
-                      />
-                    ) : page === "daily-values" ? (
-                      <DailyValuesPage
-                        isPaired={sync?.isPaired}
-                        onConnect={() => setConnector("iphone")}
-                        onGoals={() => setPage("goals")}
-                      />
-                    ) : page === "health" ? (
-                      <HealthPage />
-                    ) : page === "segments" ? (
-                      <SegmentsPage dataDir={info?.dataDir} />
-                    ) : page === "goals" ? (
-                      <GoalsPage dataDir={info?.dataDir} />
-                    ) : page === "training" ? (
-                      <TrainingPage dataDir={info?.dataDir} />
-                    ) : page === "heatmap" ? (
-                      <RouteHeatmapPage />
-                    ) : page === "gallery" ? (
-                      <GalleryPage dataDir={info?.dataDir} />
-                    ) : (
-                      <ComparePage
-                        selection={comparison}
-                        onSelectionChange={changeComparison}
-                        dataDir={info?.dataDir}
-                      />
-                    )}
-                  </ColumnsContext>
-                </ActivitySlotContext>
-              </HeadSlotContext>
+              <BackSlotContext value={back}>
+                <HeadSlotContext value={headSlot}>
+                  <ActivitySlotContext value={activitySlot}>
+                    <ColumnsContext value={frame.columns}>
+                      {page === "calendar" ? (
+                        <CalendarPage
+                          shown={shown}
+                          onShownChange={setShown}
+                          isList={isList}
+                          onListChange={setList}
+                          view={viewMode}
+                          onViewChange={setViewMode}
+                          filter={filter}
+                          onFilterChange={setFilter}
+                          isSearching={isSearching}
+                          onSearched={() => setSearching(false)}
+                          details={frame.details}
+                          dataDir={info?.dataDir}
+                          onHealth={() => setPage("health")}
+                          onGoals={() => setPage("goals")}
+                          onTraining={() => setPage("training")}
+                        />
+                      ) : page === "daily-values" ? (
+                        <DailyValuesPage
+                          isPaired={sync?.isPaired}
+                          onConnect={() => setConnector("iphone")}
+                          onGoals={() => setPage("goals")}
+                        />
+                      ) : page === "health" ? (
+                        <HealthPage />
+                      ) : page === "segments" ? (
+                        <SegmentsPage dataDir={info?.dataDir} />
+                      ) : page === "goals" ? (
+                        <GoalsPage dataDir={info?.dataDir} />
+                      ) : page === "training" ? (
+                        <TrainingPage dataDir={info?.dataDir} />
+                      ) : page === "heatmap" ? (
+                        <RouteHeatmapPage />
+                      ) : page === "gallery" ? (
+                        <GalleryPage dataDir={info?.dataDir} />
+                      ) : (
+                        <ComparePage
+                          selection={comparison}
+                          onSelectionChange={changeComparison}
+                          dataDir={info?.dataDir}
+                        />
+                      )}
+                    </ColumnsContext>
+                  </ActivitySlotContext>
+                </HeadSlotContext>
+              </BackSlotContext>
             </div>
           </div>
           <div ref={setSlot} />

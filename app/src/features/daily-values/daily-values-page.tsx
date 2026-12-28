@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import type { DailyKind } from "@/bindings/DailyKind";
 import type { TrendSpan } from "@/bindings/TrendSpan";
+import { BackToCurrent } from "@/components/back-to-current";
 import { Choices, Switch } from "@/components/choice";
 import { PageBody, PageColumns } from "@/components/page";
 import { Button } from "@/components/ui/button";
@@ -19,7 +20,7 @@ import {
   type Shown,
 } from "@/features/calendar/period";
 import { PeriodHead } from "@/features/calendar/period-head";
-import { periodTitle } from "@/features/calendar/period-texts";
+import { backLabel, periodTitle } from "@/features/calendar/period-texts";
 import { localDay } from "@/features/dashboard/dashboard";
 import { useToday } from "@/features/dashboard/use-today";
 import { t } from "@/i18n";
@@ -256,8 +257,16 @@ export function DailyValuesPage({
     },
   };
 
+  const head = page && headOf(page);
+
   return (
     <PageBody>
+      {head && (
+        <BackToCurrent
+          label={backLabel(head.period, page.last, page.today)}
+          onBack={head.choice.onToday}
+        />
+      )}
       <div className="flex items-center justify-between gap-4">
         <Switch<PeriodKind>
           label={t("View")}

@@ -420,6 +420,8 @@
   "Last 4 weeks, average per week": "4 dernières semaines, moyenne par semaine",
   "Last sync: {{date}}": "Dernière synchronisation : {{date}}",
   "Last synced day": "Dernier jour envoyé",
+  "Last synced month": "Dernier mois envoyé",
+  "Last synced week": "Dernière semaine envoyée",
   "Latest": "Dernier",
   "latest": "dernier",
   "Latest passes of a segment": "Derniers passages d’un segment",

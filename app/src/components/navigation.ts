@@ -27,8 +27,9 @@ export type Page =
   | "gallery"
   | "compare";
 
-/** What the sidebar and the menu open; "sync" and the last four are no pages. */
-export type Destination = Page | "sync" | "search" | "settings" | "user" | "about";
+/** What the sidebar and the menu open or do; "sync" and the last five are no pages. */
+export type Destination =
+  Page | "sync" | "search" | "settings" | "user" | "about" | "current-period";
 
 /** `label` is a translation key; `shortcut` as macOS writes it, set in the menu. */
 export type Entry = { id: Destination; label: string; icon: LucideIcon; shortcut: string };
@@ -61,6 +62,9 @@ export const GROUPS: { label?: string; entries: Entry[] }[] = [
     ],
   },
 ];
+
+/** Only in the menu: back to the current day, week or month (components/back-to-current.tsx). */
+export const CURRENT_PERIOD = { id: "current-period", shortcut: "⌘T" } as const;
 
 /** At the bottom of the sidebar. */
 export const FOOTER: Entry[] = [

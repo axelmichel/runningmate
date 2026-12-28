@@ -415,6 +415,8 @@
   "Last 4 weeks, average per week": "Letzte 4 Wochen, Schnitt pro Woche",
   "Last sync: {{date}}": "Letzte Synchronisierung: {{date}}",
   "Last synced day": "Letzter gesendeter Tag",
+  "Last synced month": "Letzter gesendeter Monat",
+  "Last synced week": "Letzte gesendete Woche",
   "Latest": "Letzter Versuch",
   "latest": "zuletzt",
   "Latest passes of a segment": "Letzte Durchgänge eines Abschnitts",
