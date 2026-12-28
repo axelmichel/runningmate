@@ -70,6 +70,7 @@ vi.mock("@/features/settings/system-settings-dialog", () => ({
 vi.mock("@/features/settings/user-settings-dialog", () => ({ UserSettingsDialog: () => null }));
 
 const { default: App } = await import("./App");
+const { HeadSlotContext } = await import("@/components/head-slot");
 const { SidebarMenuButton, SidebarTrigger } = await import("@/components/ui/sidebar");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { AboutDialog } = await import("@/features/about-dialog");
@@ -300,7 +301,9 @@ describe("an activity over the page", () => {
 
   it("has its place beside the page", () => {
     const place = {} as HTMLElement;
-    const { ref } = element((e) => e.type === "div" && typeof e.props.ref === "function").props;
+    const { ref } = element(
+      (e) => e.type === "div" && e.props.ref && e.props.className !== "contents",
+    ).props;
     (ref as (element: HTMLElement) => void)(place);
     show();
     expect(over.slot.element).toBe(place);
@@ -500,8 +503,46 @@ describe("the head of the page", () => {
     expect(subtitle()).toBeUndefined();
     start(1440, {}, paired(Math.floor(Date.now() / 1000)));
     expect(subtitle()).toBe("iPhone synced just now");
+  });
+
+  it.each(["goals", "training"])(
+    "tells above the %s that they are synced, once they were",
+    (id) => {
+      menu(id);
+      expect(subtitle()).toBeUndefined();
+      start(1440, {}, paired(null));
+      menu(id);
+      expect(subtitle()).toBeUndefined();
+      start(1440, {}, paired(Math.floor(Date.now() / 1000)));
+      menu(id);
+      expect(subtitle()).toBe("Synced with your iPhone");
+    },
+  );
+
+  it("tells above the routes how many segments there are, once that is known", () => {
+    const options = () =>
+      queries.getQueryCache().find({ queryKey: ["routeSegments", "All", ""] })!.options;
     menu("goals");
+    expect(options()).toMatchObject({ enabled: false });
+    menu("segments");
+    expect(options()).toMatchObject({ enabled: true });
     expect(subtitle()).toBeUndefined();
+    queries.setQueryData(["routeSegments", "All", ""], [{}, {}]);
+    menu("segments");
+    expect(subtitle()).toBe("2 segments · mark new ones on the map of an activity");
+  });
+
+  it("tells above the fitness what it is from", () => {
+    menu("health");
+    expect(subtitle()).toBe("Fitness, form and heart rate from your activities");
+  });
+
+  it("gives the page a place in its head", () => {
+    const place = {} as HTMLElement;
+    const { ref } = element((e) => e.type === "div" && e.props.className === "contents").props;
+    (ref as (element: HTMLElement) => void)(place);
+    show();
+    expect(element((e) => e.type === HeadSlotContext).props.value).toBe(place);
   });
 
   const actions = () =>

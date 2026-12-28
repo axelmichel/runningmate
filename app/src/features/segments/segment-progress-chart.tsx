@@ -6,6 +6,7 @@ import type { ViewMode } from "@/bindings/ViewMode";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
 import { t } from "@/i18n";
 import { formatDate, formatDuration } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 import { formatEffortSpeed, TROPHY_COLORS, TROPHY_RANKS } from "./segment-math";
 
@@ -54,12 +55,15 @@ export function SegmentProgressChart({
   efforts,
   view,
   distance,
+  isSmall = false,
   onOpen,
 }: {
   efforts: RankedEffort[];
   view: ViewMode;
   /** Segment length, m. */
   distance: number;
+  /** In a card that names the best time, without room for a legend. */
+  isSmall?: boolean;
   onOpen?: (activityId: number) => void;
 }) {
   const data = useMemo<Pass[]>(() => {
@@ -77,8 +81,11 @@ export function SegmentProgressChart({
 
   return (
     <div className="grid gap-2">
-      <ChartContainer config={chartConfig()} className="aspect-auto h-80 w-full">
-        <ComposedChart data={data} margin={{ top: 16, right: 16 }}>
+      <ChartContainer
+        config={chartConfig()}
+        className={cn("aspect-auto w-full", isSmall ? "h-36" : "h-80")}
+      >
+        <ComposedChart data={data} margin={isSmall ? { top: 8, right: 0 } : { top: 16, right: 16 }}>
           <CartesianGrid vertical={false} />
           <XAxis
             dataKey="date"
@@ -103,11 +110,15 @@ export function SegmentProgressChart({
             y={best}
             stroke={TROPHY_COLORS[0]}
             strokeDasharray="4 4"
-            label={{
-              value: `${t("Best")} ${shortDuration(best)}`,
-              position: "insideTopLeft",
-              fontSize: 10,
-            }}
+            label={
+              isSmall
+                ? undefined
+                : {
+                    value: `${t("Best")} ${shortDuration(best)}`,
+                    position: "insideTopLeft",
+                    fontSize: 10,
+                  }
+            }
           />
           <ChartTooltip
             content={({ active, payload }) => {
@@ -142,19 +153,21 @@ export function SegmentProgressChart({
           />
         </ComposedChart>
       </ChartContainer>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        {TROPHY_COLORS.map((color, i) => (
-          <span key={color} className="flex items-center gap-1.5">
-            <span className="size-2.5 rounded-full" style={{ background: color }} />
-            {t("Place {{rank}}", { rank: i + 1 })}
+      {!isSmall && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          {TROPHY_COLORS.map((color, i) => (
+            <span key={color} className="flex items-center gap-1.5">
+              <span className="size-2.5 rounded-full" style={{ background: color }} />
+              {t("Place {{rank}}", { rank: i + 1 })}
+            </span>
+          ))}
+          <span className="flex items-center gap-1.5">
+            <span className="size-2.5 rounded-full border-2 border-foreground" />
+            {t("Latest")}
           </span>
-        ))}
-        <span className="flex items-center gap-1.5">
-          <span className="size-2.5 rounded-full border-2 border-foreground" />
-          {t("Latest")}
-        </span>
-        {onOpen && <span>{t("Click a point to open the activity.")}</span>}
-      </div>
+          {onOpen && <span>{t("Click a point to open the activity.")}</span>}
+        </div>
+      )}
     </div>
   );
 }

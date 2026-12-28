@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { AppSidebar } from "@/components/app-sidebar";
 import { pageTitle, type Destination, type Page } from "@/components/navigation";
 import { PageAction, PageHeader } from "@/components/page";
+import { HeadSlotContext } from "@/components/head-slot";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { AboutDialog } from "@/features/about-dialog";
 import type { ActivityFilter } from "@/bindings/ActivityFilter";
@@ -37,6 +38,7 @@ import { GoalsPage } from "@/features/goals/goals-page";
 import { HealthPage } from "@/features/health/health-page";
 import { RouteHeatmapPage } from "@/features/route-heatmap/route-heatmap-page";
 import { SegmentsPage } from "@/features/segments/segments-page";
+import { useSegments } from "@/features/segments/use-segments";
 import { SystemSettingsDialog } from "@/features/settings/system-settings-dialog";
 import { UserSettingsDialog } from "@/features/settings/user-settings-dialog";
 import { TrainingPage } from "@/features/training/training-page";
@@ -74,6 +76,7 @@ function App() {
   );
   // The open activity lies over the page it was opened from.
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null);
   const closeActivity = useRef<(() => void) | null>(null);
   const onOpened = useCallback((close: (() => void) | null) => {
     closeActivity.current = close;
@@ -134,13 +137,23 @@ function App() {
     };
   }, []);
 
+  const { data: segments } = useSegments("All", "", page === "segments");
   const isStart = page === "calendar";
   const isDaily = page === "daily-values";
   const subtitle = isDaily
     ? (dailyValues ?? sync?.text)
     : isStart && sync?.hasSynced
       ? sync.text
-      : undefined;
+      : (page === "goals" || page === "training") && sync?.hasSynced
+        ? t("Synced with your iPhone")
+        : page === "segments"
+          ? segments &&
+            t("{{count}} segment · mark new ones on the map of an activity", {
+              count: segments.length,
+            })
+          : page === "health"
+            ? t("Fitness, form and heart rate from your activities")
+            : undefined;
 
   return (
     <OpenCompareContext.Provider value={openComparison}>
@@ -166,55 +179,58 @@ function App() {
                   onClick={() => open("sync")}
                 />
               )}
+              <div ref={setHeadSlot} className="contents" />
             </PageHeader>
             <div className="min-h-0 flex-1">
-              <ActivitySlotContext value={activitySlot}>
-                <ColumnsContext value={frame.columns}>
-                  {page === "calendar" ? (
-                    <CalendarPage
-                      shown={shown}
-                      onShownChange={setShown}
-                      isList={isList}
-                      onListChange={setList}
-                      view={viewMode}
-                      onViewChange={setViewMode}
-                      filter={filter}
-                      onFilterChange={setFilter}
-                      isSearching={isSearching}
-                      onSearched={() => setSearching(false)}
-                      details={frame.details}
-                      dataDir={info?.dataDir}
-                      onHealth={() => setPage("health")}
-                      onGoals={() => setPage("goals")}
-                      onTraining={() => setPage("training")}
-                    />
-                  ) : page === "daily-values" ? (
-                    <DailyValuesPage
-                      isPaired={sync?.isPaired}
-                      onConnect={() => setConnector("iphone")}
-                      onGoals={() => setPage("goals")}
-                    />
-                  ) : page === "health" ? (
-                    <HealthPage />
-                  ) : page === "segments" ? (
-                    <SegmentsPage dataDir={info?.dataDir} />
-                  ) : page === "goals" ? (
-                    <GoalsPage dataDir={info?.dataDir} />
-                  ) : page === "training" ? (
-                    <TrainingPage dataDir={info?.dataDir} />
-                  ) : page === "heatmap" ? (
-                    <RouteHeatmapPage />
-                  ) : page === "gallery" ? (
-                    <GalleryPage dataDir={info?.dataDir} />
-                  ) : (
-                    <ComparePage
-                      selection={comparison}
-                      onSelectionChange={changeComparison}
-                      dataDir={info?.dataDir}
-                    />
-                  )}
-                </ColumnsContext>
-              </ActivitySlotContext>
+              <HeadSlotContext value={headSlot}>
+                <ActivitySlotContext value={activitySlot}>
+                  <ColumnsContext value={frame.columns}>
+                    {page === "calendar" ? (
+                      <CalendarPage
+                        shown={shown}
+                        onShownChange={setShown}
+                        isList={isList}
+                        onListChange={setList}
+                        view={viewMode}
+                        onViewChange={setViewMode}
+                        filter={filter}
+                        onFilterChange={setFilter}
+                        isSearching={isSearching}
+                        onSearched={() => setSearching(false)}
+                        details={frame.details}
+                        dataDir={info?.dataDir}
+                        onHealth={() => setPage("health")}
+                        onGoals={() => setPage("goals")}
+                        onTraining={() => setPage("training")}
+                      />
+                    ) : page === "daily-values" ? (
+                      <DailyValuesPage
+                        isPaired={sync?.isPaired}
+                        onConnect={() => setConnector("iphone")}
+                        onGoals={() => setPage("goals")}
+                      />
+                    ) : page === "health" ? (
+                      <HealthPage />
+                    ) : page === "segments" ? (
+                      <SegmentsPage dataDir={info?.dataDir} />
+                    ) : page === "goals" ? (
+                      <GoalsPage dataDir={info?.dataDir} />
+                    ) : page === "training" ? (
+                      <TrainingPage dataDir={info?.dataDir} />
+                    ) : page === "heatmap" ? (
+                      <RouteHeatmapPage />
+                    ) : page === "gallery" ? (
+                      <GalleryPage dataDir={info?.dataDir} />
+                    ) : (
+                      <ComparePage
+                        selection={comparison}
+                        onSelectionChange={changeComparison}
+                        dataDir={info?.dataDir}
+                      />
+                    )}
+                  </ColumnsContext>
+                </ActivitySlotContext>
+              </HeadSlotContext>
             </div>
           </div>
           <div ref={setSlot} />

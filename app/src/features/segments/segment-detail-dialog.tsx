@@ -4,16 +4,6 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import type { RouteSegment } from "@/bindings/RouteSegment";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -33,6 +23,7 @@ import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatDate, formatNumber } from "@/lib/format";
 
+import { DeleteSegmentDialog } from "./delete-segment-dialog";
 import { Leaderboard } from "./leaderboard";
 import { formatGrade, formatSegmentDistance, invalidateSegments } from "./segment-math";
 import { SegmentHighlights } from "./segment-highlights";
@@ -158,22 +149,11 @@ function Content({
   onOpenActivity?: (activityId: number) => void;
   onClose: () => void;
 }) {
-  const queryClient = useQueryClient();
   const openCompare = useOpenCompare();
   const [confirming, setConfirming] = useState(false);
   const { data: detail } = useQuery({
     queryKey: ["routeSegment", segmentId],
     queryFn: () => api.getSegment(segmentId),
-  });
-  const remove = useMutation({
-    mutationFn: () => api.deleteSegment(segmentId),
-    onSuccess: () => {
-      toast.success(t("Segment deleted"));
-      onClose();
-      invalidateSegments(queryClient);
-    },
-    onError: (error) =>
-      toast.error(t("Could not delete the segment: {{error}}", { error: String(error) })),
   });
   if (!detail) {
     return (
@@ -269,22 +249,12 @@ function Content({
           />
         </TabsContent>
       </Tabs>
-      <AlertDialog open={confirming} onOpenChange={setConfirming}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("Delete this segment?")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("The segment and its ranking are removed; the activities stay as they are.")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => remove.mutate()}>
-              {t("Delete")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DeleteSegmentDialog
+        segmentId={segmentId}
+        open={confirming}
+        onOpenChange={setConfirming}
+        onDeleted={onClose}
+      />
     </>
   );
 }
