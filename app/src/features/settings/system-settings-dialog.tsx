@@ -396,11 +396,7 @@ function StoragePage() {
             <dd className="font-medium break-all">{value}</dd>
           </div>
         ))}
-        <p className="text-xs text-muted-foreground">
-          {t(
-            "All data stays on this computer. The folder is shared with the previous Python version of RunningMate.",
-          )}
-        </p>
+        <p className="text-xs text-muted-foreground">{t("All data stays on this computer.")}</p>
       </dl>
       <PhotoSizeSetting
         value={settings.photo_size}
@@ -412,7 +408,7 @@ function StoragePage() {
   );
 }
 
-/** Language, appearance, AI summary and storage (`ui/window_system_settings.py`). */
+/** Language, appearance, AI summary and storage. */
 export function SystemSettingsDialog({
   open,
   onOpenChange,

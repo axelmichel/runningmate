@@ -52,7 +52,7 @@
   "Align right edges": "Aligner à droite",
   "Align top edges": "Aligner en haut",
   "All": "Toutes",
-  "All data stays on this computer. The folder is shared with the previous Python version of RunningMate.": "Toutes les données restent sur cet ordinateur. Le dossier est partagé avec l’ancienne version Python de RunningMate.",
+  "All data stays on this computer.": "Toutes les données restent sur cet ordinateur.",
   "All details are optional. Your age is calculated from the birthday. Save the profile once to set heart-rate zones, shoes and bikes.": "Toutes les données sont facultatives. Ton âge est calculé à partir de la date de naissance. Enregistre une fois le profil pour définir les zones de fréquence cardiaque, les chaussures et les vélos.",
   "All fixes of route, heart rate and steps are dropped and the activity is recomputed from the file as it was imported.": "Toutes les corrections du parcours, de la fréquence cardiaque et des pas sont abandonnées, et l’activité est recalculée à partir du fichier tel qu’il a été importé.",
   "All stored photos fit this size.": "Toutes les photos enregistrées respectent cette taille.",
