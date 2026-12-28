@@ -18,6 +18,7 @@ use crate::{
         daily_values::{self, KnownSteps},
         route_segments::{parse_view, view_name},
         synced::Synced,
+        value::{opt_f64, opt_i64, opt_string},
     },
     error::{AppError, AppResult},
 };
@@ -497,7 +498,8 @@ impl Activity {
     }
 }
 
-/// Every activity, oldest first.
+/// Every activity, oldest first. The Python app left numbers of other types in some rows, see
+/// `db::value`; one without a usable time counts for no goal.
 fn load_activities(conn: &Connection) -> AppResult<Vec<Activity>> {
     let mut stmt = conn.prepare(
         "SELECT id, activity_type, date, distance, duration, elevation_gain, title
@@ -505,18 +507,22 @@ fn load_activities(conn: &Connection) -> AppResult<Vec<Activity>> {
     )?;
     let activities = stmt
         .query_map([], |row| {
-            Ok(Activity {
+            let Some(date) = opt_i64(row, "date")? else {
+                return Ok(None);
+            };
+            Ok(Some(Activity {
                 id: row.get(0)?,
                 view: ViewMode::from_activity_type(
-                    &row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                    &opt_string(row, "activity_type")?.unwrap_or_default(),
                 ),
-                date: row.get(2)?,
-                distance: row.get::<_, Option<f64>>(3)?.unwrap_or(0.0),
-                duration: row.get::<_, Option<i64>>(4)?.unwrap_or(0),
-                elevation: row.get::<_, Option<f64>>(5)?.unwrap_or(0.0),
-                title: row.get(6)?,
-            })
+                date,
+                distance: opt_f64(row, "distance")?.unwrap_or(0.0),
+                duration: opt_i64(row, "duration")?.unwrap_or(0),
+                elevation: opt_f64(row, "elevation_gain")?.unwrap_or(0.0),
+                title: opt_string(row, "title")?,
+            }))
         })?
+        .filter_map(Result::transpose)
         .collect::<rusqlite::Result<_>>()?;
     Ok(activities)
 }
@@ -1045,6 +1051,32 @@ mod tests {
                 day("2025-11-05")
             ),
             [(day("2025-11-01"), Some(day("2025-12-01")))]
+        );
+    }
+
+    #[test]
+    fn values_of_other_types_keep_no_activity_from_being_counted() {
+        let db = seeded();
+        let conn = db.conn().unwrap();
+        conn.execute_batch(
+            "UPDATE activities SET duration = '01:00:00', distance = '' WHERE id = 1;
+             UPDATE activities SET date = date + 0.25, duration = 2900.25 WHERE id = 3;
+             UPDATE activities SET date = 'yesterday' WHERE id = 5;",
+        )
+        .unwrap();
+        let loaded: Vec<_> = load_activities(&conn)
+            .unwrap()
+            .iter()
+            .map(|a| (a.id, a.date, a.distance, a.duration))
+            .collect();
+        assert_eq!(
+            loaded,
+            [
+                (1, at("2025-11-03", 7), 0.0, 0),
+                (2, at("2025-11-04", 17), 40.0, 3600),
+                (3, at("2025-11-05", 7), 10.0, 2900),
+                (4, at("2025-11-09", 9), 21.1, 7200),
+            ]
         );
     }
 
