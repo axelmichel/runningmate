@@ -20,7 +20,7 @@ use crate::{
         users::{self, Gender, HeartRangeSource, RestingHeartRateSource, User},
     },
     error::AppResult,
-    importer::track::{PAUSE_THRESHOLD, Track},
+    importer::{tcx::RawPoint, track::PAUSE_THRESHOLD},
 };
 
 /// EPOC generation `GEN_RATE · (e^(GEN_EXPONENT · I) − 1)` in ml/kg/min at intensity `I`
@@ -111,24 +111,24 @@ pub struct Sample {
 
 /// Samples of a track: each point's heart rate for the time since the previous point. Gaps
 /// longer than the importer's pause threshold are pauses.
-pub fn track_samples(track: &Track) -> Vec<Sample> {
-    track
-        .points
-        .iter()
-        .zip(&track.raw_time_diff)
-        .skip(1)
-        .filter(|(_, gap)| **gap > 0.0)
-        .map(|(point, gap)| Sample {
-            heart_rate: point
-                .heart_rate
-                .filter(|hr| *hr > 0.0 && *gap <= PAUSE_THRESHOLD),
-            seconds: *gap,
+fn track_samples(points: &[RawPoint]) -> Vec<Sample> {
+    points
+        .windows(2)
+        .map(|pair| {
+            let gap = (pair[1].time - pair[0].time).as_seconds_f64();
+            Sample {
+                heart_rate: pair[1]
+                    .heart_rate
+                    .filter(|hr| *hr > 0.0 && gap <= PAUSE_THRESHOLD),
+                seconds: gap,
+            }
         })
+        .filter(|sample| sample.seconds > 0.0)
         .collect()
 }
 
 /// Samples of the splits, `(average heart rate, seconds)`, when there is no track.
-pub fn split_samples(splits: &[(f64, f64)]) -> Vec<Sample> {
+fn split_samples(splits: &[(f64, f64)]) -> Vec<Sample> {
     splits
         .iter()
         .filter(|(_, seconds)| *seconds > 0.0)
@@ -137,6 +137,18 @@ pub fn split_samples(splits: &[(f64, f64)]) -> Vec<Sample> {
             seconds: *seconds,
         })
         .collect()
+}
+
+/// What the heart rate of an activity is taken from, for the training effect as for the fitness curve:
+/// its track or, without heart rate there, its splits, `(average heart rate, seconds)`. Tells whether it
+/// is the splits.
+pub fn samples(points: Option<&[RawPoint]>, splits: &[(f64, f64)]) -> (Vec<Sample>, bool) {
+    let track = points.map(track_samples).unwrap_or_default();
+    if track.iter().any(|sample| sample.heart_rate.is_some()) {
+        (track, false)
+    } else {
+        (split_samples(splits), true)
+    }
 }
 
 /// EPOC generation (ml/kg/min) at intensity `i`.

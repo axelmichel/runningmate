@@ -912,6 +912,7 @@ pub fn delete(conn: &mut Connection, id: i64) -> AppResult<DeletedFiles> {
         "ai_summaries",
         "segment_efforts",
         "activity_tracks",
+        "activity_epoc",
         "media",
     ] {
         tx.execute(&format!("DELETE FROM {table} WHERE activity_id = ?1"), [id])?;

@@ -208,7 +208,7 @@ function FormCard({ latest }: { latest: FitnessDay | undefined }) {
   return (
     <SectionCard title={t("Form")} aside={zone && t(zone.label)}>
       {percent === null || !zone || !latest ? (
-        <p className={NOTE}>{t("No training in this period.")}</p>
+        <p className={NOTE}>{t("No activity with heart rate up to the end of this period.")}</p>
       ) : (
         <>
           <Figure value={`${formatNumber(percent)} %`} unit={t("of your fitness")} />
@@ -242,7 +242,7 @@ function TrendCard({ fitness, days }: { fitness: FitnessDay[]; days: number | nu
       aside={days !== null && t("{{count}} day", { count: days })}
     >
       {!latest ? (
-        <p className={NOTE}>{t("No training in this period.")}</p>
+        <p className={NOTE}>{t("No activity with heart rate up to the end of this period.")}</p>
       ) : (
         <>
           <div className="flex gap-2.5">
@@ -304,7 +304,7 @@ function TrendCard({ fitness, days }: { fitness: FitnessDay[]; days: number | nu
           </div>
           <p className={cn(NOTE, "border-t pt-3")}>
             {t(
-              "Fitness is your training load averaged over about six weeks of training, fatigue over about one week; form is the difference. The values are RunningMate's own load points: compare them over time, not with other apps.",
+              "Fitness is your training load averaged over about six weeks, fatigue over about one week; form is the difference. The load comes from the heart rate of your activities, whatever the sport: compare the values over time, not with other apps.",
             )}
           </p>
         </>
@@ -411,7 +411,7 @@ export function HealthPage() {
     enabled: bounds !== null,
     placeholderData: (previous) => previous,
   });
-  // The load numbers have no unit anyone knows, so fitness is shown against the personal best
+  // Hardly anyone knows what the load numbers mean, so fitness is shown against the personal best
   // and form against fitness.
   const latest = report?.fitness.at(-1);
   const first = report?.fitness.at(0);

@@ -1052,4 +1052,16 @@ WHERE trim(title) <> ''
         79,
         &["ALTER TABLE activities ADD COLUMN garmin_vo2max REAL"],
     ),
+    // The peak EPOC of each activity for the fitness curve and what it was calculated from
+    // (`analysis::epoc`, ADR-0021). To be emptied when the EPOC model changes.
+    (
+        80,
+        &[r#"CREATE TABLE activity_epoc (
+    activity_id INTEGER PRIMARY KEY,
+    archived INTEGER NOT NULL, -- when its archive was written, nanoseconds since 1970
+    resting INTEGER NOT NULL, -- bpm
+    maximum INTEGER NOT NULL, -- bpm
+    peak REAL -- ml/kg; NULL: no heart rate
+)"#],
+    ),
 ];

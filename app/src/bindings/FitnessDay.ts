@@ -2,6 +2,6 @@
 
 export type FitnessDay = { 
 /**
- * "YYYY-MM-DD" (UTC day).
+ * "YYYY-MM-DD", by the clock of this computer.
  */
 day: string, fitness: number, fatigue: number, form: number, };

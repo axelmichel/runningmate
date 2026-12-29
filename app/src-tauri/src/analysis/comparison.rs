@@ -8,7 +8,7 @@ use chrono::{DateTime, Local};
 use rusqlite::Connection;
 use serde::Serialize;
 
-use super::{DAY_SECONDS, fitness, heart_rate_zones, segments, training_effect};
+use super::{DAY_SECONDS, heart_rate_zones, segments, training_effect};
 use crate::{
     activity_type::ViewMode,
     db::{
@@ -522,13 +522,10 @@ pub fn comparison(
         .filter(|z| z.percent > 0)
         .collect();
 
-    let utc_day = DateTime::from_timestamp(date, 0)
-        .map(|t| t.format("%Y-%m-%d").to_string())
-        .unwrap_or_default();
-    let form = super::fitness_until(conn, date)?
+    // The curve ends on the day of the activity.
+    let form = super::fitness_until(conn, imports_dir, date)?
         .pop()
-        .filter(|day| day.day == utc_day && day.fitness > 0.0)
-        .map(|day: fitness::FitnessDay| {
+        .map(|day| {
             let percent = day.form / day.fitness * 100.0;
             let (zone, meaning) = form_zone(percent);
             FormFacts {
@@ -708,6 +705,34 @@ mod tests {
         let json = serde_json::to_value(&facts).unwrap();
         assert!(json.get("similar_distance").is_none());
         assert!(json["activity"].get("avg_heart_rate_bpm").is_none());
+    }
+
+    #[test]
+    fn the_form_is_that_of_the_day_of_the_activity() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        for (id, days_ago) in [(1, 30), (2, 0)] {
+            let start = NOW - days_ago * DAY;
+            insert_activity(&conn, id, "Running", start, 5.0, "");
+            conn.execute(
+                "INSERT INTO activity_details (activity_id, segment_id, seg_time_start,
+                    seg_time_end, seg_avg_heart_rate)
+                 VALUES (?1, 0, datetime(?2, 'unixepoch'), datetime(?2 + 1800, 'unixepoch'), ?3)",
+                [id, start, if id == 1 { 150 } else { 0 }],
+            )
+            .unwrap();
+        }
+        // The first day with a load has a seventh of it as fatigue and a 42nd as fitness.
+        assert_eq!(
+            facts(&conn, 1, 4).form.unwrap().form_percent_of_fitness,
+            -500
+        );
+        // Rested for a month: 1 − 6 · (6/7 · 42/41)^30.
+        let form = facts(&conn, 2, 4).form.unwrap();
+        assert_eq!(
+            (form.form_percent_of_fitness, form.zone),
+            (88, "Transition")
+        );
     }
 
     #[test]

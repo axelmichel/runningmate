@@ -1,6 +1,8 @@
 //! Training plans (`training_plans`) and their sessions (`training_sessions`). The plan and its
 //! sessions are stored; which run did which session is worked out on read (`training::matching`).
 
+use std::path::Path;
+
 use chrono::{Days, Local, NaiveDate, TimeZone};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
@@ -406,13 +408,18 @@ fn insert_session(conn: &Connection, plan_id: i64, draft: &SessionDraft) -> AppR
 }
 
 /// Where a plan would start from now.
-pub fn current_baseline(conn: &Connection, now: i64) -> AppResult<Baseline> {
-    baseline::baseline(conn, now)
+pub fn current_baseline(conn: &Connection, imports_dir: &Path, now: i64) -> AppResult<Baseline> {
+    baseline::baseline(conn, imports_dir, now)
 }
 
 /// The plan `input` would get, without saving it.
-pub fn preview(conn: &Connection, input: &PlanInput, now: i64) -> AppResult<Preview> {
-    generator::generate(&current_baseline(conn, now)?, input, None)
+pub fn preview(
+    conn: &Connection,
+    imports_dir: &Path,
+    input: &PlanInput,
+    now: i64,
+) -> AppResult<Preview> {
+    generator::generate(&current_baseline(conn, imports_dir, now)?, input, None)
 }
 
 /// The goal made along with a plan: the race distance in one run by the race day, or the
@@ -449,11 +456,12 @@ fn matching_goal(plan: &TrainingPlan, preview: &Preview) -> GoalInput {
 
 pub fn create(
     conn: &Connection,
+    imports_dir: &Path,
     input: &PlanInput,
     create_goal: bool,
     now: i64,
 ) -> AppResult<TrainingPlan> {
-    let baseline = current_baseline(conn, now)?;
+    let baseline = current_baseline(conn, imports_dir, now)?;
     let preview = generator::generate(&baseline, input, None)?;
     let tx = conn.unchecked_transaction()?;
     tx.execute(
@@ -719,7 +727,13 @@ pub fn detail(conn: &Connection, id: i64, now: i64) -> AppResult<PlanDetail> {
 
 /// Rebuilds the sessions from today on that weren't changed, linked or skipped by hand, from
 /// the runs of the last weeks and the plan's phases. Sessions before today stay.
-fn adapt_in<Tz: TimeZone>(conn: &Connection, tz: &Tz, id: i64, now: i64) -> AppResult<PlanDetail> {
+fn adapt_in<Tz: TimeZone>(
+    conn: &Connection,
+    tz: &Tz,
+    imports_dir: &Path,
+    id: i64,
+    now: i64,
+) -> AppResult<PlanDetail> {
     let plan = get(conn, id)?;
     let today = today_in(tz, now);
     let start = parse_date(&plan.start)?;
@@ -738,7 +752,7 @@ fn adapt_in<Tz: TimeZone>(conn: &Connection, tz: &Tz, id: i64, now: i64) -> AppR
         .filter(|s| s.week == week)
         .map(|s| s.distance)
         .sum();
-    let current = current_baseline(conn, now)?;
+    let current = current_baseline(conn, imports_dir, now)?;
     let recent: f64 = matching::load_runs(conn, tz, now - ADAPT_WEEKS * WEEK, now)?
         .iter()
         .map(|r| r.distance)
@@ -774,8 +788,8 @@ fn adapt_in<Tz: TimeZone>(conn: &Connection, tz: &Tz, id: i64, now: i64) -> AppR
     detail_in(conn, tz, id, now)
 }
 
-pub fn adapt(conn: &Connection, id: i64, now: i64) -> AppResult<PlanDetail> {
-    adapt_in(conn, &Local, id, now)
+pub fn adapt(conn: &Connection, imports_dir: &Path, id: i64, now: i64) -> AppResult<PlanDetail> {
+    adapt_in(conn, &Local, imports_dir, id, now)
 }
 
 /// Checks a session input; returns its week in `plan`.
@@ -1166,7 +1180,7 @@ pub fn session_coach_facts(
     conn: &Connection,
     session_id: i64,
     now: i64,
-    imports_dir: &std::path::Path,
+    imports_dir: &Path,
     period_weeks: u8,
 ) -> AppResult<(i64, SessionCoachFacts)> {
     let session = get_session(conn, session_id)?;
@@ -1235,9 +1249,15 @@ mod tests {
                     "Run",
                 );
             }
-            create(&conn, &input(), true, at("2026-11-01", 12))
-                .unwrap()
-                .id
+            create(
+                &conn,
+                Path::new("/nonexistent"),
+                &input(),
+                true,
+                at("2026-11-01", 12),
+            )
+            .unwrap()
+            .id
         };
         (db, id)
     }
@@ -1362,7 +1382,14 @@ mod tests {
             },
         )
         .unwrap();
-        adapt_in(&conn, &Utc, id, at("2026-11-20", 12)).unwrap();
+        adapt_in(
+            &conn,
+            &Utc,
+            Path::new("/nonexistent"),
+            id,
+            at("2026-11-20", 12),
+        )
+        .unwrap();
         let after = sessions(&conn, id).unwrap();
         assert!(after.contains(&past));
         let kept = after.iter().find(|s| s.id == edited.id).unwrap();
@@ -1507,7 +1534,9 @@ mod tests {
         let (db, id) = seeded();
         let conn = db.conn().unwrap();
         let now = at("2026-11-01", 12);
-        let planned = preview(&conn, &input(), now).unwrap().weeks;
+        let planned = preview(&conn, Path::new("/nonexistent"), &input(), now)
+            .unwrap()
+            .weeks;
         assert!(planned.iter().any(|week| week.easier));
         let weeks = detail_at(&conn, id, now).weeks.into_iter();
         let weeks: Vec<_> = weeks
@@ -1585,8 +1614,10 @@ mod tests {
             distance: None,
             ..input()
         };
-        let km = preview(&conn, &shape, now).unwrap().goal_km;
-        let shape = create(&conn, &shape, true, now).unwrap();
+        let km = preview(&conn, Path::new("/nonexistent"), &shape, now)
+            .unwrap()
+            .goal_km;
+        let shape = create(&conn, Path::new("/nonexistent"), &shape, true, now).unwrap();
         let goal = goals::get(&conn, shape.goal_id.unwrap()).unwrap();
         assert_eq!((goal.spec.target, goal.spec.period), (km, GoalPeriod::Week));
         assert_eq!(detail_at(&conn, shape.id, now).race_pace, None);
@@ -1633,10 +1664,13 @@ mod real_database {
     #[ignore = "needs RUNNINGMATE_TEST_DB pointing at a copy of running_data.db"]
     fn plans_from_a_real_database() {
         let path = std::env::var("RUNNINGMATE_TEST_DB").expect("RUNNINGMATE_TEST_DB");
-        let db = Db::open(std::path::Path::new(&path)).unwrap();
+        let db = Db::open(Path::new(&path)).unwrap();
         let conn = db.conn().unwrap();
         let now = chrono::Utc::now().timestamp();
-        println!("{:#?}", current_baseline(&conn, now).unwrap());
+        println!(
+            "{:#?}",
+            current_baseline(&conn, Path::new("/nonexistent"), now).unwrap()
+        );
 
         // A 10k plan over 8 weeks that started 6 weeks ago, so past runs get matched.
         let start = today_in(&Local, now) - Days::new(42);
@@ -1651,9 +1685,9 @@ mod real_database {
             days: vec![1, 3, 6],
             long_day: 6,
         };
-        let preview = preview(&conn, &input, now).unwrap();
+        let preview = preview(&conn, Path::new("/nonexistent"), &input, now).unwrap();
         println!("warnings {:?}, paces {:?}", preview.warnings, preview.paces);
-        let plan = create(&conn, &input, false, now).unwrap();
+        let plan = create(&conn, Path::new("/nonexistent"), &input, false, now).unwrap();
         for status in detail(&conn, plan.id, now).unwrap().sessions {
             let s = &status.session;
             println!(
@@ -1671,7 +1705,7 @@ mod real_database {
                     .map(|r| (r.day, r.distance, r.pace.map(coach::pace_text))),
             );
         }
-        let adapted = adapt(&conn, plan.id, now).unwrap();
+        let adapted = adapt(&conn, Path::new("/nonexistent"), plan.id, now).unwrap();
         println!("after adapting: {} sessions", adapted.sessions.len());
         delete(&conn, plan.id).unwrap();
     }

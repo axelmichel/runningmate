@@ -5,6 +5,7 @@ pub mod cardio;
 pub mod comparison;
 pub mod daily;
 pub mod effect_score;
+pub mod epoc;
 pub mod fitness;
 pub mod health;
 pub mod series;
@@ -21,7 +22,7 @@ use crate::{
     importer::{self, archive, tcx, track::Track},
 };
 
-use chrono::{DateTime, NaiveDateTime};
+use chrono::{Local, NaiveDateTime, TimeZone};
 use serde::Serialize;
 use ts_rs::TS;
 
@@ -31,7 +32,7 @@ use self::{
     training_effect::{HeartRateBasis, TrainingEffect},
     zones::ZoneTime,
 };
-use crate::db::{users, value::opt_f64};
+use crate::db::{goals::today_in, users, value::opt_f64};
 
 /// Days of history used by the fitness chart, the heart-rate trend and the VO2max.
 pub const HISTORY_DAYS: i64 = 90;
@@ -181,32 +182,31 @@ pub fn training_effect(
     id: i64,
     imports_dir: &Path,
 ) -> AppResult<Option<TrainingEffect>> {
+    training_effect_in(conn, &Local, id, imports_dir)
+}
+
+fn training_effect_in<Tz: TimeZone>(
+    conn: &Connection,
+    tz: &Tz,
+    id: i64,
+    imports_dir: &Path,
+) -> AppResult<Option<TrainingEffect>> {
     let (_, date) = activity_basics(conn, id)?;
     let user = users::get(conn)?;
-    let day = DateTime::from_timestamp(date, 0)
-        .unwrap_or_default()
-        .date_naive();
-    let basis = HeartRateBasis::on(conn, user.as_ref(), day)?;
-    let vo2max = cardio::current(conn, user.as_ref(), date)?;
-    if let Some(track) = load_track(conn, id, imports_dir)?
-        && let Some(effect) = training_effect::evaluate(
-            &training_effect::track_samples(&track),
-            &basis,
-            vo2max,
-            false,
-        )
-    {
-        return Ok(Some(effect));
-    }
+    let basis = HeartRateBasis::on(conn, user.as_ref(), today_in(tz, date))?;
+    let vo2max = cardio::current(conn, tz, user.as_ref(), date)?;
+    let track = load_track(conn, id, imports_dir)?;
     let splits: Vec<(f64, f64)> = segments(conn, id)?
         .into_iter()
         .filter_map(|s| Some((s.heart_rate?, s.duration? as f64)))
         .collect();
+    let points = track.as_ref().map(|track| track.points.as_slice());
+    let (samples, from_splits) = training_effect::samples(points, &splits);
     Ok(training_effect::evaluate(
-        &training_effect::split_samples(&splits),
+        &samples,
         &basis,
         vo2max,
-        true,
+        from_splits,
     ))
 }
 
@@ -282,49 +282,34 @@ pub fn effect_score(conn: &Connection, id: i64) -> AppResult<EffectScore> {
 }
 
 /// Fitness, fatigue and form for the 90 days up to the activity.
-pub fn fitness_trend(conn: &Connection, id: i64) -> AppResult<Vec<FitnessDay>> {
+pub fn fitness_trend(conn: &Connection, imports_dir: &Path, id: i64) -> AppResult<Vec<FitnessDay>> {
     let (_, date) = activity_basics(conn, id)?;
-    fitness_between(conn, date - HISTORY_DAYS * DAY_SECONDS, date)
+    let curve = fitness_until(conn, imports_dir, date)?;
+    Ok(in_period(curve, date - HISTORY_DAYS * DAY_SECONDS))
 }
 
-/// Fitness, fatigue and form for every training day up to `to`. The curve always starts at the
-/// first activity: it only moves on training days, so a curve started shortly before a window
-/// would not have settled, and the same day would show different values for different windows.
-/// Segments without heart rate or pace have no load and are left out; an activity recorded
-/// without heart rate used to count as a training day with load 0 and pull the curve down.
-pub fn fitness_until(conn: &Connection, to: i64) -> AppResult<Vec<FitnessDay>> {
-    let mut stmt = conn.prepare(
-        "SELECT date(activities.date, 'unixepoch') AS day, activities.activity_type AS type,
-            AVG(seg_avg_heart_rate * seg_avg_pace / (seg_avg_speed + 1)) AS load
-         FROM activity_details JOIN activities ON activity_details.activity_id = activities.id
-         WHERE activities.date <= ?1 AND seg_avg_heart_rate > 0 AND seg_avg_pace > 0
-         GROUP BY activities.date, activities.activity_type
-         ORDER BY activities.date",
-    )?;
-    let rows: Vec<(String, ViewMode, Option<f64>)> = stmt
-        .query_map([to], |row| {
-            let activity_type: Option<String> = row.get("type")?;
-            Ok((
-                row.get("day")?,
-                ViewMode::from_activity_type(&activity_type.unwrap_or_default()),
-                opt_f64(row, "load")?,
-            ))
-        })?
-        .collect::<Result<_, _>>()?;
-    Ok(fitness::fitness_curve(&fitness::daily_loads(&rows)))
+/// Fitness, fatigue and form for every day up to that of `to` (Unix time), by the clock of this
+/// computer. The curve always starts at the first activity with heart rate: started shortly before a
+/// window it would not have settled, and the same day would show different values for different
+/// windows.
+pub fn fitness_until(conn: &Connection, imports_dir: &Path, to: i64) -> AppResult<Vec<FitnessDay>> {
+    fitness_in(conn, &Local, imports_dir, to)
 }
 
-/// The training days of [`fitness_until`] from `from` on.
-pub fn fitness_between(conn: &Connection, from: i64, to: i64) -> AppResult<Vec<FitnessDay>> {
-    Ok(in_period(fitness_until(conn, to)?, from))
+fn fitness_in<Tz: TimeZone>(
+    conn: &Connection,
+    tz: &Tz,
+    imports_dir: &Path,
+    to: i64,
+) -> AppResult<Vec<FitnessDay>> {
+    let loads = epoc::daily_loads(conn, tz, imports_dir, to)?;
+    Ok(fitness::fitness_curve(&loads, today_in(tz, to)))
 }
 
-/// The days of a fitness curve from `from` (Unix time) on.
+/// The days of a fitness curve from that of `from` (Unix time) on.
 pub fn in_period(curve: Vec<FitnessDay>, from: i64) -> Vec<FitnessDay> {
-    let first_day = DateTime::from_timestamp(from, 0)
-        .map(|t| t.format("%Y-%m-%d").to_string())
-        .unwrap_or_default();
-    curve.into_iter().filter(|d| d.day >= first_day).collect()
+    let first = today_in(&Local, from).to_string();
+    curve.into_iter().filter(|d| d.day >= first).collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -453,7 +438,12 @@ mod tests {
         assert_eq!(profile.vo2max_source, Some(cardio::Vo2maxSource::Profile));
         assert!(profile.peak_epoc > effect.peak_epoc);
         assert_eq!(heart_rate_trend(&conn, 1).unwrap().points.len(), 1);
-        assert_eq!(fitness_trend(&conn, 1).unwrap().len(), 1);
+        assert_eq!(
+            fitness_trend(&conn, Path::new("/nonexistent"), 1)
+                .unwrap()
+                .len(),
+            1
+        );
     }
 
     #[test]
@@ -486,44 +476,189 @@ mod tests {
         assert_eq!(effect(), (180, users::HeartRangeSource::AgeAndSex));
     }
 
+    /// An activity of 30 minutes at `heart_rate`, without a track.
+    fn half_an_hour(conn: &Connection, id: i64, start: i64, heart_rate: i64) {
+        insert_activity(conn, id, "Running", start, 5.0, "");
+        let time = |at: i64| {
+            let time = chrono::DateTime::from_timestamp(at, 0).unwrap();
+            time.format("%Y-%m-%d %H:%M:%S+00:00").to_string()
+        };
+        conn.execute(
+            "INSERT INTO activity_details (activity_id, segment_id, seg_time_start, seg_time_end,
+                seg_avg_heart_rate) VALUES (?1, 0, ?2, ?3, ?4)",
+            rusqlite::params![id.to_string(), time(start), time(start + 1800), heart_rate],
+        )
+        .unwrap();
+    }
+
     #[test]
-    fn history_without_heart_rate_has_no_load() {
+    fn an_activity_without_heart_rate_is_a_rest_day() {
         let db = Db::open_in_memory().unwrap();
         let conn = db.conn().unwrap();
-        let day = 1_746_530_314;
-        let segment = |id: i64, hr: i64| {
-            conn.execute(
-                "INSERT INTO activity_details (activity_id, segment_id, seg_distance,
-                    seg_avg_pace, seg_avg_heart_rate, seg_avg_power, seg_avg_speed)
-                 VALUES (?1, 0, 1.0, 6.0, ?2, 160, 2.8)",
-                rusqlite::params![id.to_string(), hr],
-            )
-            .unwrap();
-        };
-        insert_activity(
-            &conn,
-            1,
-            "Running",
-            day - 2 * DAY_SECONDS,
-            1.0,
-            "With heart rate",
-        );
-        segment(1, 125);
-        insert_activity(&conn, 3, "Running", day, 1.0, "Today");
-        segment(3, 125);
-        let fitness = fitness_trend(&conn, 3).unwrap();
+        let trend = |id| fitness_trend(&conn, Path::new("/nonexistent"), id).unwrap();
+        // Noon in UTC, the same day nearly everywhere.
+        let day = 1_746_532_800;
+        half_an_hour(&conn, 1, day - 2 * DAY_SECONDS, 150);
+        half_an_hour(&conn, 3, day, 0);
+        let fitness = trend(3);
+        assert_eq!(fitness.len(), 3);
+        assert!(fitness[0].fitness > 0.0);
+        assert!(fitness[2].fitness < fitness[0].fitness);
+        assert!(fitness[2].fatigue < fitness[0].fatigue);
 
-        // An earlier run recorded without heart rate doesn't change it.
-        insert_activity(
-            &conn,
-            2,
-            "Running",
-            day - DAY_SECONDS,
-            1.0,
-            "Without heart rate",
-        );
-        segment(2, 0);
-        assert_eq!(fitness_trend(&conn, 3).unwrap(), fitness);
+        half_an_hour(&conn, 2, day - DAY_SECONDS, 0);
+        assert_eq!(trend(3), fitness);
+        // The curve up to an earlier activity doesn't know the later ones.
+        half_an_hour(&conn, 4, day + DAY_SECONDS, 170);
+        assert_eq!(trend(3), fitness);
+        assert!(trend(4).last().unwrap().fitness > fitness[2].fitness);
+    }
+
+    #[test]
+    fn the_training_effect_takes_what_was_measured_up_to_the_local_day() {
+        use crate::db::{daily_values::tests::store, garmin_vo2max};
+        let db = Db::open_in_memory().unwrap();
+        let mut conn = db.conn().unwrap();
+        // 22:30 on 6 May 2025 in UTC.
+        half_an_hour(&conn, 1, 1_746_570_600, 150);
+        garmin_vo2max::note(&conn, 1, Some(50.0)).unwrap();
+        let days = serde_json::json!([
+            { "day": "2025-05-05", "restingHeartRate": 53, "vo2max": 40 },
+            { "day": "2025-05-06", "restingHeartRate": 50, "vo2max": 44 },
+            { "day": "2025-05-07", "restingHeartRate": 44, "vo2max": 46 }
+        ]);
+        store(&mut conn, 0, days).unwrap();
+        // The VO2max is the mean with that of Garmin, which is of the day of the activity.
+        for (hours, resting, vo2max) in [(-23, 53, 45.0), (0, 50, 47.0), (2, 44, 48.0)] {
+            let tz = chrono::FixedOffset::east_opt(hours * 3600).unwrap();
+            let nowhere = Path::new("/nonexistent");
+            let effect = training_effect_in(&conn, &tz, 1, nowhere).unwrap().unwrap();
+            assert_eq!(effect.resting_heart_rate, resting);
+            assert_eq!(effect.vo2max, Some(vo2max));
+            // The curve goes by the same heart rates.
+            let loads = epoc::daily_loads(&conn, &tz, nowhere, i64::MAX / 2).unwrap();
+            let load = loads.values().sum::<f64>();
+            assert!((load - effect.peak_epoc).abs() <= 0.05, "{load}");
+        }
+    }
+
+    /// Near midnight it is another day in UTC, unless this computer has that time zone.
+    #[test]
+    fn the_days_are_those_of_this_computer() {
+        use crate::db::daily_values::tests::store;
+        let nowhere = Path::new("/nonexistent");
+        for hour in 0..24 {
+            let db = Db::open_in_memory().unwrap();
+            let mut conn = db.conn().unwrap();
+            // From half past midnight on 6 May 2025 in UTC on.
+            let at = 1_746_491_400 + hour * 3_600;
+            half_an_hour(&conn, 1, at, 150);
+            half_an_hour(&conn, 2, at - 100 * DAY_SECONDS, 150);
+            let measured = |(day, resting): (&str, i64)| serde_json::json!({ "day": day, "restingHeartRate": resting, "vo2max": resting });
+            let days = [("2025-05-05", 45), ("2025-05-06", 46), ("2025-05-07", 47)];
+            store(&mut conn, 0, serde_json::json!(days.map(measured))).unwrap();
+
+            let today = today_in(&Local, at);
+            let (day, resting) = *days
+                .iter()
+                .find(|(day, _)| *day == today.to_string())
+                .unwrap();
+            // It is the 40th birthday.
+            let birthday = day.replace("2025", "1985");
+            conn.execute("INSERT INTO users (birthday) VALUES (?1)", [birthday])
+                .unwrap();
+            let trend = fitness_trend(&conn, nowhere, 1).unwrap();
+            assert_eq!(trend.last().unwrap().day, day);
+            let first = today_in(&Local, at - HISTORY_DAYS * DAY_SECONDS);
+            assert_eq!(trend[0].day, first.to_string());
+            let effect = training_effect(&conn, 1, nowhere).unwrap().unwrap();
+            assert_eq!(effect.resting_heart_rate, resting);
+            let cardio = health::report(&conn, nowhere, at, at).unwrap().cardio;
+            assert_eq!(cardio.vo2max, Some(resting as f64));
+            assert_eq!(cardio.age, Some(40));
+        }
+    }
+
+    #[test]
+    fn the_trend_is_a_part_of_the_whole_curve() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        let day = 1_746_532_800;
+        half_an_hour(&conn, 1, day - 200 * DAY_SECONDS, 150);
+        half_an_hour(&conn, 2, day, 150);
+        let nowhere = Path::new("/nonexistent");
+        let whole = fitness_until(&conn, nowhere, day).unwrap();
+        assert_eq!(whole.len(), 201);
+        assert_eq!(fitness_trend(&conn, nowhere, 2).unwrap(), whole[110..]);
+    }
+
+    /// `mobile/test/shared_examples_test.dart` checks the same for the iPhone app.
+    #[test]
+    fn the_shared_examples_give_the_same_curve_as_on_the_iphone() {
+        use crate::db::daily_values::tests::{Berlin, store};
+        use serde_json::{Value, json};
+
+        let examples = include_str!("../../tests/fixtures/fitness/curve.expected.json");
+        let examples: Value = serde_json::from_str(examples).unwrap();
+        assert_eq!(examples["timeZone"], "Europe/Berlin");
+        let near = |found: f64, expected: &Value, what: &str| {
+            let expected = expected.as_f64().unwrap();
+            assert!((found - expected).abs() < 1e-6, "{what}: {found}");
+        };
+        for example in examples["cases"].as_array().unwrap() {
+            let name = example["name"].as_str().unwrap();
+            let db = Db::open_in_memory().unwrap();
+            let mut conn = db.conn().unwrap();
+            let maximum = example["maximum"].as_i64();
+            conn.execute("INSERT INTO users (hr_max) VALUES (?1)", [maximum])
+                .unwrap();
+            let resting = example["resting"].as_object().unwrap().iter();
+            let days: Vec<_> = resting
+                .map(|(day, bpm)| json!({ "day": day, "restingHeartRate": bpm }))
+                .collect();
+            store(&mut conn, 0, json!(days)).unwrap();
+            let time = |text: &Value| {
+                let time = chrono::DateTime::parse_from_rfc3339(text.as_str().unwrap());
+                time.unwrap().timestamp()
+            };
+            for (id, activity) in (1..).zip(example["activities"].as_array().unwrap()) {
+                let kind = match activity["sport"].as_str().unwrap() {
+                    "running" => "Running",
+                    "biking" => "Cycling",
+                    "walking" => "Walking",
+                    other => other,
+                };
+                let mut at = time(&activity["start"]);
+                insert_activity(&conn, id, kind, at, 5.0, "");
+                for (index, split) in activity["splits"].as_array().unwrap().iter().enumerate() {
+                    let end = at + split[1].as_i64().unwrap();
+                    conn.execute(
+                        "INSERT INTO activity_details (activity_id, segment_id, seg_time_start,
+                            seg_time_end, seg_avg_heart_rate)
+                         VALUES (?1, ?2, datetime(?3, 'unixepoch'), datetime(?4, 'unixepoch'), ?5)",
+                        rusqlite::params![id.to_string(), index as i64, at, end, split[0].as_i64()],
+                    )
+                    .unwrap();
+                    at = end;
+                }
+            }
+            let (nowhere, until) = (Path::new("/nonexistent"), time(&example["until"]));
+            let loads = epoc::daily_loads(&conn, &Berlin, nowhere, until).unwrap();
+            let expected = example["loads"].as_object().unwrap();
+            let days: Vec<_> = loads.keys().map(ToString::to_string).collect();
+            assert_eq!(days, expected.keys().cloned().collect::<Vec<_>>(), "{name}");
+            for (load, expected) in loads.values().zip(expected.values()) {
+                near(*load, expected, name);
+            }
+            let curve = fitness_in(&conn, &Berlin, nowhere, until).unwrap();
+            let expected = example["curve"].as_array().unwrap();
+            assert_eq!(curve.len(), expected.len(), "{name}");
+            for (day, expected) in curve.iter().zip(expected) {
+                assert_eq!(json!(day.day), expected[0], "{name}");
+                near(day.fitness, &expected[1], name);
+                near(day.fatigue, &expected[2], name);
+            }
+        }
     }
 
     #[test]

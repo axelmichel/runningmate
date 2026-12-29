@@ -69,7 +69,7 @@ export function FitnessTrendCard({ activityId }: { activityId: number }) {
     <SectionCard title={t("Fitness trend")} aside={t("90 days")}>
       {days?.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          {t("No training in the 90 days before this activity.")}
+          {t("No activity with heart rate up to this one.")}
         </p>
       )}
       {last && (

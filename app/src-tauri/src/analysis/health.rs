@@ -1,11 +1,13 @@
 //! The "Fitness" page: fitness and heart rate over a chosen period, across all activity
 //! types (the detail window shows the same for the 90 days up to one activity).
 
+use std::path::Path;
+
 use rusqlite::Connection;
 use serde::Serialize;
 use ts_rs::TS;
 
-use chrono::DateTime;
+use chrono::{Local, Utc};
 
 use super::{
     cardio::{self, CardioRating, Vo2maxSource},
@@ -15,7 +17,7 @@ use super::{
 };
 use crate::{
     activity_type::ViewMode,
-    db::{users, value::opt_f64},
+    db::{goals::today_in, users, value::opt_f64},
     error::AppResult,
 };
 
@@ -169,9 +171,8 @@ fn cardio_fitness(
     user: Option<&users::User>,
     to: i64,
 ) -> AppResult<CardioFitness> {
-    let vo2max = cardio::current(conn, user, to)?;
-    let end = DateTime::from_timestamp(to, 0).map(|t| t.date_naive());
-    let age = user.zip(end).and_then(|(user, end)| user.age_on(end));
+    let vo2max = cardio::current(conn, &Local, user, to)?;
+    let age = user.and_then(|user| user.age_on(today_in(&Local, to)));
     let rating = match (vo2max, age, user.and_then(|u| u.gender)) {
         (Some(vo2max), Some(age), Some(gender)) => Some(cardio::rating(vo2max.value, age, gender)),
         _ => None,
@@ -184,9 +185,15 @@ fn cardio_fitness(
     })
 }
 
-pub fn report(conn: &Connection, from: i64, to: i64) -> AppResult<HealthReport> {
+pub fn report(
+    conn: &Connection,
+    imports_dir: &Path,
+    from: i64,
+    to: i64,
+) -> AppResult<HealthReport> {
     let user = users::get(conn)?;
-    let curve = fitness_until(conn, to)?;
+    // A period can end after today, but nobody knows yet whether those days are rest days.
+    let curve = fitness_until(conn, imports_dir, to.min(Utc::now().timestamp()))?;
     // `users::get` resolves the zones for the user's method, as `users::zones` does.
     let bounds = user.as_ref().and_then(|u| u.zones);
     let zones = match bounds {
@@ -234,7 +241,7 @@ mod tests {
         )
         .unwrap();
 
-        let report = report(&conn, 0, 5_000).unwrap();
+        let report = report(&conn, Path::new("/nonexistent"), 0, 5_000).unwrap();
         assert_eq!(report.activities, 2);
         let points: Vec<_> = report
             .heart_rate
@@ -256,6 +263,32 @@ mod tests {
     }
 
     #[test]
+    fn the_curve_ends_today_and_has_the_best_day_ever() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        let now = Utc::now().timestamp();
+        for (id, days_ago) in [(1, 60), (2, 59)] {
+            let start = now - days_ago * 86_400;
+            insert_activity(&conn, id, "Swimming", start, 2.0, "");
+            conn.execute(
+                "INSERT INTO activity_details (activity_id, segment_id, seg_time_start,
+                    seg_time_end, seg_avg_heart_rate)
+                 VALUES (?1, 0, datetime(?2, 'unixepoch'), datetime(?2 + 1800, 'unixepoch'), 150)",
+                [id, start],
+            )
+            .unwrap();
+        }
+        let (month, nowhere) = (30 * 86_400, Path::new("/nonexistent"));
+        let report = report(&conn, nowhere, now - month, now + month).unwrap();
+        let day = |time| today_in(&Local, time).to_string();
+        assert_eq!(report.fitness[0].day, day(now - month));
+        assert_eq!(report.fitness.last().unwrap().day, day(now));
+        let peak = report.fitness_peak.unwrap();
+        assert_eq!(peak.day, day(now - 59 * 86_400));
+        assert!(report.fitness.iter().all(|d| d.fitness < peak.fitness));
+    }
+
+    #[test]
     fn rates_with_the_age_from_the_birthday_only() {
         let db = Db::open_in_memory().unwrap();
         let conn = db.conn().unwrap();
@@ -265,7 +298,11 @@ mod tests {
         )
         .unwrap();
         // May 2025.
-        let cardio = || report(&conn, 0, 1_746_530_314).unwrap().cardio;
+        let cardio = || {
+            report(&conn, Path::new("/nonexistent"), 0, 1_746_530_314)
+                .unwrap()
+                .cardio
+        };
         assert_eq!((cardio().age, cardio().rating.is_some()), (None, false));
         conn.execute("UPDATE users SET birthday = '1985-05-06'", [])
             .unwrap();
@@ -305,7 +342,11 @@ mod tests {
         }
         conn.execute("UPDATE activities SET duration = 1950", [])
             .unwrap();
-        let cardio = |conn: &Connection| report(conn, to - 7 * 86_400, to).unwrap().cardio;
+        let nowhere = Path::new("/nonexistent");
+        let cardio = |conn: &Connection| {
+            let report = report(conn, nowhere, to - 7 * 86_400, to);
+            report.unwrap().cardio
+        };
         let estimated = cardio(&conn);
         assert_eq!(estimated.source, Some(Vo2maxSource::HeartRate));
         assert!(
@@ -320,8 +361,7 @@ mod tests {
             CardioLevel::Poor
         );
         let of_effect = |conn: &Connection| {
-            let effect =
-                crate::analysis::training_effect(conn, 1, std::path::Path::new("/nonexistent"));
+            let effect = crate::analysis::training_effect(conn, 1, nowhere);
             effect.unwrap().unwrap().vo2max_source
         };
         assert_eq!(of_effect(&conn), Some(Vo2maxSource::HeartRate));

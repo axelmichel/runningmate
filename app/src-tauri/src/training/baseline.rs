@@ -1,5 +1,7 @@
 //! Where a plan starts from: the runs of the last six months.
 
+use std::path::Path;
+
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -38,13 +40,13 @@ pub struct Baseline {
     pub vdot: Option<f64>,
     /// The VDOT is the one entered in the profile.
     pub vdot_from_profile: bool,
-    /// Fitness (CTL) and form (TSB) on the last training day.
+    /// Fitness (CTL) and form (TSB) on the day the plan was made; none without heart rates.
     pub fitness: Option<f64>,
     pub form: Option<f64>,
 }
 
 /// The runs of the 26 weeks up to `now`.
-pub fn baseline(conn: &Connection, now: i64) -> AppResult<Baseline> {
+pub fn baseline(conn: &Connection, imports_dir: &Path, now: i64) -> AppResult<Baseline> {
     let from = now - BASELINE_WEEKS * WEEK;
     let recent = now - RECENT_WEEKS * WEEK;
     let mut stmt = conn.prepare(
@@ -89,7 +91,7 @@ pub fn baseline(conn: &Connection, now: i64) -> AppResult<Baseline> {
     let profile = users::get(conn)?
         .and_then(|u| u.vo2max)
         .filter(|v| *v > 0.0);
-    let curve = analysis::fitness_until(conn, now)?;
+    let curve = analysis::fitness_until(conn, imports_dir, now)?;
     let last = curve.last();
 
     Ok(Baseline {
@@ -150,7 +152,7 @@ mod tests {
         insert_activity(&conn, 6, "Biking", now - WEEK, 60.0, "Ride");
         insert_activity(&conn, 7, "Running", now - 30 * WEEK, 30.0, "Old");
 
-        let b = baseline(&conn, now).unwrap();
+        let b = baseline(&conn, Path::new("/nonexistent"), now).unwrap();
         assert_eq!(b.weekly_km, 36.0 / 8.0);
         assert_eq!(b.weekly_km_long, 52.0 / 26.0);
         assert_eq!(b.runs_per_week, 0.5);

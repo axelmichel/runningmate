@@ -31,6 +31,6 @@ vdot: number | null,
  */
 vdotFromProfile: boolean, 
 /**
- * Fitness (CTL) and form (TSB) on the last training day.
+ * Fitness (CTL) and form (TSB) on the day the plan was made; none without heart rates.
  */
 fitness: number | null, form: number | null, };

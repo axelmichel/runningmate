@@ -1,10 +1,10 @@
 //! The VO2max Garmin had after an activity (`activities.garmin_vo2max`, ADR-0020), from the list of
 //! activities a sync reads. It belongs to the activity: it goes with it, and has its day.
 
-use chrono::{DateTime, NaiveDate, TimeDelta};
-use rusqlite::{Connection, OptionalExtension, params};
+use chrono::{DateTime, NaiveDate, TimeDelta, TimeZone};
+use rusqlite::{Connection, params};
 
-use super::connectors::GARMIN;
+use super::{connectors::GARMIN, goals::today_in, value::opt_i64};
 use crate::error::AppResult;
 
 /// Notes what Garmin says of an activity. One it once had isn't forgotten if Garmin names none.
@@ -17,17 +17,32 @@ pub fn note(conn: &Connection, activity_id: i64, vo2max: Option<f64>) -> AppResu
     Ok(())
 }
 
-/// The latest one from `first` to `last`, both included.
-pub fn latest(conn: &Connection, first: NaiveDate, last: NaiveDate) -> AppResult<Option<f64>> {
-    Ok(conn
-        .query_row(
-            "SELECT garmin_vo2max FROM activities
-             WHERE garmin_vo2max > 0 AND date(date, 'unixepoch') BETWEEN ?1 AND ?2
-             ORDER BY date DESC, id DESC LIMIT 1",
-            [first.to_string(), last.to_string()],
-            |row| row.get(0),
-        )
-        .optional()?)
+/// The latest one from `first` to `last`, both included, as days in `tz`.
+pub fn latest<Tz: TimeZone>(
+    conn: &Connection,
+    tz: &Tz,
+    first: NaiveDate,
+    last: NaiveDate,
+) -> AppResult<Option<f64>> {
+    let mut stmt = conn.prepare(
+        "SELECT date, garmin_vo2max FROM activities
+         WHERE garmin_vo2max > 0 AND date IS NOT NULL ORDER BY date DESC, id DESC",
+    )?;
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+        // Earlier versions left dates of other types in some rows, see `db::value`.
+        let Some(date) = opt_i64(row, "date")? else {
+            continue;
+        };
+        let day = today_in(tz, date);
+        if day < first {
+            break;
+        }
+        if day <= last {
+            return Ok(Some(row.get(1)?));
+        }
+    }
+    Ok(None)
 }
 
 /// The activities Garmin has for which it wasn't asked yet.
@@ -112,18 +127,46 @@ mod tests {
         // The latest without a value doesn't hide the one before it.
         insert_activity(&conn, 3, "Running", NOON + 60, 5.0, "x");
         note(&conn, 3, None).unwrap();
-        assert_eq!(latest(&conn, day(4), day(6)).unwrap(), Some(50.0));
-        assert_eq!(latest(&conn, day(4), day(5)).unwrap(), Some(47.0));
-        assert_eq!(latest(&conn, day(5), day(5)).unwrap(), None);
+        assert_eq!(
+            latest(&conn, &chrono::Utc, day(4), day(6)).unwrap(),
+            Some(50.0)
+        );
+        assert_eq!(
+            latest(&conn, &chrono::Utc, day(4), day(5)).unwrap(),
+            Some(47.0)
+        );
+        assert_eq!(latest(&conn, &chrono::Utc, day(5), day(5)).unwrap(), None);
 
         conn.execute(
             "UPDATE activities SET date = date - 10 * 86400 WHERE id = 2",
             [],
         )
         .unwrap();
-        assert_eq!(latest(&conn, day(4), day(6)).unwrap(), Some(47.0));
+        assert_eq!(
+            latest(&conn, &chrono::Utc, day(4), day(6)).unwrap(),
+            Some(47.0)
+        );
         activities::delete(&mut conn, 1).unwrap();
-        assert_eq!(latest(&conn, day(4), day(6)).unwrap(), None);
+        assert_eq!(latest(&conn, &chrono::Utc, day(4), day(6)).unwrap(), None);
+    }
+
+    #[test]
+    fn dates_of_other_types_hide_no_value() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        for (id, vo2max) in [(1, 47.0), (2, 50.0)] {
+            insert_activity(&conn, id, "Running", NOON, 5.0, "x");
+            note(&conn, id, Some(vo2max)).unwrap();
+        }
+        conn.execute_batch(
+            "UPDATE activities SET date = date + 0.25 WHERE id = 1;
+             UPDATE activities SET date = 'yesterday' WHERE id = 2;",
+        )
+        .unwrap();
+        assert_eq!(
+            latest(&conn, &chrono::Utc, day(4), day(6)).unwrap(),
+            Some(47.0)
+        );
     }
 
     #[test]

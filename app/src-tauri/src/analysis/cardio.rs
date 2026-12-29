@@ -13,7 +13,7 @@
 
 use std::{collections::BTreeMap, ops::RangeInclusive};
 
-use chrono::{DateTime, NaiveDate, TimeDelta};
+use chrono::{NaiveDate, TimeDelta, TimeZone};
 use rusqlite::{Connection, params};
 use serde::Serialize;
 use ts_rs::TS;
@@ -22,6 +22,7 @@ use super::{DAY_SECONDS, HISTORY_DAYS, daily::DailyKind, training_effect::HeartR
 use crate::{
     db::{
         daily_values, garmin_vo2max,
+        goals::today_in,
         users::{Gender, User},
         value::opt_f64,
     },
@@ -63,13 +64,17 @@ pub struct Vo2max {
     pub source: Vo2maxSource,
 }
 
-/// The latest values of Apple Health and Garmin up to `day`, none older than [`HISTORY_DAYS`]: their
-/// mean, or the one there is.
-pub fn measured(conn: &Connection, day: NaiveDate) -> AppResult<Option<Vo2max>> {
+/// The latest values of Apple Health and Garmin up to `day` in `tz`, none older than
+/// [`HISTORY_DAYS`]: their mean, or the one there is.
+pub fn measured<Tz: TimeZone>(
+    conn: &Connection,
+    tz: &Tz,
+    day: NaiveDate,
+) -> AppResult<Option<Vo2max>> {
     let first = day - TimeDelta::days(HISTORY_DAYS);
     let apple = daily_values::latest_since(conn, DailyKind::Vo2max, first, day)?
         .filter(|value| *value > 0.0);
-    let garmin = garmin_vo2max::latest(conn, first, day)?;
+    let garmin = garmin_vo2max::latest(conn, tz, first, day)?;
     let (value, source) = match (apple, garmin) {
         (Some(apple), Some(garmin)) => ((apple + garmin) / 2.0, Vo2maxSource::Measured),
         (Some(apple), None) => (apple, Vo2maxSource::AppleHealth),
@@ -145,13 +150,16 @@ fn from_heart_rate(conn: &Connection, at: i64, basis: &HeartRateBasis) -> AppRes
     ))
 }
 
-/// The VO2max in effect at `at` (Unix seconds): measured, else estimated from the heart rate of the
-/// runs, else that of the profile.
-pub fn current(conn: &Connection, user: Option<&User>, at: i64) -> AppResult<Option<Vo2max>> {
-    let day = DateTime::from_timestamp(at, 0)
-        .unwrap_or_default()
-        .date_naive();
-    if let Some(measured) = measured(conn, day)? {
+/// The VO2max in effect at `at` (Unix seconds), on its day in `tz`: measured, else
+/// estimated from the heart rate of the runs, else that of the profile.
+pub fn current<Tz: TimeZone>(
+    conn: &Connection,
+    tz: &Tz,
+    user: Option<&User>,
+    at: i64,
+) -> AppResult<Option<Vo2max>> {
+    let day = today_in(tz, at);
+    if let Some(measured) = measured(conn, tz, day)? {
         return Ok(Some(measured));
     }
     let basis = HeartRateBasis::on(conn, user, day)?;
@@ -271,6 +279,7 @@ pub fn pause_seconds(text: &str) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    use chrono::DateTime;
     use serde_json::{Value, json};
 
     use super::*;
@@ -326,7 +335,7 @@ mod tests {
                 }
             }
             let user = users::get(&conn).unwrap();
-            let found = current(&conn, user.as_ref(), at).unwrap();
+            let found = current(&conn, &chrono::Utc, user.as_ref(), at).unwrap();
             let (name, expected) = (&example["name"], &example["expected"]);
             match found {
                 None => assert!(expected.is_null(), "{name}: none"),
@@ -376,7 +385,9 @@ mod tests {
                 run(&conn, 3, -1, 60.0);
             }
             let user = users::get(&conn).unwrap();
-            let found = current(&conn, user.as_ref(), at).unwrap().unwrap();
+            let found = current(&conn, &chrono::Utc, user.as_ref(), at)
+                .unwrap()
+                .unwrap();
             assert_eq!(
                 (found.value, found.source),
                 expected,

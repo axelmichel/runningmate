@@ -9,6 +9,7 @@ use crate::{
         },
     },
     error::AppResult,
+    paths,
     training::{
         baseline::Baseline,
         generator::{PlanInput, Preview},
@@ -21,12 +22,12 @@ fn now() -> i64 {
 
 #[tauri::command(async)]
 pub fn training_baseline(db: State<'_, Db>) -> AppResult<Baseline> {
-    training::current_baseline(&*db.conn()?, now())
+    training::current_baseline(&*db.conn()?, &paths::imports_dir()?, now())
 }
 
 #[tauri::command(async)]
 pub fn preview_training_plan(db: State<'_, Db>, input: PlanInput) -> AppResult<Preview> {
-    training::preview(&*db.conn()?, &input, now())
+    training::preview(&*db.conn()?, &paths::imports_dir()?, &input, now())
 }
 
 #[tauri::command(async)]
@@ -35,7 +36,13 @@ pub fn create_training_plan(
     input: PlanInput,
     create_goal: bool,
 ) -> AppResult<TrainingPlan> {
-    training::create(&*db.conn()?, &input, create_goal, now())
+    training::create(
+        &*db.conn()?,
+        &paths::imports_dir()?,
+        &input,
+        create_goal,
+        now(),
+    )
 }
 
 #[tauri::command(async)]
@@ -55,7 +62,7 @@ pub fn rename_training_plan(db: State<'_, Db>, id: i64, name: String) -> AppResu
 
 #[tauri::command(async)]
 pub fn adapt_training_plan(db: State<'_, Db>, id: i64) -> AppResult<PlanDetail> {
-    training::adapt(&*db.conn()?, id, now())
+    training::adapt(&*db.conn()?, &paths::imports_dir()?, id, now())
 }
 
 #[tauri::command(async)]

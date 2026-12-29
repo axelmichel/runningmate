@@ -435,7 +435,7 @@ pub(crate) mod tests {
 
     /// Central European time in 2030: two hours ahead of UTC between the clock changes, else one.
     #[derive(Clone, Copy)]
-    struct Berlin;
+    pub(crate) struct Berlin;
 
     impl TimeZone for Berlin {
         type Offset = FixedOffset;

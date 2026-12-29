@@ -153,7 +153,7 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         let conn = db.conn().unwrap();
 
-        assert_eq!(current_version(&conn).unwrap(), 79);
+        assert_eq!(current_version(&conn).unwrap(), 80);
         assert_eq!(
             columns(&conn, "activities"),
             [
@@ -458,7 +458,7 @@ mod tests {
 
             let db = Db::from_connection(conn).unwrap();
             let mut conn = db.conn().unwrap();
-            assert_eq!(current_version(&conn).unwrap(), 79);
+            assert_eq!(current_version(&conn).unwrap(), 80);
             let source: (String, String) = conn
                 .query_row("SELECT source, source_id FROM activities", [], |row| {
                     Ok((row.get(0)?, row.get(1)?))
@@ -609,7 +609,7 @@ mod real_database {
             if let Some(effect) = effect {
                 effects[effect.aerobic as usize] += 1;
             }
-            crate::analysis::fitness_trend(&conn, *id).unwrap();
+            crate::analysis::fitness_trend(&conn, Path::new("/nonexistent-imports"), *id).unwrap();
             crate::analysis::heart_rate_trend(&conn, *id).unwrap();
         }
         println!(
@@ -641,7 +641,13 @@ mod real_database {
         println!("user: {:?}", users::get(&conn).unwrap().map(|u| u.zones));
         let now = chrono::Utc::now().timestamp();
         for days in [90, 365] {
-            let report = crate::analysis::health::report(&conn, now - days * 86_400, now).unwrap();
+            let report = crate::analysis::health::report(
+                &conn,
+                Path::new("/nonexistent-imports"),
+                now - days * 86_400,
+                now,
+            )
+            .unwrap();
             println!(
                 "health {days} days: {} activities, {} with heart rate, peak {:?}, last {:?}, {:?}",
                 report.activities,
