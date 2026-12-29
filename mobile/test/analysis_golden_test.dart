@@ -119,7 +119,7 @@ void main() {
             today: start,
             entered: const {
               Detail.maximumHeartRate: 186,
-              Detail.restingHeartRate: 52,
+              Detail.minimumHeartRate: 52,
             },
           ),
         );

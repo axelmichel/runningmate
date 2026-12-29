@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:runningmate_companion/health/heart_range.dart';
 import 'package:runningmate_companion/health/model.dart';
+import 'package:runningmate_companion/profile/matching.dart';
 import 'package:runningmate_companion/profile/profile.dart';
 import 'package:runningmate_companion/profile/profile_store.dart';
 import 'package:runningmate_companion/profile/zones.dart';
@@ -26,95 +28,65 @@ void main() {
   );
 
   /// The start of zone 1, then all upper bounds.
-  List<int> of(ZoneBounds? zones) => [zones!.floor, ...zones.upper];
+  List<int> of(ZoneBounds zones) => [zones.floor, ...zones.upper];
 
   group('the zones', () {
-    test('are shares of the maximum heart rate', () {
-      final zones = resolveZones(
-        ZoneMethod.percentMax,
-        maximum: 185,
-        resting: 50,
-        custom: [1, 2, 3, 4, 5],
-      )!;
-      expect(of(zones), [92, 111, 129, 148, 166, 185]);
-      expect(zones.ranges, [
-        (from: 92, to: 111),
+    test('follow what is entered, and age and sex without', () {
+      final person = {
+        Detail.birthday: DateTime(1985, 6, 12),
+        Detail.sex: Sex.male,
+      };
+      // 208 − 0.7 · 41.
+      expect(profile(entered: person).range, (
+        min: 89,
+        max: 179,
+        source: HeartRangeSource.ageAndSex,
+      ));
+      final entered = profile(
+        entered: {
+          ...person,
+          Detail.minimumHeartRate: 50,
+          Detail.maximumHeartRate: 185,
+        },
+      );
+      expect(of(entered.zones), [50, 111, 129, 148, 166, 185]);
+      expect(entered.zones.ranges, [
+        (from: 50, to: 111),
         (from: 112, to: 129),
         (from: 130, to: 148),
         (from: 149, to: 166),
         (from: 167, to: 185),
       ]);
+      expect(of(profile().zones), [90, 108, 126, 144, 162, 180]);
     });
 
-    test('are shares of the reserve after Karvonen', () {
-      expect(of(resolveZones(ZoneMethod.karvonen, maximum: 185, resting: 50)), [
-        117,
-        131,
-        144,
-        158,
-        171,
-        185,
-      ]);
-    });
-
-    test('are the own bounds, from half of the last one', () {
-      final zones = resolveZones(
-        ZoneMethod.custom,
-        custom: [98, 114, 131, 147, 164],
-      )!;
-      expect(of(zones), [82, 98, 114, 131, 147, 164]);
-      expect(zones.ranges[1], (from: 99, to: 114));
-      expect(
-        of(resolveZones(ZoneMethod.custom, custom: [111, 129, 148, 166, 185]))
-            .first,
-        92,
+    test('are calculated with the resting heart rate of Apple Health after '
+        'Karvonen', () {
+      Profile karvonen(double? measured) => Profile(
+        today: today,
+        entered: const {
+          Detail.maximumHeartRate: 185,
+          Detail.minimumHeartRate: 70,
+        },
+        measuredResting: measured,
+        chosenMethod: ZoneMethod.karvonen,
       );
+      expect(of(karvonen(50).zones), [117, 131, 144, 158, 171, 185]);
+      expect(karvonen(null).resting, (bpm: 60, isMeasured: false));
+      expect(of(karvonen(null).zones), [122, 135, 147, 160, 172, 185]);
     });
 
-    test('are missing without what the method needs', () {
-      for (final (method, resting, maximum) in [
-        (ZoneMethod.custom, 50, 185),
-        (ZoneMethod.percentMax, 50, null),
-        (ZoneMethod.percentMax, null, 0),
-        (ZoneMethod.karvonen, null, 185),
-        (ZoneMethod.karvonen, 0, 185),
-        (ZoneMethod.karvonen, 50, null),
-        (ZoneMethod.karvonen, 50, 0),
-        (ZoneMethod.karvonen, 185, 185),
-        (ZoneMethod.karvonen, 190, 185),
-      ]) {
-        expect(
-          resolveZones(method, resting: resting, maximum: maximum),
-          isNull,
-          reason: '$method, $resting, $maximum',
-        );
-      }
-    });
-
-    test('name what is missing', () {
-      const maximum = Detail.maximumHeartRate;
-      const resting = Detail.restingHeartRate;
-      for (final (method, entered, missing) in [
-        (null, <Detail, Object?>{}, [maximum]),
-        (ZoneMethod.percentMax, {resting: 50}, [maximum]),
-        (ZoneMethod.percentMax, {maximum: 185}, <Detail>[]),
-        (ZoneMethod.karvonen, <Detail, Object?>{}, [maximum, resting]),
-        (ZoneMethod.karvonen, {maximum: 185}, [resting]),
-        (ZoneMethod.karvonen, {resting: 50}, [maximum]),
-        (ZoneMethod.karvonen, {resting: 50, maximum: 185}, <Detail>[]),
-        // As the desktop app stores a missing one.
-        (ZoneMethod.percentMax, {maximum: 0}, [maximum]),
-        (ZoneMethod.karvonen, {resting: 0, maximum: 185}, [resting]),
-      ]) {
-        final known = profile(entered: entered, method: method);
-        expect(known.missing, missing, reason: '$method, $entered');
-        expect(known.zones == null, missing.isNotEmpty);
-      }
+    test('are the own bounds, from the minimum', () {
+      final own = profile(
+        method: ZoneMethod.custom,
+        bounds: [98, 114, 131, 147, 164],
+      );
+      expect(of(own.zones), [90, 98, 114, 131, 147, 164]);
     });
   });
 
   group('own bounds', () {
-    test('begin with the maximum heart rate, else the age', () {
+    test('begin with the maximum heart rate, else age and sex', () {
       // Born 56 years ago.
       final birthday = DateTime(1970, 3, 15);
       expect(
@@ -123,20 +95,23 @@ void main() {
         ).boundsToBeginWith,
         [111, 129, 148, 166, 185],
       );
-      expect(profile(entered: {Detail.birthday: birthday}).boundsToBeginWith, [
-        98,
-        114,
-        131,
-        147,
-        164,
-      ]);
+      // 208 − 0.7 · 56.
+      expect(
+        profile(entered: {Detail.birthday: birthday, Detail.sex: Sex.male})
+            .boundsToBeginWith,
+        [101, 118, 135, 152, 169],
+      );
       expect(profile().boundsToBeginWith, [108, 126, 144, 162, 180]);
     });
 
     test('begin with valid ones at every age', () {
       for (var year = 1901; year <= 2026; year++) {
-        final known = profile(entered: {Detail.birthday: DateTime(year)});
-        expect(validBounds(known.boundsToBeginWith), isTrue, reason: '$year');
+        for (final sex in [Sex.female, Sex.male]) {
+          final known = profile(
+            entered: {Detail.birthday: DateTime(year), Detail.sex: sex},
+          );
+          expect(validBounds(known.boundsToBeginWith), isTrue, reason: '$year');
+        }
       }
     });
 
@@ -168,8 +143,8 @@ void main() {
     final known = profile();
     for (final (detail, least, most, step) in [
       (Detail.weight, 20.0, 300.0, 0.1),
-      (Detail.restingHeartRate, 30, 120, 1),
-      (Detail.maximumHeartRate, 100, 230, 1),
+      (Detail.minimumHeartRate, 40, 150, 1),
+      (Detail.maximumHeartRate, 120, 230, 1),
     ]) {
       expect(known.isValid(detail, least), isTrue);
       expect(known.isValid(detail, most), isTrue);
@@ -186,42 +161,58 @@ void main() {
     }
   });
 
-  test('the maximum heart rate stays above the resting one', () {
-    final low = profile(entered: {Detail.maximumHeartRate: 110});
-    expect(low.isValid(Detail.restingHeartRate, 109), isTrue);
-    expect(low.isValid(Detail.restingHeartRate, 110), isFalse);
-    final high = profile(entered: {Detail.restingHeartRate: 110});
-    expect(high.isValid(Detail.maximumHeartRate, 111), isTrue);
-    expect(high.isValid(Detail.maximumHeartRate, 110), isFalse);
+  test('the minimum heart rate stays below the maximum', () {
+    final low = profile(entered: {Detail.maximumHeartRate: 125});
+    expect(low.isValid(Detail.minimumHeartRate, 124), isTrue);
+    expect(low.isValid(Detail.minimumHeartRate, 125), isFalse);
+    final high = profile(entered: {Detail.minimumHeartRate: 140});
+    expect(high.isValid(Detail.maximumHeartRate, 141), isTrue);
+    expect(high.isValid(Detail.maximumHeartRate, 140), isFalse);
     // Up to where they cannot meet.
-    expect(
-      profile(entered: {Detail.restingHeartRate: 99})
-          .limits(Detail.maximumHeartRate)
-          .lowest,
-      100,
+    int lowest(int minimum) =>
+        profile(entered: {Detail.minimumHeartRate: minimum})
+            .limits(Detail.maximumHeartRate)
+            .lowest
+            .toInt();
+    expect((lowest(119), lowest(120)), (120, 121));
+    int highest(int maximum) =>
+        profile(entered: {Detail.maximumHeartRate: maximum})
+            .limits(Detail.minimumHeartRate)
+            .highest
+            .toInt();
+    expect((highest(151), highest(150)), (150, 149));
+    // Also below a maximum that was not entered: 206 − 0.88 · 90.
+    final old = profile(
+      entered: {Detail.birthday: DateTime(1936, 1, 1), Detail.sex: Sex.female},
     );
-    expect(
-      profile(entered: {Detail.maximumHeartRate: 121})
-          .limits(Detail.restingHeartRate)
-          .highest,
-      120,
+    expect(old.limits(Detail.minimumHeartRate).highest, 126);
+  });
+
+  test('a change or a match keeps the measured resting heart rate', () {
+    final before = Profile(today: today, measuredResting: 48);
+    final after = before.copyWith(entered: {Detail.weight: 70.0});
+    final agreed = after.agreeing(
+      {for (final matched in Matched.values) matched: null},
+      compared: after,
+      at: today,
     );
+    expect((after.resting.bpm, agreed.resting.bpm), (48, 48));
   });
 
   test('a stored heart rate of 0 counts as missing', () async {
     final store = ProfileStore(testStore);
     await store.save(
       profile(
-        entered: {Detail.maximumHeartRate: 0, Detail.restingHeartRate: 0},
+        entered: {Detail.maximumHeartRate: 0, Detail.minimumHeartRate: 0},
       ),
     );
     final known = await store.read(today);
     expect(known[Detail.maximumHeartRate], isNull);
-    expect(known[Detail.restingHeartRate], isNull);
-    expect(known.zones, isNull);
+    expect(known[Detail.minimumHeartRate], isNull);
+    expect(of(known.zones), [90, 108, 126, 144, 162, 180]);
     expect(known.boundsToBeginWith, [108, 126, 144, 162, 180]);
-    expect(known.limits(Detail.maximumHeartRate), (lowest: 100, highest: 230));
-    expect(known.limits(Detail.restingHeartRate), (lowest: 30, highest: 120));
+    expect(known.limits(Detail.maximumHeartRate), (lowest: 120, highest: 230));
+    expect(known.limits(Detail.minimumHeartRate), (lowest: 40, highest: 150));
   });
 
   group('Apple Health', () {
@@ -229,10 +220,9 @@ void main() {
       Detail.birthday: (value: DateTime(1984, 6, 12), day: null),
       Detail.sex: (value: Sex.female, day: null),
       Detail.weight: (value: 72.1, day: DateTime(2026, 12, 21)),
-      Detail.restingHeartRate: (value: 51, day: null),
     };
 
-    test('fills what was not entered, but not the resting heart rate', () {
+    test('fills what was not entered', () {
       final known = profile(
         health: health,
         fills: true,
@@ -242,8 +232,6 @@ void main() {
       expect(known[Detail.sex], Sex.female);
       expect(known[Detail.weight], 70);
       expect(known.filled(Detail.weight), isNull);
-      expect(known.restingHeartRate, isNull);
-      expect(known.offered(Detail.restingHeartRate)!.value, 51);
     });
 
     test('fills nothing unless that is turned on', () {
@@ -267,12 +255,10 @@ void main() {
     test('does not offer what could not be entered', () {
       final known = profile(
         fills: true,
-        entered: {Detail.maximumHeartRate: 100},
         health: {
           Detail.birthday: (value: DateTime(2027), day: null),
           Detail.sex: (value: Sex.other, day: null),
           Detail.weight: (value: 19.9, day: null),
-          Detail.restingHeartRate: (value: 100, day: null),
         },
       );
       for (final detail in Detail.values) {
@@ -302,7 +288,7 @@ void main() {
           Detail.sex: Sex.male,
           Detail.weight: 70.0,
           Detail.maximumHeartRate: 185,
-          Detail.restingHeartRate: null,
+          Detail.minimumHeartRate: null,
         },
         health: {
           Detail.birthday: (value: DateTime(1984, 6, 12), day: null),
@@ -321,7 +307,7 @@ void main() {
       Detail.sex: Sex.male,
       Detail.weight: 70.0,
       Detail.maximumHeartRate: 185,
-      Detail.restingHeartRate: null,
+      Detail.minimumHeartRate: null,
     });
     expect(read.health, {
       Detail.birthday: (value: DateTime(1984, 6, 12), day: null),

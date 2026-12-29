@@ -3,16 +3,20 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:runningmate_companion/health/daily.dart';
+import 'package:runningmate_companion/health/heart_range.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/health/period.dart';
+import 'package:runningmate_companion/profile/zones.dart';
 import 'package:runningmate_companion/screens/day_values.dart';
 import 'package:runningmate_companion/screens/month_values.dart';
 
 import 'fake_health.dart';
 import 'time_zone.dart';
 
+const _fixtures = '../app/src-tauri/tests/fixtures';
+
 /// Where the desktop app has them: its tests check that `analysis/daily.rs` gives the same.
-const _folder = '../app/src-tauri/tests/fixtures/daily_values';
+const _folder = '$_fixtures/daily_values';
 
 /// Writes what is expected instead of checking it, after a rule was changed on purpose:
 /// `flutter test --dart-define=write_examples=true test/shared_examples_test.dart`.
@@ -301,8 +305,54 @@ void _expectSame(Object? actual, Object? expected, String at) {
   }
 }
 
-/// The daily values shown here are the same as on the desktop.
+/// The daily values shown here are the same as on the desktop, and so are the heart rates and zones.
 void main() {
+  // `db/users.rs` checks the same for the desktop app.
+  final heartRanges = jsonDecode(
+    File('$_fixtures/heart_range.expected.json').readAsStringSync(),
+  ) as List;
+  for (final example in heartRanges.cast<_Json>()) {
+    test('the heart range and zones: ${example['name']}', () {
+      final given = example['given'] as _Json;
+      final range = heartRange(
+        minimum: given['min'] as int?,
+        maximum: given['max'] as int?,
+        age: given['age'] as int?,
+        sex: Sex.values.asNameMap()[given['sex']],
+      );
+      final resting = restingHeartRate(
+        (given['measuredResting'] as num?)?.toDouble(),
+        range.max,
+      );
+      List<int>? zones(ZoneMethod method) => switch (resolveZones(
+        method,
+        range: range,
+        resting: resting,
+        custom: (given['own'] as List?)?.cast<int>(),
+      )) {
+        final zones? => [zones.floor, ...zones.upper],
+        null => null,
+      };
+      expect({
+        'name': example['name'],
+        'given': given,
+        'range': {
+          'min': range.min,
+          'max': range.max,
+          'source': range.source.name,
+        },
+        'resting': {
+          'bpm': resting.bpm,
+          'source': resting.isMeasured ? 'appleHealth' : 'default',
+        },
+        'zones': {
+          for (final method in ZoneMethod.values) method.name: zones(method),
+        },
+        'suggested': suggestedBounds(range),
+      }, example);
+    });
+  }
+
   for (final name in ['autumn', 'spring']) {
     test('the $name of the shared examples gives what is expected', () async {
       final json =

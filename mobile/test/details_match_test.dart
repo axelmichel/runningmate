@@ -580,17 +580,19 @@ void main() {
       expect(profile.profile.entered[Detail.weight], 74.0);
     });
 
-    test('still offers only the resting heart rate of the last days', () async {
-      health.allSamples[HealthKind.restingHeartRate] = [
-        sample(DateTime(2030, 5, 19, 7), 51),
-      ];
-      await turnOn();
-      await sync();
-      expect(profile.profile.offered(Detail.restingHeartRate)?.value, 51);
-      // Not one that would be kept with what was matched.
-      now = DateTime(2030, 6, 10);
-      expect(profile.profile.offered(Detail.restingHeartRate), isNull);
-    });
+    test(
+      'keeps the resting heart rate it counts with, which is no detail',
+      () async {
+        health.allSamples[HealthKind.restingHeartRate] = [
+          sample(DateTime(2030, 5, 19, 7), 51),
+        ];
+        await turnOn();
+        await sync();
+        expect(profile.profile.resting, (bpm: 51, isMeasured: true));
+        expect(profile.profile.minimumHeartRate, isNull);
+        expect(mac.details[Matched.minimumHeartRate], isNull);
+      },
+    );
 
     test('is from the day it was measured, not from today', () async {
       await matched();

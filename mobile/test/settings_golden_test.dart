@@ -61,7 +61,7 @@ void main() {
           Matched.sex: Sex.male,
           Matched.weight: 74.0,
           Matched.maximumHeartRate: 182,
-          Matched.restingHeartRate: 51,
+          Matched.minimumHeartRate: 51,
           Matched.zones: const ZoneChoice(ZoneMethod.custom, [
             110,
             128,
@@ -83,7 +83,7 @@ void main() {
               Detail.sex: Sex.male,
             },
             Detail.maximumHeartRate: 185,
-            Detail.restingHeartRate: 51,
+            Detail.minimumHeartRate: 51,
           },
           chosenMethod: differs ? ZoneMethod.percentMax : null,
           matching: const Matching(isOn: true),

@@ -10,8 +10,6 @@ import '../health/period.dart';
 import '../health/recording.dart';
 import '../health/summary_reader.dart';
 import '../health/values.dart';
-import '../mac/mac_controller.dart';
-import '../map/map_controller.dart';
 import '../profile/profile.dart';
 import '../profile/profile_controller.dart';
 import '../profile/training.dart';
@@ -25,9 +23,7 @@ import 'effect_card.dart';
 import 'first_read_card.dart';
 import 'fitness_card.dart';
 import 'messages.dart';
-import 'settings_screen.dart';
 import 'zones_card.dart';
-import 'zones_screen.dart';
 
 /// The curves of an activity, its time in the heart rate zones, its training effect and the fitness
 /// up to it. What is missing for them is said instead. The last two need the activities before it,
@@ -39,9 +35,7 @@ class AnalysisScreen extends StatefulWidget {
     this.recording, {
     super.key,
     required this.health,
-    required this.mac,
     required this.profile,
-    required this.map,
   });
 
   /// With route and heart rate, which [course] and [recording] were made from.
@@ -49,9 +43,7 @@ class AnalysisScreen extends StatefulWidget {
   final Course course;
   final Recording recording;
   final HealthController health;
-  final MacController mac;
   final ProfileController profile;
-  final MapController map;
 
   @override
   State<AnalysisScreen> createState() => _AnalysisScreenState();
@@ -134,17 +126,6 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
     }
   }
 
-  void _openZones() => ZonesScreen.open(
-    context,
-    widget.profile,
-    toSettings: (context) => SettingsScreen.open(
-      context,
-      profile: widget.profile,
-      mac: widget.mac,
-      map: widget.map,
-    ),
-  );
-
   List<Widget> _content(Profile profile) {
     final texts = Texts.of(context);
     final activity = widget.activity;
@@ -156,6 +137,10 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
     final vo2max = recent?.vo2max(
       health.history.latest(HealthKind.vo2max, dayOf(activity.start))?.value,
     );
+    final resting = health.history.latest(
+      HealthKind.restingHeartRate,
+      Training.restingDay(activity),
+    );
     return [
       CourseCard(widget.course, zones: zones),
       if (!recording.hasHeartRate)
@@ -166,19 +151,13 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
               )
             : HintCard(title: texts.noHeartRate, text: texts.heartRateNeeded)
       else ...[
-        if (zones == null)
-          HintCard(
-            title: texts.missingTitle(profile.missing),
-            text: texts.zonesNeeded,
-            action: (texts.setZones, _openZones),
-          )
-        else
-          ZonesCard(
-            recording,
-            zones,
-            average: heartRateRange(activity.heartRate)!.average,
-          ),
-        if (recent?.effect(profile, vo2max) case final effect?)
+        ZonesCard(
+          recording,
+          zones,
+          average: heartRateRange(activity.heartRate)!.average,
+        ),
+        if (recent?.effect(profile, vo2max, resting: resting?.value)
+            case final effect?)
           EffectCard(
             effect,
             score: recent!.score(profile),

@@ -7,28 +7,18 @@ import '../texts.dart';
 import '../theme/colors.dart';
 import '../theme/theme.dart';
 import '../widgets/app_card.dart';
-import '../widgets/hint_card.dart';
 import '../widgets/radio_rows.dart';
 import 'settings_parts.dart';
 
-/// The heart rate zones, how they are set, and what is missing for that.
+/// The heart rate zones and how they are set.
 class ZonesScreen extends StatelessWidget {
-  const ZonesScreen(this.profile, {super.key, this.toSettings});
+  const ZonesScreen(this.profile, {super.key});
 
   final ProfileController profile;
 
-  /// Opens the settings to enter what is missing; null if this was opened from there.
-  final void Function(BuildContext context)? toSettings;
-
-  static Future<void> open(
-    BuildContext context,
-    ProfileController profile, {
-    void Function(BuildContext context)? toSettings,
-  }) => Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => ZonesScreen(profile, toSettings: toSettings),
-    ),
-  );
+  static Future<void> open(BuildContext context, ProfileController profile) =>
+      Navigator.of(context)
+          .push(MaterialPageRoute<void>(builder: (_) => ZonesScreen(profile)));
 
   @override
   Widget build(BuildContext context) {
@@ -38,29 +28,15 @@ class ZonesScreen extends StatelessWidget {
       listenable: profile,
       builder: (context, _) {
         final known = profile.profile;
-        final zones = known.zones;
         return SettingsPage(
           title: texts.heartRateZones,
           children: [
-            if (zones == null)
-              HintCard(
-                title: texts.missingTitle(known.missing),
-                text: texts.missingHint(known.missing),
-                action: (
-                  texts.enterInSettings,
-                  switch (toSettings) {
-                    final open? => () => open(context),
-                    null => () => Navigator.of(context).pop(),
-                  },
-                ),
-              )
-            else
-              _Zones(
-                known,
-                zones,
-                onMoved: (index, steps) =>
-                    saying(context, profile.moveBound(index, steps)),
-              ),
+            _Zones(
+              known,
+              known.zones,
+              onMoved: (index, steps) =>
+                  saying(context, profile.moveBound(index, steps)),
+            ),
             Section(
               texts.method,
               child: RadioRows(

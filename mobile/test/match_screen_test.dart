@@ -396,19 +396,19 @@ void main() {
     for (final (language, hint) in [
       (
         'en',
-        'The maximum heart rate has to be above the resting one. Choose another one.',
+        'The maximum heart rate has to be above the minimum. Choose another one.',
       ),
-      ('de', 'Der Maximalpuls muss über dem Ruhepuls liegen. Wähle anders.'),
+      ('de', 'Der Maximalpuls muss über dem Minimalpuls liegen. Wähle anders.'),
     ]) {
       testWidgets('does not take heart rates that do not go together '
           '($language)', (tester) async {
         await store(tester, {
-          Detail.maximumHeartRate: 105,
-          Detail.restingHeartRate: 60,
+          Detail.maximumHeartRate: 125,
+          Detail.minimumHeartRate: 60,
         }, isOn: true);
         mac.hadDetails({
           Matched.maximumHeartRate: 180,
-          Matched.restingHeartRate: 110,
+          Matched.minimumHeartRate: 130,
         });
         await open(tester, language: language);
         await tapText(
@@ -417,7 +417,7 @@ void main() {
         );
         expect(find.text(hint), findsNothing);
         expect(canApply(tester), isTrue);
-        await tapText(tester, language == 'en' ? '110 bpm' : '110 S/min');
+        await tapText(tester, language == 'en' ? '130 bpm' : '130 S/min');
         expect(find.text(hint), findsOneWidget);
         expect(canApply(tester), isFalse);
         await tapText(tester, language == 'en' ? '180 bpm' : '180 S/min');
@@ -611,7 +611,7 @@ void main() {
             Detail.sex: Sex.female,
             Detail.weight: 70.0,
             Detail.maximumHeartRate: 180,
-            Detail.restingHeartRate: 50,
+            Detail.minimumHeartRate: 50,
           },
           method: ZoneMethod.percentMax,
           isOn: true,
@@ -621,7 +621,7 @@ void main() {
           Matched.sex: Sex.male,
           Matched.weight: 74.0,
           Matched.maximumHeartRate: 182,
-          Matched.restingHeartRate: 51,
+          Matched.minimumHeartRate: 51,
           Matched.zones: const ZoneChoice(ZoneMethod.custom, own),
         });
         await open(
@@ -639,7 +639,7 @@ void main() {
         await tester.tap(apply);
         await tester.pumpAndSettle();
         expect(screen, findsNothing);
-        expect(mac.details[Matched.restingHeartRate], 50);
+        expect(mac.details[Matched.minimumHeartRate], 50);
       });
     }
   });

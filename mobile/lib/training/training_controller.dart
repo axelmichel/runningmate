@@ -226,8 +226,8 @@ class TrainingController extends ChangeNotifier {
         : null;
   }
 
-  /// The upper bound of heart rate zone 2, which easy sessions are to stay below; null without zones.
-  int? get zoneTwo => _profile.profile.zones?.upper[1];
+  /// The upper bound of heart rate zone 2, which easy sessions are to stay below.
+  int get zoneTwo => _profile.profile.zones.upper[1];
 
   /// What was worked out last, and for what.
   (DateTime, int?, List<PlanProgress>)? _progress;

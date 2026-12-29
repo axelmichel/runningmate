@@ -41,7 +41,7 @@ class ProfileStore {
     Detail.birthday => DateTime.parse(value as String),
     Detail.sex => Sex.values.byName(value as String),
     Detail.weight => (value as num).toDouble(),
-    Detail.maximumHeartRate || Detail.restingHeartRate => value as int,
+    Detail.maximumHeartRate || Detail.minimumHeartRate => value as int,
   };
 
   Future<Profile> read(DateTime today) async {

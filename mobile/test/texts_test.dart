@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:runningmate_companion/goals/goals.dart';
 import 'package:runningmate_companion/goals/mac_names.dart';
+import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/mac/mac_pairing.dart';
 import 'package:runningmate_companion/profile/matching.dart';
 import 'package:runningmate_companion/profile/profile.dart';
@@ -214,12 +215,12 @@ void main() {
   test('lists within a sentence keep abbreviations as they are', () {
     expect(
       each(
-        (texts) => texts.onlyOn(Side.iphone, const [Matched.restingHeartRate]),
+        (texts) => texts.onlyOn(Side.iphone, const [Matched.minimumHeartRate]),
       ),
       [
-        'Only on the iPhone: resting heart rate. It will be taken over.',
-        'Uniquement sur l’iPhone\u00a0: FC au repos. Cette donnée sera reprise.',
-        'Ruhepuls gibt es nur auf dem iPhone. Diese Angabe wird übernommen.',
+        'Only on the iPhone: minimum heart rate. It will be taken over.',
+        'Uniquement sur l’iPhone\u00a0: FC minimale. Cette donnée sera reprise.',
+        'Minimalpuls gibt es nur auf dem iPhone. Diese Angabe wird übernommen.',
       ],
     );
     expect(
@@ -249,31 +250,73 @@ void main() {
     );
     expect(
       french.detailLimits(
-        entered({Detail.restingHeartRate: 110}),
+        entered({Detail.minimumHeartRate: 130}),
         Detail.maximumHeartRate,
       ),
-      'Entre 111 et 230 bpm, au-dessus de ta FC au repos',
+      'Entre 131 et 230 bpm, au-dessus de ta FC minimale',
     );
     expect(
       french.detailLimits(
-        entered({Detail.maximumHeartRate: 110}),
-        Detail.restingHeartRate,
+        entered({Detail.maximumHeartRate: 130}),
+        Detail.minimumHeartRate,
       ),
-      'Entre 30 et 109 bpm, en dessous de ta FC maximale',
+      'Entre 40 et 129 bpm, en dessous de ta FC maximale',
     );
     expect(
       french.zonesNote(
         Profile(
           today: DateTime(2026, 12, 24),
-          entered: const {
-            Detail.maximumHeartRate: 185,
-            Detail.restingHeartRate: 51,
-          },
+          entered: const {Detail.maximumHeartRate: 185},
+          measuredResting: 51,
           chosenMethod: ZoneMethod.karvonen,
         ),
       ),
       startsWith(
-        'Calculées à partir de ta FC maximale (185) et de ta FC au repos (51).',
+        'Calculées à partir de la FC maximale 185 et de la FC au repos 51 (Apple Health).',
+      ),
+    );
+  });
+
+  test('say which heart rates count without entered ones', () {
+    Profile of(Map<Detail, Object> entered, {ZoneMethod? method}) => Profile(
+      today: DateTime(2026, 12, 24),
+      entered: entered,
+      chosenMethod: method,
+    );
+    List<String> notes(Map<Detail, Object> entered) => [
+      for (final detail in [Detail.maximumHeartRate, Detail.minimumHeartRate])
+        english.detailNote(of(entered), detail),
+    ];
+    final person = {
+      Detail.birthday: DateTime(1985, 6, 12),
+      Detail.sex: Sex.male,
+    };
+    expect(notes({}), ['180 bpm, assumed', '90 bpm, half of the maximum']);
+    expect(notes(person), [
+      '179 bpm, from age and sex',
+      '89 bpm, half of the maximum',
+    ]);
+    expect(notes({Detail.maximumHeartRate: 185, Detail.minimumHeartRate: 50}), [
+      'For zones and training effect',
+      'For the start of zone 1',
+    ]);
+    // As the birthday can change later.
+    final old = {
+      Detail.birthday: DateTime(1930, 1, 1),
+      Detail.sex: Sex.female,
+      Detail.minimumHeartRate: 140,
+    };
+    expect(notes(old).last, 'Not below the maximum: 61 bpm counts');
+
+    expect(
+      english.zonesNote(of({})),
+      startsWith('Calculated from maximum heart rate 180 (assumed).'),
+    );
+    expect(
+      english.zonesNote(of(person, method: ZoneMethod.karvonen)),
+      startsWith(
+        'Calculated from maximum heart rate 179 (from age and sex) and resting heart rate 60 '
+        '(assumed).',
       ),
     );
   });

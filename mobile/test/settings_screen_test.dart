@@ -13,7 +13,6 @@ import 'package:runningmate_companion/profile/zones.dart';
 import 'package:runningmate_companion/screens/detail_sheet.dart';
 import 'package:runningmate_companion/screens/pairing_screen.dart';
 import 'package:runningmate_companion/screens/settings_screen.dart';
-import 'package:runningmate_companion/screens/zones_screen.dart';
 import 'package:runningmate_companion/widgets/app_switch.dart';
 
 import 'fake_health.dart';
@@ -125,12 +124,11 @@ void main() {
     testWidgets('says what each would be good for', (tester) async {
       await open(tester);
       expectRow('Birthday', ['For zones and VO2max', 'Enter']);
-      expectRow('Sex', ['For comparing your VO2max', 'Enter']);
+      expectRow('Sex', ['For zones and VO2max', 'Enter']);
       expectRow('Weight', ['For calories and power', 'Enter']);
-      for (final name in ['Maximum heart rate', 'Resting heart rate']) {
-        expectRow(name, ['For zones and training effect', 'Enter']);
-      }
-      expectRow('Heart rate zones', ['Not set yet']);
+      expectRow('Maximum heart rate', ['180 bpm, assumed', 'Enter']);
+      expectRow('Minimum heart rate', ['90 bpm, half of the maximum', 'Enter']);
+      expectRow('Heart rate zones', ['Percent of maximum heart rate']);
       // There is nothing to delete.
       expect(find.text('Delete all details'), findsNothing);
       expect(tester.widget<AppSwitch>(fillSwitch).value, isFalse);
@@ -139,11 +137,14 @@ void main() {
     testWidgets('in German', (tester) async {
       await open(tester, language: 'de');
       expectRow('Geburtstag', ['Für Zonen und VO2max', 'Angeben']);
-      expectRow('Geschlecht', ['Für den Vergleich der VO2max', 'Angeben']);
+      expectRow('Geschlecht', ['Für Zonen und VO2max', 'Angeben']);
       expectRow('Gewicht', ['Für Kalorien und Leistung', 'Angeben']);
-      expectRow('Maximalpuls', ['Für Zonen und Trainingseffekt', 'Angeben']);
-      expectRow('Ruhepuls', ['Für Zonen und Trainingseffekt', 'Angeben']);
-      expectRow('Herzfrequenzzonen', ['Noch nicht festgelegt']);
+      expectRow('Maximalpuls', ['180 S/min, angenommen', 'Angeben']);
+      expectRow('Minimalpuls', [
+        '90 S/min, Hälfte des Maximalpulses',
+        'Angeben',
+      ]);
+      expectRow('Herzfrequenzzonen', ['Prozent vom Maximalpuls']);
     });
 
     testWidgets('the app asks for nothing and shows everything', (
@@ -206,9 +207,9 @@ void main() {
         expect(typed(tester), '70.0', reason: wrong);
       }
       await tap(tester, find.byTooltip('Close without changing'));
-      await tapText(tester, 'Resting heart rate');
+      await tapText(tester, 'Minimum heart rate');
       await tester.enterText(field, '55.5');
-      expect(typed(tester), '60');
+      expect(typed(tester), '90');
     });
 
     testWidgets('closing discards', (tester) async {
@@ -234,15 +235,15 @@ void main() {
       for (final (name, wrong, limits) in [
         ('Weight', '19.9', 'Between 20 and 300 kg'),
         ('Weight', '', 'Between 20 and 300 kg'),
-        ('Maximum heart rate', '231', 'Between 100 and 230 bpm'),
-        ('Resting heart rate', '29', 'Between 30 and 120 bpm'),
+        ('Maximum heart rate', '231', 'Between 120 and 230 bpm'),
+        ('Minimum heart rate', '39', 'Between 40 and 150 bpm'),
       ]) {
         await tapText(tester, name);
         await tester.enterText(field, wrong);
         expect(find.text(limits), findsNothing);
         await tapText(tester, 'Done');
         expect(find.text(limits), findsOneWidget);
-        await tester.enterText(field, '110');
+        await tester.enterText(field, '130');
         await tester.pump();
         expect(find.text(limits), findsNothing);
         await tap(tester, find.byTooltip('Close without changing'));
@@ -252,43 +253,43 @@ void main() {
 
     testWidgets('stops stepping at the limits', (tester) async {
       await open(tester);
-      await tapText(tester, 'Resting heart rate');
-      await tester.enterText(field, '119');
+      await tapText(tester, 'Minimum heart rate');
+      await tester.enterText(field, '149');
       await tester.pump();
       await tap(tester, find.byTooltip('More'));
-      expect(typed(tester), '120');
+      expect(typed(tester), '150');
       await tap(tester, find.byTooltip('More'));
-      expect(typed(tester), '120');
+      expect(typed(tester), '150');
       // One that is far off comes back to them.
       await tester.enterText(field, '5');
       await tester.pump();
       await tap(tester, find.byTooltip('More'));
-      expect(typed(tester), '30');
+      expect(typed(tester), '40');
       await tap(tester, find.byTooltip('Less'));
-      expect(typed(tester), '30');
+      expect(typed(tester), '40');
     });
 
-    testWidgets('keeps the maximum above the resting heart rate', (
+    testWidgets('keeps the maximum above the minimum heart rate', (
       tester,
     ) async {
       await tester.runAsync(
         () =>
-            store({Detail.maximumHeartRate: 115, Detail.restingHeartRate: 105}),
+            store({Detail.maximumHeartRate: 135, Detail.minimumHeartRate: 125}),
       );
       await open(tester);
-      await tapText(tester, 'Resting heart rate');
-      await tester.enterText(field, '115');
+      await tapText(tester, 'Minimum heart rate');
+      await tester.enterText(field, '135');
       await tapText(tester, 'Done');
       expect(
-        find.text('Between 30 and 114 bpm, below your maximum heart rate'),
+        find.text('Between 40 and 134 bpm, below your maximum heart rate'),
         findsOneWidget,
       );
       await tap(tester, find.byTooltip('Close without changing'));
       await tapText(tester, 'Maximum heart rate');
-      await tester.enterText(field, '105');
+      await tester.enterText(field, '125');
       await tapText(tester, 'Done');
       expect(
-        find.text('Between 106 and 230 bpm, above your resting heart rate'),
+        find.text('Between 126 and 230 bpm, above your minimum heart rate'),
         findsOneWidget,
       );
     });
@@ -315,7 +316,7 @@ void main() {
       await tapText(tester, 'Sex');
       await tapText(tester, 'Female');
       await tapText(tester, 'Done');
-      expectRow('Sex', ['Female', 'For comparing your VO2max']);
+      expectRow('Sex', ['Female', 'For zones and VO2max']);
       await tapText(tester, 'Sex');
       await tapText(tester, 'Not specified');
       await tapText(tester, 'Done');
@@ -330,7 +331,7 @@ void main() {
           Detail.sex: Sex.male,
           Detail.weight: 72.1,
           Detail.maximumHeartRate: 185,
-          Detail.restingHeartRate: 51,
+          Detail.minimumHeartRate: 51,
         }),
       );
       await open(tester);
@@ -339,7 +340,7 @@ void main() {
         Detail.sex: 'Sex',
         Detail.weight: 'Weight',
         Detail.maximumHeartRate: 'Maximum heart rate',
-        Detail.restingHeartRate: 'Resting heart rate',
+        Detail.minimumHeartRate: 'Minimum heart rate',
       };
       for (final MapEntry(key: detail, value: name) in names.entries) {
         await tapText(tester, name);
@@ -351,13 +352,13 @@ void main() {
           expect(left[other] == null, other.index <= detail.index);
         }
       }
-      expectRow('Heart rate zones', ['Not set yet']);
+      expectRow('Heart rate zones', ['Percent of maximum heart rate']);
       expect(find.text('Delete all details'), findsNothing);
     });
 
     testWidgets('says so if it could not be stored', (tester) async {
       await open(tester);
-      await tapText(tester, 'Resting heart rate');
+      await tapText(tester, 'Minimum heart rate');
       await tapText(tester, 'Done');
       final database = await testStore.database;
       await database.execute('ALTER TABLE profile RENAME TO gone');
@@ -369,7 +370,7 @@ void main() {
       );
       // It is not shown as if it were.
       expectRow('Weight', ['Enter']);
-      expectRow('Resting heart rate', ['60 bpm']);
+      expectRow('Minimum heart rate', ['90 bpm']);
       await database.execute('ALTER TABLE gone RENAME TO profile');
       await tapText(tester, 'Maximum heart rate');
       await tapText(tester, 'Done');
@@ -453,9 +454,9 @@ void main() {
       expect(health.characteristicsRequests, 1);
       expectRow('Weight', ['72.1 kg', 'Apple Health, May 18']);
       expectRow('Birthday', ['Jun 12, 1984', '45 years · Apple Health']);
-      expectRow('Sex', ['Male', 'For comparing your VO2max']);
-      // It is only offered.
-      expectRow('Resting heart rate', ['Enter']);
+      expectRow('Sex', ['Male', 'For zones and VO2max']);
+      // The resting heart rate is none of the minimum.
+      expectRow('Minimum heart rate', ['Enter', '88 bpm, half of the maximum']);
 
       // At the next start it is there at once, and nothing is asked.
       health.characteristicsGate = Completer();
@@ -536,23 +537,6 @@ void main() {
       expect((await stored()).entered, isEmpty);
     });
 
-    testWidgets('offers the average resting heart rate of 7 days', (
-      tester,
-    ) async {
-      await open(tester);
-      await tapText(tester, 'Resting heart rate');
-      // 51.5, without the one from eight days ago.
-      await tapText(tester, 'Use 52 bpm from Apple Health');
-      expectRow('Resting heart rate', [
-        '52 bpm',
-        'For zones and training effect',
-      ]);
-      expect((await stored()).entered, {Detail.restingHeartRate: 52});
-      // What it has already is not offered.
-      await tapText(tester, 'Resting heart rate');
-      expect(find.textContaining('Use '), findsNothing);
-    });
-
     testWidgets('stores an offered weight while it does not fill', (
       tester,
     ) async {
@@ -592,47 +576,55 @@ void main() {
   });
 
   group('the heart rate zones', () {
-    testWidgets('say what is missing and lead back to enter it', (
+    testWidgets('are there without any details, and say what was assumed', (
       tester,
     ) async {
       await open(tester);
+      expectRow('Maximum heart rate', ['Enter', '180 bpm, assumed']);
+      expectRow('Minimum heart rate', ['Enter', '90 bpm, half of the maximum']);
       await tapText(tester, 'Heart rate zones');
-      expect(find.text('Maximum heart rate missing'), findsOneWidget);
+      expect(find.textContaining('90–108 bpm'), findsOneWidget);
       expect(
-        find.textContaining('Without it this method cannot'),
-        findsOneWidget,
-      );
-      expect(
-        find.text('You can set your own limits without any details.'),
+        find.textContaining('from maximum heart rate 180 (assumed).'),
         findsOneWidget,
       );
       await tapText(tester, 'Karvonen');
       expect(
-        find.text('Maximum and resting heart rate missing'),
+        find.textContaining('and resting heart rate 60 (assumed).'),
         findsOneWidget,
       );
-      expect(find.textContaining('Without them this'), findsOneWidget);
-
-      await tapText(tester, 'Enter in the settings');
-      expect(find.byType(ZonesScreen), findsNothing);
+      // Age and sex change both, and entering begins with them.
+      await tap(tester, find.byTooltip('Back'));
+      await tester.runAsync(
+        () => store({
+          Detail.birthday: DateTime(1974, 1, 1),
+          Detail.sex: Sex.female,
+        }),
+      );
+      await open(tester);
+      expectRow('Maximum heart rate', ['Enter', '157 bpm, from age and sex']);
+      expectRow('Minimum heart rate', ['Enter', '78 bpm, half of the maximum']);
+      await tapText(tester, 'Minimum heart rate');
+      expect(typed(tester), '78');
+      await tap(tester, find.byTooltip('Close without changing'));
       await tapText(tester, 'Maximum heart rate');
-      await tester.enterText(field, '185');
-      await tapText(tester, 'Done');
-      expectRow('Heart rate zones', ['Not set yet']);
-      await tapText(tester, 'Heart rate zones');
-      expect(find.text('Resting heart rate missing'), findsOneWidget);
+      expect(typed(tester), '157');
     });
 
     testWidgets('follow the method and the heart rates', (tester) async {
+      health.allSamples[HealthKind.restingHeartRate] = [
+        sample(DateTime(2030, 5, 19, 7), 58),
+        sample(DateTime(2030, 5, 20, 7), 50),
+      ];
       await tester.runAsync(
         () =>
-            store({Detail.maximumHeartRate: 185, Detail.restingHeartRate: 50}),
+            store({Detail.maximumHeartRate: 185, Detail.minimumHeartRate: 70}),
       );
       await open(tester);
       expectRow('Heart rate zones', ['Percent of maximum heart rate']);
       await tapText(tester, 'Heart rate zones');
       Finder range(String range) => find.textContaining('$range bpm');
-      for (final shown in ['92–111', '112–129', '130–148', '167–185']) {
+      for (final shown in ['70–111', '112–129', '130–148', '167–185']) {
         expect(range(shown), findsOneWidget, reason: shown);
       }
       expect(
@@ -644,7 +636,9 @@ void main() {
         expect(range(shown), findsOneWidget, reason: shown);
       }
       expect(
-        find.textContaining('heart rate 185 and resting heart rate 50.'),
+        find.textContaining(
+          'heart rate 185 and resting heart rate 50 (Apple Health).',
+        ),
         findsOneWidget,
       );
       expect((await stored()).method, ZoneMethod.karvonen);
@@ -654,24 +648,27 @@ void main() {
       tester,
     ) async {
       await tester.runAsync(
-        () => store({Detail.birthday: DateTime(1974, 1, 1)}),
+        () => store({
+          Detail.birthday: DateTime(1974, 1, 1),
+          Detail.sex: Sex.male,
+        }),
       );
       await open(tester);
       await tapText(tester, 'Heart rate zones');
       await tapText(tester, 'Own limits');
-      // 220 minus 56.
-      expect((await stored()).customBounds, [98, 114, 131, 147, 164]);
-      expect(find.textContaining('82–98 bpm'), findsOneWidget);
+      // Of 169, by age and sex.
+      expect((await stored()).customBounds, [101, 118, 135, 152, 169]);
+      expect(find.textContaining('84–101 bpm'), findsOneWidget);
       await tap(tester, find.byTooltip('Zone 1: raise the upper limit'));
       await tap(tester, find.byTooltip('Zone 5: lower the upper limit'));
-      expect((await stored()).customBounds, [99, 114, 131, 147, 163]);
-      expect(find.textContaining('81–99 bpm'), findsOneWidget);
-      expect(find.textContaining('100–114 bpm'), findsOneWidget);
+      expect((await stored()).customBounds, [102, 118, 135, 152, 168]);
+      expect(find.textContaining('84–102 bpm'), findsOneWidget);
+      expect(find.textContaining('103–118 bpm'), findsOneWidget);
 
       await tapText(tester, 'Karvonen');
       expect(find.byTooltip('Zone 1: raise the upper limit'), findsNothing);
       await tapText(tester, 'Own limits');
-      expect((await stored()).customBounds, [99, 114, 131, 147, 163]);
+      expect((await stored()).customBounds, [102, 118, 135, 152, 168]);
 
       // Neither do they follow the details, and all of them can go.
       await tap(tester, find.byTooltip('Back'));
@@ -692,8 +689,8 @@ void main() {
       );
       await open(tester);
       await tapText(tester, 'Heart rate zones');
-      // Zone 1 begins at half of zone 5, which is above its end here.
-      expect(find.textContaining('up to 40 bpm'), findsOneWidget);
+      // Zone 1 begins at its end, as that is below the minimum heart rate.
+      expect(find.textContaining('40–40 bpm'), findsOneWidget);
       bool can(String tooltip) =>
           tester
               .widget<IconButton>(
@@ -738,7 +735,7 @@ void main() {
       await tapText(tester, 'Delete all details');
       await tapText(tester, 'Delete');
       expectRow('Maximum heart rate', ['Enter']);
-      expectRow('Heart rate zones', ['Not set yet']);
+      expectRow('Heart rate zones', ['Percent of maximum heart rate']);
       expect(tester.widget<AppSwitch>(fillSwitch).value, isFalse);
       final left = await stored();
       expect(left.isEmpty, isTrue);
@@ -879,7 +876,7 @@ void main() {
     await tapText(tester, 'Herzfrequenzzonen');
     expect(tester.takeException(), isNull);
     await tapText(tester, 'Karvonen');
-    expect(find.text('Ruhepuls fehlt'), findsOneWidget);
+    expect(find.textContaining('Ruhepuls 60 (angenommen)'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

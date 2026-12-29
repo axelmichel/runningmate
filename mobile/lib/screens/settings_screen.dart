@@ -108,7 +108,6 @@ class SettingsScreen extends StatelessWidget {
       listenable: Listenable.merge([profile, mac, map]),
       builder: (context, _) {
         final known = profile.profile;
-        final zones = known.zones;
         final differing = mac.comparison?.differences.length ?? 0;
         Widget note(String text) => Text(
           text,
@@ -140,7 +139,7 @@ class SettingsScreen extends StatelessWidget {
               texts.heartRate,
               child: rows(const [
                 Detail.maximumHeartRate,
-                Detail.restingHeartRate,
+                Detail.minimumHeartRate,
               ]),
             ),
             MergeSemantics(
@@ -160,11 +159,9 @@ class SettingsScreen extends StatelessWidget {
                         children: [
                           NameAndDetail(
                             texts.heartRateZones,
-                            zones == null
-                                ? texts.zonesNotSet
-                                : texts.zoneMethod(known.method),
+                            texts.zoneMethod(known.method),
                           ),
-                          if (zones != null) ZoneBar(zones),
+                          ZoneBar(known.zones),
                         ],
                       ),
                     ),

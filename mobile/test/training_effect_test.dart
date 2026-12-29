@@ -3,6 +3,8 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:runningmate_companion/health/effect_score.dart';
 import 'package:runningmate_companion/health/fitness.dart';
+import 'package:runningmate_companion/health/heart_range.dart';
+import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/health/splits.dart';
 import 'package:runningmate_companion/health/training_effect.dart';
 import 'package:runningmate_companion/health/values.dart';
@@ -10,11 +12,14 @@ import 'package:runningmate_companion/profile/profile.dart';
 import 'package:runningmate_companion/profile/training.dart';
 import 'package:runningmate_companion/profile/zones.dart';
 
+import 'fake_health.dart';
+import 'time_zone.dart';
+
 /// The examples of the tests in `app/src-tauri/src/analysis` of the desktop app, and those of
 /// `docs/metrics/trainings-effect.md` and `docs/metrics/fitness.md`.
 void main() {
   /// A reserve of 130 bpm.
-  final basis = HeartRateBasis(maximum: 190, resting: 60);
+  final basis = HeartRateBasis(maximum: 190, measured: 60);
   double bpm(double share) => 60 + 130 * share;
 
   /// One sample per second for the minutes at each share of the reserve.
@@ -115,21 +120,26 @@ void main() {
     });
 
     test('what is missing has something in its place', () {
-      expect(basis.maximumSource, MaximumSource.entered);
+      expect(basis.maximumSource, HeartRangeSource.entered);
       expect(basis.restingIsKnown, isTrue);
-      final zone5 = HeartRateBasis(zone5: 178, age: 50);
-      expect((zone5.maximum, zone5.maximumSource), (178, MaximumSource.zone5));
-      expect((zone5.resting, zone5.restingIsKnown), (60, false));
-      final age = HeartRateBasis(maximum: 0, age: 50, resting: 0);
-      expect((age.maximum, age.maximumSource), (170, MaximumSource.age));
-      final nothing = HeartRateBasis();
+      final age = HeartRateBasis(
+        maximum: 0,
+        age: 50,
+        sex: Sex.male,
+        measured: 0,
+      );
+      expect(
+        (age.maximum, age.maximumSource),
+        (173, HeartRangeSource.ageAndSex),
+      );
+      expect((age.resting, age.restingIsKnown), (60, false));
+      final nothing = HeartRateBasis(age: 50);
       expect(
         (nothing.maximum, nothing.maximumSource),
-        (185, MaximumSource.assumed),
+        (180, HeartRangeSource.fallback),
       );
-      expect(nothing.resting, 60);
       // Too close to the maximum.
-      final close = HeartRateBasis(maximum: 150, resting: 140);
+      final close = HeartRateBasis(maximum: 150, measured: 140);
       expect(close.restingIsKnown, isFalse);
       expect((close.intensity(60), close.intensity(200)), (0, 1));
     });
@@ -137,7 +147,7 @@ void main() {
     test('the example of the documentation', () {
       final run = TrainingEffect.of(
         [for (var i = 0; i < 3000; i++) (bpm: 150.0, seconds: 1.0)],
-        HeartRateBasis(maximum: 185, resting: 55),
+        HeartRateBasis(maximum: 185, measured: 55),
         vo2max: 50,
       )!;
       expect((run.aerobic, run.anaerobic), (3.1, 0));
@@ -163,24 +173,40 @@ void main() {
     });
   });
 
+  test('the basis takes the age on the day, and never the minimum', () {
+    HeartRateBasis of(Map<Detail, Object> entered, {double? measured}) =>
+        basisOf(
+          Profile(
+            today: DateTime(2030, 5, 20),
+            entered: entered,
+            // That of today.
+            measuredResting: 70,
+            customBounds: const [100, 120, 140, 160, 178],
+          ),
+          DateTime(2020, 5, 20),
+          measured: measured,
+        );
+    final person = {
+      Detail.birthday: DateTime(1980, 5, 21),
+      Detail.sex: Sex.female,
+    };
+    // 206 − 0.88 · 39.
+    expect(of(person).maximum, 172);
+    expect(of({...person, Detail.maximumHeartRate: 190}).maximum, 190);
+    expect(of({Detail.minimumHeartRate: 48}).resting, 60);
+    expect(of(person, measured: 48).resting, 48);
+  });
+
   test(
-    'the basis takes the age on the day, and zone 5 only without a maximum',
-    () {
-      HeartRateBasis of(Map<Detail, Object> entered, {List<int>? bounds}) =>
-          basisOf(
-            Profile(
-              today: DateTime(2030, 5, 20),
-              entered: entered,
-              customBounds: bounds,
-            ),
-            DateTime(2020, 5, 20),
-          );
-      const bounds = [100, 120, 140, 160, 178];
-      final birthday = {Detail.birthday: DateTime(1980, 5, 21)};
-      expect(of(birthday).maximum, 220 - 39);
-      expect(of(birthday, bounds: bounds).maximum, 178);
-      expect(of({Detail.maximumHeartRate: 190}, bounds: bounds).maximum, 190);
-      expect(of({Detail.restingHeartRate: 48}).resting, 48);
+    'the resting heart rate is that of the day on the desktop app',
+    () async {
+      await inTimeZone('Europe/Berlin', () async {
+        DateTime day(int hour) =>
+            Training.restingDay(workout('a', DateTime(2030, 5, 20, hour)));
+        // Still the day before in UTC, as a day of the daily values.
+        expect(day(1), DateTime(2030, 5, 19));
+        expect(day(3), DateTime(2030, 5, 20));
+      });
     },
   );
 

@@ -142,16 +142,16 @@ void main() {
 
   group('heart rates that do not go together', () {
     const maximum = Matched.maximumHeartRate;
-    const resting = Matched.restingHeartRate;
+    const minimum = Matched.minimumHeartRate;
 
     test('are those of the Mac the first time', () {
-      final compared = compare({maximum: at(900, 105)}, {resting: at(5, 110)});
+      final compared = compare({maximum: at(900, 105)}, {minimum: at(5, 110)});
       expect(compared.differences, isEmpty);
       final agreed = compared.agreedWith(const {})!;
-      expect((agreed[maximum], agreed[resting]), (null, 110));
+      expect((agreed[maximum], agreed[minimum]), (null, 110));
       // Then nothing of the iPhone is taken over, and the screen does not say so.
       expect(compared.onlyOn(Side.iphone), isEmpty);
-      expect(compared.onlyOn(Side.mac), [resting]);
+      expect(compared.onlyOn(Side.mac), [minimum]);
     });
 
     test('are those of the side that changed one last', () {
@@ -160,21 +160,21 @@ void main() {
         (10, 20, (180, 110)),
       ]) {
         final agreed = compare(
-          {maximum: at(iphone, 105), resting: at(1, 60)},
-          {maximum: at(1, 180), resting: at(mac, 110)},
-          agreed: {maximum: 180, resting: 60},
+          {maximum: at(iphone, 105), minimum: at(1, 60)},
+          {maximum: at(1, 180), minimum: at(mac, 110)},
+          agreed: {maximum: 180, minimum: 60},
         ).agreedWith(const {})!;
-        expect((agreed[maximum], agreed[resting]), pair);
+        expect((agreed[maximum], agreed[minimum]), pair);
       }
     });
 
     test('cannot be chosen', () {
       final compared = compare(
-        {maximum: at(1, 105), resting: at(1, 60)},
-        {maximum: at(1, 180), resting: at(1, 110)},
+        {maximum: at(1, 105), minimum: at(1, 60)},
+        {maximum: at(1, 180), minimum: at(1, 110)},
       );
       Map<Matched, Object?>? choose(Side a, Side b) =>
-          compared.agreedWith({maximum: a, resting: b});
+          compared.agreedWith({maximum: a, minimum: b});
       expect(choose(Side.iphone, Side.mac), isNull);
       expect(choose(Side.iphone, Side.iphone), isNotNull);
       expect(choose(Side.mac, Side.mac), isNotNull);
@@ -209,12 +209,12 @@ void main() {
     test('counts without heart rates that contradict each other', () {
       final agreed = Profile(today: today)
           .compare({
-            Matched.maximumHeartRate: at(5, 105),
-            Matched.restingHeartRate: at(5, 110),
+            Matched.maximumHeartRate: at(5, 125),
+            Matched.minimumHeartRate: at(5, 130),
           }, now: now)
           .agreedWith(const {})!;
-      expect(agreed[Matched.maximumHeartRate], 105);
-      expect(agreed[Matched.restingHeartRate], isNull);
+      expect(agreed[Matched.maximumHeartRate], 125);
+      expect(agreed[Matched.minimumHeartRate], isNull);
     });
 
     test('does not remove anything here if it could not be entered', () {

@@ -62,7 +62,7 @@ class HealthStore {
         ),
       );
 
-  static const version = 15;
+  static const version = 16;
 
   final Future<Database> Function() _open;
   final DateTime Function() now;
@@ -401,7 +401,8 @@ class HealthStore {
   /// version 11 what the activities were done with, version 12 the segments,
   /// version 13 which daily values were sent to the Mac, version 14 the heart rate and the length
   /// of the splits in the summaries, which are made again,
-  /// version 15 the titles and comments of the activities. sqflite runs this in a transaction.
+  /// version 15 the titles and comments of the activities; version 16 calls the minimum heart rate
+  /// no longer the resting one. sqflite runs this in a transaction.
   static Future<void> upgrade(Database database, int from, int to) async {
     if (from < 2) await _addExchange(database);
     if (from < 3) await _createCourses(database);
@@ -416,6 +417,12 @@ class HealthStore {
     if (from < 12) await _createSegments(database);
     if (from < 13) await _createSentDays(database);
     if (from < 15) await _createCaptions(database);
+    if (from >= 4 && from < 16) {
+      // Also when it changed, that it was removed, and what the Mac had.
+      await database.execute(
+        "UPDATE profile SET name = replace(name, 'restingHeartRate', 'minimumHeartRate')",
+      );
+    }
   }
 
   static Future<void> _addExchange(Database database) async {

@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 
-import '../health/daily.dart';
 import '../health/health_controller.dart';
 import '../health/health_source.dart';
 import '../health/health_store.dart';
@@ -10,9 +9,6 @@ import 'matching.dart';
 import 'profile.dart';
 import 'profile_store.dart';
 import 'zones.dart';
-
-/// Over how many days the resting heart rate is averaged that is offered.
-const _restingDays = 7;
 
 /// Knows what the user entered or lets Apple Health fill, and changes it. A change is shown at once;
 /// its future fails if it could not be stored, and then it is taken back.
@@ -42,13 +38,6 @@ class ProfileController extends ChangeNotifier {
     final today = dayOf(_health.now());
     final history = _health.history;
     final weight = history.latest(HealthKind.weight, today);
-    final resting = averageOf(
-      history.measured(
-        HealthKind.restingHeartRate,
-        daysAfter(today, 1 - _restingDays),
-        daysAfter(today, 1),
-      ),
-    );
     return Profile(
       today: today,
       entered: _stored.entered,
@@ -60,10 +49,11 @@ class ProfileController extends ChangeNotifier {
             value: (weight.value * 10).round() / 10,
             day: weight.day,
           ),
-        if (resting != null)
-          Detail.restingHeartRate: (value: resting.round(), day: null),
       },
       fillsFromHealth: _stored.fillsFromHealth,
+      measuredResting: history
+          .latest(HealthKind.restingHeartRate, today)
+          ?.value,
       chosenMethod: _stored.chosenMethod,
       customBounds: _stored.customBounds,
       changed: _stored.changed,
@@ -112,7 +102,7 @@ class ProfileController extends ChangeNotifier {
   Future<void> takeOffered(Detail detail) async {
     final offered = profile.offered(detail);
     if (offered == null) return;
-    if (!profile.fills(detail)) return enter(detail, offered.value);
+    if (!profile.fillsFromHealth) return enter(detail, offered.value);
     return _change(
       (stored) => stored
           .copyWith(entered: {...stored.entered}..remove(detail))

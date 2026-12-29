@@ -62,8 +62,8 @@ class _DetailSheetState extends State<DetailSheet> {
     Detail.birthday => DateTime(1990),
     Detail.sex => null,
     Detail.weight => 70.0,
-    Detail.maximumHeartRate => 180,
-    Detail.restingHeartRate => 60,
+    Detail.maximumHeartRate => _profile.profile.range.max,
+    Detail.minimumHeartRate => _profile.profile.range.min,
   };
 
   @override

@@ -10,7 +10,7 @@ enum Matched {
   sex(Detail.sex),
   weight(Detail.weight),
   maximumHeartRate(Detail.maximumHeartRate),
-  restingHeartRate(Detail.restingHeartRate),
+  minimumHeartRate(Detail.minimumHeartRate),
 
   /// A [ZoneChoice], never the calculated zones.
   zones(null);
@@ -40,7 +40,7 @@ enum Matched {
     birthday => DateTime.parse(json as String),
     sex => Sex.values.asNameMap()[json as String],
     weight => (json as num).toDouble(),
-    maximumHeartRate || restingHeartRate => json as int,
+    maximumHeartRate || minimumHeartRate => json as int,
     zones => switch (json as Map<String, dynamic>) {
       {'method': final String method, 'bounds': final List<dynamic>? bounds} =>
         ZoneChoice(
@@ -162,7 +162,7 @@ class Comparison {
 
   static const _heartRates = [
     Matched.maximumHeartRate,
-    Matched.restingHeartRate,
+    Matched.minimumHeartRate,
   ];
 
   static Object? _completed(Object? value, Object? other) =>
@@ -187,7 +187,7 @@ class Comparison {
 
   static bool _arePossible(Map<Matched, Object?> details) =>
       switch ([for (final rate in _heartRates) details[rate]]) {
-        [final int maximum, final int resting] => maximum > resting,
+        [final int maximum, final int minimum] => maximum > minimum,
         _ => true,
       };
 

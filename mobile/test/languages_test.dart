@@ -101,7 +101,7 @@ void main() {
           entered: {
             Detail.birthday: DateTime(1984, 6, 12),
             Detail.maximumHeartRate: 185,
-            Detail.restingHeartRate: 51,
+            Detail.minimumHeartRate: 51,
           },
           chosenMethod: ZoneMethod.karvonen,
           matching: const Matching(isOn: true),

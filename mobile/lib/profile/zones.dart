@@ -1,6 +1,9 @@
 /// The heart rate zones, as `resolve_zones` in `db/users.rs` of the desktop app has them.
 library;
 
+import 'dart:math';
+
+import '../health/heart_range.dart';
 import '../health/training_effect.dart';
 
 /// How the zones are set.
@@ -8,7 +11,8 @@ enum ZoneMethod {
   /// Shares of the maximum heart rate.
   percentMax,
 
-  /// Shares of the range between resting and maximum heart rate, on top of the resting one.
+  /// Shares of the range between the resting heart rate of Apple Health and the maximum, on top of
+  /// the resting one.
   karvonen,
 
   /// Own upper bounds.
@@ -22,7 +26,7 @@ class ZoneBounds {
   final int floor;
   final List<int> upper;
 
-  /// From and to of each zone. With own bounds that lie far apart, zone 1 can end below [floor].
+  /// From and to of each zone.
   List<({int from, int to})> get ranges => [
     for (final (index, bound) in upper.indexed)
       (from: index == 0 ? floor : upper[index - 1] + 1, to: bound),
@@ -51,37 +55,42 @@ List<double> secondsInZones(Iterable<Sample> steps, ZoneBounds bounds) {
 }
 
 const _percents = [60, 70, 80, 90, 100];
+
+/// Where zone 1 starts after Karvonen.
 const _floorPercent = 50;
 
+int _at(int percent, int base, int max) => base + (max - base) * percent ~/ 100;
+
 /// The shares of the range from [base] up to [max], rounded down.
-ZoneBounds _shareOf(int base, int max) {
-  int at(int percent) => base + (max - base) * percent ~/ 100;
-  return ZoneBounds(at(_floorPercent), [for (final p in _percents) at(p)]);
-}
+List<int> _sharesOf(int base, int max) => [
+  for (final percent in _percents) _at(percent, base, max),
+];
 
 /// The heart rate [bpm]; null if it is missing. The desktop app stores 0 for a missing one.
 int? knownHeartRate(int? bpm) => bpm != null && bpm > 0 ? bpm : null;
 
-/// The zones of [method]; null if it lacks what it needs.
+/// The zones of [method]; null for own bounds without any. Except after Karvonen zone 1 starts at the
+/// minimum of the [range], at the latest where it ends.
 ZoneBounds? resolveZones(
   ZoneMethod method, {
+  required HeartRange range,
+  required Resting resting,
   List<int>? custom,
-  int? resting,
-  int? maximum,
 }) {
-  final rest = knownHeartRate(resting);
-  final max = knownHeartRate(maximum);
+  ZoneBounds fromMinimum(List<int> upper) =>
+      ZoneBounds(min(range.min, upper.first), upper);
   return switch (method) {
-    ZoneMethod.custom =>
-      custom == null ? null : ZoneBounds(custom.last ~/ 2, custom),
-    ZoneMethod.percentMax => max == null ? null : _shareOf(0, max),
-    ZoneMethod.karvonen =>
-      rest == null || max == null || rest >= max ? null : _shareOf(rest, max),
+    ZoneMethod.custom => custom == null ? null : fromMinimum(custom),
+    ZoneMethod.percentMax => fromMinimum(_sharesOf(0, range.max)),
+    ZoneMethod.karvonen => ZoneBounds(
+      _at(_floorPercent, resting.bpm, range.max),
+      _sharesOf(resting.bpm, range.max),
+    ),
   };
 }
 
-/// Own bounds to begin with, from the [maximum] heart rate.
-List<int> suggestedBounds(int maximum) => _shareOf(0, maximum).upper;
+/// Own bounds to begin with, from the maximum of the [range].
+List<int> suggestedBounds(HeartRange range) => _sharesOf(0, range.max);
 
 /// The lowest and the highest own bound.
 const lowestBound = 40;

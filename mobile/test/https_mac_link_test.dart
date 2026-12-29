@@ -190,7 +190,9 @@ void main() {
       'sex': {'value': null, 'changed': 43},
       'weight': {'value': 70, 'changed': null},
       'maximumHeartRate': nothing,
-      'restingHeartRate': nothing,
+      'minimumHeartRate': {'value': 50, 'changed': 45},
+      // Only for older apps on the iPhone.
+      'restingHeartRate': {'value': 49, 'changed': 44},
       'zones': {
         'value': {
           'method': 'karvonen',
@@ -205,7 +207,7 @@ void main() {
       Matched.sex: (value: null, changed: 43),
       Matched.weight: (value: 70.0, changed: null),
       Matched.maximumHeartRate: saysNothing,
-      Matched.restingHeartRate: saysNothing,
+      Matched.minimumHeartRate: (value: 50, changed: 45),
       Matched.zones: (
         value: const ZoneChoice(ZoneMethod.karvonen, [1, 2, 3, 4, 5]),
         changed: 44,
@@ -214,7 +216,21 @@ void main() {
     expect(asked.single.$1, 'GET /v1/details');
     expect(asked.single.$2, 'Bearer AQID');
 
+    // An older app on the Mac knows it only as the resting one.
+    answer = (200, {...details}..remove('minimumHeartRate'));
+    expect((await link.details())[Matched.minimumHeartRate], (
+      value: 49,
+      changed: 44,
+    ));
+
     answer = (204, null);
+    // So it is told under both names.
+    await link.changeDetails({Matched.minimumHeartRate: (value: 52, seen: 45)});
+    expect(jsonDecode(asked.last.$3), {
+      'minimumHeartRate': {'value': 52, 'seen': 45},
+      'restingHeartRate': {'value': 52, 'seen': 45},
+    });
+
     await link.changeDetails({
       Matched.birthday: (value: DateTime(1981, 1, 3), seen: 42),
       Matched.weight: (value: null, seen: null),

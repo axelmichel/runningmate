@@ -15,9 +15,7 @@ import 'package:runningmate_companion/screens/effect_card.dart';
 import 'package:runningmate_companion/screens/first_read_card.dart';
 import 'package:runningmate_companion/screens/fitness_card.dart';
 import 'package:runningmate_companion/screens/messages.dart';
-import 'package:runningmate_companion/screens/settings_screen.dart';
 import 'package:runningmate_companion/screens/zones_card.dart';
-import 'package:runningmate_companion/screens/zones_screen.dart';
 import 'package:runningmate_companion/theme/colors.dart';
 import 'package:runningmate_companion/widgets/app_card.dart';
 
@@ -407,11 +405,16 @@ void main() {
   ].join('|');
 
   const tall = Size(390, 3000);
-  const known = {Detail.maximumHeartRate: 190, Detail.restingHeartRate: 60};
+  const known = {Detail.maximumHeartRate: 190};
 
   group('the lower part:', () {
     testWidgets('zones, effect and trend of a run', (tester) async {
       entered = known;
+      // Of the day before; that of the day after does not count.
+      health.allSamples[HealthKind.restingHeartRate] = [
+        sample(monday.subtract(const Duration(days: 1)), 60),
+        sample(monday.add(const Duration(days: 1)), 90),
+      ];
       add();
       addEarlier([3, 10]);
       await open(tester, size: tall);
@@ -431,6 +434,10 @@ void main() {
         endsWith('Rated for an average fitness, as there is no VO2max.'),
       );
       expect(effect, isNot(contains('assumed')));
+      expect(
+        tester.widget<EffectCard>(find.byType(EffectCard)).effect.basis.resting,
+        60,
+      );
       final trend = textsOf(tester, FitnessCard);
       expect(trend, startsWith('Fitness trend|90 days to May 20|Fitness|'));
       expect(trend, contains('|Mar|Apr|May|'));
@@ -439,11 +446,11 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsNothing);
     });
 
-    testWidgets('the heart rate has the colours of the zones once they are '
-        'known', (tester) async {
+    testWidgets('the heart rate has the colours of the zones', (tester) async {
       add();
       await open(tester, size: tall);
-      expect(painters(tester).map((chart) => chart.bands), everyElement([]));
+      // Of the assumed maximum.
+      expect(painters(tester)[1].bands.first.upTo, 108);
       await tester.pumpWidget(const SizedBox());
       entered = known;
       await open(tester, size: tall);
@@ -459,45 +466,14 @@ void main() {
       ]);
     });
 
-    testWidgets(
-      'missing zones lead to where they are set, and appear at once',
-      (tester) async {
-        add();
-        await open(tester, size: tall);
-        expect(find.byType(ZonesCard), findsNothing);
-        expect(find.text('Maximum heart rate missing'), findsOneWidget);
-        // The effect is there all the same.
-        expect(find.byType(EffectCard), findsOneWidget);
-        await tester.tap(find.text('Set zones'));
-        await tester.pumpAndSettle();
-        expect(find.byType(ZonesScreen), findsOneWidget);
-        await tester.tap(find.text('Enter in the settings'));
-        await tester.pumpAndSettle();
-        expect(find.byType(SettingsScreen), findsOneWidget);
-        await tester.tap(find.byTooltip('Back'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Own limits'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('Back'));
-        await tester.pumpAndSettle();
-        expect(find.byType(AnalysisScreen), findsOneWidget);
-        expect(find.byType(ZonesCard), findsOneWidget);
-        expect(find.text('Set zones'), findsNothing);
-        expect(
-          textsOf(tester, EffectCard),
-          contains('Maximum heart rate taken from the end of your zone 5: '),
-        );
-      },
-    );
-
     testWidgets('says what was assumed', (tester) async {
       add();
       await open(tester, size: tall);
       final assumed = textsOf(tester, EffectCard);
-      expect(assumed, contains('|Maximum heart rate assumed: 185 bpm.|'));
+      expect(assumed, contains('|Maximum heart rate assumed: 180 bpm.|'));
       expect(assumed, contains('|Resting heart rate assumed: 60 bpm.|'));
       await tester.pumpWidget(const SizedBox());
-      entered = {Detail.birthday: DateTime(1980, 1, 1)};
+      entered = {Detail.birthday: DateTime(1980, 1, 1), Detail.sex: Sex.male};
       health.allSamples[HealthKind.vo2max] = [
         sample(monday.subtract(const Duration(days: 5)), 48.25),
         // After the activity.
@@ -507,7 +483,7 @@ void main() {
       final other = textsOf(tester, EffectCard);
       expect(
         other,
-        contains('|Maximum heart rate estimated as 220 minus age: 170 bpm.|'),
+        contains('|Maximum heart rate estimated from age and sex: 173 bpm.|'),
       );
       expect(other, contains('|VO2max 48.3 from Apple Health, as there are '));
     });
@@ -794,10 +770,9 @@ void main() {
       add();
       addEarlier([3]);
       await open(tester, language: 'de', size: tall);
-      expect(find.text('Maximalpuls fehlt'), findsOneWidget);
-      expect(find.text('Zonen festlegen'), findsOneWidget);
       final effect = textsOf(tester, EffectCard);
       expect(effect, startsWith('Trainingseffekt|Aerob|'));
+      expect(effect, contains('|Maximalpuls angenommen: 180 S/min.|'));
       expect(effect, contains('|Ruhepuls angenommen: 60 S/min.|'));
       expect(
         textsOf(tester, FitnessCard),

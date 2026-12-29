@@ -16,16 +16,18 @@ import 'zones.dart';
 /// In kg, without a weight in the details.
 const _assumedWeight = 70.0;
 
-/// The heart rates the effect of an activity on [day] is measured against.
-HeartRateBasis basisOf(Profile profile, DateTime day) => HeartRateBasis(
-  maximum: profile.maximumHeartRate,
-  zone5: (profile.zones?.upper ?? profile.customBounds)?.last,
-  age: switch (profile.birthday) {
-    final birthday? => ageOn(birthday, day),
-    null => null,
-  },
-  resting: profile.restingHeartRate,
-);
+/// The heart rates the effect of an activity on [day] is measured against, with the resting one Apple
+/// Health [measured] last up to then.
+HeartRateBasis basisOf(Profile profile, DateTime day, {double? measured}) =>
+    HeartRateBasis(
+      maximum: profile.maximumHeartRate,
+      age: switch (profile.birthday) {
+        final birthday? => ageOn(birthday, day),
+        null => null,
+      },
+      sex: profile[Detail.sex] as Sex?,
+      measured: measured,
+    );
 
 /// A VO2max, and whether it was estimated from runs or measured.
 typedef Vo2max = ({double value, bool isEstimated});
@@ -65,12 +67,20 @@ class Training {
     null => null,
   };
 
-  /// Null without heart rate.
-  TrainingEffect? effect(Profile profile, Vo2max? vo2max) => TrainingEffect.of(
-    recording.samples,
-    basisOf(profile, trainingDay(activity.start)),
-    vo2max: vo2max?.value,
-  );
+  /// The day up to which the resting heart rate counts for the [effect] of [activity]: as on the Mac
+  /// its [trainingDay], as a day of the daily values.
+  static DateTime restingDay(Workout activity) {
+    final day = trainingDay(activity.start);
+    return DateTime(day.year, day.month, day.day);
+  }
+
+  /// Null without heart rate. [resting] is what Apple Health measured last up to [restingDay].
+  TrainingEffect? effect(Profile profile, Vo2max? vo2max, {double? resting}) =>
+      TrainingEffect.of(
+        recording.samples,
+        basisOf(profile, trainingDay(activity.start), measured: resting),
+        vo2max: vo2max?.value,
+      );
 
   /// Null without a track.
   int? score(Profile profile) {

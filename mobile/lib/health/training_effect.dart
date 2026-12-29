@@ -5,58 +5,33 @@ library;
 
 import 'dart:math';
 
+import 'heart_range.dart';
+import 'model.dart';
 import 'track.dart';
 
 /// A stretch of constant heart rate; null for a pause or without heart rate.
 typedef Sample = ({double? bpm, double seconds});
 
-/// Without a value of one's own.
-const assumedRestingHeartRate = 60;
-const assumedMaximumHeartRate = 185;
-
-/// The resting heart rate lies at least this far below the maximum.
-const _leastReserve = 20;
-
-/// A lower maximum heart rate is a mistake.
-const _lowestMaximum = 100;
-
-enum MaximumSource { entered, zone5, age, assumed }
-
 /// The heart rates the intensity is measured against, and where they come from.
 class HeartRateBasis {
-  const HeartRateBasis._(
-    this.maximum,
-    this.maximumSource,
-    this.resting, {
-    required this.restingIsKnown,
-  });
+  const HeartRateBasis._(this.maximum, this.maximumSource, this._resting);
 
-  /// The [maximum] heart rate, else the upper bound of [zone5], else 220 minus the [age], else
-  /// [assumedMaximumHeartRate]; the [resting] one, else [assumedRestingHeartRate].
-  factory HeartRateBasis({int? maximum, int? zone5, int? age, int? resting}) {
-    bool plausible(int? bpm) => bpm != null && bpm >= _lowestMaximum;
-    final fromAge = age != null && age > 0 ? 220 - age : null;
-    final (max, source) = plausible(maximum)
-        ? (maximum!, MaximumSource.entered)
-        : plausible(zone5)
-        ? (zone5!, MaximumSource.zone5)
-        : plausible(fromAge)
-        ? (fromAge!, MaximumSource.age)
-        : (assumedMaximumHeartRate, MaximumSource.assumed);
-    final highest = max - _leastReserve;
-    final known = resting != null && resting > 0 && resting <= highest;
+  /// The maximum of [heartRange], and the resting heart rate Apple Health [measured], see
+  /// [restingHeartRate].
+  factory HeartRateBasis({int? maximum, int? age, Sex? sex, double? measured}) {
+    final range = heartRange(maximum: maximum, age: age, sex: sex);
     return HeartRateBasis._(
-      max,
-      source,
-      known ? resting : min(assumedRestingHeartRate, highest),
-      restingIsKnown: known,
+      range.max,
+      range.source,
+      restingHeartRate(measured, range.max),
     );
   }
 
   final int maximum;
-  final MaximumSource maximumSource;
-  final int resting;
-  final bool restingIsKnown;
+  final HeartRangeSource maximumSource;
+  final Resting _resting;
+  int get resting => _resting.bpm;
+  bool get restingIsKnown => _resting.isMeasured;
 
   /// The share of the heart rate reserve, from 0 to 1.
   double intensity(double bpm) =>

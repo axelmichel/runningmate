@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../health/heart_range.dart';
 import '../health/model.dart';
 import '../health/period.dart';
 import 'matching.dart';
@@ -19,15 +20,12 @@ enum Detail {
   /// In bpm, an [int].
   maximumHeartRate,
 
-  /// In bpm, an [int].
-  restingHeartRate,
+  /// In bpm, an [int]. Where zone 1 starts, not the resting heart rate.
+  minimumHeartRate,
 }
 
 /// A value Apple Health has for a [Detail]; [day] is when it was measured, if it was.
 typedef HealthValue = ({Object value, DateTime? day});
-
-/// The maximum heart rate own bounds are suggested from if neither it nor the birthday is known.
-const _assumedMaximum = 180;
 
 /// What is known of the user, and the heart rate zones that follow from it. This is the one place
 /// for its rules.
@@ -37,6 +35,7 @@ class Profile {
     this.entered = const {},
     this.health = const {},
     this.fillsFromHealth = false,
+    this.measuredResting,
     this.chosenMethod,
     this.customBounds,
     this.changed = const {},
@@ -55,6 +54,9 @@ class Profile {
 
   /// Whether Apple Health fills what was not entered.
   final bool fillsFromHealth;
+
+  /// The last resting heart rate of Apple Health up to today, in bpm.
+  final double? measuredResting;
 
   /// Null until one is chosen.
   final ZoneMethod? chosenMethod;
@@ -85,6 +87,7 @@ class Profile {
     entered: entered ?? this.entered,
     health: health ?? this.health,
     fillsFromHealth: fillsFromHealth ?? this.fillsFromHealth,
+    measuredResting: measuredResting,
     chosenMethod: chosenMethod ?? this.chosenMethod,
     customBounds: customBounds ?? this.customBounds,
     changed: changed ?? this.changed,
@@ -93,22 +96,16 @@ class Profile {
   );
 
   /// The lowest and highest value of a detail that is a number, as `validation.ts` of the desktop
-  /// app has them. The maximum heart rate has to be above the resting one.
+  /// app has them. The minimum heart rate has to be below the maximum, also one that was not entered.
   ({num lowest, num highest}) limits(Detail detail) => switch (detail) {
     Detail.weight => (lowest: 20, highest: 300),
     Detail.maximumHeartRate => (
-      lowest: switch (restingHeartRate) {
-        final resting? when resting >= 100 => resting + 1,
-        _ => 100,
-      },
-      highest: 230,
+      lowest: max(lowestMaximum, (minimumHeartRate ?? 0) + 1),
+      highest: highestMaximum,
     ),
-    Detail.restingHeartRate => (
-      lowest: 30,
-      highest: switch (maximumHeartRate) {
-        final maximum? when maximum <= 120 => maximum - 1,
-        _ => 120,
-      },
+    Detail.minimumHeartRate => (
+      lowest: lowestMinimum,
+      highest: min(highestMinimum, range.max - 1),
     ),
     Detail.birthday || Detail.sex => throw ArgumentError.value(detail),
   };
@@ -133,14 +130,9 @@ class Profile {
     _ => null,
   };
 
-  /// Whether Apple Health fills [detail]. The resting heart rate changes from day to day, and with
-  /// it the zones would: it is only offered.
-  bool fills(Detail detail) =>
-      fillsFromHealth && detail != Detail.restingHeartRate;
-
   /// What Apple Health fills [detail] with; null if it does not.
   HealthValue? filled(Detail detail) =>
-      fills(detail) && !entered.containsKey(detail) ? offered(detail) : null;
+      fillsFromHealth && !entered.containsKey(detail) ? offered(detail) : null;
 
   /// The value of [detail]; null without one.
   Object? operator [](Detail detail) =>
@@ -151,39 +143,35 @@ class Profile {
 
   DateTime? get birthday => this[Detail.birthday] as DateTime?;
   int? get maximumHeartRate => this[Detail.maximumHeartRate] as int?;
-  int? get restingHeartRate => this[Detail.restingHeartRate] as int?;
+  int? get minimumHeartRate => this[Detail.minimumHeartRate] as int?;
 
   int? get age => switch (birthday) {
     final birthday? => ageOn(birthday, today),
     null => null,
   };
 
+  /// The minimum and maximum heart rate in effect, also without entered ones.
+  HeartRange get range => heartRange(
+    minimum: minimumHeartRate,
+    maximum: maximumHeartRate,
+    age: age,
+    sex: this[Detail.sex] as Sex?,
+  );
+
+  Resting get resting => restingHeartRate(measuredResting, range.max);
+
   ZoneMethod get method => chosenMethod ?? ZoneMethod.percentMax;
 
-  /// The zones in effect; null as long as [method] lacks something.
-  ZoneBounds? get zones => resolveZones(
+  /// The zones in effect.
+  ZoneBounds get zones => resolveZones(
     method,
-    custom: customBounds,
-    resting: restingHeartRate,
-    maximum: maximumHeartRate,
-  );
+    range: range,
+    resting: resting,
+    custom: customBounds ?? boundsToBeginWith,
+  )!;
 
-  /// What [method] needs and does not have.
-  List<Detail> get missing => [
-    if (method != ZoneMethod.custom && maximumHeartRate == null)
-      Detail.maximumHeartRate,
-    if (method == ZoneMethod.karvonen && restingHeartRate == null)
-      Detail.restingHeartRate,
-  ];
-
-  /// Own bounds to begin with: from the maximum heart rate, else from 220 minus the age.
-  List<int> get boundsToBeginWith => suggestedBounds(
-    maximumHeartRate ??
-        switch (age) {
-          final age? => 220 - age,
-          null => _assumedMaximum,
-        },
-  );
+  /// Own bounds to begin with.
+  List<int> get boundsToBeginWith => suggestedBounds(range);
 
   /// The own bounds with that of the zone at [index] moved by [steps]; null if that is not
   /// possible.
@@ -294,6 +282,7 @@ class Profile {
       },
       health: health,
       fillsFromHealth: fillsFromHealth,
+      measuredResting: measuredResting,
       chosenMethod: zones?.method,
       customBounds: zones?.bounds,
       changed: changed,

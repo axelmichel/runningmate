@@ -9,7 +9,7 @@ import 'made_up_training.dart';
 typedef _Expected = (
   String id,
   double kilometers,
-  List<double>? zones,
+  List<double> zones,
   (double aerobic, double anaerobic, double peakEpoc, double recovery)? effect,
   bool fromSplits,
   double? vo2max,
@@ -171,13 +171,13 @@ const _withDetails = <_Expected>[
   ),
 ];
 
-/// The same without anything in the profile.
+/// The same without anything in the profile, and with nothing of the resting heart rate.
 const _withoutDetails = <_Expected>[
   (
     'long ago',
     6.75,
-    null,
-    (3.0, 0.0, 34.3, 23.6),
+    [4, 40, 720, 1636, 0],
+    (3.3, 0.0, 43.5, 28.2),
     false,
     null,
     12,
@@ -188,8 +188,8 @@ const _withoutDetails = <_Expected>[
   (
     'hilly',
     5.89,
-    null,
-    (2.6, 0.0, 24.4, 18.3),
+    [14, 40, 1100, 946, 0],
+    (2.8, 0.0, 30.6, 21.7),
     false,
     null,
     12,
@@ -200,8 +200,8 @@ const _withoutDetails = <_Expected>[
   (
     'ride',
     30.27,
-    null,
-    (1.8, 0.0, 12.6, 11.2),
+    [44, 1156, 3000, 0, 0],
+    (2.1, 0.0, 15.7, 13.1),
     false,
     null,
     12,
@@ -212,8 +212,8 @@ const _withoutDetails = <_Expected>[
   (
     'hike',
     7.03,
-    null,
-    (0.4, 0.0, 2.4, 3.2),
+    [2984, 2416, 0, 0, 0],
+    (0.5, 0.0, 2.7, 3.6),
     false,
     null,
     12,
@@ -224,8 +224,8 @@ const _withoutDetails = <_Expected>[
   (
     'paused',
     7.61,
-    null,
-    (3.3, 0.0, 44.8, 28.9),
+    [0, 29, 55, 2345, 270],
+    (3.6, 0.0, 57.4, 34.8),
     false,
     null,
     12,
@@ -236,7 +236,7 @@ const _withoutDetails = <_Expected>[
   (
     'no heart rate',
     5.07,
-    null,
+    [0, 0, 0, 0, 0],
     null,
     false,
     32.2165,
@@ -248,8 +248,8 @@ const _withoutDetails = <_Expected>[
   (
     'skating',
     5.07,
-    null,
-    (2.8, 0.0, 21.9, 20.9),
+    [14, 40, 986, 760, 0],
+    (3.0, 0.0, 27.3, 24.7),
     false,
     32.2165,
     5,
@@ -260,8 +260,8 @@ const _withoutDetails = <_Expected>[
   (
     'intervals',
     9.32,
-    null,
-    (4.5, 3.8, 99.1, 61.1),
+    [0, 14, 825, 790, 1371],
+    (4.8, 4.5, 123.7, 72.1),
     false,
     36.6508,
     12,
@@ -272,8 +272,8 @@ const _withoutDetails = <_Expected>[
   (
     'sparse',
     6.75,
-    null,
-    (2.8, 0.0, 24.2, 21.2),
+    [0, 40, 1280, 1080, 0],
+    (3.1, 0.0, 30.2, 25.1),
     true,
     36.6508,
     11,
@@ -284,8 +284,8 @@ const _withoutDetails = <_Expected>[
   (
     'very sparse',
     6.75,
-    null,
-    (2.8, 0.0, 23.5, 20.8),
+    [0, 0, 0, 0, 0],
+    (3.0, 0.0, 29.4, 24.6),
     true,
     36.6508,
     11,
@@ -296,8 +296,8 @@ const _withoutDetails = <_Expected>[
   (
     'second ride',
     20.39,
-    null,
-    (0.9, 0.0, 4.5, 6.0),
+    [89, 2611, 0, 0, 0],
+    (1.1, 0.0, 5.3, 6.8),
     false,
     36.6508,
     5,
@@ -308,8 +308,8 @@ const _withoutDetails = <_Expected>[
   (
     'easy',
     5.25,
-    null,
-    (1.0, 0.0, 4.8, 6.3),
+    [74, 1356, 370, 0, 0],
+    (1.2, 0.0, 5.7, 7.2),
     false,
     36.6508,
     4,
@@ -338,7 +338,7 @@ void main() {
       (activity: activity, summary: Recording.of(activity).summary),
   ];
 
-  void check(Profile profile, List<_Expected> all) {
+  void check(Profile profile, List<_Expected> all, {double? resting}) {
     for (final (index, activity) in madeUpTraining.indexed) {
       final (
         id,
@@ -355,14 +355,7 @@ void main() {
       expect(activity.id, id);
       final recording = Recording.of(activity);
       expect(recording.summary.kilometers, kilometers, reason: id);
-      expect(
-        switch (profile.zones) {
-          final bounds? => secondsInZones(recording.steps, bounds),
-          null => null,
-        },
-        zones,
-        reason: id,
-      );
+      expect(secondsInZones(recording.steps, profile.zones), zones, reason: id);
       final training = Training(activity, recording, past);
       final estimated = training.vo2max(null);
       expect(
@@ -370,7 +363,7 @@ void main() {
         vo2max == null ? isNull : closeTo(vo2max, 1e-4),
         reason: id,
       );
-      final found = training.effect(profile, estimated);
+      final found = training.effect(profile, estimated, resting: resting);
       expect(
         found == null
             ? null
@@ -392,13 +385,10 @@ void main() {
     check(
       Profile(
         today: DateTime(2030, 4),
-        entered: const {
-          Detail.maximumHeartRate: 188,
-          Detail.restingHeartRate: 52,
-          Detail.weight: 64.0,
-        },
+        entered: const {Detail.maximumHeartRate: 188, Detail.weight: 64.0},
       ),
       _withDetails,
+      resting: 52,
     );
   });
 

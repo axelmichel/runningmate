@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -15,6 +16,7 @@ import 'package:runningmate_companion/mac/entry_store.dart';
 import 'package:runningmate_companion/mac/mac_on_device.dart';
 import 'package:runningmate_companion/mac/mac_store.dart';
 import 'package:runningmate_companion/map/map_store.dart';
+import 'package:runningmate_companion/profile/matching.dart';
 import 'package:runningmate_companion/profile/profile.dart';
 import 'package:runningmate_companion/profile/profile_store.dart';
 import 'package:runningmate_companion/providers/provider_store.dart';
@@ -224,6 +226,45 @@ void main() {
       CaptionPart.title: 'Hill',
     });
   });
+
+  test(
+    'the version before called the minimum heart rate the resting one',
+    () async {
+      final folder = Directory.systemTemp.createTempSync('runningmate');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      databaseFactory = databaseFactoryFfiNoIsolate;
+      await databaseFactory.setDatabasesPath(folder.path);
+      final today = DateTime(2030, 5, 20);
+      final before = await HealthStore.onDevice().database;
+      await before.delete('profile');
+      for (final MapEntry(key: name, :value) in {
+        'restingHeartRate': 52,
+        'changed_restingHeartRate': 1234,
+        'removed_restingHeartRate': 1,
+        'matches': 1,
+        'matched_at': 5678,
+        for (final matched in Matched.values)
+          'agreed_${matched.name}': jsonEncode(null),
+      }.entries) {
+        await before.insert('profile', {'name': name, 'value': value});
+      }
+      await before.update(
+        'profile',
+        {'name': 'agreed_restingHeartRate', 'value': '50'},
+        where: 'name = ?',
+        whereArgs: ['agreed_minimumHeartRate'],
+      );
+      await before.setVersion(15);
+      await before.close();
+      final store = HealthStore.onDevice();
+      addTearDown(() async => (await store.database).close());
+      final profile = await ProfileStore(store).read(today);
+      expect(profile.minimumHeartRate, 52);
+      expect(profile.changed, {Matched.minimumHeartRate: 1234});
+      expect(profile.removed, {Matched.minimumHeartRate});
+      expect(profile.matching.agreed![Matched.minimumHeartRate], 50);
+    },
+  );
 
   test('what an earlier version of the app stored stays', () async {
     final folder = Directory.systemTemp.createTempSync('runningmate');

@@ -246,12 +246,16 @@ class HttpsMacLink implements MacLink {
     ),
   );
 
+  /// What an app on the Mac from before ADR-0019 calls them. A newer one takes the new name.
+  static const _oldNames = {Matched.minimumHeartRate: 'restingHeartRate'};
+
   @override
   Future<Map<Matched, Said>> details() async => _parsed(
     await _successful(_request('GET', ['details'])),
     (json) => {
       for (final matched in Matched.values)
-        matched: switch (json[matched.name] as Map<String, dynamic>) {
+        matched: switch ((json[matched.name] ?? json[_oldNames[matched]])
+            as Map<String, dynamic>) {
           final said => (
             value: matched.fromJson(said['value']),
             changed: said['changed'] as int?,
@@ -268,7 +272,8 @@ class HttpsMacLink implements MacLink {
       json: {
         for (final MapEntry(key: matched, value: (:value, :seen))
             in changes.entries)
-          matched.name: {'value': matched.toJson(value), 'seen': seen},
+          for (final name in [matched.name, ?_oldNames[matched]])
+            name: {'value': matched.toJson(value), 'seen': seen},
       },
     ),
   );

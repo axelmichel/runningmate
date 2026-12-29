@@ -9,6 +9,7 @@ import 'goals/mac_names.dart';
 import 'health/course.dart';
 import 'health/daily.dart';
 import 'health/fitness.dart';
+import 'health/heart_range.dart';
 import 'health/model.dart';
 import 'health/period.dart';
 import 'health/recording.dart';
@@ -1393,13 +1394,6 @@ class Texts {
   );
 
   String averageBpm(double value) => '$average ${bpm(value)}';
-  String get zonesNeeded => _text(
-    'Set your zones to see how long you were in each of them.',
-    'Définis tes zones pour voir combien de temps tu as passé dans chacune.',
-    'Lege deine Zonen fest, um zu sehen, wie lange du in welcher warst.',
-  );
-  String get setZones =>
-      _text('Set zones', 'Définir les zones', 'Zonen festlegen');
   String get noZoneTimes => _text(
     'The heart rates are too far apart to count the time in each zone.',
     'Les mesures de fréquence cardiaque sont trop espacées pour compter le temps dans '
@@ -1531,18 +1525,13 @@ class Texts {
     required bool fromSplits,
   }) => [
     ?switch (basis.maximumSource) {
-      MaximumSource.entered => null,
-      MaximumSource.zone5 => _text(
-        'Maximum heart rate taken from the end of your zone 5: ${bpm(basis.maximum.toDouble())}.',
-        'FC maximale reprise de la fin de ta zone 5\u00a0: ${bpm(basis.maximum.toDouble())}.',
-        'Maximalpuls aus dem Ende deiner Zone 5: ${bpm(basis.maximum.toDouble())}.',
+      HeartRangeSource.entered => null,
+      HeartRangeSource.ageAndSex => _text(
+        'Maximum heart rate estimated from age and sex: ${bpm(basis.maximum.toDouble())}.',
+        'FC maximale estimée d’après l’âge et le sexe\u00a0: ${bpm(basis.maximum.toDouble())}.',
+        'Maximalpuls aus Alter und Geschlecht geschätzt: ${bpm(basis.maximum.toDouble())}.',
       ),
-      MaximumSource.age => _text(
-        'Maximum heart rate estimated as 220 minus age: ${bpm(basis.maximum.toDouble())}.',
-        'FC maximale estimée à 220 moins l’âge\u00a0: ${bpm(basis.maximum.toDouble())}.',
-        'Maximalpuls geschätzt als 220 minus Alter: ${bpm(basis.maximum.toDouble())}.',
-      ),
-      MaximumSource.assumed => _text(
+      HeartRangeSource.fallback => _text(
         'Maximum heart rate assumed: ${bpm(basis.maximum.toDouble())}.',
         'FC maximale supposée\u00a0: ${bpm(basis.maximum.toDouble())}.',
         'Maximalpuls angenommen: ${bpm(basis.maximum.toDouble())}.',
@@ -2852,7 +2841,11 @@ class Texts {
       'FC maximale',
       'Maximalpuls',
     ),
-    Detail.restingHeartRate => kindName(HealthKind.restingHeartRate),
+    Detail.minimumHeartRate => _text(
+      'Minimum heart rate',
+      'FC minimale',
+      'Minimalpuls',
+    ),
   };
 
   /// Of a detail that is a number.
@@ -2880,15 +2873,48 @@ class Texts {
     _ => '${number(value as num)} ${detailUnit(detail)}',
   };
 
-  /// Below the name of a detail: the age, that it is from Apple Health, or what it is good for.
+  /// Below the name of a detail: the age, that it is from Apple Health, which heart rate counts in its
+  /// place, or what it is good for.
   String detailNote(Profile profile, Detail detail) {
     final notes = [
       if (detail == Detail.birthday)
         if (profile.age case final age?) _years(age),
       if (profile.filled(detail) case final filled?)
         _fromAppleHealth(filled.day, profile.today),
+      ?_inItsPlace(profile, detail),
     ];
     return notes.isEmpty ? _goodFor(detail) : notes.join(' · ');
+  }
+
+  /// The heart rate that counts instead of [detail], and where it comes from; null if its own does.
+  String? _inItsPlace(Profile profile, Detail detail) {
+    final (:min, :max, :source) = profile.range;
+    final (least, most) = (bpm(min.toDouble()), bpm(max.toDouble()));
+    return switch ((detail, source)) {
+      (Detail.maximumHeartRate, HeartRangeSource.ageAndSex) => _text(
+        '$most, from age and sex',
+        '$most, selon l’âge et le sexe',
+        '$most, aus Alter und Geschlecht',
+      ),
+      (Detail.maximumHeartRate, HeartRangeSource.fallback) => _text(
+        '$most, assumed',
+        '$most, supposée',
+        '$most, angenommen',
+      ),
+      (Detail.minimumHeartRate, _) when profile.minimumHeartRate == null =>
+        _text(
+          '$least, half of the maximum',
+          '$least, moitié de la FC maximale',
+          '$least, Hälfte des Maximalpulses',
+        ),
+      (Detail.minimumHeartRate, _) when profile.minimumHeartRate != min =>
+        _text(
+          'Not below the maximum: $least counts',
+          'Pas inférieure à la FC maximale\u00a0: $least compte',
+          'Nicht unter dem Maximalpuls: Es zählt $least',
+        ),
+      _ => null,
+    };
   }
 
   String _years(int count) {
@@ -2910,33 +2936,40 @@ class Texts {
       'Für Zonen und VO2max',
     ),
     Detail.sex => _text(
-      'For comparing your VO2max',
-      'Pour comparer ta VO2max',
-      'Für den Vergleich der VO2max',
+      'For zones and VO2max',
+      'Pour les zones et la VO2max',
+      'Für Zonen und VO2max',
     ),
     Detail.weight => _text(
       'For calories and power',
       'Pour les calories et la puissance',
       'Für Kalorien und Leistung',
     ),
-    Detail.maximumHeartRate || Detail.restingHeartRate => _text(
+    Detail.maximumHeartRate => _text(
       'For zones and training effect',
       'Pour les zones et l’effet d’entraînement',
       'Für Zonen und Trainingseffekt',
+    ),
+    Detail.minimumHeartRate => _text(
+      'For the start of zone 1',
+      'Pour le début de la zone 1',
+      'Für den Beginn von Zone 1',
     ),
   };
 
   String whyDetail(Detail detail) => switch (detail) {
     Detail.birthday => _text(
-      'For suggesting your zones and comparing your VO2max.',
-      'Pour proposer tes zones et comparer ta VO2max.',
-      'Für Vorschläge zu deinen Zonen und den Vergleich deiner VO2max.',
+      'For estimating your maximum heart rate and comparing your VO2max.',
+      'Pour estimer ta FC maximale et comparer ta VO2max.',
+      'Zum Schätzen deines Maximalpulses und für den Vergleich deiner VO2max.',
     ),
     Detail.sex => _text(
-      'Only for comparing your VO2max. There are values to compare with only for women and men.',
-      'Uniquement pour comparer ta VO2max. Les valeurs de comparaison n’existent que pour '
+      'For estimating your maximum heart rate and comparing your VO2max. Both are only possible '
+          'for women and men.',
+      'Pour estimer ta FC maximale et comparer ta VO2max. Les deux ne sont possibles que pour '
           'les femmes et les hommes.',
-      'Nur für den Vergleich deiner VO2max. Vergleichswerte gibt es nur für Frauen und Männer.',
+      'Zum Schätzen deines Maximalpulses und für den Vergleich deiner VO2max. Beides geht nur '
+          'für Frauen und Männer.',
     ),
     Detail.weight => _text(
       'For calories and power of new activities.',
@@ -2948,10 +2981,13 @@ class Texts {
       'Pour tes zones et l’effet d’entraînement.',
       'Für deine Zonen und den Trainingseffekt.',
     ),
-    Detail.restingHeartRate => _text(
-      'For the training effect and Karvonen zones.',
-      'Pour l’effet d’entraînement et les zones selon Karvonen.',
-      'Für den Trainingseffekt und Zonen nach Karvonen.',
+    Detail.minimumHeartRate => _text(
+      'Zone 1 starts here, except with Karvonen. This is not your resting heart rate, which comes '
+          'from Apple Health.',
+      'La zone 1 commence ici, sauf avec Karvonen. Ce n’est pas ta FC au repos, qui vient '
+          'd’Apple Health.',
+      'Hier beginnt Zone 1, außer bei Karvonen. Das ist nicht dein Ruhepuls, der aus Apple Health '
+          'kommt.',
     ),
   };
 
@@ -2964,9 +3000,9 @@ class Texts {
     // Only the maximum has a lowest value that depends on the other one, and the other way round.
     if (lowest != alone.lowest) {
       return _text(
-        'Between $from and $to, above your resting heart rate',
-        'Entre $from et $to, au-dessus de ta FC au repos',
-        'Zwischen $from und $to, über deinem Ruhepuls',
+        'Between $from and $to, above your minimum heart rate',
+        'Entre $from et $to, au-dessus de ta FC minimale',
+        'Zwischen $from und $to, über deinem Minimalpuls',
       );
     }
     return highest != alone.highest
@@ -3571,9 +3607,9 @@ class Texts {
       : '${name[0].toLowerCase()}${name.substring(1)}';
 
   String get heartRatesDoNotFit => _text(
-    'The maximum heart rate has to be above the resting one. Choose another one.',
-    'La FC maximale doit être supérieure à la FC au repos. Choisis autrement.',
-    'Der Maximalpuls muss über dem Ruhepuls liegen. Wähle anders.',
+    'The maximum heart rate has to be above the minimum. Choose another one.',
+    'La FC maximale doit être supérieure à la FC minimale. Choisis autrement.',
+    'Der Maximalpuls muss über dem Minimalpuls liegen. Wähle anders.',
   );
   String get applyToBoth => _text(
     'Apply on both devices',
@@ -3644,8 +3680,6 @@ class Texts {
     'Zones de fréquence cardiaque',
     'Herzfrequenzzonen',
   );
-  String get zonesNotSet =>
-      _text('Not set yet', 'Pas encore définies', 'Noch nicht festgelegt');
   String get method => _text('Method', 'Méthode', 'Methode');
   String zoneMethod(ZoneMethod method) => switch (method) {
     ZoneMethod.percentMax => _text(
@@ -3680,9 +3714,8 @@ class Texts {
   String zone(int number) =>
       _text('Zone $number', 'Zone $number', 'Zone $number');
 
-  /// `92–111`; `up to 40` for a first zone that ends below its start.
-  String zoneRange(int from, int to) =>
-      from > to ? _text('up to $to', 'jusqu’à $to', 'bis $to') : '$from–$to';
+  /// `92–111`.
+  String zoneRange(int from, int to) => '$from–$to';
   String moveBound(int zone, {required bool up}) {
     final name = this.zone(zone);
     return up
@@ -3698,7 +3731,7 @@ class Texts {
           );
   }
 
-  /// Where the zones come from, or how to do without what is missing.
+  /// Where the zones come from.
   String zonesNote(Profile profile) {
     if (profile.method == ZoneMethod.custom) {
       return _text(
@@ -3707,63 +3740,36 @@ class Texts {
         'Deine Grenzen bleiben gespeichert, auch wenn du die Methode wechselst.',
       );
     }
-    if (profile.zones == null) {
-      return _text(
-        'You can set your own limits without any details.',
-        'Tu peux définir tes propres limites sans autre donnée.',
-        'Eigene Grenzen kannst du ohne weitere Angaben festlegen.',
-      );
-    }
-    final (maximum, resting) = (
-      profile.maximumHeartRate,
-      profile.restingHeartRate,
-    );
+    final (:max, :source, min: _) = profile.range;
+    final (:bpm, :isMeasured) = profile.resting;
+    final assumed = _text('assumed', 'supposée', 'angenommen');
+    final maximum = switch (source) {
+      HeartRangeSource.entered => '$max',
+      HeartRangeSource.ageAndSex => _text(
+        '$max (from age and sex)',
+        '$max (selon l’âge et le sexe)',
+        '$max (aus Alter und Geschlecht)',
+      ),
+      HeartRangeSource.fallback => '$max ($assumed)',
+    };
+    final resting = isMeasured ? '$bpm (Apple Health)' : '$bpm ($assumed)';
     return profile.method == ZoneMethod.karvonen
         ? _text(
-            'Calculated from maximum heart rate $maximum and resting heart rate $resting. If you '
-                'change these details, the zones change with them.',
-            'Calculées à partir de ta FC maximale ($maximum) et de ta FC au repos ($resting). Si tu '
-                'modifies ces données, les zones changent aussi.',
-            'Berechnet aus Maximalpuls $maximum und Ruhepuls $resting. Änderst du die Angaben, '
+            'Calculated from maximum heart rate $maximum and resting heart rate $resting. If these '
+                'values change, the zones change with them.',
+            'Calculées à partir de la FC maximale $maximum et de la FC au repos $resting. Si ces '
+                'valeurs changent, les zones changent aussi.',
+            'Berechnet aus Maximalpuls $maximum und Ruhepuls $resting. Ändern sich diese Werte, '
                 'ändern sich die Zonen mit.',
           )
         : _text(
-            'Calculated from maximum heart rate $maximum. If you change these details, the zones '
-                'change with them.',
-            'Calculées à partir de ta FC maximale ($maximum). Si tu modifies ces données, les zones '
+            'Calculated from maximum heart rate $maximum. If this value changes, the zones change '
+                'with it.',
+            'Calculées à partir de la FC maximale $maximum. Si cette valeur change, les zones '
                 'changent aussi.',
-            'Berechnet aus Maximalpuls $maximum. Änderst du die Angaben, ändern sich die Zonen mit.',
+            'Berechnet aus Maximalpuls $maximum. Ändert sich dieser Wert, ändern sich die Zonen mit.',
           );
   }
-
-  String missingTitle(List<Detail> missing) => switch (missing) {
-    [final one] => _text(
-      '${detailName(one)} missing',
-      'Il manque\u00a0: ${detailName(one)}',
-      '${detailName(one)} fehlt',
-    ),
-    _ => _text(
-      'Maximum and resting heart rate missing',
-      'FC maximale et FC au repos manquantes',
-      'Maximal- und Ruhepuls fehlen',
-    ),
-  };
-  String missingHint(List<Detail> missing) => missing.length == 1
-      ? _text(
-          'Without it this method cannot calculate zones. Everything else works.',
-          'Sans cette donnée, cette méthode ne peut pas calculer les zones. Tout le reste fonctionne.',
-          'Ohne diese Angabe kann diese Methode keine Zonen berechnen. Alles andere funktioniert.',
-        )
-      : _text(
-          'Without them this method cannot calculate zones. Everything else works.',
-          'Sans ces données, cette méthode ne peut pas calculer les zones. Tout le reste fonctionne.',
-          'Ohne diese Angaben kann diese Methode keine Zonen berechnen. Alles andere funktioniert.',
-        );
-  String get enterInSettings => _text(
-    'Enter in the settings',
-    'Indiquer dans les réglages',
-    'In den Einstellungen angeben',
-  );
 
   // Training.
 
