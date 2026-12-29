@@ -86,7 +86,7 @@ Steps shorter than the minimum get no pace. How these values add up to the avera
 ## Power
 If the file has power (a power meter or a running power pod), the measured watts are used. Otherwise RunningMate
 estimates them from the speed \(v\) (m/s) and the climb rate \(c\) (metres climbed per second) of each point, using
-your body weight \(m\) from the user settings (70 kg if none is set).
+your body weight \(m\) from the settings (70 kg if none is set).
 
 **Runs and walks** use the energy above resting from the ACSM metabolic equations (see Calories below), a quarter of
 which becomes mechanical power:

@@ -43,7 +43,7 @@ Activities come in through [**Connections**](ui/sync.md): TCX, GPX and FIT files
 - [Fitness](ui/health.md), [Routes](ui/segments.md) (your segments), [Goals](ui/goals.md), [Training plans](ui/training.md),
   the [Heatmap](ui/heat-map.md) and the [Gallery](ui/gallery.md).
 - [Compare](ui/compare.md): up to ten activities side by side, including a virtual race and the passes of a segment.
-- [Settings](ui/settings.md) and [User settings](ui/user-settings.md).
+- [Settings](ui/settings.md) and [your details](ui/user-settings.md), heart-rate zones, shoes and bikes.
 
 How the figures are computed is explained under **Metrics**, starting with [how a file becomes an activity](metrics/activity-data.md).
 

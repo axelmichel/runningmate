@@ -11,7 +11,7 @@ instead, so you can give it a title and a comment right away. The page you pick 
 activity.
 
 The header shows the title, date and type, and the place the activity started (see
-[place names](settings.md#general)), and these buttons:
+[place names](settings.md#app)), and these buttons:
 
 - **Back** returns to the page you came from, as you left it. Choosing a page in the sidebar closes the activity, too. A
   window of its own has no such button.
@@ -49,7 +49,7 @@ The cards stand in the order of the iPhone app. In a narrow window there are two
   it there. The time is left out where it isn't known: for activities added or uploaded before RunningMate noted it,
   and for those Garmin Connect already had.
 
-Which cards show can be set per sport in the settings under [Activity panel](settings.md#activity-panel).
+Which cards show can be set per sport in the settings under [Fields per sport](settings.md#fields-per-sport).
 
 ### Photos and videos
 Click **Add** on the overview, or use the buttons on the **Edit** page:
@@ -90,7 +90,7 @@ each curve the value there. Beside its name each curve has its lowest and highes
 See [Pace](../metrics/pace.md) and [Activity data](../metrics/activity-data.md) for how the values are worked out.
 
 **Heart rate zones** shows, for each zone with its heart-rate range, the time you spent in it and its share. You set the
-zones in the [user settings](user-settings.md#heart-rate-zones); without a profile this card asks you to.
+zones in the [settings](user-settings.md#heart-rate-zones); without zones this card asks you to.
 
 **Training effect** shows the **aerobic** and the **anaerobic** training effect of the activity, each from 0.0 to 5.0
 on a scale of five steps with its meaning (from "No effect" to "Overreaching"), the **recovery time** and the **peak

@@ -1,6 +1,6 @@
 # Heart rate zones
 Heart rate zones sort the intensity of your training by heart rate, from easy recovery to all-out efforts.
-RunningMate uses five zones. In the user settings you choose how they are set: you enter them yourself, or they are
+RunningMate uses five zones. In the settings you choose how they are set: you enter them yourself, or they are
 worked out from your maximum heart rate or from your heart-rate reserve. Until you have saved a profile or your iPhone has
 sent your details, the detail view and the Health page show no time in zones.
 

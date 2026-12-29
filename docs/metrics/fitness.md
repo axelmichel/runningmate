@@ -91,10 +91,10 @@ activity:
    [daily values](../ui/sync.md#daily-values), and the latest one of **Garmin**, which comes with the activities of
    [Garmin Connect](../ui/sync.md#garmin-connect). Each counts for 90 days. With both, their mean is taken; with one, that one.
 2. **Estimated from heart rate**, see below.
-3. The VO2max from your [user settings](../ui/user-settings.md), if you entered one.
+3. The VO2max from your [settings](../ui/user-settings.md), if you entered one.
 
 The Fitness page and the training effect say which one it is. The iPhone app has the same rules, but knows neither the value of
-Garmin nor the one in your user settings.
+Garmin nor the one in your settings.
 
 **Example:** Apple Health had 46 two days ago and Garmin 49 a month ago: **47.5**, "Apple Health & Garmin".
 
@@ -148,7 +148,7 @@ For a run of \(d\) metres in \(t\) minutes of moving time (duration minus pauses
 **Example:** 5 km in 25:00 gives \( v = 200 \) m/min, a cost of about 36.0 and a share of about 0.94, so a VDOT of about **38.3**.
 
 ### Rating
-With your birthday and sex in the user settings, your VO2max is compared with people of the same sex and age group
+With your birthday and sex in the settings, your VO2max is compared with people of the same sex and age group
 (20–29, 30–39 … 70–79; younger or older ages use the nearest group), using the Cooper Institute norms that Garmin
 uses. The age is your age at the end of the period. The levels start at these values (ml/kg/min):
 

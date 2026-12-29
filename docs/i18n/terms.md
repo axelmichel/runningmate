@@ -149,10 +149,14 @@ and of the desktop app says it alike. English and German come from the desktop a
 | Heatmap | Carte de chaleur | Heatmap |
 | Gallery | Galerie | Galerie |
 | Compare | Comparer | Vergleichen |
-| Folder sync | Dossier synchronisé | Ordner-Synchronisierung |
-| User settings | Réglages utilisateur | Benutzereinstellungen |
-| Activity panel | Panneau d’activité | Aktivitätsübersicht |
-| AI summary | Résumé par IA | KI-Zusammenfassung |
+| Sources (of activities) | Sources | Quellen |
+| What is synced | Ce qui est synchronisé | Was abgeglichen wird |
+| Pair (an iPhone) | Jumeler | Koppeln |
+| Own limits (of the zones) | Limites personnelles | Eigene Grenzen |
+| In use, no longer in use (shoes, bikes) | En service, plus en service | In Gebrauch, nicht mehr in Gebrauch |
+| Fields per sport | Champs par sport | Felder je Sportart |
+| Summaries (AI) | Résumés (IA) | Zusammenfassungen (KI) |
+| Storage and photo size | Stockage et taille des photos | Speicher und Fotogröße |
 | Splits | Intervalles | Abschnitte |
 | Stretch (of a track) | Portion | Abschnitt |
 | Pass (over a segment) | Passage | Durchgang |

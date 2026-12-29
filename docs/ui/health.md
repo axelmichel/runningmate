@@ -29,11 +29,11 @@ Your VO2max in ml/kg/min at the end of the period, with where it comes from:
 - **Apple Health & Garmin**: the mean of the latest value of each, or only one of them. Each counts for 90 days, also if the period
   is shorter. Apple Health needs the [daily values](sync.md#daily-values) of your iPhone, Garmin a [sync](sync.md#garmin-connect).
 - **Estimated from heart rate**, if nothing was measured in that time: from your runs of 3 km or more with heart rate.
-- **From your user settings**, if there is neither: the value you entered [there](user-settings.md).
+- **From your settings**, if there is neither: the value you entered [there](user-settings.md).
 
 See [how it is estimated](../metrics/fitness.md#estimated-from-heart-rate).
 
-With your birthday and sex in the user settings, the value is rated **Poor**, **Fair**, **Good**, **Excellent** or
+With your birthday and sex in the settings, the value is rated **Poor**, **Fair**, **Good**, **Excellent** or
 **Superior** against people of your age group and sex (Cooper Institute norms, as used by Garmin), and a coloured scale
 shows where you are.
 
@@ -59,5 +59,5 @@ over the last 30 activities. With heart-rate zones set, dashed lines mark where 
 
 ## Time in zones
 How much of the period's training time you spent in each [heart-rate zone](../metrics/heart-rate-zones.md), as a bar
-with the share and the time, and the zone's heart-rate range. Set your zones in the [user settings](user-settings.md) to
+with the share and the time, and the zone's heart-rate range. Set your zones in the [settings](user-settings.md) to
 see this.

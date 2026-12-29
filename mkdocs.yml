@@ -20,7 +20,7 @@ nav:
       - Gallery: ui/gallery.md
       - Compare: ui/compare.md
       - Settings: ui/settings.md
-      - User Settings: ui/user-settings.md
+      - Your Details: ui/user-settings.md
   - Metrics :
       - Activity Data: metrics/activity-data.md
       - Heart Rate Zones: metrics/heart-rate-zones.md

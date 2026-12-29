@@ -23,7 +23,7 @@ over from the first version of the app. It compares the activity with your train
 - The **heart rate** of every trackpoint of the archived activity file. Each point's heart rate counts for the time
   since the previous point. Without a recorded track, the [splits](activity-data.md#splits) are used instead: each
   split's average heart rate for its duration. Without any heart rate there is no training effect.
-- Your **maximum heart rate** from the [user settings](../ui/user-settings.md#heart-rate-zones) and your **resting heart
+- Your **maximum heart rate** from the [settings](../ui/user-settings.md#heart-rate-zones) and your **resting heart
   rate** from Apple Health, the latest one up to the day of the activity. When one is missing, a fallback is used (see
   [Fallbacks](#fallbacks)); the Effect tab says which. The minimum heart rate of the zones isn't used.
 - Your **VO2max** for the fitness level, as of the day of the activity: measured by Apple Health and Garmin, else estimated from

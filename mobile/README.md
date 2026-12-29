@@ -61,7 +61,7 @@ and your details with RunningMate on the Mac, and shows in English, French or Ge
   - What was assumed for the training effect is named below it, and where the VO2max comes from: the
     last one of Apple Health up to that day, if it is at most 90 days old, else [estimated from the
     heart rate](../docs/metrics/fitness.md#estimated-from-heart-rate) of the runs. The desktop app also
-    takes that of Garmin and, without any, the one in its user settings, so the effect can differ.
+    takes that of Garmin and, without any, the one in its settings, so the effect can differ.
   - The trend shows the 90 days up to the activity. The curve begins with the first activity with
     heart rate the iPhone knows; if it knows fewer than the Mac, the values differ until both are
     synced. Like the desktop app it only counts activities whose route has altitudes, so none on a
@@ -189,7 +189,7 @@ good for. Without a maximum or minimum heart rate its row says which one counts 
 from age and sex, else it is 180 bpm, and the minimum is half of it, by the
 [rule of the desktop app](../docs/metrics/heart-rate-zones.md#your-heart-rates)
 ([ADR-0019](../docs/adr/0019-heart-rate-basis.md)). The weight is used for the power in the effect score.
-The limits are those of the [desktop app](../docs/ui/user-settings.md#profile). Without a paired Mac the
+The limits are those of the [desktop app](../docs/ui/user-settings.md#details). Without a paired Mac the
 details stay on the iPhone; with one, **Match with your Mac** [matches them](#details-on-both).
 
 **Fill in from Apple Health** is off at first. Turned on, it asks for access to birthday and sex, and

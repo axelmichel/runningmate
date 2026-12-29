@@ -29,10 +29,10 @@ At the bottom:
 - **View → Current Period** (⌘T) is only in the menu: it leads the [start page](dashboard.md#moving-through-time) or the
   [daily values](#daily-values) back to the current day, week or month. It does nothing while that is shown, or while an
   activity is open.
-- **Settings** (⌘,) opens the app settings, see [Settings](settings.md). Your profile, shoes, bikes and heart-rate zones
-  open from there, see [User settings](user-settings.md).
+- **Settings** (⌘,) opens the page with [your details](user-settings.md), heart-rate zones, shoes and bikes, and the
+  [settings](settings.md) of the app.
 - The last line tells how far a running sync with the iPhone is, else when it last synced and what came of it, or that it hasn't
-  yet or that none is paired. Click it to open the connection with the iPhone. If something failed in
+  yet or that none is paired. Click it to open the [connections](sync.md). If something failed in
   the last sync, it says [at which part and why](sync.md#iphone). In the collapsed sidebar it is an icon, which turns while a sync
   runs, with a green dot if the last one was less than a day ago and complete; hover it to read the line.
 
@@ -204,8 +204,8 @@ third and the choice is kept; with two it is hidden at first and lies over the l
 - **Best segments**: the fastest pace over set distances within the activity (1, 5, 10, 21 and 42 km for runs; 5 to
   200 km for rides; 1 to 50 km for walks).
 
-Which boxes are shown can be chosen separately for runs, rides and walks in [Settings](settings.md) on the
-**Activity panel** page: **Route map**, **Garmin Connect link**, **Goals, sessions and trophies**,
+Which boxes are shown can be chosen separately for runs, rides and walks in the [settings](settings.md#fields-per-sport) under
+**Fields per sport**: **Route map**, **Garmin Connect link**, **Goals, sessions and trophies**,
 **Photos, comment and summary**, **Weather** and **Best segments**. The same choice applies to the overview of an
 activity (except photos, comment and summary, which only show in the details panel). Other activity types show every box.
 
