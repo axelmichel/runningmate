@@ -4,7 +4,8 @@ use crate::{
     db::{
         Db,
         users::{
-            self, Equipment, EquipmentKind, User, UserInput, ZoneMethod, ZonesInput, ZonesPreview,
+            self, Equipment, EquipmentKind, HeartRatesInput, User, UserInput, ZoneMethod,
+            ZonesInput, ZonesPreview,
         },
     },
     error::AppResult,
@@ -23,6 +24,12 @@ pub fn save_user(db: State<'_, Db>, input: UserInput) -> AppResult<User> {
 #[tauri::command(async)]
 pub fn save_heart_rate_zones(db: State<'_, Db>, input: ZonesInput) -> AppResult<User> {
     users::save_zones(&*db.conn()?, &input)
+}
+
+/// Saves the heart rates and VO2max without touching the zones.
+#[tauri::command(async)]
+pub fn save_heart_rates(db: State<'_, Db>, input: HeartRatesInput) -> AppResult<User> {
+    users::save_heart_rates(&*db.conn()?, &input)
 }
 
 /// What `method` would give with these heart rates and custom bounds, for the zones form to show
@@ -57,14 +64,16 @@ pub fn add_equipment(
 }
 
 #[tauri::command(async)]
-pub fn set_equipment_in_use(
+pub fn update_equipment(
     db: State<'_, Db>,
     kind: EquipmentKind,
     id: i64,
+    name: String,
+    weight: Option<f64>,
     in_use: bool,
 ) -> AppResult<Vec<Equipment>> {
     let conn = db.conn()?;
-    users::set_equipment_in_use(&conn, kind, id, in_use)?;
+    users::update_equipment(&conn, kind, id, &name, weight, in_use)?;
     users::list_equipment(&conn, kind)
 }
 

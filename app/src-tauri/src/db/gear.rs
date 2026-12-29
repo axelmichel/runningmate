@@ -56,21 +56,7 @@ impl Synced for EquipmentKind {
         let Some(id) = id else {
             return users::add_equipment(conn, *self, &gear.name, gear.weight, gear.in_use);
         };
-        let name = gear.name.trim();
-        if name.is_empty() {
-            return Err(AppError::Invalid("name must not be empty".into()));
-        }
-        conn.execute(
-            &format!("UPDATE {} SET name = ?2 WHERE id = ?1", self.table()),
-            params![id, name],
-        )?;
-        if *self == Self::Bike {
-            conn.execute(
-                "UPDATE bikes SET weight = ?2 WHERE id = ?1",
-                params![id, gear.weight.filter(|weight| *weight > 0.0)],
-            )?;
-        }
-        users::set_equipment_in_use(conn, *self, id, gear.in_use)?;
+        users::update_equipment(conn, *self, id, &gear.name, gear.weight, gear.in_use)?;
         Ok(id)
     }
 

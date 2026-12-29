@@ -1553,7 +1553,7 @@ async fn shoes_and_bikes_are_exchanged_without_their_distance() {
     let conn = || mac.host.db().conn().unwrap();
     users::add_equipment(&conn(), EquipmentKind::Shoe, "Racer", None, true).unwrap();
     let id = users::add_equipment(&conn(), EquipmentKind::Bike, "Road", Some(8.4), true).unwrap();
-    users::set_equipment_in_use(&conn(), EquipmentKind::Bike, id, false).unwrap();
+    users::update_equipment(&conn(), EquipmentKind::Bike, id, "Road", Some(8.4), false).unwrap();
     // One without a name says nothing the iPhone could use.
     conn()
         .execute("INSERT INTO shoes (name) VALUES (' ')", [])

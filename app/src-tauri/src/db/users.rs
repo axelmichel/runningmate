@@ -275,6 +275,18 @@ pub struct ZonesInput {
     pub zones: Option<[i64; 5]>,
 }
 
+/// The heart rates and VO2max as entered; what is missing is stored as empty.
+#[derive(Debug, Clone, Default, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct HeartRatesInput {
+    pub vo2max: Option<f64>,
+    #[ts(type = "number | null")]
+    pub hr_min: Option<i64>,
+    #[ts(type = "number | null")]
+    pub hr_max: Option<i64>,
+}
+
 impl User {
     /// Age in whole years on `day`, only ever from the birthday.
     pub fn age_on(&self, day: NaiveDate) -> Option<i64> {
@@ -363,7 +375,8 @@ pub struct ZonesPreview {
     pub suggested: [i64; 5],
 }
 
-/// The zones of `method` for these heart rates and `custom` bounds.
+/// The zones of `method` for these heart rates and `custom` bounds; without a user as for one of whom
+/// nothing is known.
 pub fn preview_zones(
     conn: &Connection,
     method: ZoneMethod,
@@ -371,9 +384,11 @@ pub fn preview_zones(
     hr_max: Option<i64>,
     custom: Option<[i64; 5]>,
 ) -> AppResult<ZonesPreview> {
-    let user = get(conn)?.ok_or_else(|| AppError::NotFound("user".into()))?;
+    let user = get(conn)?;
     let today = Local::now().date_naive();
-    let with = |hr_min, hr_max| heart_range(hr_min, hr_max, user.age_on(today), user.gender);
+    let age = user.as_ref().and_then(|user| user.age_on(today));
+    let gender = user.and_then(|user| user.gender);
+    let with = |hr_min, hr_max| heart_range(hr_min, hr_max, age, gender);
     let (range, default) = (with(hr_min, hr_max), with(None, None));
     let resting = measured_resting(conn, today, range.max)?;
     let suggested = suggested_zones(range);
@@ -499,19 +514,17 @@ pub fn save(conn: &Connection, input: &UserInput) -> AppResult<User> {
     get(conn)?.ok_or_else(|| AppError::NotFound("user".into()))
 }
 
-/// Saves VO2max, the two heart rates and the zone method; custom bounds are stored when given (and
-/// required for `custom`).
-pub fn save_zones(conn: &Connection, input: &ZonesInput) -> AppResult<User> {
-    let user = get(conn)?.ok_or_else(|| AppError::NotFound("user".into()))?;
-    if let Some(bounds) = &input.zones {
-        check_bounds(bounds)?;
-    } else if input.method == ZoneMethod::Custom && user.custom_zones.is_none() {
-        return Err(AppError::Invalid("custom zones need five bounds".into()));
+/// The user, made without any details if there is none yet: every detail is optional.
+fn get_or_add(conn: &Connection) -> AppResult<User> {
+    match get(conn)? {
+        Some(user) => Ok(user),
+        None => save(conn, &UserInput::default()),
     }
-    for (bpm, possible) in [
-        (input.hr_min, MIN_HEART_RATES),
-        (input.hr_max, MAX_HEART_RATES),
-    ] {
+}
+
+/// Whether the two heart rates can be entered for `user`, each on its own and together.
+fn check_entered(user: &User, hr_min: Option<i64>, hr_max: Option<i64>) -> AppResult<()> {
+    for (bpm, possible) in [(hr_min, MIN_HEART_RATES), (hr_max, MAX_HEART_RATES)] {
         if bpm.is_some_and(|bpm| !possible.contains(&bpm)) {
             return Err(AppError::Invalid(format!(
                 "heart rate must be between {} and {}",
@@ -522,8 +535,35 @@ pub fn save_zones(conn: &Connection, input: &ZonesInput) -> AppResult<User> {
     }
     // Also below a maximum that wasn't entered.
     let age = user.age_on(Local::now().date_naive());
-    let range = heart_range(None, input.hr_max, age, user.gender);
-    check_heart_rates(input.hr_min, Some(range.max))?;
+    let range = heart_range(None, hr_max, age, user.gender);
+    check_heart_rates(hr_min, Some(range.max))
+}
+
+/// Saves the two heart rates and VO2max, and leaves the zone method and the custom bounds alone, also
+/// while none are set.
+pub fn save_heart_rates(conn: &Connection, input: &HeartRatesInput) -> AppResult<User> {
+    let user = get_or_add(conn)?;
+    check_entered(&user, input.hr_min, input.hr_max)?;
+    if input.vo2max.is_some_and(|v| !(v > 0.0 && v <= 100.0)) {
+        return Err(AppError::Invalid("VO2max must be between 0 and 100".into()));
+    }
+    conn.execute(
+        "UPDATE users SET vo2max = ?1, hr_min = ?2, hr_max = ?3 WHERE id = ?4",
+        params![input.vo2max, input.hr_min, input.hr_max, user.id],
+    )?;
+    get(conn)?.ok_or_else(|| AppError::NotFound("user".into()))
+}
+
+/// Saves VO2max, the two heart rates and the zone method; custom bounds are stored when given (and
+/// required for `custom`).
+pub fn save_zones(conn: &Connection, input: &ZonesInput) -> AppResult<User> {
+    let user = get_or_add(conn)?;
+    if let Some(bounds) = &input.zones {
+        check_bounds(bounds)?;
+    } else if input.method == ZoneMethod::Custom && user.custom_zones.is_none() {
+        return Err(AppError::Invalid("custom zones need five bounds".into()));
+    }
+    check_entered(&user, input.hr_min, input.hr_max)?;
     let [z1, z2, z3, z4, z5] = input.zones.map_or([None; 5], |zones| zones.map(Some));
     conn.execute(
         "UPDATE users SET vo2max = ?1, hr_min = ?2, hr_max = ?3, zone_method = ?4,
@@ -608,6 +648,14 @@ pub fn list_equipment(conn: &Connection, kind: EquipmentKind) -> AppResult<Vec<E
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+fn checked_name(name: &str) -> AppResult<&str> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(AppError::Invalid("name must not be empty".into()));
+    }
+    Ok(name)
+}
+
 /// Adds a shoe or bike with zero distance.
 pub fn add_equipment(
     conn: &Connection,
@@ -616,10 +664,7 @@ pub fn add_equipment(
     weight: Option<f64>,
     in_use: bool,
 ) -> AppResult<i64> {
-    let name = name.trim();
-    if name.is_empty() {
-        return Err(AppError::Invalid("name must not be empty".into()));
-    }
+    let name = checked_name(name)?;
     match kind {
         EquipmentKind::Shoe => conn.execute(
             "INSERT INTO shoes (name, distance, status) VALUES (?1, 0, ?2)",
@@ -633,16 +678,26 @@ pub fn add_equipment(
     Ok(conn.last_insert_rowid())
 }
 
-pub fn set_equipment_in_use(
+/// Changes everything about a shoe or bike but its distance, which follows the activities.
+pub fn update_equipment(
     conn: &Connection,
     kind: EquipmentKind,
     id: i64,
+    name: &str,
+    weight: Option<f64>,
     in_use: bool,
 ) -> AppResult<()> {
-    let changed = conn.execute(
-        &format!("UPDATE {} SET status = ?1 WHERE id = ?2", kind.table()),
-        params![in_use, id],
-    )?;
+    let name = checked_name(name)?;
+    let changed = match kind {
+        EquipmentKind::Shoe => conn.execute(
+            "UPDATE shoes SET name = ?1, status = ?2 WHERE id = ?3",
+            params![name, in_use, id],
+        )?,
+        EquipmentKind::Bike => conn.execute(
+            "UPDATE bikes SET name = ?1, weight = ?2, status = ?3 WHERE id = ?4",
+            params![name, weight.filter(|w| *w > 0.0), in_use, id],
+        )?,
+    };
     if changed == 0 {
         return Err(AppError::NotFound(format!("{} {id}", kind.table())));
     }
@@ -1038,6 +1093,56 @@ mod tests {
     }
 
     #[test]
+    fn heart_rates_are_saved_before_any_zones_are_set() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        // Nothing is known yet, not even a user.
+        let preview = preview_zones(&conn, ZoneMethod::PercentMax, None, None, None).unwrap();
+        assert_eq!((preview.default_min, preview.default_max), (90, 180));
+        let rates = |hr_min, hr_max, vo2max| HeartRatesInput {
+            vo2max,
+            hr_min,
+            hr_max,
+        };
+        let user = save_heart_rates(&conn, &rates(Some(50), Some(185), Some(48.0))).unwrap();
+        assert_eq!((user.hr_min, user.hr_max), (Some(50), Some(185)));
+        assert_eq!(user.vo2max, Some(48.0));
+        assert_eq!((user.zone_method, user.zones), (ZoneMethod::Custom, None));
+
+        let user = save_zones(&conn, &own(Some(50), Some(185))).unwrap();
+        let after = save_heart_rates(&conn, &rates(None, None, None)).unwrap();
+        assert_eq!(
+            (after.hr_min, after.hr_max, after.vo2max),
+            (None, None, None)
+        );
+        assert_eq!(after.custom_zones, user.custom_zones);
+
+        for refused in [
+            rates(Some(39), None, None),
+            rates(None, Some(231), None),
+            rates(Some(150), Some(140), None),
+            rates(None, None, Some(0.0)),
+            rates(None, None, Some(101.0)),
+        ] {
+            let result = save_heart_rates(&conn, &refused);
+            assert!(matches!(result, Err(AppError::Invalid(_))), "{refused:?}");
+        }
+    }
+
+    #[test]
+    fn choosing_zones_needs_no_profile_before() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        let percent = ZonesInput {
+            method: ZoneMethod::PercentMax,
+            zones: None,
+            ..own(None, None)
+        };
+        let user = save_zones(&conn, &percent).unwrap();
+        assert_eq!(user.zones.map(|z| (z.floor, z.upper[4])), Some((90, 180)));
+    }
+
+    #[test]
     fn equipment_lifecycle() {
         let db = Db::open_in_memory().unwrap();
         let mut conn = db.conn().unwrap();
@@ -1046,8 +1151,26 @@ mod tests {
         assert_eq!(bikes[0].weight, Some(10.5));
         assert!(bikes[0].in_use);
 
-        set_equipment_in_use(&conn, EquipmentKind::Bike, bike, false).unwrap();
-        assert!(!list_equipment(&conn, EquipmentKind::Bike).unwrap()[0].in_use);
+        conn.execute("UPDATE bikes SET distance = 42.0", [])
+            .unwrap();
+        let change = |id, name, weight| {
+            update_equipment(&conn, EquipmentKind::Bike, id, name, weight, false)
+        };
+        change(bike, " Road ", None).unwrap();
+        let changed = list_equipment(&conn, EquipmentKind::Bike)
+            .unwrap()
+            .remove(0);
+        assert_eq!((changed.name.as_str(), changed.weight), ("Road", None));
+        assert_eq!((changed.in_use, changed.distance), (false, 42.0));
+        assert!(matches!(change(bike, " ", None), Err(AppError::Invalid(_))));
+        assert!(matches!(
+            change(bike + 1, "Road", None),
+            Err(AppError::NotFound(_))
+        ));
+        let shoe = add_equipment(&conn, EquipmentKind::Shoe, "Racer", None, true).unwrap();
+        update_equipment(&conn, EquipmentKind::Shoe, shoe, "Trail", None, false).unwrap();
+        let shoes = list_equipment(&conn, EquipmentKind::Shoe).unwrap();
+        assert_eq!((shoes[0].name.as_str(), shoes[0].in_use), ("Trail", false));
 
         insert_activity(&conn, 1, "Biking", 0, 20.0, "Ride");
         conn.execute("UPDATE cycling SET bike_id = ?1", [bike])

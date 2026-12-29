@@ -1006,6 +1006,7 @@ fn a_file_without_gps_waits_for_its_drawn_route() {
     assert_eq!(waiting.len(), 1);
     assert_eq!(waiting[0].distance, Some(1.8));
     assert_eq!(waiting[0].duration, 600.0);
+    assert_eq!(waiting[0].view_mode, ViewMode::Running);
     assert!(pending::source(&conn, &imports, "../treadmill").is_err());
 
     let found = pending::source(&conn, &imports, "treadmill").unwrap();

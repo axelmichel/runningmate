@@ -25,6 +25,7 @@ describe("drawing the route of a deleted activity", () => {
     const file = {
       fileId: "treadmill",
       sport: "Running",
+      viewMode: "Running" as const,
       start: 0,
       duration: 60,
       distance: null,

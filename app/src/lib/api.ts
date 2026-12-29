@@ -32,6 +32,7 @@ import type { GoalHit } from "@/bindings/GoalHit";
 import type { GoalInput } from "@/bindings/GoalInput";
 import type { GoalProgress } from "@/bindings/GoalProgress";
 import type { HealthReport } from "@/bindings/HealthReport";
+import type { HeartRatesInput } from "@/bindings/HeartRatesInput";
 import type { HeartRateTrend } from "@/bindings/HeartRateTrend";
 import type { ImportOutcome } from "@/bindings/ImportOutcome";
 import type { ImportSummary } from "@/bindings/ImportSummary";
@@ -275,6 +276,8 @@ export const api = {
   getUser: () => invoke<User | null>("get_user"),
   saveUser: (input: UserInput) => invoke<User>("save_user", { input }),
   saveHeartRateZones: (input: ZonesInput) => invoke<User>("save_heart_rate_zones", { input }),
+  /** Saves the heart rates and VO2max, and leaves the zones as they are set. */
+  saveHeartRates: (input: HeartRatesInput) => invoke<User>("save_heart_rates", { input }),
   /** What `method` would give with these heart rates and custom bounds, `null` for none. */
   previewHeartRateZones: (
     method: ZoneMethod,
@@ -285,8 +288,13 @@ export const api = {
   listEquipment: (kind: EquipmentKind) => invoke<Equipment[]>("list_equipment", { kind }),
   addEquipment: (kind: EquipmentKind, name: string, weight: number | null, inUse: boolean) =>
     invoke<Equipment[]>("add_equipment", { kind, name, weight, inUse }),
-  setEquipmentInUse: (kind: EquipmentKind, id: number, inUse: boolean) =>
-    invoke<Equipment[]>("set_equipment_in_use", { kind, id, inUse }),
+  updateEquipment: (
+    kind: EquipmentKind,
+    id: number,
+    name: string,
+    weight: number | null,
+    inUse: boolean,
+  ) => invoke<Equipment[]>("update_equipment", { kind, id, name, weight, inUse }),
   deleteEquipment: (kind: EquipmentKind, id: number) =>
     invoke<Equipment[]>("delete_equipment", { kind, id }),
 

@@ -14,6 +14,7 @@ use super::{
     tcx::{self, TcxActivity},
 };
 use crate::{
+    activity_type::ViewMode,
     db::sources::{self, Origin},
     error::{AppError, AppResult},
 };
@@ -25,6 +26,8 @@ use crate::{
 pub struct PendingRoute {
     pub file_id: String,
     pub sport: String,
+    /// The view the activity will be in.
+    pub view_mode: ViewMode,
     /// Unix seconds.
     #[ts(type = "number")]
     pub start: i64,
@@ -78,6 +81,7 @@ fn summary(file_id: String, activity: &TcxActivity) -> Option<PendingRoute> {
     Some(PendingRoute {
         file_id,
         sport: activity.sport.clone(),
+        view_mode: ViewMode::from_activity_type(&activity.sport),
         start: first.time.timestamp(),
         duration: (last.time - first.time).num_milliseconds() as f64 / 1000.0,
         distance: activity
