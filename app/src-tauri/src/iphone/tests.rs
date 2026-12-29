@@ -360,6 +360,8 @@ async fn runs_and_is_announced_only_while_switched_on() {
         IphoneStatus {
             on: false,
             paired: None,
+            connected: false,
+            sync_wanted: false,
             request: None,
             failure: None,
             last_error: None,
@@ -2623,6 +2625,50 @@ async fn a_request_that_fails_after_disconnecting_is_not_kept() {
         StatusCode::INTERNAL_SERVER_ERROR
     );
     assert_eq!(mac.last_error(), None);
+}
+
+#[tokio::test]
+async fn a_sync_asked_for_on_the_mac_is_told_the_iphone_once() {
+    let mac = Mac::switched_on();
+    assert!(mac.service.request_sync().is_err());
+    assert_eq!(
+        Iphone::near(&mac).get("/v1/sync").await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let iphone = Iphone::paired(&mac).await;
+    let status = || mac.service.status().unwrap();
+    let state = || (status().connected, status().sync_wanted);
+    // Paired, but nothing was heard from it since.
+    assert_eq!(state(), (false, false));
+    let is_wanted = async || {
+        let answer = iphone.get("/v1/sync").await;
+        assert_eq!(answer.status(), StatusCode::OK);
+        answer.json::<Value>().await.unwrap()["wanted"]
+            .as_bool()
+            .unwrap()
+    };
+    assert!(!is_wanted().await);
+    assert_eq!(state(), (true, false));
+
+    mac.service.request_sync().unwrap();
+    assert_eq!(state(), (true, true));
+    assert!(is_wanted().await);
+    // Until the iPhone says that it began.
+    assert_eq!(state(), (true, true));
+    let progress = json!({
+        "id": "a", "phase": "activities", "done": 0, "total": 0, "startedAt": now()
+    });
+    assert_eq!(iphone.tell(&progress).await, StatusCode::NO_CONTENT);
+    assert!(status().syncing.is_some());
+    assert_eq!(state(), (true, false));
+    // It asks again only when that is over, even if it didn't say so.
+    assert!(!is_wanted().await);
+    assert_eq!(status().syncing, None);
+
+    mac.service.request_sync().unwrap();
+    mac.service.switch(false).unwrap();
+    assert_eq!(state(), (false, false));
+    assert!(mac.service.request_sync().is_err());
 }
 
 #[tokio::test]

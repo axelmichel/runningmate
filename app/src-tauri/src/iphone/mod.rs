@@ -2,7 +2,8 @@
 //! through, sends its daily values to, and gets the segments from, in the local network only. It listens
 //! and is announced only while pairing is switched on. Protocol and reasons are in
 //! `docs/adr/0009-local-network-connection.md`, `docs/adr/0015-sync-in-both-directions.md`,
-//! `docs/adr/0016-daily-values-from-the-iphone.md` and `docs/adr/0017-sync-progress-and-result.md`.
+//! `docs/adr/0016-daily-values-from-the-iphone.md`, `docs/adr/0017-sync-progress-and-result.md` and
+//! `docs/adr/0023-the-mac-asks-for-a-sync.md`.
 
 mod bonjour;
 mod failure;
@@ -176,6 +177,10 @@ pub struct IphoneStatus {
     /// The service runs, so an iPhone can find it.
     pub on: bool,
     pub paired: Option<PairedIphone>,
+    /// The app is open on the paired iPhone and reaches this Mac. Being paired doesn't say that.
+    pub connected: bool,
+    /// A sync was asked for here and hasn't begun yet.
+    pub sync_wanted: bool,
     pub request: Option<IphoneRequest>,
     /// Why the last code can't be used any more.
     pub failure: Option<IphoneFailure>,
@@ -320,8 +325,9 @@ impl Service {
 
     pub fn status(&self) -> AppResult<IphoneStatus> {
         let on = self.running()?.is_some();
+        let now = Instant::now();
         let mut state = self.shared.state()?;
-        let request = state.pairing.waiting(Instant::now());
+        let request = state.pairing.waiting(now);
         let last_sync = self.shared.store.last_sync()?;
         Ok(IphoneStatus {
             on,
@@ -335,6 +341,8 @@ impl Service {
                     // An earlier one was that of another iPhone.
                     last_sync: last_sync.filter(|time| *time >= d.paired_at),
                 }),
+            connected: on && state.sync.is_connected(now),
+            sync_wanted: state.sync.is_wanted(),
             request: request.map(|r| IphoneRequest {
                 id: r.id,
                 name: r.device,
@@ -347,9 +355,20 @@ impl Service {
                 Failure::Expired => IphoneFailure::Expired,
             }),
             last_error: state.failure.error().cloned(),
-            syncing: state.sync.running(Instant::now()).cloned(),
+            syncing: state.sync.running(now).cloned(),
             last_result: state.sync.result().cloned(),
         })
+    }
+
+    /// Asks the paired iPhone for a sync. It begins when the app is open there.
+    pub fn request_sync(&self) -> AppResult<()> {
+        let on = self.running()?.is_some();
+        let mut state = self.shared.state()?;
+        if !on || !state.is_paired() {
+            return Err(AppError::Invalid("no iPhone can connect".into()));
+        }
+        state.sync.wish();
+        Ok(())
     }
 
     /// The code shown by the iPhone that made `request`.

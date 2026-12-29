@@ -10,7 +10,15 @@ export type IphoneStatus = {
 /**
  * The service runs, so an iPhone can find it.
  */
-on: boolean, paired: PairedIphone | null, request: IphoneRequest | null, 
+on: boolean, paired: PairedIphone | null, 
+/**
+ * The app is open on the paired iPhone and reaches this Mac. Being paired doesn't say that.
+ */
+connected: boolean, 
+/**
+ * A sync was asked for here and hasn't begun yet.
+ */
+syncWanted: boolean, request: IphoneRequest | null, 
 /**
  * Why the last code can't be used any more.
  */

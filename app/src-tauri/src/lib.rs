@@ -214,6 +214,7 @@ pub fn run() {
             commands::garmin::activity_links,
             commands::iphone::iphone_status,
             commands::iphone::iphone_switch,
+            commands::iphone::iphone_request_sync,
             commands::iphone::iphone_enter_code,
             commands::iphone::iphone_disconnect,
             commands::daily_values::daily_values_info,

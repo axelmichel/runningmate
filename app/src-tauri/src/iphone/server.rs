@@ -58,7 +58,7 @@ pub(super) fn router(shared: App) -> Router {
         .route("/v1/details", get(list_details).put(change_details))
         .layer(DefaultBodyLimit::max(DETAILS_BODY));
     let sync = Router::new()
-        .route(SYNC_PATH, put(receive_report))
+        .route(SYNC_PATH, get(tell_wish).put(receive_report))
         .layer(DefaultBodyLimit::max(SYNC_BODY));
     let entries = Router::new()
         .route("/v1/entries/{kind}", get(list_entries))
@@ -520,6 +520,20 @@ async fn list_segments(State(shared): State<App>) -> ApiResult<Json<Segments>> {
     blocking(shared, move |shared| {
         let segments = route_segments::hand_over(&*shared.host.db().conn()?)?;
         Ok(Json(Segments { segments }))
+    })
+    .await
+}
+
+#[derive(Serialize)]
+struct SyncWish {
+    wanted: bool,
+}
+
+/// Tells the iPhone whether the user asked for a sync on the Mac (ADR-0023).
+async fn tell_wish(State(shared): State<App>) -> ApiResult<Json<SyncWish>> {
+    blocking(shared, move |shared| {
+        let wanted = shared.state()?.sync.tell_wish();
+        Ok(Json(SyncWish { wanted }))
     })
     .await
 }

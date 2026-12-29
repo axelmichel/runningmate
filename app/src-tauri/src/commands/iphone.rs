@@ -60,6 +60,12 @@ pub fn iphone_switch(service: State<'_, Service>, on: bool) -> AppResult<()> {
     service.switch(on)
 }
 
+/// Asks the paired iPhone for a sync, which begins when the app is open there.
+#[tauri::command(async)]
+pub fn iphone_request_sync(service: State<'_, Service>) -> AppResult<()> {
+    service.request_sync()
+}
+
 /// Enters the code the iPhone shows for the pairing request `request`.
 #[tauri::command(async)]
 pub fn iphone_enter_code(
