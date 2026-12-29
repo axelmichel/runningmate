@@ -47,8 +47,14 @@ already or refused. All rules below follow from this table.
 - *At the same time:* Apple Health and the Mac go on while a recording is loaded. So what was decided before is checked
   again when it is stored, and decided anew if it changed.
 
-**Order.** Providers, one after the other, then Apple Health, then uploads, then the Mac. Apple Health waits at most ten
-seconds. The order only saves work: the result is the same in any order.
+**Order.** Providers, one after the other, then Apple Health, then uploads. Apple Health waits at most ten seconds. The order
+only saves work.
+
+**The Mac is not part of it.** The exchange with the providers and the one with the Mac are two processes: neither starts the
+other, waits for it, or says anything of its result. When the app is opened both begin, after Apple Health was read. Later each
+has its own **Sync now**: on the screen of a provider, and that of the Mac, which the button beside the title belongs to. An
+activity that arrives from a provider meanwhile goes to the Mac with the next exchange. The first version of a recording the
+Mac gets stays, so of one that is at a provider and in Apple Health that can be the one of Apple Health.
 
 **Export** is off until the user turns it on for a provider. An activity without a route waits a day, as the watch can
 write the route later and an upload cannot be replaced.
@@ -72,6 +78,7 @@ write the route later and an upload cannot be replaced.
 ## For agents
 
 - Add a provider as one entry in `mobile/lib/providers.dart` and one class that implements `ProviderService`. No provider by name in screens, database or exchange.
+- Never let the exchange with the providers start, wait for or report on the one with the Mac, nor the other way round.
 - Keep one row for each recording in `activities`; where else it is belongs into `copies`.
 - Never upload what came from a provider, was written by its app or is listed there. Export stays off until the user turns it on.
 - Tell a failure only at the provider it belongs to; the others go on.

@@ -23,7 +23,7 @@ easy to type, but far too short to be a key: anyone who recorded the exchange co
 The desktop app runs a small service in its Rust backend (`app/src-tauri/src/iphone`). There is no server outside the
 Mac and no second process. It listens only while pairing is switched on under **Connections → iPhone**.
 
-**Finding.** Bonjour, type `_runningmate._tcp`, on a free port, IPv4 only. The announcement holds the first 16 hex
+**Finding.** Bonjour, type `_runningmate._tcp`, on a free port that is used again the next time if it can be, IPv4 only. The announcement holds the first 16 hex
 digits of the certificate's fingerprint (`id`) and the protocol version (`v`), no name of the person or the Mac.
 
 **Encryption.** TLS 1.3 with a self-signed certificate the Mac makes once and keeps in the system keychain. The iPhone
@@ -145,3 +145,4 @@ of the migrations for something else; [ADR-0016](0016-daily-values-from-the-ipho
 - Extended by [ADR-0016](0016-daily-values-from-the-iphone.md): daily values to the Mac, if the user agrees
 - Extended by [ADR-0017](0017-sync-progress-and-result.md): progress and result of a sync
 - Extended by [ADR-0019](0019-heart-rate-basis.md): the minimum heart rate takes the place of the resting one
+- Extended by [ADR-0023](0023-the-mac-asks-for-a-sync.md): the Mac can ask for an exchange
