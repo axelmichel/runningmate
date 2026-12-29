@@ -113,7 +113,7 @@ fn of_run(splits: &[Split], basis: &HeartRateBasis) -> Option<f64> {
                 let intensity = basis.intensity(split.heart_rate);
                 STEADY_INTENSITY
                     .contains(&intensity)
-                    .then(|| (3.5 + 0.2 * split.speed * 60.0) / intensity)
+                    .then_some((3.5 + 0.2 * split.speed * 60.0) / intensity)
             })
             .collect(),
     )
