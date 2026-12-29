@@ -2,6 +2,8 @@
 //! the system keychain, and whether pairing is switched on, on which port and when the iPhone last synced, in
 //! `sync.json`.
 
+use std::path::Path;
+
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use keyring::Entry;
 use serde::{Deserialize, Serialize};
@@ -9,10 +11,11 @@ use serde::{Deserialize, Serialize};
 use super::pairing;
 use crate::{
     error::{AppError, AppResult},
-    sync,
+    paths, sync,
 };
 
 const SERVICE: &str = "runningmate";
+/// That of another data folder than the usual one is followed by its path, see [`entry_name`].
 const ENTRY: &str = "iphone_pairing";
 /// Key in `sync.json`: "on" or "off".
 const SWITCH_KEY: &str = "iphone_pairing";
@@ -112,8 +115,18 @@ fn keychain(error: keyring::Error) -> AppError {
     AppError::Invalid(format!("keychain: {error}"))
 }
 
+/// Each data folder has a certificate and a paired iPhone of its own. With one for all, an iPhone would
+/// take a copy to develop against for the same Mac: it would skip what the other one has, and take
+/// over its zones as if they had been changed.
+fn entry_name(other_data_dir: Option<&Path>) -> String {
+    match other_data_dir {
+        None => ENTRY.into(),
+        Some(dir) => format!("{ENTRY}:{}", dir.display()),
+    }
+}
+
 fn entry() -> AppResult<Entry> {
-    Entry::new(SERVICE, ENTRY).map_err(keychain)
+    Entry::new(SERVICE, &entry_name(paths::other_data_dir()?.as_deref())).map_err(keychain)
 }
 
 impl Store for System {
@@ -153,5 +166,19 @@ impl Store for System {
 
     fn set_port(&self, port: u16) -> AppResult<()> {
         sync::set_value(PORT_KEY, &port.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_data_folder_has_a_pairing_of_its_own() {
+        // The usual one keeps the name it always had, so its iPhone stays paired.
+        assert_eq!(entry_name(None), "iphone_pairing");
+        let (dev, other) = (Path::new("/a/RunningData-dev"), Path::new("/b/RunningData"));
+        assert_ne!(entry_name(Some(dev)), entry_name(None));
+        assert_ne!(entry_name(Some(dev)), entry_name(Some(other)));
     }
 }

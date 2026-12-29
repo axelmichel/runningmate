@@ -19,6 +19,13 @@ pub fn data_dir() -> AppResult<PathBuf> {
         .ok_or(AppError::NoHomeDir)
 }
 
+/// The data folder if it is another one than usual, such as a copy to develop against.
+pub fn other_data_dir() -> AppResult<Option<PathBuf>> {
+    let dir = data_dir()?;
+    let usual = dirs::home_dir().map(|home| home.join(DATA_DIR_NAME));
+    Ok((Some(&dir) != usual.as_ref()).then_some(dir))
+}
+
 /// `settings.json` and `sync.json` live here.
 pub fn appdata_dir() -> AppResult<PathBuf> {
     Ok(data_dir()?.join("appdata"))

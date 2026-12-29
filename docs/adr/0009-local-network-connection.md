@@ -29,6 +29,10 @@ digits of the certificate's fingerprint (`id`) and the protocol version (`v`), n
 **Encryption.** TLS 1.3 with a self-signed certificate the Mac makes once and keeps in the system keychain. The iPhone
 can't check it against an authority. The pairing vouches for it, and from then on the iPhone accepts only this one.
 
+**One pairing for each data folder.** Certificate and paired iPhone belong to the data folder. A copy to develop against
+(`RUNNINGMATE_DATA_DIR`) is another Mac for the iPhone. With one pairing for both, the iPhone skipped activities that only
+the other one had, and took the zones of the other one for a change.
+
 **Pairing.** SPAKE2, a password-authenticated key exchange: each exchange allows one guess, and a recording allows none.
 The iPhone shows the code and it is entered on the Mac, as in screen 08.
 
