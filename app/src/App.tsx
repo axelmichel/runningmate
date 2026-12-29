@@ -45,12 +45,19 @@ import { TrainingPage } from "@/features/training/training-page";
 import { useBackendEvents } from "@/hooks/use-backend-events";
 import { ColumnsContext, useFrame } from "@/hooks/use-frame";
 import { useNow } from "@/hooks/use-now";
-import { t } from "@/i18n";
+import { t, tk } from "@/i18n";
 import { api } from "@/lib/api";
 import { SIDEBAR_WIDTH, SIDEBAR_WIDTH_COLLAPSED } from "@/lib/frame";
 import { cn } from "@/lib/utils";
 
 const COMPARE_STORAGE_KEY = "runningmate-compare";
+
+/** What stands below the title of a page, where nothing of its own does. */
+const SUBTITLES: Partial<Record<Page, string>> = {
+  heatmap: tk("All tracks on one map. The stronger the line, the more often you were there."),
+  gallery: tk("Photos and videos of your activities"),
+  compare: tk("Up to ten activities side by side"),
+};
 
 const SIDEBAR_SIZES = {
   "--sidebar-width": `${SIDEBAR_WIDTH}px`,
@@ -160,7 +167,7 @@ function App() {
                     t("All details are optional"),
                     ...(sync?.isPaired ? [t("synced with your iPhone, if allowed there")] : []),
                   ].join(" · ")
-                : undefined;
+                : SUBTITLES[page] && t(SUBTITLES[page]);
 
   return (
     <ImportRunsProvider>

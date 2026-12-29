@@ -39,7 +39,11 @@ vi.mock("@/features/activities/activity-table", nothing("ActivityTable"));
 vi.mock("@/features/compare/activity-picker", nothing("ActivityPicker"));
 vi.mock("@/features/dashboard/route-map", nothing("RouteMap"));
 vi.mock("@/features/detail/activity-page", nothing("ActivityPage"));
-vi.mock("react-leaflet", () => ({ MapContainer: () => null, useMap: () => {} }));
+vi.mock("react-leaflet", () => ({
+  MapContainer: () => null,
+  useMap: () => {},
+  ZoomControl: () => null,
+}));
 vi.mock("leaflet", () => ({ default: {} }));
 vi.mock("@/features/detail/basemap", () => ({ Basemap: () => null, MapCredit: () => null }));
 vi.mock("@/components/media-lightbox", nothing("MediaLightbox"));

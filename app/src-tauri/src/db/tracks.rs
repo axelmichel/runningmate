@@ -24,12 +24,23 @@ const TRACK_VERSION: i64 = 1;
 const EPSILON_METRES: f64 = 5.0;
 const METRES_PER_DEGREE: f64 = 111_320.0;
 
-/// Encoded polylines (Google format, 5 digits) of the activities in a heat map selection.
+/// Tracks (Google polylines, 5 digits) of the activities in a heat map selection.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct RouteHeatmap {
-    pub tracks: Vec<String>,
+    pub tracks: Vec<HeatTrack>,
+}
+
+/// One activity on the heat map.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct HeatTrack {
+    /// Its sport, which colours the line; `All` for the other sports.
+    pub view: ViewMode,
+    /// Encoded polyline.
+    pub line: String,
 }
 
 /// Simplified, encoded track; empty with fewer than two points.
@@ -107,8 +118,11 @@ pub fn load(
     }
     let tracks = rows
         .into_iter()
-        .filter_map(|r| r.polyline.or_else(|| built.remove(&r.id)))
-        .filter(|p| !p.is_empty())
+        .filter_map(|r| {
+            let line = r.polyline.or_else(|| built.remove(&r.id))?;
+            let view = ViewMode::from_activity_type(&r.activity_type);
+            (!line.is_empty()).then_some(HeatTrack { view, line })
+        })
         .collect();
     Ok(RouteHeatmap { tracks })
 }
@@ -116,6 +130,7 @@ pub fn load(
 struct Row {
     id: i64,
     file_id: Option<String>,
+    activity_type: String,
     /// `None` when not stored or stored by an older [`TRACK_VERSION`].
     polyline: Option<String>,
 }
@@ -123,7 +138,8 @@ struct Row {
 fn select(conn: &Connection, view: ViewMode, filter: &ActivityFilter) -> AppResult<Vec<Row>> {
     let mut sql = String::from(
         "SELECT activities.id, activities.file_id,
-            CASE WHEN t.version = ? THEN t.polyline END
+            CASE WHEN t.version = ? THEN t.polyline END,
+            COALESCE(activities.activity_type, '')
          FROM activities LEFT JOIN activity_tracks t ON t.activity_id = activities.id
          WHERE 1 = 1",
     );
@@ -145,6 +161,7 @@ fn select(conn: &Connection, view: ViewMode, filter: &ActivityFilter) -> AppResu
                 id: row.get(0)?,
                 file_id: row.get(1)?,
                 polyline: row.get(2)?,
+                activity_type: row.get(3)?,
             })
         })?
         .collect::<Result<_, _>>()?)
@@ -235,7 +252,8 @@ mod tests {
         let all = ActivityFilter::default();
         let stored = load(&db, &imports, ViewMode::All, &all).unwrap();
         assert_eq!(stored.tracks.len(), 1, "stored on import");
-        assert!(!stored.tracks[0].is_empty());
+        assert!(!stored.tracks[0].line.is_empty());
+        assert_eq!(stored.tracks[0].view, ViewMode::Running);
 
         // A track missing from the table (an activity from before the heat map) is built from
         // the archive and stored; afterwards the archive isn't needed any more.
@@ -266,6 +284,14 @@ mod tests {
                 .tracks
                 .is_empty()
         );
+
+        // A sport without a view of its own is shown under "all" only.
+        db.conn()
+            .unwrap()
+            .execute("UPDATE activities SET activity_type = 'Swimming'", [])
+            .unwrap();
+        let other = load(&db, &imports, ViewMode::All, &all).unwrap();
+        assert_eq!(other.tracks[0].view, ViewMode::All);
 
         activities::delete(&mut db.conn().unwrap(), activity_id).unwrap();
         let left: i64 = db

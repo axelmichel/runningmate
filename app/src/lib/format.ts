@@ -82,6 +82,18 @@ export function formatDate(timestamp: number | null | undefined): string {
   return timestamp == null ? "–" : dateFormat.format(new Date(timestamp * 1000));
 }
 
+/** "Thu, Dec 24", with the year when it isn't that of `now`. */
+export function formatShortDay(timestamp: number | null | undefined, now: Date): string {
+  if (timestamp == null) return "–";
+  const date = new Date(timestamp * 1000);
+  return new Intl.DateTimeFormat(locale, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: date.getFullYear() === now.getFullYear() ? undefined : "numeric",
+  }).format(date);
+}
+
 /** Time of day with seconds, e.g. "14:27:05". */
 export function formatTime(timestamp: number | null | undefined): string {
   return timestamp == null ? "–" : timeFormat.format(new Date(timestamp * 1000));

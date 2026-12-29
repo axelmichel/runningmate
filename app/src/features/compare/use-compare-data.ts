@@ -7,8 +7,9 @@ import type { TrackPoint } from "@/bindings/TrackPoint";
 import type { TrainingEffect } from "@/bindings/TrainingEffect";
 import type { ViewMode } from "@/bindings/ViewMode";
 import type { ZoneTime } from "@/bindings/ZoneTime";
+import { useToday } from "@/features/dashboard/use-today";
 import { api } from "@/lib/api";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime, formatShortDay } from "@/lib/format";
 
 import { compareColor, type CompareSelection, type Stretch } from "./compare-math";
 
@@ -18,7 +19,7 @@ export type CompareEntry = {
   /** Key of its values in chart rows. */
   key: string;
   color: string;
-  /** The date (with the time when two share a day), for legends and tooltips. */
+  /** The day (date and time when two share a day), for chips, legends and tooltips. */
   label: string;
   detail: ActivityDetail | undefined;
   /** Couldn't be loaded, e.g. deleted since. */
@@ -40,6 +41,7 @@ export type CompareEntry = {
  */
 export function useCompareData(selection: CompareSelection): CompareEntry[] {
   const ids = selection.items.map((item) => item.id);
+  const today = useToday();
   const each = <T>(key: string, fn: (id: number) => Promise<T>, staleTime?: number) =>
     ids.map((id) => ({ queryKey: [key, id], queryFn: () => fn(id), staleTime }));
   const details = useQueries({ queries: each("activity", api.getActivity) });
@@ -58,7 +60,11 @@ export function useCompareData(selection: CompareSelection): CompareEntry[] {
       id: item.id,
       key: `a${item.id}`,
       color: compareColor(item.slot),
-      label: detail ? (sameDay ? formatDateTime(detail.date) : days[i]) : "…",
+      label: detail
+        ? sameDay
+          ? formatDateTime(detail.date)
+          : formatShortDay(detail.date, today)
+        : "…",
       detail,
       missing: details[i].isError,
       view: detail?.viewMode ?? "All",

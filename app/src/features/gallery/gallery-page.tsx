@@ -1,27 +1,32 @@
 import { useQuery } from "@tanstack/react-query";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { Images, LayoutGrid, Link2, ListTree, Play } from "lucide-react";
+import { Images, Link2, Play } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import type { GalleryItem } from "@/bindings/GalleryItem";
 import { Switch } from "@/components/choice";
 import { MediaLightbox, type LightboxItem } from "@/components/media-lightbox";
+import { HeadActions, HeadButton } from "@/components/page-head";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SportChoices } from "@/features/activities/sport-choices";
-import { VIEW_MODES, type ViewMode } from "@/features/activities/view-mode";
+import { SportTile } from "@/features/activities/sport-tile";
+import type { ViewMode } from "@/features/activities/view-mode";
+import { useToday } from "@/features/dashboard/use-today";
 import { ActivityPage } from "@/features/detail/activity-page";
 import { clickActivity } from "@/features/detail/open-activity";
 import { t, tk } from "@/i18n";
 import { api } from "@/lib/api";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatShortDay } from "@/lib/format";
+
+import { mediaCount } from "./media-count";
 
 type Layout = "grid" | "activities";
 
 const LAYOUT_STORAGE_KEY = "runningmate-gallery-layout";
 
-const LAYOUTS: { layout: Layout; label: string; icon: typeof LayoutGrid }[] = [
-  { layout: "grid", label: tk("Grid"), icon: LayoutGrid },
-  { layout: "activities", label: tk("By activity"), icon: ListTree },
+const LAYOUTS: { layout: Layout; label: string }[] = [
+  { layout: "grid", label: tk("Grid") },
+  { layout: "activities", label: tk("By activity") },
 ];
 
 function caption(item: GalleryItem): string {
@@ -35,7 +40,7 @@ function Tile({ item, onOpen }: { item: GalleryItem; onOpen: () => void }) {
     <button
       type="button"
       title={caption(item)}
-      className="relative aspect-square overflow-hidden rounded-md bg-muted transition-opacity hover:opacity-85 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      className="relative h-[168px] overflow-hidden rounded-2xl bg-muted transition-opacity hover:opacity-85 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
       onClick={onOpen}
     >
       {media.mediaType === "video" ? (
@@ -56,7 +61,7 @@ function Tile({ item, onOpen }: { item: GalleryItem; onOpen: () => void }) {
   );
 }
 
-const GRID = "grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-2";
+const GRID = "grid grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))] gap-3";
 
 /** Every photo and video of all activities, as one grid or grouped by activity. */
 export function GalleryPage({ dataDir }: { dataDir?: string }) {
@@ -65,6 +70,12 @@ export function GalleryPage({ dataDir }: { dataDir?: string }) {
   );
   const [view, setView] = useState<ViewMode>("All");
   const [viewing, setViewing] = useState<number | null>(null);
+  const [isSlideshow, setSlideshow] = useState(false);
+  const today = useToday();
+  const openMedia = (index: number, slideshow = false) => {
+    setSlideshow(slideshow);
+    setViewing(index);
+  };
   const [detailId, setDetailId] = useState<number | null>(null);
   const { data = [], isPending } = useQuery({ queryKey: ["gallery"], queryFn: api.galleryMedia });
 
@@ -105,21 +116,25 @@ export function GalleryPage({ dataDir }: { dataDir?: string }) {
 
   return (
     <div className="flex h-full flex-col gap-[18px] overflow-y-auto px-7 pt-px pb-8">
+      <HeadActions>
+        {/* One alone doesn't make a slideshow. */}
+        <HeadButton disabled={items.length < 2} onClick={() => openMedia(0, true)}>
+          <Play />
+          {t("Slideshow")}
+        </HeadButton>
+      </HeadActions>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <SportChoices value={view} onChange={setView} />
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3.5">
           <span className="text-sm text-muted-foreground">
             {t("{{count}} photos and videos", { count: items.length })}
           </span>
           <Switch
             label={t("Layout")}
-            options={LAYOUTS.map(({ layout: value, label, icon: Icon }) => ({
-              value,
-              label: t(label),
-              icon: <Icon className="size-4" />,
-            }))}
+            options={LAYOUTS.map(({ layout: value, label }) => ({ value, label: t(label) }))}
             value={layout}
             onChange={chooseLayout}
+            className="w-[300px]"
           />
         </div>
       </div>
@@ -127,7 +142,7 @@ export function GalleryPage({ dataDir }: { dataDir?: string }) {
       {isPending ? (
         <div className={GRID}>
           {Array.from({ length: 12 }, (_, i) => (
-            <Skeleton key={i} className="aspect-square" />
+            <Skeleton key={i} className="h-[168px] rounded-2xl" />
           ))}
         </div>
       ) : items.length === 0 ? (
@@ -138,28 +153,32 @@ export function GalleryPage({ dataDir }: { dataDir?: string }) {
       ) : layout === "grid" ? (
         <div className={GRID}>
           {items.map((item, i) => (
-            <Tile key={item.media.id} item={item} onOpen={() => setViewing(i)} />
+            <Tile key={item.media.id} item={item} onOpen={() => openMedia(i)} />
           ))}
         </div>
       ) : (
-        <div className="grid gap-6">
+        <div className="grid gap-[18px]">
           {groups.map((group) => {
             const head = group.items[0];
-            const Icon = VIEW_MODES.find((v) => v.mode === head.viewMode)?.icon ?? Images;
             return (
-              <section key={group.activityId} className="grid gap-2">
+              <section key={group.activityId} className="grid gap-3">
                 <button
                   type="button"
                   title={t("Open details")}
-                  className="flex w-fit items-baseline gap-2 rounded-md text-left hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                  className="group flex w-fit max-w-full items-center gap-3 rounded-[12px] text-left focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                   onClick={() => clickActivity(group.activityId, setDetailId)}
                 >
-                  <Icon className="size-4 shrink-0 self-center text-primary" />
-                  <span data-private className="font-semibold">
-                    {head.activityTitle}
-                  </span>
-                  <span className="text-sm text-muted-foreground">
-                    {formatDate(head.activityDate)}
+                  <SportTile view={head.viewMode} size={40} />
+                  <span className="grid min-w-0">
+                    <span
+                      data-private
+                      className="truncate text-base leading-[21px] font-semibold group-hover:underline"
+                    >
+                      {head.activityTitle}
+                    </span>
+                    <span className="text-[13px] leading-[18px] text-muted-foreground">
+                      {`${formatShortDay(head.activityDate, today)} · ${mediaCount(group.items)}`}
+                    </span>
                   </span>
                 </button>
                 <div className={GRID}>
@@ -167,7 +186,7 @@ export function GalleryPage({ dataDir }: { dataDir?: string }) {
                     <Tile
                       key={item.media.id}
                       item={item}
-                      onOpen={() => setViewing(group.first + i)}
+                      onOpen={() => openMedia(group.first + i)}
                     />
                   ))}
                 </div>
@@ -181,6 +200,7 @@ export function GalleryPage({ dataDir }: { dataDir?: string }) {
         items={slides}
         index={viewing}
         onIndexChange={setViewing}
+        startsPlaying={isSlideshow}
         onOpenActivity={(clicked) =>
           clickActivity(clicked, (id) => {
             setViewing(null);

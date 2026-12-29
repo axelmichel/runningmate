@@ -612,6 +612,15 @@ describe("the head of the page", () => {
     expect(subtitle()).toBe("2 segments · mark new ones on the map of an activity");
   });
 
+  it.each([
+    ["heatmap", "All tracks on one map. The stronger the line, the more often you were there."],
+    ["gallery", "Photos and videos of your activities"],
+    ["compare", "Up to ten activities side by side"],
+  ])("tells above the %s what it shows", (id, text) => {
+    menu(id);
+    expect(subtitle()).toBe(text);
+  });
+
   it("tells above the fitness what it is from", () => {
     menu("health");
     expect(subtitle()).toBe("Fitness, form and heart rate from your activities");

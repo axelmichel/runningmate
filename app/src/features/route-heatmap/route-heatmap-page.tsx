@@ -4,18 +4,21 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import L, { type LatLngBoundsExpression, type LatLngTuple } from "leaflet";
 import { Flame, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MapContainer, useMap } from "react-leaflet";
+import { MapContainer, useMap, ZoomControl } from "react-leaflet";
 
 import type { ActivityFilter } from "@/bindings/ActivityFilter";
+import { Choices } from "@/components/choice";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SportChoices } from "@/features/activities/sport-choices";
-import type { ViewMode } from "@/features/activities/view-mode";
+import { SPORT_COLORS, type ViewMode } from "@/features/activities/view-mode";
 import { OPEN_RANGE, toDateRange, type RangeInput } from "@/features/connectors/range";
 import { RangeFields } from "@/features/connectors/range-fields";
+import { useToday } from "@/features/dashboard/use-today";
 import { Basemap, MapCredit } from "@/features/detail/basemap";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 
+import { periodRange, type Period } from "./period";
 import { decodePolyline } from "./polyline";
 
 /** Where no track has been recorded yet: central Europe. */
@@ -24,10 +27,12 @@ const EMPTY_BOUNDS: LatLngBoundsExpression = [
   [55, 20],
 ];
 
-function boundsOf(tracks: LatLngTuple[][]): LatLngBoundsExpression | null {
+type Track = { view: ViewMode; points: LatLngTuple[] };
+
+function boundsOf(tracks: Track[]): LatLngBoundsExpression | null {
   let [south, west, north, east] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const track of tracks) {
-    for (const [lat, lon] of track) {
+  for (const { points } of tracks) {
+    for (const [lat, lon] of points) {
       south = Math.min(south, lat);
       north = Math.max(north, lat);
       west = Math.min(west, lon);
@@ -43,15 +48,20 @@ function boundsOf(tracks: LatLngTuple[][]): LatLngBoundsExpression | null {
 }
 
 /**
- * Every track as a thin, translucent line on one shared canvas, so routes run often add up to
- * a brighter line. Drawn with Leaflet directly: thousands of react-leaflet layers would be slow.
+ * Every track as a thin, translucent line in the colour of its sport on one shared canvas, so
+ * routes run often add up to a stronger line. Drawn with Leaflet directly: thousands of react-leaflet layers would be slow.
  */
-function TrackLayer({ tracks, dark }: { tracks: LatLngTuple[][]; dark: boolean }) {
+function TrackLayer({ tracks, dark }: { tracks: Track[]; dark: boolean }) {
   const map = useMap();
   useEffect(() => {
     const renderer = L.canvas({ padding: 0.5 });
-    const style = { renderer, color: "#f37651", weight: 2, opacity: dark ? 0.45 : 0.35 };
-    const layer = L.layerGroup(tracks.map((track) => L.polyline(track, style))).addTo(map);
+    // A canvas takes no CSS variables, so the colours are looked up.
+    const styles = getComputedStyle(map.getContainer());
+    const color = (view: ViewMode) => styles.getPropertyValue(SPORT_COLORS[view].slice(4, -1));
+    const style = { renderer, weight: 3, opacity: dark ? 0.45 : 0.4 };
+    const layer = L.layerGroup(
+      tracks.map(({ view, points }) => L.polyline(points, { ...style, color: color(view) })),
+    ).addTo(map);
     return () => {
       layer.remove();
       renderer.remove();
@@ -91,11 +101,11 @@ function FitTracks({
 /** All GPS tracks on one map, by sport and period. */
 export function RouteHeatmapPage() {
   const [view, setView] = useState<ViewMode>("All");
-  const [range, setRange] = useState<RangeInput>(OPEN_RANGE);
-  const filter = useMemo((): ActivityFilter => {
-    const { from, to } = toDateRange(range);
-    return { minDate: from, maxDate: to };
-  }, [range]);
+  const [period, setPeriod] = useState<Period>("all");
+  const [custom, setCustom] = useState<RangeInput>(OPEN_RANGE);
+  const today = useToday();
+  const { from, to } = toDateRange(periodRange(period, custom, today));
+  const filter = useMemo((): ActivityFilter => ({ minDate: from, maxDate: to }), [from, to]);
   // Tracks are stored once per activity, so a result stays valid until activities change;
   // imports, edits and deletes invalidate the "activities" key.
   const { data, isPending, isFetching, isPlaceholderData } = useQuery({
@@ -104,45 +114,62 @@ export function RouteHeatmapPage() {
     staleTime: Infinity,
     placeholderData: keepPreviousData,
   });
-  const tracks = useMemo(() => (data?.tracks ?? []).map(decodePolyline), [data]);
+  const tracks = useMemo(
+    () => (data?.tracks ?? []).map(({ view, line }) => ({ view, points: decodePolyline(line) })),
+    [data],
+  );
   const bounds = useMemo(() => boundsOf(tracks), [tracks]);
   const dark = document.documentElement.classList.contains("dark");
 
   return (
-    <div className="flex h-full flex-col gap-3.5 px-7 pt-px pb-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-wrap items-end gap-4">
-          <div className="pb-6">
-            <SportChoices value={view} onChange={setView} />
-          </div>
+    <div className="flex h-full flex-col gap-[18px] px-7 pt-px pb-8">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <SportChoices value={view} onChange={setView} />
+        <div className="flex flex-wrap items-center gap-3.5">
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            {isFetching && <Loader2 className="size-4 animate-spin" />}
+            {data && t("{{count}} activities", { count: tracks.length })}
+          </p>
+          <Choices<Period>
+            label={t("Period")}
+            options={[
+              { value: "all", label: t("Since the start") },
+              { value: "year", label: t("This year") },
+              { value: "custom", label: t("Custom period") },
+            ]}
+            value={period}
+            onChange={setPeriod}
+          />
+        </div>
+      </div>
+      {period === "custom" && (
+        <div className="flex justify-end">
           <RangeFields
             id="heatmap-range"
-            value={range}
-            onChange={setRange}
+            value={custom}
+            onChange={setCustom}
             hint={t("Optional. Without dates, every activity is shown.")}
           />
         </div>
-        <p className="flex items-center gap-2 pb-6 text-sm text-muted-foreground">
-          {isFetching && <Loader2 className="size-4 animate-spin" />}
-          {data && t("{{count}} activities", { count: tracks.length })}
-        </p>
-      </div>
+      )}
       {isPending ? (
         <div className="relative min-h-0 flex-1">
-          <Skeleton className="size-full" />
+          <Skeleton className="size-full rounded-[18px]" />
           <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
             {t("Preparing the tracks. The first time this can take a moment.")}
           </p>
         </div>
       ) : (
-        <div className="relative isolate min-h-0 flex-1 overflow-hidden rounded-2xl border">
+        <div className="map-frame relative isolate min-h-0 flex-1 overflow-hidden rounded-[18px] border">
           <MapContainer
             bounds={bounds ?? EMPTY_BOUNDS}
             className="size-full"
             attributionControl={false}
+            zoomControl={false}
             preferCanvas
           >
             <Basemap dark={dark} />
+            <ZoomControl zoomInTitle={t("Zoom in")} zoomOutTitle={t("Zoom out")} />
             <TrackLayer tracks={tracks} dark={dark} />
             <FitTracks
               bounds={bounds}

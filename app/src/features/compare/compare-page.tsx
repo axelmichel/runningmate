@@ -3,6 +3,7 @@ import { ChartNoAxesCombined, ChevronDown, Plus, Route, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { HeadActions, HeadButton } from "@/components/page-head";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -85,16 +86,16 @@ function Chip({
     </DropdownMenuSubContent>
   );
   return (
-    <div className="flex h-8 max-w-72 min-w-0 items-center rounded-md border bg-card text-sm">
+    <div className="flex h-11 max-w-80 min-w-0 items-center rounded-[14px] border bg-card pr-1 text-sm">
       <button
         type="button"
         title={t("Open details")}
-        className="flex h-full min-w-0 items-center gap-2 rounded-l-md pr-1 pl-2.5 hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+        className="flex h-full min-w-0 items-center gap-2.5 rounded-l-[14px] pr-1.5 pl-3.5 hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
         onClick={onClick}
       >
-        <Swatch color={entry.color} />
-        <span className="shrink-0 text-muted-foreground">{entry.label}</span>
-        <span data-private className="truncate">
+        <Swatch color={entry.color} className="size-3 rounded-[4px]" />
+        <span className="shrink-0 font-semibold">{entry.label}</span>
+        <span data-private className="truncate text-muted-foreground">
           {entry.missing ? t("Not found") : entry.detail?.title}
         </span>
       </button>
@@ -125,7 +126,6 @@ function Chip({
       <Button
         variant="ghost"
         size="icon-xs"
-        className="mr-1"
         aria-label={t("Remove")}
         title={t("Remove")}
         onClick={onRemove}
@@ -217,12 +217,14 @@ export function ComparePage({
     // A scrolling block with a grid inside: grid rows are always as tall as their content, so no
     // card is squeezed into the window height and cut off.
     <div className="h-full overflow-y-auto">
-      <div className="grid min-h-full content-start gap-3.5 px-7 pt-px pb-8">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" disabled={full} onClick={() => setPickerOpen(true)}>
+      <div className="grid min-h-full content-start gap-[18px] px-7 pt-px pb-8">
+        <HeadActions>
+          <HeadButton isPrimary disabled={full} onClick={() => setPickerOpen(true)}>
             <Plus />
             {t("Add activity")}
-          </Button>
+          </HeadButton>
+        </HeadActions>
+        <div className="flex flex-wrap items-center gap-2 empty:hidden">
           {entries.map((entry) => (
             <Chip
               key={entry.id}
@@ -237,8 +239,8 @@ export function ComparePage({
           ))}
           {ids.length > 0 && (
             <>
-              <span className="text-sm text-muted-foreground">
-                {ids.length} / {MAX_COMPARE}
+              <span className="text-[13px] text-muted-foreground">
+                {t("{{count}} of {{max}}", { count: ids.length, max: MAX_COMPARE })}
               </span>
               <Button size="sm" variant="ghost" onClick={() => onSelectionChange(EMPTY_SELECTION)}>
                 {t("Clear")}
@@ -290,9 +292,14 @@ export function ComparePage({
               </p>
             )}
             <KeyFigures entries={shown} stretched={stretched} />
-            <OverlayCharts entries={shown} stretched={stretched} onOpen={open} />
-            <RaceChart entries={shown} stretched={stretched} onOpen={open} />
-            <SplitsChart entries={shown} stretched={stretched} onOpen={open} />
+            <OverlayCharts
+              entries={shown}
+              stretched={stretched}
+              onOpen={open}
+              race={<RaceChart entries={shown} stretched={stretched} onOpen={open} />}
+            >
+              <SplitsChart entries={shown} stretched={stretched} onOpen={open} />
+            </OverlayCharts>
             <EffectFigures entries={shown} />
             <ZoneFigures entries={shown} />
           </>
