@@ -65,6 +65,8 @@ pub struct TcxActivity {
     pub samples: Vec<RawSample>,
     /// Clock jumps closed by [`without_clock_jumps`].
     pub clock_jumps: usize,
+    /// Metres the device measured, from the laps; `None` if they name none or the route was drawn.
+    pub measured: Option<f64>,
 }
 
 impl TcxActivity {
@@ -80,6 +82,7 @@ impl TcxActivity {
             points: samples.iter().filter_map(RawSample::point).collect(),
             samples,
             clock_jumps,
+            measured: None,
         }
     }
 }
@@ -158,7 +161,23 @@ pub fn parse(xml: &str) -> AppResult<TcxActivity> {
         })
         .collect();
 
-    Ok(TcxActivity::from_samples(sport, samples))
+    let measured: f64 = root
+        .descendants()
+        .filter(|n| n.is_element() && n.tag_name().name() == "Lap")
+        // Not the ones of the trackpoints.
+        .filter_map(|lap| {
+            lap.children()
+                .find(|n| n.is_element() && n.tag_name().name() == "DistanceMeters")?
+                .text()?
+                .trim()
+                .parse::<f64>()
+                .ok()
+        })
+        .sum();
+    Ok(TcxActivity {
+        measured: (measured.is_finite() && measured > 0.0).then_some(measured),
+        ..TcxActivity::from_samples(sport, samples)
+    })
 }
 
 fn time(time: DateTime<Utc>) -> String {
@@ -173,13 +192,15 @@ pub fn write(activity: &TcxActivity) -> String {
         return String::new();
     };
     let geodesic = Geodesic::wgs84();
-    let distance: f64 = activity
-        .points
-        .windows(2)
-        .map(|w| -> f64 {
-            geodesic.inverse(w[0].latitude, w[0].longitude, w[1].latitude, w[1].longitude)
-        })
-        .sum();
+    let distance = activity.measured.unwrap_or_else(|| {
+        activity
+            .points
+            .windows(2)
+            .map(|w| -> f64 {
+                geodesic.inverse(w[0].latitude, w[0].longitude, w[1].latitude, w[1].longitude)
+            })
+            .sum()
+    });
     let seconds = (last.time - first.time).num_milliseconds() as f64 / 1000.0;
     let start = time(first.time);
 

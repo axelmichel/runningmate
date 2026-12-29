@@ -1285,3 +1285,95 @@ fn correcting_only_the_heart_rate_counts_as_a_change() {
     revert_fix(&mut conn, activity_id, dir.path(), "en").unwrap();
     assert!(activities::changed_at(&conn, activity_id).unwrap() > 7);
 }
+
+/// A run the iPhone sent: a point a second heading north at 3 m/s, measured as `measured` metres. With
+/// `other`, a second recording a kilometre to the east is mixed into the route.
+fn sent_by_iphone(seconds: i64, measured: f64, other: bool) -> String {
+    let point = |ms: i64, east: f64| {
+        let time = chrono::DateTime::from_timestamp_millis(1_794_662_412_000 + ms).unwrap();
+        let north = 48.6 + ms as f64 / 1000.0 * 0.000027;
+        format!(
+            "<Trackpoint><Time>{}</Time><Position><LatitudeDegrees>{north}</LatitudeDegrees>\
+             <LongitudeDegrees>{}</LongitudeDegrees></Position>\
+             <AltitudeMeters>10</AltitudeMeters></Trackpoint>",
+            time.to_rfc3339(),
+            -3.8 + east,
+        )
+    };
+    let points: String = (0..=seconds)
+        .map(|s| {
+            let second = if other {
+                point(s * 1000 + 500, 0.0136)
+            } else {
+                String::new()
+            };
+            point(s * 1000, 0.0) + &second
+        })
+        .collect();
+    format!(
+        "<TrainingCenterDatabase><Activities><Activity Sport=\"Running\"><Lap>\
+         <DistanceMeters>{measured}</DistanceMeters><Track>{points}</Track></Lap></Activity>\
+         </Activities></TrainingCenterDatabase>"
+    )
+}
+
+#[test]
+fn a_route_mixed_from_two_recordings_counts_as_measured() {
+    let xml = sent_by_iphone(1200, 3600.0, true);
+    let mixed = process("iphone-sync.healthkit.A1", &xml, 70.0).unwrap();
+    assert_eq!(mixed.metrics.distance, 3.6);
+    // The splits, and with them the best times, too.
+    let splits: f64 = mixed.segments.iter().map(|s| s.distance).sum();
+    assert!((splits - 3.6).abs() < 0.05, "{splits}");
+    // Files from elsewhere are calculated as before.
+    let file = process("a-file", &xml, 70.0).unwrap();
+    assert!(file.metrics.distance > 1000.0);
+}
+
+#[test]
+fn a_single_jump_makes_no_best_time() {
+    // Half way the recording goes on eight kilometres to the east.
+    let (at, run) = (600, sent_by_iphone(1200, 3600.0, false));
+    let mut parts = run.split("<Trackpoint>");
+    let head = parts.next().unwrap().to_string();
+    let run = parts.enumerate().fold(head, |xml, (second, point)| {
+        let point = if second > at {
+            point.replace("-3.8<", "-3.69<")
+        } else {
+            point.to_string()
+        };
+        xml + "<Trackpoint>" + &point
+    });
+    let processed = process("iphone-sync.healthkit.A1", &run, 70.0).unwrap();
+    assert_eq!(processed.metrics.distance, 3.6);
+    // At 3 m/s a kilometre takes five and a half minutes everywhere.
+    for split in &processed.segments {
+        assert!((5.0..6.2).contains(&split.avg_pace), "{}", split.avg_pace);
+    }
+}
+
+#[test]
+fn a_route_with_gaps_has_the_measured_distance_but_no_longer_steps() {
+    let whole = process(
+        "iphone-sync.healthkit.A1",
+        &sent_by_iphone(1200, 3600.0, false),
+        70.0,
+    )
+    .unwrap();
+    let gaps = process(
+        "iphone-sync.healthkit.A1",
+        &sent_by_iphone(1200, 9000.0, false),
+        70.0,
+    )
+    .unwrap();
+    assert_eq!(gaps.metrics.distance, 9.0);
+    assert_eq!(gaps.track.distance_km, whole.track.distance_km);
+    // Measured a little differently, the route counts as always.
+    let near = process(
+        "iphone-sync.healthkit.A1",
+        &sent_by_iphone(1200, 3500.0, false),
+        70.0,
+    )
+    .unwrap();
+    assert_eq!(near.metrics.distance, whole.metrics.distance);
+}

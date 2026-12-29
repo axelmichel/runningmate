@@ -72,7 +72,7 @@ pub fn load_track(conn: &Connection, id: i64, imports_dir: &Path) -> AppResult<O
     }
     let activity = tcx::parse(&archive::read(&path)?)?;
     let weight = importer::body_weight(conn)?;
-    Ok((activity.points.len() >= 2).then(|| Track::new(activity.points, view, weight)))
+    Ok((activity.points.len() >= 2).then(|| Track::of_file(&file_id, activity, view, weight)))
 }
 
 const DAY_SECONDS: i64 = 24 * 3600;

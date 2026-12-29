@@ -59,6 +59,14 @@ The distance adds up the straight lines between consecutive trackpoints. For the
 first projected onto a flat map (UTM, in the zone of the track's mean longitude); the splits and the per-point speed
 use the distance on the earth's ellipsoid (WGS84) instead. Over an activity both agree to within a few metres.
 
+An activity from the iPhone also says what was measured. If the route differs from that by more than 10 % and 200 m,
+the measured distance counts for the total:
+
+- A route that is too long, because of bad GPS or because it was mixed from several recordings, is shortened to it.
+  Jumps nobody can move at (faster than 10 m/s in a run, 5 m/s in a walk, 30 m/s on a ride) are left out first. Splits,
+  paces and best segments follow from that.
+- A route that is too short has gaps. Its splits stay as they are and don't cover the whole distance.
+
 ## Elevation gain
 The elevation gain is the sum of all rises between consecutive trackpoints, in metres. Descents don't subtract
 anything. The altitudes are used as recorded, without smoothing, so a noisy barometer or GPS altitude adds a little

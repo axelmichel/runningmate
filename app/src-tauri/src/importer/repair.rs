@@ -509,7 +509,11 @@ pub fn apply_samples(activity: &TcxActivity, edits: &[SampleEdit]) -> AppResult<
     for edit in edits {
         apply_sample_edit(&mut samples, edit)?;
     }
-    Ok(TcxActivity::from_samples(activity.sport.clone(), samples))
+    Ok(TcxActivity {
+        // The route is the same.
+        measured: activity.measured,
+        ..TcxActivity::from_samples(activity.sport.clone(), samples)
+    })
 }
 
 #[cfg(test)]

@@ -115,12 +115,14 @@ pub fn process(file_id: &str, xml: &str, weight: f64) -> AppResult<Processed> {
         )));
     }
     let view = view_of(file_id, &activity.sport)?;
-    let track = Track::new(activity.points, view, weight);
+    let file_start = activity.samples[0].time.timestamp();
+    let sport = activity.sport.clone();
+    let track = Track::of_file(file_id, activity, view, weight);
     Ok(Processed {
         file_id: file_id.to_string(),
         origin: Origin::of_file(file_id),
-        file_start: activity.samples[0].time.timestamp(),
-        sport: activity.sport,
+        file_start,
+        sport,
         view,
         metrics: metrics::compute(&track),
         segments: segments::split(&track),
@@ -642,8 +644,8 @@ pub fn match_segment(db: &Db, imports_dir: &Path, segment_id: i64) -> AppResult<
         if activity.points.len() < 2 {
             continue;
         }
-        let efforts =
-            segment_match::find_efforts(&shape, &Track::new(activity.points, view, weight));
+        let track = Track::of_file(&file_id, activity, view, weight);
+        let efforts = segment_match::find_efforts(&shape, &track);
         let mut conn = db.conn()?;
         let tx = conn.transaction()?;
         route_segments::store_segment_efforts(&tx, segment_id, activity_id, &efforts)?;

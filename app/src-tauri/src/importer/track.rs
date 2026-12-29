@@ -3,8 +3,11 @@
 
 use geographiclib_rs::{Geodesic, InverseGeodesic};
 
-use super::{grade, tcx::RawPoint};
-use crate::activity_type::ViewMode;
+use super::{
+    grade,
+    tcx::{RawPoint, TcxActivity},
+};
+use crate::{activity_type::ViewMode, db::sources::is_from_iphone};
 
 const GRAVITY: f64 = 9.81;
 /// s/m → min/km.
@@ -72,13 +75,79 @@ pub struct Track {
     pub gap: Vec<f64>,
     /// Cumulative km over UTM-projected coordinates.
     pub distance_km: Vec<f64>,
+    /// km of the whole activity: along the route, or as measured if the route is far off
+    /// ([`is_far_off`]).
+    pub total_km: f64,
     /// kcal since the previous point.
     pub calories: Vec<f64>,
 }
 
+/// Whether a route of this length can't be the way of an activity measured as `measured` long (both
+/// in metres): Apple Health can have several recordings of one activity, which a sync mixed into one
+/// route that jumps between them, a route with gaps, or one with bad GPS.
+fn is_far_off(route: f64, measured: f64) -> bool {
+    let off = (route - measured).abs();
+    off > 0.1 * measured && off > 200.0
+}
+
+/// m/s that nobody moves at: a step this fast is a jump of the recording.
+fn jump_speed(view: ViewMode) -> f64 {
+    match view {
+        ViewMode::Running => 10.0,
+        ViewMode::Walking => 5.0,
+        _ => 30.0,
+    }
+}
+
+/// The steps (metres) of a route that is far too long, adding up to `measured`: without the jumps,
+/// and the others changed evenly. If the jumps leave hardly anything, all are shortened evenly.
+fn corrected(steps: &[f64], seconds: &[f64], view: ViewMode, measured: f64) -> Vec<f64> {
+    let fastest = jump_speed(view);
+    let without_jumps: Vec<f64> = steps
+        .iter()
+        .zip(seconds)
+        // Also for the first one, whose time is unknown and which has no length.
+        .map(|(step, time)| if *step > fastest * time { 0.0 } else { *step })
+        .collect();
+    let left: f64 = without_jumps.iter().sum();
+    let (kept, length) = if left >= 0.5 * measured {
+        (without_jumps, left)
+    } else {
+        (steps.to_vec(), steps.iter().sum())
+    };
+    kept.iter().map(|step| step * measured / length).collect()
+}
+
+fn cumulative(steps: &[f64]) -> impl Iterator<Item = f64> + '_ {
+    steps.iter().scan(0.0, |total, step| {
+        *total += step;
+        Some(*total)
+    })
+}
+
 impl Track {
     /// `weight` is the body weight in kg.
+    #[cfg(test)]
     pub fn new(points: Vec<RawPoint>, view: ViewMode, weight: f64) -> Self {
+        Self::with_measured(points, view, weight, None)
+    }
+
+    /// The track of the archived file `file_id`. What the iPhone sent names the distance that was
+    /// measured, which counts if the route is far off.
+    pub fn of_file(file_id: &str, activity: TcxActivity, view: ViewMode, weight: f64) -> Self {
+        let measured = activity.measured.filter(|_| is_from_iphone(file_id));
+        Self::with_measured(activity.points, view, weight, measured)
+    }
+
+    /// If the route is far longer than `measured` (metres), its steps are corrected to it
+    /// ([`corrected`]), so that speed, splits and best times are right, too. One that is far shorter
+    /// has gaps: its steps stay, as longer ones would make up a speed nobody ran.
+    fn with_measured(
+        points: Vec<RawPoint>,
+        view: ViewMode,
+        weight: f64,
+        measured: Option<f64>,
+    ) -> Self {
         let n = points.len();
         let raw_time_diff: Vec<f64> = (0..n)
             .map(|i| {
@@ -100,7 +169,7 @@ impl Track {
         };
 
         let geodesic_model = Geodesic::wgs84();
-        let geodesic: Vec<f64> = (0..n)
+        let mut geodesic: Vec<f64> = (0..n)
             .map(|i| {
                 if i == 0 {
                     0.0
@@ -110,6 +179,12 @@ impl Track {
                 }
             })
             .collect();
+        let route: f64 = geodesic.iter().sum();
+        let measured = measured.filter(|measured| is_far_off(route, *measured));
+        let is_corrected = measured.is_some_and(|measured| route > measured);
+        if let Some(measured) = measured.filter(|_| is_corrected) {
+            geodesic = corrected(&geodesic, &raw_time_diff, view, measured);
+        }
         // Steps of zero (standing still) are interpolated for speed and pace.
         let dist_diff = interpolate(
             &geodesic
@@ -161,15 +236,17 @@ impl Track {
             })
             .collect();
 
-        let distance_km = utm_cumulative_km(&points);
+        let distance_km = if is_corrected {
+            cumulative(&geodesic).map(|m| m / 1000.0).collect()
+        } else {
+            utm_cumulative_km(&points)
+        };
+        let total_km = measured.map_or_else(
+            || distance_km.last().copied().unwrap_or(0.0),
+            |measured| measured / 1000.0,
+        );
 
-        let along: Vec<f64> = geodesic
-            .iter()
-            .scan(0.0, |total, d| {
-                *total += d;
-                Some(*total)
-            })
-            .collect();
+        let along: Vec<f64> = cumulative(&geodesic).collect();
         let elevation: Vec<f64> = points.iter().map(|p| p.elevation).collect();
         let grade_factor: Vec<f64> = grade::gradients(&along, &elevation)
             .into_iter()
@@ -216,6 +293,7 @@ impl Track {
             grade_factor,
             gap,
             distance_km,
+            total_km,
             calories,
         }
     }

@@ -80,7 +80,7 @@ pub fn compute(track: &Track) -> ActivityMetrics {
     let start = points.first().map_or(DateTime::UNIX_EPOCH, |p| p.time);
     let end = points.last().map_or(start, |p| p.time);
     let duration = (end - start).num_seconds();
-    let total_distance = track.distance_km.last().copied().unwrap_or(0.0);
+    let total_distance = track.total_km;
     let avg_speed = if duration > 0 {
         total_distance / (duration as f64 / 3600.0)
     } else {
