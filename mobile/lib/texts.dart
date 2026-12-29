@@ -485,7 +485,7 @@ class Texts {
         ?_dailyValuesSent(dailyValues),
         ..._left(details, failed, dailyValues),
       ].join(', '),
-    MacNotReached() => macNotReached,
+    final MacNotReached missed => whyNotReached(missed),
     DisconnectedByMac() => '$disconnectedByMac. $pairAgain',
     HealthNotRead() => readFailed,
     SyncFailed() => syncFailed,
@@ -615,6 +615,14 @@ class Texts {
     'Everything is synced',
     'Tout est synchronisé',
     'Alles abgeglichen',
+  );
+  /// Whether it was not there at all, or did not answer.
+  String whyNotReached(MacNotReached missed) =>
+      missed.wasFound ? macNotAnswering : macNotReached;
+  String get macNotAnswering => _text(
+    'The Mac does not answer',
+    'Le Mac ne répond pas',
+    'Der Mac antwortet nicht',
   );
   String get macNotReached => _text(
     'The Mac was not reached',

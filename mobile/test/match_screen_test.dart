@@ -208,8 +208,8 @@ void main() {
     });
 
     for (final (language, notYet, reason) in [
-      ('en', 'Not matched yet', 'The Mac was not reached'),
-      ('de', 'Noch nicht abgeglichen', 'Der Mac wurde nicht erreicht'),
+      ('en', 'Not matched yet', 'The Mac does not answer'),
+      ('de', 'Noch nicht abgeglichen', 'Der Mac antwortet nicht'),
     ]) {
       testWidgets('says why nothing was matched ($language)', (tester) async {
         await open(tester, language: language);

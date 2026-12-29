@@ -108,7 +108,10 @@ enum DetailsMatch {
 }
 
 class MacNotReached extends SyncOutcome {
-  const MacNotReached();
+  const MacNotReached({this.wasFound = false});
+
+  /// Whether it was found in the network, but did not answer, or not to the end.
+  final bool wasFound;
 }
 
 /// This iPhone was disconnected on the Mac.
@@ -687,15 +690,17 @@ class MacController extends ChangeNotifier {
   ) async {
     if (health.isWaiting) return null;
     if (health.error != null) return const HealthNotRead();
+    var wasFound = false;
     try {
       final address = await _find(mac);
+      wasFound = true;
       // Disconnected during the search.
       if (_mac != mac) return null;
       return await work(
         access.connect(address, fingerprint: mac.fingerprint, token: mac.token),
       );
     } on MacUnreachable {
-      return const MacNotReached();
+      return MacNotReached(wasFound: wasFound);
     } on MacRefusal catch (refusal) {
       return refusal.notPaired ? const DisconnectedByMac() : const SyncFailed();
     } on HealthLocked {

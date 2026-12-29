@@ -310,6 +310,19 @@ void main() {
     });
   });
 
+  test('tells a Mac that does not answer from one that is not there', () async {
+    mac
+      ..pair()
+      ..isReachable = false;
+    final silent = (await controller.readAndSync())! as MacNotReached;
+    expect(silent.wasFound, isTrue);
+    mac
+      ..found = []
+      ..searchError = const MacUnreachable('not allowed');
+    final missing = (await controller.readAndSync())! as MacNotReached;
+    expect(missing.wasFound, isFalse);
+  });
+
   test('a second exchange waits for the first', () async {
     mac.pair();
     final results = await Future.wait([
