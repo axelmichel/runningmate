@@ -276,9 +276,11 @@ boxes ticked there: one is for uploading, the other for seeing what is there alr
 **Pair** under **Connections** shows a code to enter on the Mac;
 [Sync](../docs/ui/sync.md#iphone) describes both sides. From then on both exchange activities
 directly in the local Wi-Fi ([ADR-0009](../docs/adr/0009-local-network-connection.md)): when the
-app opens or comes back from the background, with the button beside the title, and with **Sync now**
-or by pulling down under **Connections**. The button then says what happened, such as
-"3 sent to the Mac, 2 received". Without the Mac everything else works as before.
+app opens or comes back from the background, with the button beside the title, with **Sync now**
+or by pulling down under **Connections**, and with **Sync now** on the Mac while the app is shown
+([ADR-0023](../docs/adr/0023-the-mac-asks-for-a-sync.md)). The button then says what happened, such as
+"3 sent to the Mac, 2 received", that **the Mac was not reached** if it isn't in the Wi-Fi, or that it **does not answer** if it
+was found but the exchange broke off. Without the Mac everything else works as before.
 
 - Activities from Apple Health and the [providers](#providers) go to the Mac as TCX files with route and heart rate, all of them the
   first time. Without a route, a run, ride, walk or hike waits on the Mac for one to be drawn; other

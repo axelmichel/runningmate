@@ -115,7 +115,10 @@ class _CompanionAppState extends State<CompanionApp> {
     super.initState();
     _comeBack();
     _lifecycle = AppLifecycleListener(
-      onHide: _health.leave,
+      onHide: () {
+        _mac.ignoreWishes();
+        unawaited(_health.leave());
+      },
       // Back from the background, e.g. from granting access in the settings.
       onShow: _comeBack,
     );
@@ -128,6 +131,7 @@ class _CompanionAppState extends State<CompanionApp> {
     await _ifPossible(_profile.open);
     await _ifPossible(_map.open);
     unawaited(_mac.open());
+    _mac.heedWishes();
     await _health.comeBack();
     unawaited(_providers.readAll());
     await _ifPossible(_profile.readHealth);
@@ -146,6 +150,7 @@ class _CompanionAppState extends State<CompanionApp> {
   @override
   void dispose() {
     _lifecycle.dispose();
+    _mac.ignoreWishes();
     super.dispose();
   }
 

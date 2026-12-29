@@ -304,6 +304,7 @@ class MacController extends ChangeNotifier {
   Future<void> open() => _opening ??= () async {
     try {
       _mac = await access.keychain.read();
+      _searchForWishes();
       _syncedAt = await _store.syncedAt();
     } on Exception {
       // The keychain can be locked; asked again the next time.
@@ -723,6 +724,93 @@ class MacController extends ChangeNotifier {
     }
   }
 
+  /// How often the Mac is asked whether it wants an exchange, and how long after it did not answer.
+  static const _wishPause = Duration(seconds: 3);
+  static const _wishPauseAfterError = Duration(seconds: 15);
+
+  /// How long it has to answer that.
+  static const _wishPatience = Duration(seconds: 10);
+
+  bool _heedsWishes = false;
+  StreamSubscription<MacAddress>? _wishSearch;
+  MacAddress? _wishAddress;
+  MacLink? _wishLink;
+  Timer? _wishTimer;
+
+  /// Begins an exchange whenever the paired Mac wants one (ADR-0023), until [ignoreWishes]: as long as
+  /// the app is shown. The Mac knows by the questions that the iPhone is connected.
+  void heedWishes() {
+    _heedsWishes = true;
+    _searchForWishes();
+  }
+
+  void ignoreWishes() {
+    _heedsWishes = false;
+    _endWishes();
+  }
+
+  void _endWishes() {
+    unawaited(_wishSearch?.cancel());
+    _wishSearch = null;
+    _wishAddress = null;
+    _wishTimer?.cancel();
+    _wishTimer = null;
+    _wishLink?.close();
+    _wishLink = null;
+  }
+
+  /// Stays open, as the Mac can come later, or with another address.
+  void _searchForWishes() {
+    final mac = _mac;
+    if (!_heedsWishes || mac == null || _wishSearch != null) return;
+    _wishSearch = access.finder
+        .search()
+        .where((address) => address.id == mac.id)
+        .listen((address) {
+          _wishAddress = address;
+          _wishLink?.close();
+          _wishLink = null;
+          _wishTimer?.cancel();
+          unawaited(_heedWish());
+        }, onError: (_) {});
+  }
+
+  Future<void> _heedWish() async {
+    final search = _wishSearch;
+    final (mac, address) = (_mac, _wishAddress);
+    if (search == null || mac == null || address == null) return;
+    var pause = _wishPause;
+    // The running exchange says enough.
+    if (!isSyncing) {
+      final link = _wishLink ??= access.connect(
+        address,
+        fingerprint: mac.fingerprint,
+        token: mac.token,
+      );
+      try {
+        final isWanted = await link.wantsSync().timeout(_wishPatience);
+        if (isWanted && identical(search, _wishSearch)) await readAndSync();
+      } on MacRefusal catch (refusal) {
+        if (!identical(search, _wishSearch)) return;
+        if (!refusal.notPaired) {
+          // Its app is too old for that; asked again when this one is shown the next time.
+          return _endWishes();
+        }
+        // Gets the same answer, and forgets the Mac.
+        await sync();
+      } catch (_) {
+        // The Mac is gone, or this was ended.
+        link.close();
+        if (identical(link, _wishLink)) _wishLink = null;
+        pause = _wishPauseAfterError;
+      }
+    }
+    // Not if it was ended meanwhile, or the Mac was found at another address, which asks on its own.
+    if (identical(search, _wishSearch) && _wishTimer?.isActive != true) {
+      _wishTimer = Timer(pause, () => unawaited(_heedWish()));
+    }
+  }
+
   /// Keeps [mac] as the paired one and exchanges everything with it for the first time, also the
   /// details.
   Future<void> pair(PairedMac mac) async {
@@ -737,6 +825,8 @@ class MacController extends ChangeNotifier {
     _outcome = null;
     await goals.load();
     await training.load();
+    _endWishes();
+    _searchForWishes();
     unawaited(readAndSync());
   }
 
@@ -749,6 +839,7 @@ class MacController extends ChangeNotifier {
 
   Future<void> _forget() async {
     _mac = null;
+    _endWishes();
     _syncedAt = null;
     _forgetMatch();
     notifyListeners();
@@ -770,6 +861,7 @@ class MacController extends ChangeNotifier {
 
   @override
   void dispose() {
+    ignoreWishes();
     goals.dispose();
     gear.dispose();
     training.dispose();

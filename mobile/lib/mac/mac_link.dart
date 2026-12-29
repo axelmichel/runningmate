@@ -133,7 +133,7 @@ typedef SyncResult = ({
   int days,
 });
 
-/// The requests of ADR-0009 and ADR-0015 to ADR-0018. Each can throw [MacUnreachable] and [MacRefusal].
+/// The requests of ADR-0009, ADR-0015 to ADR-0018 and ADR-0023. Each can throw [MacUnreachable] and [MacRefusal].
 abstract interface class MacLink {
   /// The SHA-256 of the Mac's certificate.
   Future<List<int>> fingerprint();
@@ -193,6 +193,9 @@ abstract interface class MacLink {
 
   /// Deletes all daily values it has.
   Future<void> deleteDailyValues();
+
+  /// Whether someone asked for an exchange on the Mac. That is said once.
+  Future<bool> wantsSync();
 
   /// Says how far the exchange with this ID is.
   Future<void> tellProgress(

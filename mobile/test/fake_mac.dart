@@ -199,6 +199,13 @@ class FakeMac implements MacFinder, MacKeychain {
 
   int openLinks = 0;
 
+  /// Someone asks for a sync on the Mac.
+  bool wantsSync = false;
+
+  /// How often it was asked whether it wants one, and whether its app knows that question.
+  int questions = 0;
+  bool knowsWishes = true;
+
   MacLink connect(
     MacAddress address, {
     List<int>? fingerprint,
@@ -947,6 +954,20 @@ class _Link implements MacLink {
     await _mac.onReport?.call();
     if (!_isOpen || !_mac.isReachable) throw const MacUnreachable();
     if (_mac.refusesReports case final status?) throw MacRefusal(status);
+  }
+
+  @override
+  Future<bool> wantsSync() async {
+    // Not among the requests: it is asked again and again beside the exchanges.
+    if (!_isOpen || !_mac.isReachable) throw const MacUnreachable();
+    if (_mac.token == null || !sameBytes(_token!, _mac.token!)) {
+      throw const MacRefusal(401);
+    }
+    if (!_mac.knowsWishes) throw const MacRefusal(405);
+    _mac.questions++;
+    final isWanted = _mac.wantsSync;
+    _mac.wantsSync = false;
+    return isWanted;
   }
 
   @override

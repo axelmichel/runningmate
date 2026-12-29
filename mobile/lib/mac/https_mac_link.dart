@@ -479,6 +479,12 @@ class HttpsMacLink implements MacLink {
       _successful(_request('DELETE', ['daily-values']));
 
   @override
+  Future<bool> wantsSync() async => _parsed(
+    await _successful(_request('GET', ['sync'])),
+    (json) => json['wanted'] as bool,
+  );
+
+  @override
   Future<void> tellProgress(
     String id,
     DateTime startedAt,

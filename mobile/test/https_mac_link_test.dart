@@ -730,6 +730,18 @@ void main() {
     await expectLater(paired().changes(0), throwsA(isA<MacUnreachable>()));
   });
 
+  test('asks whether a sync is wanted', () async {
+    final link = paired();
+    for (final wanted in [true, false]) {
+      answer = (200, {'wanted': wanted});
+      expect(await link.wantsSync(), wanted);
+    }
+    expect(asked.last.$1, 'GET /v1/sync');
+    expect(asked.last.$2, 'Bearer AQID');
+    answer = (405, null);
+    await expectLater(link.wantsSync(), throwsA(isA<MacRefusal>()));
+  });
+
   test('tries every address', () async {
     // Nothing listens on the first one.
     address = (

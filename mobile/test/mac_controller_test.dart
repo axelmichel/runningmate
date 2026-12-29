@@ -310,6 +310,74 @@ void main() {
     });
   });
 
+  group('a sync asked for on the Mac', () {
+    const pause = Duration(seconds: 3);
+
+    testWidgets('begins as long as the app is shown', (tester) async {
+      start();
+      mac.pair();
+      await controller.open();
+      controller.heedWishes();
+      await tester.pump();
+      await tester.pump();
+      // By this the Mac knows that the iPhone is there.
+      expect((mac.questions, mac.requests), (1, isEmpty));
+      mac.wantsSync = true;
+      await tester.pump(pause);
+      await tester.pump();
+      expect(controller.outcome, isA<SyncDone>());
+      expect(mac.activities, hasLength(1));
+
+      controller.ignoreWishes();
+      final questions = mac.questions;
+      mac.wantsSync = true;
+      await tester.pump(pause * 3);
+      expect(mac.questions, questions);
+      expect((mac.searching, mac.openLinks), (0, 0));
+    });
+
+    testWidgets('begins, too, if the Mac comes later or again', (tester) async {
+      start();
+      mac
+        ..pair()
+        ..found = []
+        ..wantsSync = true;
+      await controller.open();
+      controller.heedWishes();
+      await tester.pump(const Duration(minutes: 1));
+      expect(mac.questions, 0);
+      mac
+        ..found = [mac.address]
+        ..announce(mac.address);
+      await tester.pump();
+      await tester.pump();
+      expect(mac.activities, hasLength(1));
+
+      mac.isReachable = false;
+      await tester.pump(pause);
+      final questions = mac.questions;
+      mac
+        ..isReachable = true
+        ..wantsSync = true;
+      await tester.pump(const Duration(seconds: 15));
+      expect(mac.questions, greaterThan(questions));
+      expect(mac.wantsSync, isFalse);
+      controller.ignoreWishes();
+    });
+
+    testWidgets('is not asked for again if its app is too old', (tester) async {
+      start();
+      mac
+        ..pair()
+        ..knowsWishes = false;
+      await controller.open();
+      controller.heedWishes();
+      await tester.pump();
+      expect((mac.searching, mac.openLinks), (0, 0));
+      expect(controller.isPaired, isTrue);
+    });
+  });
+
   test('tells a Mac that does not answer from one that is not there', () async {
     mac
       ..pair()
