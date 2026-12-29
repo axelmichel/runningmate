@@ -78,11 +78,48 @@ class HttpsMacLink implements MacLink {
     }
   }
 
+  /// Tries all addresses at once and puts the one that answers first to the front. A Mac announces
+  /// those of a VPN or of virtual machines, too, and each of them alone would take until [_connecting]
+  /// to fail.
+  Future<void> _pickHost() async {
+    if (_hosts.length < 2) return;
+    final answered = Completer<String?>();
+    var left = _hosts.length;
+    Future<void> knock(String host) async {
+      try {
+        final socket = await Socket.connect(
+          host,
+          _address.port,
+          timeout: _connecting,
+        );
+        socket.destroy();
+        if (!answered.isCompleted) answered.complete(host);
+      } on IOException {
+        // Another one can be within reach.
+      }
+      if (--left == 0 && !answered.isCompleted) answered.complete(null);
+    }
+
+    for (final host in _hosts) {
+      unawaited(knock(host));
+    }
+    final first = await answered.future;
+    if (first == null) throw const SocketException('no address answers');
+    _hosts = [
+      first,
+      for (final host in _hosts)
+        if (host != first) host,
+    ];
+  }
+
   Future<HttpClientRequest> _open(
     String method,
     List<String> path,
     Map<String, String>? query,
   ) async {
+    await _pickHost();
+    // The client would throw an error that is none of the network.
+    if (_isClosed) throw const MacUnreachable('closed');
     for (final host in _hosts) {
       try {
         final request = await _client.openUrl(
