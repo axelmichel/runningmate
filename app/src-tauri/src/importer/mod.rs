@@ -855,8 +855,19 @@ fn normalise_paces(db: &Db) -> AppResult<()> {
     Ok(())
 }
 
+/// Clears the pair of heart rates that earlier versions stored as real values although it was only
+/// the example in the form. The triggers on `users` date that, so it reaches the iPhone, too.
+fn clear_placeholder_heart_rates(db: &Db) -> AppResult<()> {
+    db.conn()?.execute(
+        "UPDATE users SET hr_min = NULL, hr_max = NULL WHERE hr_min = 110 AND hr_max = 220",
+        [],
+    )?;
+    Ok(())
+}
+
 /// Corrects what earlier versions stored, each fix once per database: paces of 60 seconds
-/// ([`normalise_paces`]), when corrected recordings
+/// ([`normalise_paces`]), the heart rates of the form's example
+/// ([`clear_placeholder_heart_rates`]), when corrected recordings
 /// changed ([`date_corrected_files`]), activities dated by a clock jump
 /// ([`fix_clock_jumps`]), calories and power from the ACSM estimates
 /// ([`recompute_energy`]), pauses and segment cuts ([`recompute_pauses_and_segments`]), then
@@ -872,6 +883,10 @@ pub fn apply_data_fixes(
     if !data_fix_applied(db, "paces-60")? {
         normalise_paces(db)?;
         mark_data_fix(db, "paces-60")?;
+    }
+    if !data_fix_applied(db, "heart-rate-placeholders")? {
+        clear_placeholder_heart_rates(db)?;
+        mark_data_fix(db, "heart-rate-placeholders")?;
     }
     // First and quick: an iPhone may already be sending its versions.
     if !data_fix_applied(db, "corrected-files")? {

@@ -352,6 +352,58 @@ fn tolerance_is_one_percent_or_fifty_metres() {
 }
 
 #[test]
+fn the_placeholder_heart_rates_are_cleared_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let cleared = |before: (Option<i64>, Option<i64>)| {
+        let db = Db::open_in_memory().unwrap();
+        let insert = "INSERT INTO users (hr_min, hr_max) VALUES (?1, ?2)";
+        let conn = db.conn().unwrap();
+        conn.execute(insert, [before.0, before.1]).unwrap();
+        conn.execute(
+            "UPDATE users SET hr_min_changed = 1, hr_max_changed = 1",
+            [],
+        )
+        .unwrap();
+        drop(conn);
+        apply_data_fixes(&db, dir.path(), "en").unwrap();
+        db
+    };
+    let stored = |db: &Db| {
+        let columns = "SELECT hr_min, hr_max, hr_min_changed, hr_max_changed FROM users";
+        db.conn()
+            .unwrap()
+            .query_row(columns, [], |row| {
+                let rates: (Option<i64>, Option<i64>) = (row.get(0)?, row.get(1)?);
+                Ok((rates, (row.get::<_, i64>(2)?, row.get::<_, i64>(3)?)))
+            })
+            .unwrap()
+    };
+    let placeholders = (Some(110), Some(220));
+    let db = cleared(placeholders);
+    let (rates, changed) = stored(&db);
+    assert_eq!(rates, (None, None));
+    // The iPhone sees that they were removed now.
+    assert!(changed.0 > 1 && changed.1 > 1);
+    // Once: entered on purpose later, they stay.
+    db.conn()
+        .unwrap()
+        .execute("UPDATE users SET hr_min = 110, hr_max = 220", [])
+        .unwrap();
+    apply_data_fixes(&db, dir.path(), "en").unwrap();
+    assert_eq!(stored(&db).0, placeholders);
+
+    for other in [
+        (Some(110), Some(219)),
+        (Some(109), Some(220)),
+        (Some(110), None),
+        (None, Some(220)),
+        (None, None),
+    ] {
+        assert_eq!(stored(&cleared(other)), (other, (1, 1)));
+    }
+}
+
+#[test]
 fn stored_paces_of_60_seconds_become_the_next_minute_once() {
     let dir = tempfile::tempdir().unwrap();
     let db = Db::open_in_memory().unwrap();
