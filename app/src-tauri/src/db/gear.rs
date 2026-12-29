@@ -124,8 +124,8 @@ pub struct Chosen {
 /// late or later, or if it can't use the other: it doesn't have it, or it isn't for this sport.
 pub fn receive(conn: &Connection, origin: &Origin, chosen: &Chosen) -> AppResult<()> {
     synced::checked_time(chosen.changed)?;
-    let activity =
-        sources::by_origin(conn, origin)?.ok_or_else(|| AppError::NotFound("activity".into()))?;
+    let activity = sources::by_origin_or_copy(conn, origin)?
+        .ok_or_else(|| AppError::NotFound("activity".into()))?;
     let current: Option<i64> = conn.query_row(
         "SELECT gear_changed FROM activities WHERE id = ?1",
         [activity],

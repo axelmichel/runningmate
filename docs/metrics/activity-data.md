@@ -32,7 +32,9 @@ away. It waits until you draw its route in the route fix editor.
 ### Duplicates
 A file is skipped if a file with the same name (without `.tcx`, `.gpx` or `.fit`) was imported before, so a run exported in
 several formats is only imported once. It is also skipped if an activity on the same day has about the same distance:
-within 1 %, and at least within 50 m. That catches the same run recorded by two devices or apps. A file or Garmin
+within 1 %, and at least within 50 m. That catches the same run recorded by two devices or apps. An activity from the
+iPhone is also skipped if one from elsewhere started within ten minutes of it and differs by at most 15 % in distance and
+10 % in duration, as two watches measure the same way differently. A file or Garmin
 activity RunningMate knows from an activity you deleted is skipped too, see [Deleting](../ui/main-window.md#deleting).
 
 ### Clock jumps
@@ -207,8 +209,9 @@ database, recomputing them from their archived files:
    the same recording.
 
 7. **Measured distance**: activities from the iPhone whose route is far off get the measured distance, with calories,
-   speed, paces, splits and best segments, unless you changed the distance yourself. If that shows an activity to be the
-   same recording as another one, only the other one stays, unless you edited it or added something to it.
+   speed, paces, splits and best segments, unless you changed the distance yourself.
+8. **Copies from the iPhone**: an activity from the iPhone that is a second copy of one from elsewhere is removed, unless
+   you edited it or added something to it.
 
 Fixes 2 to 6 only change the values named; your title, comment, distance, duration and other edits stay as they are.
 Activities whose archived file is missing are skipped.

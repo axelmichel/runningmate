@@ -1456,3 +1456,33 @@ fn stored_distances_are_corrected_once_and_a_copy_they_hid_goes() {
     apply_data_fixes(&db, &imports, "en").unwrap();
     assert_eq!(distance(alone), 5.0);
 }
+
+#[test]
+fn a_second_recording_by_the_iphone_is_left_out_and_stays_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open_in_memory().unwrap();
+    let mut conn = db.conn().unwrap();
+    let own = sent_by_iphone(1200, 0.0, false);
+    process("garmin_activity_2026-11-14_1", &own, 70.0)
+        .map(|p| store(&mut conn, &p, None, "en").unwrap())
+        .unwrap();
+    let mut send = |id: &str, xml: &str, changed: i64| {
+        let origin = Origin::from_iphone("healthkit", id);
+        receive(&mut conn, &origin, xml, changed, dir.path(), "en")
+            .unwrap()
+            .0
+    };
+    let similar = Received::New(ImportOutcome::Similar { activity_id: 1 });
+    // 7 % longer.
+    let seven = sent_by_iphone(1290, 3870.0, false);
+    assert_eq!(send("A", &seven, 1), similar);
+    // Changed there later, it is still the same.
+    assert_eq!(send("A", &seven, 2_000_000_000), similar);
+    // A short part of it, or half an hour later, is an activity of its own.
+    let part = sent_by_iphone(300, 900.0, false);
+    let imported = |received| matches!(received, Received::New(ImportOutcome::Imported { .. }));
+    assert!(imported(send("B", &part, 1)));
+    let later = seven.replace("T13:", "T15:").replace("T12:", "T14:");
+    assert_ne!(later, seven);
+    assert!(imported(send("C", &later, 1)));
+}

@@ -233,26 +233,54 @@ pub fn move_to(conn: &Connection, copy: i64, kept: i64) -> AppResult<()> {
     Ok(())
 }
 
-/// Another activity recorded at about the same time as this one with a distance (km) that is `same`.
-pub fn other_copy(
+/// How much two devices can differ over the same way, as a share of the longer one.
+const COPY_DISTANCE: f64 = 0.15;
+const COPY_DURATION: f64 = 0.1;
+
+/// The activity from elsewhere that a recording of the iPhone is a second copy of: started at about the
+/// same time (`start`, Unix seconds) and about as long. Two devices measure the same way less alike than
+/// two files of one recording are, but nobody does two at once. `itself` is left out.
+pub fn copied_from_elsewhere(
     conn: &Connection,
-    activity_id: i64,
-    same: impl Fn(f64) -> bool,
+    itself: Option<i64>,
+    start: i64,
+    distance: f64,
+    duration: i64,
 ) -> AppResult<Option<i64>> {
-    let start = start_of(conn, activity_id)?;
-    let others: Vec<(i64, f64)> = conn
+    let others: Vec<(i64, f64, f64, String)> = conn
         .prepare(
-            "SELECT id, distance FROM activities WHERE id <> ?1 AND distance IS NOT NULL
-                AND ABS(COALESCE(file_start, CAST(date AS INTEGER), 0) - ?2) <= ?3 ORDER BY id",
+            "SELECT id, distance, duration, COALESCE(file_id, '') FROM activities
+             WHERE id IS NOT ?1 AND distance > 0 AND duration > 0
+                AND ABS(COALESCE(file_start, CAST(date AS INTEGER), 0) - ?2) <= ?3
+             ORDER BY ABS(COALESCE(file_start, CAST(date AS INTEGER), 0) - ?2), id",
         )?
-        .query_map(params![activity_id, start, SAME_START_SECONDS], |row| {
-            Ok((row.get(0)?, row.get(1)?))
+        .query_map(params![itself, start, SAME_START_SECONDS], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
         })?
         .collect::<Result<_, _>>()?;
+    let alike = |a: f64, b: f64, share: f64| (a - b).abs() <= share * a.max(b);
     Ok(others
         .into_iter()
-        .find(|(_, km)| same(*km))
-        .map(|(id, _)| id))
+        .find(|(_, km, seconds, file_id)| {
+            !is_from_iphone(file_id)
+                && alike(*km, distance, COPY_DISTANCE)
+                && alike(*seconds, duration as f64, COPY_DURATION)
+        })
+        .map(|(id, ..)| id))
+}
+
+/// Like [`by_origin`], also for a copy that was left out as the same recording.
+pub fn by_origin_or_copy(conn: &Connection, origin: &Origin) -> AppResult<Option<i64>> {
+    if let Some(id) = by_origin(conn, origin)? {
+        return Ok(Some(id));
+    }
+    Ok(conn
+        .query_row(
+            "SELECT activity_id FROM skipped_sources WHERE source = ?1 AND source_id = ?2",
+            params![origin.source, origin.id],
+            |row| row.get(0),
+        )
+        .optional()?)
 }
 
 /// Remembers every ID an activity is known under: its own, those of linked services and of

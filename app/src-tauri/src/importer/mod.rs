@@ -282,6 +282,12 @@ pub fn receive(
         activities::set_changed_at(conn, activity_id, changed)?;
         return Ok((Received::Replaced { activity_id }, weather));
     }
+    // Left out before as a copy.
+    if let Some(activity_id) = sources::by_origin_or_copy(conn, origin)?
+        && sources::same_start(conn, activity_id, start.timestamp())?
+    {
+        return Ok((Received::New(ImportOutcome::Similar { activity_id }), None));
+    }
     let day = start.with_timezone(&chrono::Local).format("%Y-%m-%d");
     let file_id = origin.file_id(&day.to_string())?;
     let (outcome, weather) = import_document(conn, &file_id, xml, &[], imports_dir, language)?;
@@ -324,7 +330,12 @@ fn import_tcx(
         .with_timezone(&chrono::Local)
         .format("%Y-%m-%d")
         .to_string();
-    if let Some(activity_id) = similar_activity(conn, &day, processed.metrics.distance, start)? {
+    let mut same = similar_activity(conn, &day, processed.metrics.distance, start)?;
+    if same.is_none() && sources::is_from_iphone(file_id) {
+        let m = &processed.metrics;
+        same = sources::copied_from_elsewhere(conn, None, start, m.distance, m.duration)?;
+    }
+    if let Some(activity_id) = same {
         sources::remember_skipped(conn, activity_id, origin, start)?;
         return Ok((ImportOutcome::Similar { activity_id }, None));
     }
@@ -818,8 +829,7 @@ fn date_corrected_files(db: &Db, imports_dir: &Path) -> AppResult<()> {
 
 /// Gives the activities the iPhone sent the distance that was measured where their route is far off
 /// (see [`Track::of_file`]), with speed, paces, splits, best segments and passes. One whose distance
-/// the user changed stays as it is. An activity that is the same recording as another one now, which
-/// the wrong distance hid, is left out like any copy, unless the user did something with it.
+/// the user changed stays as it is.
 ///
 /// The recordings didn't change, so the iPhone isn't told.
 fn correct_measured_distances(db: &Db, imports_dir: &Path) -> AppResult<()> {
@@ -862,14 +872,44 @@ fn correct_measured_distances(db: &Db, imports_dir: &Path) -> AppResult<()> {
         // Over what the trigger just noted.
         activities::set_changed_at(&tx, activity_id, recorded)?;
         tx.commit()?;
-        let copy_of = sources::other_copy(&conn, activity_id, |km| {
-            same_distance(km, p.metrics.distance)
-        })?;
-        if let Some(kept) = copy_of
-            && !activities::is_used(&conn, activity_id)?
+    }
+    Ok(())
+}
+
+/// Removes activities of the iPhone that are a second copy of one from elsewhere
+/// ([`sources::copied_from_elsewhere`]), unless the user did something with them.
+fn remove_iphone_copies(db: &Db, imports_dir: &Path) -> AppResult<()> {
+    let activities: Vec<(i64, String, i64, f64, f64)> = db
+        .conn()?
+        .prepare(
+            "SELECT id, file_id, COALESCE(file_start, CAST(date AS INTEGER)), distance, duration
+             FROM activities WHERE file_id IS NOT NULL AND distance > 0 AND duration > 0 ORDER BY id",
+        )?
+        .query_map([], |row| {
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+            ))
+        })?
+        .collect::<Result<_, _>>()?;
+    for (id, file_id, start, distance, duration) in activities {
+        if !sources::is_from_iphone(&file_id) {
+            continue;
+        }
+        let mut conn = db.conn()?;
+        let duration = duration as i64;
+        if let Some(kept) =
+            sources::copied_from_elsewhere(&conn, Some(id), start, distance, duration)?
+            && !activities::is_used(&conn, id)?
         {
-            activities::delete_copy(&mut conn, activity_id, kept)?;
-            std::fs::remove_file(&path)?;
+            activities::delete_copy(&mut conn, id, kept)?;
+            let path = archive::archive_path(imports_dir, &file_id);
+            if path.exists() {
+                std::fs::remove_file(path)?;
+            }
         }
     }
     Ok(())
@@ -934,7 +974,8 @@ fn clear_placeholder_heart_rates(db: &Db) -> AppResult<()> {
 /// ([`recompute_energy`]), pauses and segment cuts ([`recompute_pauses_and_segments`]), then
 /// best segments across a clock running backwards, then the grade-adjusted pace
 /// ([`recompute_grade_adjusted_pace`]), then the start of each activity's file, then the
-/// distances of activities from the iPhone ([`correct_measured_distances`]). Returns where to look the weather up again.
+/// distances of activities from the iPhone ([`correct_measured_distances`]), then
+/// their copies ([`remove_iphone_copies`]). Returns where to look the weather up again.
 pub fn apply_data_fixes(
     db: &Db,
     imports_dir: &Path,
@@ -993,6 +1034,11 @@ pub fn apply_data_fixes(
     if !data_fix_applied(db, "measured-distances")? {
         correct_measured_distances(db, imports_dir)?;
         mark_data_fix(db, "measured-distances")?;
+    }
+    // After the distances, which can hide a copy.
+    if !data_fix_applied(db, "iphone-copies")? {
+        remove_iphone_copies(db, imports_dir)?;
+        mark_data_fix(db, "iphone-copies")?;
     }
     Ok(weather)
 }

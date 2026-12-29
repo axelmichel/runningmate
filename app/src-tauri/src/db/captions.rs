@@ -111,8 +111,8 @@ pub fn receive(
         synced::checked_time(said.changed)?;
         effect_score::check(said.value)?;
     }
-    let activity =
-        sources::by_origin(conn, origin)?.ok_or_else(|| AppError::NotFound("activity".into()))?;
+    let activity = sources::by_origin_or_copy(conn, origin)?
+        .ok_or_else(|| AppError::NotFound("activity".into()))?;
     let tx = conn.unchecked_transaction()?;
     let recorded = activities::changed_at(&tx, activity)?;
     let own = |row: &Row| {
