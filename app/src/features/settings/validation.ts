@@ -12,8 +12,6 @@ export type ProfileForm = {
   weight: string;
   height: string;
   birthday: string;
-  hrMin: string;
-  hrMax: string;
 };
 
 export type Errors<T> = Partial<Record<keyof T, string>>;
@@ -40,8 +38,6 @@ export function validateProfile(form: ProfileForm): Errors<ProfileForm> {
   const errors: Errors<ProfileForm> = {};
   const weight = number(form.weight);
   const height = number(form.height);
-  const hrMin = number(form.hrMin);
-  const hrMax = number(form.hrMax);
   const entered = (key: keyof ProfileForm) => form[key].trim() !== "";
   if (entered("weight") && !(weight >= 20 && weight <= 300)) {
     errors.weight = tk("Weight in kg, between 20 and 300.");
@@ -51,14 +47,6 @@ export function validateProfile(form: ProfileForm): Errors<ProfileForm> {
   }
   if (entered("birthday") && !isBirthday(form.birthday)) {
     errors.birthday = tk("Enter a date after 1900 that is not in the future.");
-  }
-  if (entered("hrMin") && !(Number.isInteger(hrMin) && hrMin >= 30 && hrMin <= 120)) {
-    errors.hrMin = tk("Resting heart rate between 30 and 120 bpm.");
-  }
-  if (entered("hrMax") && !(Number.isInteger(hrMax) && hrMax >= 100 && hrMax <= 230)) {
-    errors.hrMax = tk("Maximum heart rate between 100 and 230 bpm.");
-  } else if (!errors.hrMin && hrMin >= hrMax) {
-    errors.hrMax = tk("Must be above the resting heart rate.");
   }
   return errors;
 }
@@ -72,11 +60,37 @@ export function profileInput(form: ProfileForm, gender: Gender | null): UserInpu
     weight: numeric(form.weight),
     height: numeric(form.height),
     birthday: text(form.birthday),
-    hrMin: numeric(form.hrMin),
-    hrMax: numeric(form.hrMax),
     gender: gender ?? undefined,
   };
 }
+
+export type HeartRates = { hrMin: string; hrMax: string };
+
+/**
+ * Both heart rates can be empty. The minimum has to be below the maximum, also below `defaultMax`,
+ * which takes the place of an empty one.
+ */
+export function validateHeartRates(rates: HeartRates, defaultMax?: number): Errors<HeartRates> {
+  const errors: Errors<HeartRates> = {};
+  const isWithin = (value: string, lowest: number, highest: number) => {
+    const bpm = number(value);
+    return value.trim() === "" || (Number.isInteger(bpm) && bpm >= lowest && bpm <= highest);
+  };
+  if (!isWithin(rates.hrMin, 40, 150)) {
+    errors.hrMin = tk("Minimum heart rate between 40 and 150 bpm.");
+  }
+  if (!isWithin(rates.hrMax, 120, 230)) {
+    errors.hrMax = tk("Maximum heart rate between 120 and 230 bpm.");
+  }
+  const max = rates.hrMax.trim() === "" ? defaultMax : number(rates.hrMax);
+  if (!errors.hrMin && !errors.hrMax && max !== undefined && number(rates.hrMin) >= max) {
+    errors.hrMin = tk("Must be below the maximum heart rate.");
+  }
+  return errors;
+}
+
+/** An entered heart rate, `null` for the default. */
+export const heartRate = (value: string) => (value.trim() === "" ? null : Number(value));
 
 /** Zone upper bounds must be whole bpm values and strictly ascending. */
 export function validateZones(zones: string[]): string | null {

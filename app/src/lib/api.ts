@@ -70,9 +70,9 @@ import type { UserInput } from "@/bindings/UserInput";
 import type { ViewMode } from "@/bindings/ViewMode";
 import type { Weather } from "@/bindings/Weather";
 import type { WeekView } from "@/bindings/WeekView";
-import type { ZoneBounds } from "@/bindings/ZoneBounds";
 import type { ZoneMethod } from "@/bindings/ZoneMethod";
 import type { ZonesInput } from "@/bindings/ZonesInput";
+import type { ZonesPreview } from "@/bindings/ZonesPreview";
 import type { ZoneTime } from "@/bindings/ZoneTime";
 
 export type AppInfo = {
@@ -275,11 +275,13 @@ export const api = {
   getUser: () => invoke<User | null>("get_user"),
   saveUser: (input: UserInput) => invoke<User>("save_user", { input }),
   saveHeartRateZones: (input: ZonesInput) => invoke<User>("save_heart_rate_zones", { input }),
-  suggestedHeartRateZones: () =>
-    invoke<[number, number, number, number, number]>("suggested_heart_rate_zones"),
-  /** The zones `method` would give with the saved profile; `null` while it lacks its inputs. */
-  previewHeartRateZones: (method: ZoneMethod) =>
-    invoke<ZoneBounds | null>("preview_heart_rate_zones", { method }),
+  /** What `method` would give with these heart rates and custom bounds, `null` for none. */
+  previewHeartRateZones: (
+    method: ZoneMethod,
+    hrMin: number | null,
+    hrMax: number | null,
+    zones: number[] | null,
+  ) => invoke<ZonesPreview>("preview_heart_rate_zones", { method, hrMin, hrMax, zones }),
   listEquipment: (kind: EquipmentKind) => invoke<Equipment[]>("list_equipment", { kind }),
   addEquipment: (kind: EquipmentKind, name: string, weight: number | null, inUse: boolean) =>
     invoke<Equipment[]>("add_equipment", { kind, name, weight, inUse }),

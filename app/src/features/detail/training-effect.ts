@@ -57,20 +57,16 @@ export function basisNotes(effect: TrainingEffect): string[] {
   const rest = { bpm: effect.restingHeartRate };
   const notes = [
     {
-      profile: t("Maximum heart rate {{bpm}} bpm from your profile.", max),
-      zone5: t(
-        "Maximum heart rate {{bpm}} bpm: the upper bound of zone 5 (none in your profile).",
-        max,
-      ),
-      age: t("Maximum heart rate {{bpm}} bpm: estimated as 220 − age (none in your profile).", max),
-      default: t(
-        "Maximum heart rate {{bpm}} bpm assumed: your profile has no maximum, zones or birthday.",
+      entered: t("Maximum heart rate {{bpm}} bpm, as you entered it.", max),
+      ageAndSex: t("Maximum heart rate {{bpm}} bpm: estimated from your age and sex.", max),
+      fallback: t(
+        "Maximum heart rate {{bpm}} bpm assumed: enter it, or your birthday and sex.",
         max,
       ),
     }[effect.maxHeartRateSource],
-    effect.restingHeartRateSource === "profile"
-      ? t("Resting heart rate {{bpm}} bpm from your profile.", rest)
-      : t("Resting heart rate {{bpm}} bpm assumed (none in your profile).", rest),
+    effect.restingHeartRateSource === "appleHealth"
+      ? t("Resting heart rate {{bpm}} bpm from Apple Health.", rest)
+      : t("Resting heart rate {{bpm}} bpm assumed: no usable one from Apple Health.", rest),
   ];
   const vo2max = { value: formatNumber(effect.vo2max, 1) };
   if (effect.vo2maxSource === "runs") {

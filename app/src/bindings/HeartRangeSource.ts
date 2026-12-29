@@ -3,4 +3,4 @@
 /**
  * Where the maximum heart rate comes from.
  */
-export type MaxHeartRateSource = "profile" | "zone5" | "age" | "default";
+export type HeartRangeSource = "entered" | "ageAndSex" | "fallback";

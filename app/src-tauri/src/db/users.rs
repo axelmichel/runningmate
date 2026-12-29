@@ -1,18 +1,27 @@
 //! User profile, heart-rate zones, shoes and bikes.
 //! The app has a single user: the first row of `users`.
 
+use std::ops::RangeInclusive;
+
 use chrono::{Datelike, Local, NaiveDate};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::value::{bool_or, opt_f64, opt_i64, opt_string};
-use crate::error::{AppError, AppResult};
+use super::{
+    daily_values,
+    value::{bool_or, opt_f64, opt_i64, opt_string},
+};
+use crate::{
+    analysis::daily::DailyKind,
+    error::{AppError, AppResult},
+};
 
 /// Format the birthday is stored in and crosses the network as: ISO "YYYY-MM-DD".
 const BIRTHDAY_FORMAT: &str = "%Y-%m-%d";
 
-/// Sex for the VO2max comparison tables, which only exist for men and women.
+/// Sex for the VO2max comparison tables and the default maximum heart rate, which only exist for men
+/// and women.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
@@ -82,9 +91,117 @@ pub struct ZoneBounds {
     pub upper: [i64; 5],
 }
 
-/// Upper bounds of zones 1–5 in percent for the derived methods; zone 1 starts at `FLOOR_PERCENT`.
+/// Upper bounds of zones 1–5 in percent for the derived methods.
 const ZONE_PERCENTS: [i64; 5] = [60, 70, 80, 90, 100];
-const FLOOR_PERCENT: i64 = 50;
+/// The minimum heart rate without an entered one in percent of the maximum, and where zone 1 starts
+/// in the reserve with Karvonen.
+const HALF_PERCENT: i64 = 50;
+
+/// What can be entered (bpm), as in `validation.ts` and the iPhone app (`profile/profile.dart`).
+const MIN_HEART_RATES: RangeInclusive<i64> = 40..=150;
+const MAX_HEART_RATES: RangeInclusive<i64> = 120..=230;
+/// A stored maximum below this is a typo rather than a maximum.
+const LEAST_MAX_HEART_RATE: i64 = 100;
+/// The maximum heart rate as long as neither it nor age and sex are known.
+const FALLBACK_MAX_HEART_RATE: i64 = 180;
+/// The resting heart rate without a usable one from Apple Health.
+const DEFAULT_RESTING_HEART_RATE: i64 = 60;
+/// The reserve between resting and maximum heart rate must be at least this wide (bpm).
+const MIN_RESERVE: i64 = 20;
+
+/// Where the maximum heart rate comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum HeartRangeSource {
+    Entered,
+    AgeAndSex,
+    /// [`FALLBACK_MAX_HEART_RATE`].
+    Fallback,
+}
+
+/// The heart rates (bpm) the zones and the training effect are based on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct HeartRange {
+    /// Where zone 1 starts; not the resting heart rate.
+    #[ts(type = "number")]
+    pub min: i64,
+    #[ts(type = "number")]
+    pub max: i64,
+    /// That of `max`: `min` is entered or half of it.
+    pub source: HeartRangeSource,
+}
+
+/// The range in effect (ADR-0019); the iPhone app has the same rule in `health/heart_range.dart`,
+/// and `tests/fixtures/heart_range.expected.json` checks both.
+/// - Maximum: the entered one, else by age and sex after Tanaka (men, 208 − 0.7 · age) or Gulati
+///   (women, 206 − 0.88 · age), else 180.
+/// - Minimum: the entered one if it is below the maximum, else half of the maximum.
+pub fn heart_range(
+    hr_min: Option<i64>,
+    hr_max: Option<i64>,
+    age: Option<i64>,
+    gender: Option<Gender>,
+) -> HeartRange {
+    let (max, source) = if let Some(max) = hr_max.filter(|max| *max >= LEAST_MAX_HEART_RATE) {
+        (max, HeartRangeSource::Entered)
+    } else if let (Some(age), Some(gender)) = (age, gender) {
+        // Whole numbers round the same way in both apps.
+        let max = match gender {
+            Gender::Male => (2080 - 7 * age + 5) / 10,
+            Gender::Female => (20600 - 88 * age + 50) / 100,
+        };
+        (
+            max.clamp(*MAX_HEART_RATES.start(), *MAX_HEART_RATES.end()),
+            HeartRangeSource::AgeAndSex,
+        )
+    } else {
+        (FALLBACK_MAX_HEART_RATE, HeartRangeSource::Fallback)
+    };
+    let min = hr_min
+        .filter(|min| (1..max).contains(min))
+        .unwrap_or(max * HALF_PERCENT / 100);
+    HeartRange { min, max, source }
+}
+
+/// Where the resting heart rate comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum RestingHeartRateSource {
+    AppleHealth,
+    /// [`DEFAULT_RESTING_HEART_RATE`].
+    Default,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RestingHeartRate {
+    #[ts(type = "number")]
+    pub bpm: i64,
+    pub source: RestingHeartRateSource,
+}
+
+/// The resting heart rate in effect: the `measured` one of Apple Health unless it is too close to the
+/// maximum, else 60.
+pub fn resting_heart_rate(measured: Option<f64>, max: i64) -> RestingHeartRate {
+    measured
+        .map(|bpm| bpm.round() as i64)
+        .filter(|bpm| (1..=max - MIN_RESERVE).contains(bpm))
+        .map_or(
+            RestingHeartRate {
+                bpm: DEFAULT_RESTING_HEART_RATE,
+                source: RestingHeartRateSource::Default,
+            },
+            |bpm| RestingHeartRate {
+                bpm,
+                source: RestingHeartRateSource::AppleHealth,
+            },
+        )
+}
 
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -100,6 +217,7 @@ pub struct User {
     pub height: Option<i64>,
     /// "YYYY-MM-DD"; `None` for what isn't a day in this format.
     pub birthday: Option<String>,
+    /// As entered; see [`heart_range`] for the ones in effect.
     #[ts(type = "number | null")]
     pub hr_min: Option<i64>,
     #[ts(type = "number | null")]
@@ -111,8 +229,8 @@ pub struct User {
     /// Kept when another method is chosen, so switching back restores them.
     #[ts(type = "[number, number, number, number, number] | null")]
     pub custom_zones: Option<[i64; 5]>,
-    /// The zones in effect for `zone_method` (see [`resolve_zones`]); `None` while the method
-    /// lacks what it needs: saved custom bounds, a maximum or (Karvonen) a resting heart rate.
+    /// The zones in effect for `zone_method` (see [`resolve_zones`]); `None` for `custom` without
+    /// saved bounds.
     pub zones: Option<ZoneBounds>,
 }
 
@@ -135,12 +253,6 @@ pub struct UserInput {
     #[ts(optional)]
     pub birthday: Option<String>,
     #[serde(default)]
-    #[ts(optional, type = "number")]
-    pub hr_min: Option<i64>,
-    #[serde(default)]
-    #[ts(optional, type = "number")]
-    pub hr_max: Option<i64>,
-    #[serde(default)]
     #[ts(optional)]
     pub gender: Option<Gender>,
 }
@@ -150,6 +262,11 @@ pub struct UserInput {
 #[ts(export)]
 pub struct ZonesInput {
     pub vo2max: f64,
+    /// Empty for the default.
+    #[ts(type = "number | null")]
+    pub hr_min: Option<i64>,
+    #[ts(type = "number | null")]
+    pub hr_max: Option<i64>,
     pub method: ZoneMethod,
     /// Upper bound (bpm) of zones 1–5, ascending; required for `custom`, kept as they are when
     /// missing for the other methods.
@@ -183,63 +300,102 @@ pub fn age_on(birthday: &str, today: NaiveDate) -> Option<i64> {
     (age >= 0).then_some(i64::from(age))
 }
 
-/// Zones at `ZONE_PERCENTS` of the range from `base` up to `max`, rounded down.
-fn share_of(base: i64, max: i64) -> ZoneBounds {
-    let at = |percent: i64| base + (max - base) * percent / 100;
-    ZoneBounds {
-        floor: at(FLOOR_PERCENT),
-        upper: ZONE_PERCENTS.map(at),
-    }
+/// Zones that end at `ZONE_PERCENTS` of the range from `base` up to `max`, rounded down.
+fn upper_bounds(base: i64, max: i64) -> [i64; 5] {
+    ZONE_PERCENTS.map(|percent| base + (max - base) * percent / 100)
 }
 
 /// The zones in effect, the one place every consumer gets them from (via [`get`] or [`zones`]):
-/// - `Custom`: the saved bounds; zone 1 starts at half of the zone 5 bound.
-/// - `PercentMax`: 60/70/80/90/100 % of the maximum heart rate, zone 1 from 50 %.
-/// - `Karvonen`: rest + p × (max − rest) for the same shares p.
+/// - `Custom`: the saved bounds, `None` without any.
+/// - `PercentMax`: 60/70/80/90/100 % of the maximum heart rate.
+/// - `Karvonen`: rest + p × (max − rest) for the same shares p, zone 1 from 50 %.
 ///
-/// `None` when the method lacks its inputs; heart rates of 0 count as missing.
+/// With the first two zone 1 starts at the minimum heart rate, at the latest where it ends.
 pub fn resolve_zones(
     method: ZoneMethod,
     custom: Option<[i64; 5]>,
-    hr_min: Option<i64>,
-    hr_max: Option<i64>,
+    range: HeartRange,
+    rest: RestingHeartRate,
 ) -> Option<ZoneBounds> {
-    let max = hr_max.filter(|m| *m > 0);
+    let from_min = |upper: [i64; 5]| ZoneBounds {
+        floor: range.min.min(upper[0]),
+        upper,
+    };
     match method {
-        ZoneMethod::Custom => custom.map(|upper| ZoneBounds {
-            floor: upper[4] / 2,
-            upper,
+        ZoneMethod::Custom => custom.map(from_min),
+        ZoneMethod::PercentMax => Some(from_min(upper_bounds(0, range.max))),
+        ZoneMethod::Karvonen => Some(ZoneBounds {
+            floor: rest.bpm + (range.max - rest.bpm) * HALF_PERCENT / 100,
+            upper: upper_bounds(rest.bpm, range.max),
         }),
-        ZoneMethod::PercentMax => max.map(|max| share_of(0, max)),
-        ZoneMethod::Karvonen => {
-            let rest = hr_min.filter(|r| *r > 0)?;
-            max.filter(|max| rest < *max).map(|max| share_of(rest, max))
-        }
     }
 }
 
-/// The user's zones in effect; `None` without a user or while the method lacks its inputs.
+/// The user's zones in effect; `None` without a user or for `custom` without bounds.
 pub fn zones(conn: &Connection) -> AppResult<Option<ZoneBounds>> {
     Ok(get(conn)?.and_then(|u| u.zones))
 }
 
-/// The maximum heart rate suggested bounds start from when neither it nor the age is known, as in
-/// the iPhone app (`profile/profile.dart`).
-const ASSUMED_MAXIMUM: i64 = 180;
+/// Suggested custom bounds: those of `PercentMax`.
+pub fn suggested_zones(range: HeartRange) -> [i64; 5] {
+    upper_bounds(0, range.max)
+}
 
-/// Suggested custom bounds: the `PercentMax` zones of the profile's maximum heart rate or,
-/// without one, of `220 - age`, or of [`ASSUMED_MAXIMUM`]. The age is never subtracted
-/// from the profile's value, which is a measured maximum.
-pub fn suggested_zones(hr_max: Option<i64>, age: Option<i64>) -> [i64; 5] {
-    let max = hr_max
-        .filter(|m| *m > 0)
-        .or(age.map(|age| 220 - age))
-        .unwrap_or(ASSUMED_MAXIMUM);
-    share_of(0, max).upper
+/// What the zones form shows before it is saved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ZonesPreview {
+    /// With what was entered.
+    pub range: HeartRange,
+    /// What takes the place of an empty minimum, next to the entered maximum.
+    #[ts(type = "number")]
+    pub default_min: i64,
+    /// What takes the place of an empty maximum, and where it comes from.
+    #[ts(type = "number")]
+    pub default_max: i64,
+    pub default_source: HeartRangeSource,
+    pub resting: RestingHeartRate,
+    /// For `custom` without bounds those of `suggested`.
+    pub zones: Option<ZoneBounds>,
+    /// Custom bounds to begin with.
+    #[ts(type = "[number, number, number, number, number]")]
+    pub suggested: [i64; 5],
+}
+
+/// The zones of `method` for these heart rates and `custom` bounds.
+pub fn preview_zones(
+    conn: &Connection,
+    method: ZoneMethod,
+    hr_min: Option<i64>,
+    hr_max: Option<i64>,
+    custom: Option<[i64; 5]>,
+) -> AppResult<ZonesPreview> {
+    let user = get(conn)?.ok_or_else(|| AppError::NotFound("user".into()))?;
+    let today = Local::now().date_naive();
+    let with = |hr_min, hr_max| heart_range(hr_min, hr_max, user.age_on(today), user.gender);
+    let (range, default) = (with(hr_min, hr_max), with(None, None));
+    let resting = measured_resting(conn, today, range.max)?;
+    let suggested = suggested_zones(range);
+    Ok(ZonesPreview {
+        range,
+        default_min: with(None, hr_max).min,
+        default_max: default.max,
+        default_source: default.source,
+        resting,
+        zones: resolve_zones(method, custom.or(Some(suggested)), range, resting),
+        suggested,
+    })
+}
+
+/// The resting heart rate in effect on `day`.
+fn measured_resting(conn: &Connection, day: NaiveDate, max: i64) -> AppResult<RestingHeartRate> {
+    let measured = daily_values::latest(conn, DailyKind::RestingHeartRate, day)?;
+    Ok(resting_heart_rate(measured, max))
 }
 
 pub fn get(conn: &Connection) -> AppResult<Option<User>> {
-    Ok(conn
+    let user = conn
         .query_row("SELECT * FROM users ORDER BY id LIMIT 1", [], |row| {
             let zones = [
                 opt_i64(row, "zone1")?,
@@ -254,8 +410,6 @@ pub fn get(conn: &Connection) -> AppResult<Option<User>> {
                 .then(|| zones.map(Option::unwrap_or_default));
             let zone_method =
                 ZoneMethod::parse(&opt_string(row, "zone_method")?.unwrap_or_default());
-            let hr_min = opt_i64(row, "hr_min")?;
-            let hr_max = opt_i64(row, "hr_max")?;
             Ok(User {
                 id: row.get("id")?,
                 name: opt_string(row, "name")?,
@@ -265,18 +419,26 @@ pub fn get(conn: &Connection) -> AppResult<Option<User>> {
                     .as_deref()
                     .and_then(parse_birthday)
                     .map(birthday_text),
-                hr_min,
-                hr_max,
+                hr_min: opt_i64(row, "hr_min")?,
+                hr_max: opt_i64(row, "hr_max")?,
                 vo2max: opt_f64(row, "vo2max")?,
                 gender: opt_string(row, "gender")?
                     .as_deref()
                     .and_then(Gender::parse),
                 zone_method,
                 custom_zones,
-                zones: resolve_zones(zone_method, custom_zones, hr_min, hr_max),
+                zones: None,
             })
         })
-        .optional()?)
+        .optional()?;
+    let Some(mut user) = user else {
+        return Ok(None);
+    };
+    let today = Local::now().date_naive();
+    let range = heart_range(user.hr_min, user.hr_max, user.age_on(today), user.gender);
+    let rest = measured_resting(conn, today, range.max)?;
+    user.zones = resolve_zones(user.zone_method, user.custom_zones, range, rest);
+    Ok(Some(user))
 }
 
 /// The birthday as it is stored, if it is a "YYYY-MM-DD" day that isn't in the future.
@@ -291,7 +453,7 @@ pub(super) fn checked_birthday(birthday: &str) -> AppResult<String> {
 pub(super) fn check_heart_rates(hr_min: Option<i64>, hr_max: Option<i64>) -> AppResult<()> {
     if hr_min.zip(hr_max).is_some_and(|(min, max)| min >= max) {
         return Err(AppError::Invalid(
-            "resting heart rate must be below maximum heart rate".into(),
+            "minimum heart rate must be below maximum heart rate".into(),
         ));
     }
     Ok(())
@@ -305,7 +467,8 @@ pub(super) fn check_bounds(bounds: &[i64; 5]) -> AppResult<()> {
     Ok(())
 }
 
-/// Creates the user or updates the existing one. Every detail can be empty.
+/// Creates the user or updates the existing one. Every detail can be empty. The heart rates belong to
+/// [`save_zones`].
 pub fn save(conn: &Connection, input: &UserInput) -> AppResult<User> {
     let filled = |text: &Option<String>| {
         let text = text.as_deref().map(str::trim).filter(|t| !t.is_empty());
@@ -320,73 +483,67 @@ pub fn save(conn: &Connection, input: &UserInput) -> AppResult<User> {
             "weight and height must be positive".into(),
         ));
     }
-    check_heart_rates(input.hr_min, input.hr_max)?;
     let gender = input.gender.map(Gender::as_str);
     match get(conn)? {
         Some(user) => conn.execute(
-            "UPDATE users SET name = ?1, weight = ?2, height = ?3, hr_min = ?4, hr_max = ?5,
-                birthday = ?6, gender = ?7 WHERE id = ?8",
-            params![
-                name,
-                input.weight,
-                input.height,
-                input.hr_min,
-                input.hr_max,
-                birthday,
-                gender,
-                user.id
-            ],
+            "UPDATE users SET name = ?1, weight = ?2, height = ?3, birthday = ?4, gender = ?5
+             WHERE id = ?6",
+            params![name, input.weight, input.height, birthday, gender, user.id],
         )?,
         None => conn.execute(
-            "INSERT INTO users (name, weight, height, hr_min, hr_max, birthday, gender)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![
-                name,
-                input.weight,
-                input.height,
-                input.hr_min,
-                input.hr_max,
-                birthday,
-                gender
-            ],
+            "INSERT INTO users (name, weight, height, birthday, gender)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![name, input.weight, input.height, birthday, gender],
         )?,
     };
     get(conn)?.ok_or_else(|| AppError::NotFound("user".into()))
 }
 
-/// Saves VO2max and the zone method; custom bounds are stored when given (and required for
-/// `custom`). The derived methods need a maximum and, for Karvonen, a resting heart rate.
+/// Saves VO2max, the two heart rates and the zone method; custom bounds are stored when given (and
+/// required for `custom`).
 pub fn save_zones(conn: &Connection, input: &ZonesInput) -> AppResult<User> {
     let user = get(conn)?.ok_or_else(|| AppError::NotFound("user".into()))?;
     if let Some(bounds) = &input.zones {
         check_bounds(bounds)?;
+    } else if input.method == ZoneMethod::Custom && user.custom_zones.is_none() {
+        return Err(AppError::Invalid("custom zones need five bounds".into()));
     }
-    let custom = input.zones.or(user.custom_zones);
-    if resolve_zones(input.method, custom, user.hr_min, user.hr_max).is_none() {
-        return Err(AppError::Invalid(
-            match input.method {
-                ZoneMethod::Custom => "custom zones need five bounds",
-                ZoneMethod::PercentMax => {
-                    "zones from the maximum heart rate need one in the profile"
-                }
-                ZoneMethod::Karvonen => {
-                    "Karvonen zones need a resting and a maximum heart rate in the profile"
-                }
-            }
-            .into(),
-        ));
+    for (bpm, possible) in [
+        (input.hr_min, MIN_HEART_RATES),
+        (input.hr_max, MAX_HEART_RATES),
+    ] {
+        if bpm.is_some_and(|bpm| !possible.contains(&bpm)) {
+            return Err(AppError::Invalid(format!(
+                "heart rate must be between {} and {}",
+                possible.start(),
+                possible.end()
+            )));
+        }
     }
+    // Also below a maximum that wasn't entered.
+    let age = user.age_on(Local::now().date_naive());
+    let range = heart_range(None, input.hr_max, age, user.gender);
+    check_heart_rates(input.hr_min, Some(range.max))?;
+    let [z1, z2, z3, z4, z5] = input.zones.map_or([None; 5], |zones| zones.map(Some));
     conn.execute(
-        "UPDATE users SET vo2max = ?1, zone_method = ?2 WHERE id = ?3",
-        params![input.vo2max, input.method.as_str(), user.id],
+        "UPDATE users SET vo2max = ?1, hr_min = ?2, hr_max = ?3, zone_method = ?4,
+            zone1 = COALESCE(?5, zone1), zone2 = COALESCE(?6, zone2),
+            zone3 = COALESCE(?7, zone3), zone4 = COALESCE(?8, zone4),
+            zone5 = COALESCE(?9, zone5)
+         WHERE id = ?10",
+        params![
+            input.vo2max,
+            input.hr_min,
+            input.hr_max,
+            input.method.as_str(),
+            z1,
+            z2,
+            z3,
+            z4,
+            z5,
+            user.id
+        ],
     )?;
-    if let Some([z1, z2, z3, z4, z5]) = input.zones {
-        conn.execute(
-            "UPDATE users SET zone1 = ?1, zone2 = ?2, zone3 = ?3, zone4 = ?4, zone5 = ?5
-             WHERE id = ?6",
-            params![z1, z2, z3, z4, z5, user.id],
-        )?;
-    }
     get(conn)?.ok_or_else(|| AppError::NotFound("user".into()))
 }
 
@@ -529,9 +686,18 @@ mod tests {
             weight: Some(68.0),
             height: Some(168),
             birthday: Some("1968-10-31".into()),
-            hr_min: Some(50),
-            hr_max: Some(185),
             gender: Some(Gender::Male),
+        }
+    }
+
+    /// Own bounds with these heart rates.
+    fn own(hr_min: Option<i64>, hr_max: Option<i64>) -> ZonesInput {
+        ZonesInput {
+            vo2max: 48.0,
+            hr_min,
+            hr_max,
+            method: ZoneMethod::Custom,
+            zones: Some([110, 130, 150, 165, 185]),
         }
     }
 
@@ -581,16 +747,101 @@ mod tests {
         assert_eq!(age(), Some(99));
     }
 
+    /// `mobile/test/shared_examples_test.dart` checks the same for the iPhone app.
     #[test]
-    fn suggested_zones_use_the_maximum_heart_rate() {
+    fn the_shared_examples_give_the_same_range_and_zones_as_on_the_iphone() {
+        use serde_json::{Value, json};
+
+        let examples = include_str!("../../tests/fixtures/heart_range.expected.json");
+        let examples: Vec<Value> = serde_json::from_str(examples).unwrap();
+        assert!(!examples.is_empty());
+        for example in examples {
+            let given = &example["given"];
+            let gender = given["sex"].as_str().map(|sex| Gender::parse(sex).unwrap());
+            let own: Option<[i64; 5]> = serde_json::from_value(given["own"].clone()).unwrap();
+            let range = heart_range(
+                given["min"].as_i64(),
+                given["max"].as_i64(),
+                given["age"].as_i64(),
+                gender,
+            );
+            let resting = resting_heart_rate(given["measuredResting"].as_f64(), range.max);
+            let zones = |method| {
+                resolve_zones(method, own, range, resting)
+                    .map(|zones| [&[zones.floor], &zones.upper[..]].concat())
+            };
+            let actual = json!({
+                "name": example["name"],
+                "given": given,
+                "range": range,
+                "resting": resting,
+                "zones": {
+                    "custom": zones(ZoneMethod::Custom),
+                    "percentMax": zones(ZoneMethod::PercentMax),
+                    "karvonen": zones(ZoneMethod::Karvonen),
+                },
+                "suggested": suggested_zones(range),
+            });
+            assert_eq!(actual, example);
+        }
+    }
+
+    #[test]
+    fn the_preview_follows_what_is_entered_and_names_the_defaults() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        // The age of before doesn't count, only the birthday; the first of January has always passed.
+        conn.execute("INSERT INTO users (age, gender) VALUES (60, 'male')", [])
+            .unwrap();
+        let preview = |method, hr_min, hr_max, custom| {
+            preview_zones(&conn, method, hr_min, hr_max, custom).unwrap()
+        };
+        let empty = preview(ZoneMethod::Custom, None, None, None);
+        assert_eq!(empty.default_source, HeartRangeSource::Fallback);
+        assert_eq!((empty.default_min, empty.default_max), (90, 180));
+        assert_eq!(empty.suggested, [108, 126, 144, 162, 180]);
+        // Zone 1 of the suggested bounds follows the minimum, too.
+        let typed = preview(ZoneMethod::Custom, Some(70), None, None);
         assert_eq!(
-            suggested_zones(Some(185), Some(56)),
-            [111, 129, 148, 166, 185]
+            typed.zones,
+            Some(ZoneBounds {
+                floor: 70,
+                upper: empty.suggested
+            })
         );
-        // Without one, 220 - age; age 56 gives the zone5 bound stored in the real database.
-        assert_eq!(suggested_zones(None, Some(56)), [98, 114, 131, 147, 164]);
-        // Neither: those the iPhone app begins with.
-        assert_eq!(suggested_zones(None, None), [108, 126, 144, 162, 180]);
+
+        let born = Local::now().year() - 30;
+        conn.execute(
+            &format!("UPDATE users SET birthday = '{born}-01-01', hr_min = 45, hr_max = 200"),
+            [],
+        )
+        .unwrap();
+        // Emptied in the form: the stored ones don't count.
+        let empty = preview(ZoneMethod::PercentMax, None, None, None);
+        assert_eq!(empty.default_source, HeartRangeSource::AgeAndSex);
+        assert_eq!((empty.default_min, empty.default_max), (93, 187));
+        assert_eq!((empty.range.min, empty.range.max), (93, 187));
+
+        let typed = preview(ZoneMethod::PercentMax, Some(70), Some(190), None);
+        assert_eq!((typed.range.min, typed.range.max), (70, 190));
+        assert_eq!((typed.default_min, typed.default_max), (95, 187));
+        assert_eq!(
+            typed.zones,
+            Some(ZoneBounds {
+                floor: 70,
+                upper: [114, 133, 152, 171, 190]
+            })
+        );
+        assert_eq!(typed.suggested, [114, 133, 152, 171, 190]);
+        let own = [110, 130, 150, 165, 185];
+        assert_eq!(
+            preview(ZoneMethod::Custom, Some(70), None, Some(own)).zones,
+            Some(ZoneBounds {
+                floor: 70,
+                upper: own
+            })
+        );
+        assert_eq!(typed.resting.source, RestingHeartRateSource::Default);
     }
 
     #[test]
@@ -602,124 +853,87 @@ mod tests {
         let user = save(&conn, &input()).unwrap();
         assert!(user.zones.is_none());
         assert_eq!(user.gender, Some(Gender::Male));
-        let again = save(
-            &conn,
-            &UserInput {
-                weight: Some(70.0),
-                ..input()
-            },
-        )
-        .unwrap();
-        assert_eq!(again.id, user.id);
-        assert_eq!(again.weight, Some(70.0));
-
-        let user = save_zones(
-            &conn,
-            &ZonesInput {
-                vo2max: 48.0,
-                method: ZoneMethod::Custom,
-                zones: Some([110, 130, 150, 165, 185]),
-            },
-        )
-        .unwrap();
+        let user = save_zones(&conn, &own(Some(50), Some(185))).unwrap();
+        assert_eq!((user.hr_min, user.hr_max), (Some(50), Some(185)));
+        assert_eq!(user.vo2max, Some(48.0));
         assert_eq!(user.custom_zones, Some([110, 130, 150, 165, 185]));
         assert_eq!(
             user.zones,
             Some(ZoneBounds {
-                floor: 92,
+                floor: 50,
                 upper: [110, 130, 150, 165, 185]
             })
         );
 
-        // A derived method keeps the custom bounds for switching back; the profile drives it.
-        let user = save_zones(
-            &conn,
-            &ZonesInput {
-                vo2max: 48.0,
-                method: ZoneMethod::Karvonen,
-                zones: None,
-            },
-        )
-        .unwrap();
+        // The profile leaves the heart rates and zones alone.
+        let again = UserInput {
+            weight: Some(70.0),
+            ..input()
+        };
+        let again = save(&conn, &again).unwrap();
+        assert_eq!((again.id, again.weight), (user.id, Some(70.0)));
+        assert_eq!((again.hr_min, again.hr_max), (Some(50), Some(185)));
+        assert_eq!(again.zones, user.zones);
+
+        // A derived method keeps the custom bounds for switching back.
+        let karvonen = ZonesInput {
+            method: ZoneMethod::Karvonen,
+            zones: None,
+            ..own(Some(50), Some(185))
+        };
+        let user = save_zones(&conn, &karvonen).unwrap();
         assert_eq!(user.zone_method, ZoneMethod::Karvonen);
         assert_eq!(user.custom_zones, Some([110, 130, 150, 165, 185]));
-        assert_eq!(user.zones.unwrap().upper, [131, 144, 158, 171, 185]);
-        save(
-            &conn,
-            &UserInput {
-                hr_min: Some(60),
-                ..input()
-            },
-        )
-        .unwrap();
-        assert_eq!(
-            zones(&conn).unwrap().unwrap().upper,
-            [135, 147, 160, 172, 185]
-        );
+        // From the resting heart rate of Apple Health, not from the minimum: 60 without one.
+        assert_eq!(user.zones.unwrap().upper, [135, 147, 160, 172, 185]);
+        let measured = |day: &str, bpm: i64| {
+            conn.execute(
+                "INSERT INTO daily_values (day, read_at, resting_heart_rate) VALUES (?1, 1, ?2)",
+                params![day, bpm],
+            )
+            .unwrap();
+        };
+        measured("2020-01-01", 50);
+        measured("2999-01-01", 40);
+        let expected = ZoneBounds {
+            floor: 117,
+            upper: [131, 144, 158, 171, 185],
+        };
+        assert_eq!(zones(&conn).unwrap(), Some(expected));
+        let preview = preview_zones(&conn, ZoneMethod::Karvonen, None, Some(185), None).unwrap();
+        assert_eq!(preview.zones, Some(expected));
+        assert_eq!(preview.resting.source, RestingHeartRateSource::AppleHealth);
+        // Too close to the maximum that is typed.
+        measured("2020-01-02", 110);
+        let close = preview_zones(&conn, ZoneMethod::Karvonen, None, Some(120), None).unwrap();
+        assert_eq!(close.resting.source, RestingHeartRateSource::Default);
     }
 
     #[test]
-    fn resolves_zones_for_each_method() {
-        let custom = Some([110, 130, 150, 165, 185]);
-        let resolve = |method| resolve_zones(method, custom, Some(50), Some(185));
-        assert_eq!(
-            resolve(ZoneMethod::Custom),
-            Some(ZoneBounds {
-                floor: 92,
-                upper: [110, 130, 150, 165, 185]
-            })
-        );
-        // 185 × 50/60/70/80/90/100 %, rounded down as the suggestion is.
-        assert_eq!(
-            resolve(ZoneMethod::PercentMax),
-            Some(ZoneBounds {
-                floor: 92,
-                upper: [111, 129, 148, 166, 185]
-            })
-        );
-        // 50 + p × 135.
-        assert_eq!(
-            resolve(ZoneMethod::Karvonen),
-            Some(ZoneBounds {
-                floor: 117,
-                upper: [131, 144, 158, 171, 185]
-            })
-        );
-    }
-
-    #[test]
-    fn zones_need_their_inputs() {
-        let custom = Some([110, 130, 150, 165, 185]);
-        assert_eq!(
-            resolve_zones(ZoneMethod::Custom, None, Some(50), Some(185)),
-            None
-        );
-        assert_eq!(
-            resolve_zones(ZoneMethod::PercentMax, custom, Some(50), None),
-            None
-        );
-        assert_eq!(
-            resolve_zones(ZoneMethod::PercentMax, custom, None, Some(0)),
-            None
-        );
-        // Percent of max doesn't need a resting heart rate; Karvonen does.
-        assert!(resolve_zones(ZoneMethod::PercentMax, None, None, Some(185)).is_some());
-        assert_eq!(
-            resolve_zones(ZoneMethod::Karvonen, custom, None, Some(185)),
-            None
-        );
-        assert_eq!(
-            resolve_zones(ZoneMethod::Karvonen, custom, Some(0), Some(185)),
-            None
-        );
-        assert_eq!(
-            resolve_zones(ZoneMethod::Karvonen, custom, Some(50), None),
-            None
-        );
-        assert_eq!(
-            resolve_zones(ZoneMethod::Karvonen, custom, Some(190), Some(185)),
-            None
-        );
+    fn the_zones_in_effect_follow_age_and_sex() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        let born = Local::now().year() - 30;
+        let person = UserInput {
+            birthday: Some(format!("{born}-01-01")),
+            ..input()
+        };
+        save(&conn, &person).unwrap();
+        let percent = ZonesInput {
+            method: ZoneMethod::PercentMax,
+            zones: None,
+            ..own(None, None)
+        };
+        let user = save_zones(&conn, &percent).unwrap();
+        assert_eq!((user.hr_min, user.hr_max), (None, None));
+        assert_eq!(user.zones.map(|z| (z.floor, z.upper[4])), Some((93, 187)));
+        // Without the sex it is the fallback.
+        let nobody = UserInput {
+            gender: None,
+            ..person
+        };
+        let user = save(&conn, &nobody).unwrap();
+        assert_eq!(user.zones.map(|z| (z.floor, z.upper[4])), Some((90, 180)));
     }
 
     #[test]
@@ -747,32 +961,49 @@ mod tests {
         };
         assert!(matches!(save(&conn, &bad), Err(AppError::Invalid(_))));
         save(&conn, &input()).unwrap();
-        let zones = ZonesInput {
-            vo2max: 0.0,
-            method: ZoneMethod::Custom,
-            zones: Some([150, 140, 160, 170, 180]),
+        let refused = |zones: &ZonesInput| {
+            assert!(
+                matches!(save_zones(&conn, zones), Err(AppError::Invalid(_))),
+                "{zones:?}"
+            );
         };
-        assert!(matches!(
-            save_zones(&conn, &zones),
-            Err(AppError::Invalid(_))
-        ));
-        // Custom without bounds (none saved yet), and Karvonen without a resting heart rate.
-        for (method, hr_min) in [
-            (ZoneMethod::Custom, Some(50)),
-            (ZoneMethod::Karvonen, Some(0)),
-            (ZoneMethod::Karvonen, None),
+        refused(&ZonesInput {
+            zones: Some([150, 140, 160, 170, 180]),
+            ..own(None, None)
+        });
+        // Custom without bounds: none are saved yet.
+        refused(&ZonesInput {
+            zones: None,
+            ..own(None, None)
+        });
+        for (hr_min, hr_max) in [
+            (Some(39), None),
+            (Some(151), None),
+            (None, Some(119)),
+            (None, Some(231)),
+            (Some(130), Some(130)),
+            (Some(150), Some(140)),
         ] {
-            save(&conn, &UserInput { hr_min, ..input() }).unwrap();
-            let zones = ZonesInput {
-                vo2max: 0.0,
-                method,
-                zones: None,
-            };
-            assert!(matches!(
-                save_zones(&conn, &zones),
-                Err(AppError::Invalid(_))
-            ));
+            refused(&own(hr_min, hr_max));
         }
+        for (hr_min, hr_max) in [
+            (Some(40), Some(120)),
+            (Some(150), Some(230)),
+            (Some(129), Some(130)),
+            (None, Some(150)),
+            (Some(90), None),
+        ] {
+            let user = save_zones(&conn, &own(hr_min, hr_max)).unwrap();
+            assert_eq!((user.hr_min, user.hr_max), (hr_min, hr_max));
+        }
+        // Not below the maximum that takes the place of an empty one.
+        let old = UserInput {
+            birthday: Some("1905-01-01".into()),
+            gender: Some(Gender::Female),
+            ..input()
+        };
+        save(&conn, &old).unwrap();
+        refused(&own(Some(140), None));
     }
 
     #[test]
@@ -790,21 +1021,7 @@ mod tests {
             let user = save(&conn, &blank).unwrap();
             assert_eq!((user.name, user.birthday), (None, None));
             assert_eq!((user.weight, user.height), (None, None));
-            assert_eq!((user.hr_min, user.hr_max, user.gender), (None, None, None));
-        }
-        // Each by itself, and one heart rate without the other.
-        for hr in [(Some(50), None), (None, Some(185))] {
-            let (hr_min, hr_max) = hr;
-            let user = save(
-                &conn,
-                &UserInput {
-                    hr_min,
-                    hr_max,
-                    ..UserInput::default()
-                },
-            )
-            .unwrap();
-            assert_eq!((user.hr_min, user.hr_max), hr);
+            assert_eq!(user.gender, None);
         }
         for bad in [
             UserInput {
@@ -815,27 +1032,9 @@ mod tests {
                 height: Some(0),
                 ..UserInput::default()
             },
-            UserInput {
-                hr_min: Some(100),
-                hr_max: Some(100),
-                ..UserInput::default()
-            },
         ] {
             assert!(matches!(save(&conn, &bad), Err(AppError::Invalid(_))));
         }
-    }
-
-    #[test]
-    fn saving_zones_leaves_the_heart_rates_alone() {
-        let db = Db::open_in_memory().unwrap();
-        let conn = db.conn().unwrap();
-        save(&conn, &UserInput::default()).unwrap();
-        let zones = ZonesInput {
-            vo2max: 0.0,
-            method: ZoneMethod::Custom,
-            zones: Some([110, 130, 150, 165, 185]),
-        };
-        assert_eq!(save_zones(&conn, &zones).unwrap().hr_min, None);
     }
 
     #[test]

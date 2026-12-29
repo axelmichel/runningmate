@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use chrono::{Local, NaiveDate, TimeZone};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -197,6 +197,25 @@ fn history(conn: &Connection) -> AppResult<Option<DailyHistory>> {
         days.insert(parse(&row.get::<_, String>(0)?)?, values);
     }
     Ok(DailyHistory::new(days, read_at))
+}
+
+/// The value of `day`, or the last one before it, in the unit of [`DailyKind`].
+pub fn latest(conn: &Connection, kind: DailyKind, day: NaiveDate) -> AppResult<Option<f64>> {
+    let value = match kind {
+        DailyKind::Steps => "CAST(steps AS REAL)",
+        DailyKind::Sleep => "sleep_ms / 60000.0",
+        DailyKind::RestingHeartRate => "resting_heart_rate",
+        DailyKind::Hrv => "hrv_ms",
+        DailyKind::Weight => "weight_kg",
+        DailyKind::Vo2max => "vo2max",
+    };
+    let sql = format!(
+        "SELECT {value} FROM daily_values WHERE day <= ?1 AND {value} IS NOT NULL
+         ORDER BY day DESC LIMIT 1"
+    );
+    Ok(conn
+        .query_row(&sql, [day.to_string()], |row| row.get(0))
+        .optional()?)
 }
 
 /// Those that [`daily::day_view`] needs.
@@ -558,6 +577,41 @@ pub(crate) mod tests {
         .unwrap();
         let info = info(&conn).unwrap();
         assert_eq!((info.days, info.has_values), (2, false));
+    }
+
+    #[test]
+    fn the_latest_value_is_that_of_the_day_or_the_last_before() {
+        let db = Db::open_in_memory().unwrap();
+        let mut conn = db.conn().unwrap();
+        let on = |day| NaiveDate::from_ymd_opt(2030, 5, day).unwrap();
+        let resting =
+            |conn: &Connection, day| latest(conn, DailyKind::RestingHeartRate, on(day)).unwrap();
+        assert_eq!(resting(&conn, 20), None);
+        let days = json!([
+            { "day": "2030-05-10", "steps": 900, "restingHeartRate": 52.5, "hrv": 60.5,
+              "sleep": { "milliseconds": 90_000, "periods": [] }, "weight": 70.1, "vo2max": 50.2 },
+            { "day": "2030-05-12", "restingHeartRate": 49 },
+            { "day": "2030-05-14", "steps": 5 },
+        ]);
+        store(&mut conn, 1, days).unwrap();
+        for (day, expected) in [
+            (9, None),
+            (10, Some(52.5)),
+            (11, Some(52.5)),
+            (12, Some(49.0)),
+            (20, Some(49.0)),
+        ] {
+            assert_eq!(resting(&conn, day), expected, "{day}");
+        }
+        for (kind, expected) in [
+            (DailyKind::Steps, 5.0),
+            (DailyKind::Sleep, 1.5),
+            (DailyKind::Hrv, 60.5),
+            (DailyKind::Weight, 70.1),
+            (DailyKind::Vo2max, 50.2),
+        ] {
+            assert_eq!(latest(&conn, kind, on(20)).unwrap(), Some(expected));
+        }
     }
 
     #[test]

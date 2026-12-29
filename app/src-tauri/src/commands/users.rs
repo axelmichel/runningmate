@@ -4,10 +4,10 @@ use crate::{
     db::{
         Db,
         users::{
-            self, Equipment, EquipmentKind, User, UserInput, ZoneBounds, ZoneMethod, ZonesInput,
+            self, Equipment, EquipmentKind, User, UserInput, ZoneMethod, ZonesInput, ZonesPreview,
         },
     },
-    error::{AppError, AppResult},
+    error::AppResult,
 };
 
 #[tauri::command(async)]
@@ -25,29 +25,17 @@ pub fn save_heart_rate_zones(db: State<'_, Db>, input: ZonesInput) -> AppResult<
     users::save_zones(&*db.conn()?, &input)
 }
 
-/// Zone bounds to pre-fill the zones form for a user who hasn't saved any yet.
-#[tauri::command(async)]
-pub fn suggested_heart_rate_zones(db: State<'_, Db>) -> AppResult<[i64; 5]> {
-    let user = users::get(&*db.conn()?)?.ok_or_else(|| AppError::NotFound("user".into()))?;
-    let today = chrono::Local::now().date_naive();
-    let age = user.age_on(today);
-    Ok(users::suggested_zones(user.hr_max, age))
-}
-
-/// The zones `method` would give with the saved profile and custom bounds, for the zones form
-/// to show before it is saved; `None` while the method lacks its inputs.
+/// What `method` would give with these heart rates and custom bounds, for the zones form to show
+/// before it is saved.
 #[tauri::command(async)]
 pub fn preview_heart_rate_zones(
     db: State<'_, Db>,
     method: ZoneMethod,
-) -> AppResult<Option<ZoneBounds>> {
-    let user = users::get(&*db.conn()?)?.ok_or_else(|| AppError::NotFound("user".into()))?;
-    Ok(users::resolve_zones(
-        method,
-        user.custom_zones,
-        user.hr_min,
-        user.hr_max,
-    ))
+    hr_min: Option<i64>,
+    hr_max: Option<i64>,
+    zones: Option<[i64; 5]>,
+) -> AppResult<ZonesPreview> {
+    users::preview_zones(&*db.conn()?, method, hr_min, hr_max, zones)
 }
 
 #[tauri::command(async)]
@@ -96,24 +84,29 @@ mod tests {
     // Without the mock app on Windows, see Cargo.toml.
     #[cfg(not(windows))]
     #[test]
-    fn suggests_zones_for_the_age_from_the_birthday_only() {
-        use chrono::Datelike;
+    fn previews_the_heart_rates_and_bounds_of_the_form() {
         use tauri::Manager;
 
         use super::*;
+        use crate::db::users::ZoneBounds;
 
         let app = tauri::test::mock_app();
         app.manage(Db::open_in_memory().unwrap());
-        let sql = |sql: &str| {
-            let db = app.state::<Db>();
-            db.conn().unwrap().execute(sql, []).unwrap();
-        };
-        let suggested = || suggested_heart_rate_zones(app.state::<Db>()).unwrap();
-        sql("INSERT INTO users (age) VALUES (60)");
-        assert_eq!(suggested(), users::suggested_zones(None, None));
-        // The first of January has always passed.
-        let born = chrono::Local::now().year() - 30;
-        sql(&format!("UPDATE users SET birthday = '{born}-01-01'"));
-        assert_eq!(suggested(), users::suggested_zones(None, Some(30)));
+        app.state::<Db>()
+            .conn()
+            .unwrap()
+            .execute("INSERT INTO users (hr_min, hr_max) VALUES (50, 185)", [])
+            .unwrap();
+        let upper = [110, 130, 150, 165, 185];
+        let preview = preview_heart_rate_zones(
+            app.state::<Db>(),
+            ZoneMethod::Custom,
+            Some(70),
+            Some(190),
+            Some(upper),
+        )
+        .unwrap();
+        assert_eq!((preview.range.min, preview.range.max), (70, 190));
+        assert_eq!(preview.zones, Some(ZoneBounds { floor: 70, upper }));
     }
 }

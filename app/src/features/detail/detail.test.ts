@@ -78,7 +78,7 @@ describe("training effect wording", () => {
       peakEpoc: 22,
       recoveryHours: 17,
       maxHeartRate: 170,
-      maxHeartRateSource: "age",
+      maxHeartRateSource: "ageAndSex",
       restingHeartRate: 60,
       restingHeartRateSource: "default",
       vo2max: null,
@@ -86,22 +86,24 @@ describe("training effect wording", () => {
       fromSplits: true,
     };
     const notes = basisNotes(effect);
-    expect(notes[0]).toContain("220 − age");
+    expect(notes[0]).toContain("your age and sex");
     expect(notes[1]).toContain("assumed");
     expect(notes[2]).toContain("average fitness");
     expect(notes).toHaveLength(4);
+    const fallback = basisNotes({ ...effect, maxHeartRateSource: "fallback" });
+    expect(fallback[0]).toContain("assumed");
     expect(
       basisNotes({
         ...effect,
-        maxHeartRateSource: "profile",
-        restingHeartRateSource: "profile",
+        maxHeartRateSource: "entered",
+        restingHeartRateSource: "appleHealth",
         vo2max: 48.2,
         vo2maxSource: "runs",
         fromSplits: false,
       }),
     ).toEqual([
-      "Maximum heart rate 170 bpm from your profile.",
-      "Resting heart rate 60 bpm from your profile.",
+      "Maximum heart rate 170 bpm, as you entered it.",
+      "Resting heart rate 60 bpm from Apple Health.",
       "Rated for your VO2max of 48.2, estimated from your runs.",
     ]);
   });

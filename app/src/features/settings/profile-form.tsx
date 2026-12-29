@@ -26,8 +26,6 @@ const FIELDS: { key: keyof ProfileForm; label: string; type?: string }[] = [
   { key: "birthday", label: tk("Birthday"), type: "date" },
   { key: "weight", label: tk("Weight (kg)"), type: "number" },
   { key: "height", label: tk("Height (cm)"), type: "number" },
-  { key: "hrMin", label: tk("Resting heart rate (bpm)"), type: "number" },
-  { key: "hrMax", label: tk("Maximum heart rate (bpm)"), type: "number" },
 ];
 
 /** For the select, which has no empty value. */
@@ -49,11 +47,9 @@ export function ProfileFormView({ user }: { user: User | null }) {
     weight: user?.weight?.toString() ?? "",
     height: user?.height?.toString() ?? "",
     birthday: user?.birthday ?? "",
-    hrMin: user?.hrMin?.toString() ?? "",
-    hrMax: user?.hrMax?.toString() ?? "",
     ...edits,
   };
-  // Only used to compare VO2max with people of the same age and sex.
+  // Used to compare VO2max and, with the age, for the default maximum heart rate.
   const [editedGender, setEditedGender] = useState<Gender | null>();
   const gender = editedGender === undefined ? (user?.gender ?? null) : editedGender;
   const [touched, setTouched] = useState(false);
@@ -66,7 +62,7 @@ export function ProfileFormView({ user }: { user: User | null }) {
       queryClient.setQueryData(["user"], saved);
       setEdits({});
       setEditedGender(undefined);
-      // Zones from % of max or Karvonen follow the heart rates of the profile.
+      // Without entered heart rates the zones follow age and sex.
       invalidateZones(queryClient);
       toast.success(t("Profile saved"));
     },
@@ -123,7 +119,9 @@ export function ProfileFormView({ user }: { user: User | null }) {
             </SelectContent>
           </Select>
           <p className="text-xs text-muted-foreground">
-            {t("Compares your cardio fitness with people of your age and sex.")}
+            {t(
+              "Compares your cardio fitness with people of your age and sex, and gives your default maximum heart rate.",
+            )}
           </p>
         </div>
       </div>

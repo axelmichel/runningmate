@@ -5,7 +5,9 @@ import { setLanguage } from "@/i18n";
 import {
   formatBytes,
   isBirthday,
+  heartRate,
   profileInput,
+  validateHeartRates,
   validateProfile,
   validateZones,
 } from "./validation";
@@ -15,8 +17,6 @@ const valid = {
   weight: "68",
   height: "168",
   birthday: "1968-10-31",
-  hrMin: "50",
-  hrMax: "185",
 };
 
 describe("settings validation", () => {
@@ -30,30 +30,26 @@ describe("settings validation", () => {
       weight: "abc",
       height: "99",
       birthday: "1968",
-      hrMin: "190",
-      hrMax: "99",
     });
-    expect(Object.keys(errors).sort()).toEqual(["birthday", "height", "hrMax", "hrMin", "weight"]);
-    expect(validateProfile({ ...valid, hrMin: "120", hrMax: "110" }).hrMax).toBeDefined();
+    expect(Object.keys(errors).sort()).toEqual(["birthday", "height", "weight"]);
   });
 
   it("lets every field be empty, alone and all together", () => {
     for (const key of Object.keys(valid)) {
       expect(validateProfile({ ...valid, [key]: " " }), key).toEqual({});
     }
-    const empty = { name: "", weight: "", height: "", birthday: "", hrMin: "", hrMax: "" };
+    const empty = { name: "", weight: "", height: "", birthday: "" };
     expect(validateProfile(empty)).toEqual({});
     // Not as 0, which would be a value.
-    expect(Object.values(profileInput(empty, null))).toEqual(Array(7).fill(undefined));
+    expect(Object.values(profileInput(empty, null))).toEqual(Array(5).fill(undefined));
   });
 
   it("saves what was entered", () => {
-    expect(profileInput({ ...valid, name: " Me ", hrMin: "" }, "male")).toEqual({
+    expect(profileInput({ ...valid, name: " Me " }, "male")).toEqual({
       name: "Me",
       weight: 68,
       height: 168,
       birthday: "1968-10-31",
-      hrMax: 185,
       gender: "male",
     });
   });
@@ -67,6 +63,29 @@ describe("settings validation", () => {
     expect(isBirthday("1900-12-31", today)).toBe(false);
     expect(isBirthday("1990-02-31", today)).toBe(false);
     expect(isBirthday("31.10.1968", today)).toBe(false);
+  });
+
+  it("limits the heart rates, with the minimum below the maximum", () => {
+    const wrong = (hrMin: string, hrMax: string, defaultMax?: number) =>
+      Object.keys(validateHeartRates({ hrMin, hrMax }, defaultMax));
+    for (const [hrMin, hrMax] of [
+      ["", ""],
+      ["40", "120"],
+      ["150", "230"],
+      ["129", "130"],
+      ["", "150"],
+      ["150", ""],
+    ]) {
+      expect(wrong(hrMin, hrMax), `${hrMin}/${hrMax}`).toEqual([]);
+    }
+    for (const hrMin of ["39", "151", "50.5", "abc"]) expect(wrong(hrMin, "")).toEqual(["hrMin"]);
+    for (const hrMax of ["119", "231", "180.5"]) expect(wrong("", hrMax)).toEqual(["hrMax"]);
+    expect(wrong("130", "130")).toEqual(["hrMin"]);
+    // Without an entered maximum its default counts.
+    expect(wrong("127", "", 127)).toEqual(["hrMin"]);
+    expect(wrong("126", "", 127)).toEqual([]);
+    expect(wrong("127", "128", 127)).toEqual([]);
+    expect([heartRate(" "), heartRate("185")]).toEqual([null, 185]);
   });
 
   it("requires ascending zones", () => {

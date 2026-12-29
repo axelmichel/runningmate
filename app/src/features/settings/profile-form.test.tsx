@@ -15,6 +15,7 @@ const seen = vi.hoisted(() => ({
   sex: undefined as unknown,
   mutation: undefined as unknown,
   invoke: vi.fn(() => Promise.resolve()),
+  invalidate: vi.fn(() => Promise.resolve()),
 }));
 // Edits need a browser: the state is kept here and the handlers are called directly.
 vi.mock("react", async (original) => ({
@@ -27,7 +28,7 @@ vi.mock("react", async (original) => ({
 }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: seen.invoke }));
 vi.mock("@tanstack/react-query", () => ({
-  useQueryClient: () => ({ setQueryData: () => {}, invalidateQueries: () => {} }),
+  useQueryClient: () => ({ setQueryData: () => {}, invalidateQueries: seen.invalidate }),
   useMutation: (options: unknown) => {
     seen.mutation = options;
     return { mutate: () => {}, isPending: false };
@@ -63,8 +64,6 @@ const USER = {
   weight: 70,
   height: 175,
   birthday: "1980-02-29",
-  hrMin: 50,
-  hrMax: 185,
   gender: "female",
 } as User;
 
@@ -105,13 +104,20 @@ describe("the profile form", () => {
     expect(saved()).toEqual(["save_user", { input: expect.objectContaining({ gender: "male" }) }]);
   });
 
+  it("neither has nor saves the heart rates, which belong to the zones", () => {
+    show({ ...USER, hrMin: 50, hrMax: 185 });
+    expect([...seen.fields.keys()].filter((id) => id.includes("hr"))).toEqual([]);
+    const [, { input }] = saved() as [string, { input: object }];
+    expect(Object.keys(input).filter((key) => key.startsWith("hr"))).toEqual([]);
+  });
+
   it("saves an emptied field as empty", () => {
     show(USER);
     type("weight", "");
     show(USER);
     expect(saved()).toEqual([
       "save_user",
-      { input: expect.objectContaining({ weight: undefined, hrMax: 185 }) },
+      { input: expect.objectContaining({ weight: undefined, height: 175 }) },
     ]);
   });
 
@@ -132,8 +138,6 @@ describe("the profile form", () => {
           weight: 72.1,
           height: 176,
           birthday: undefined,
-          hrMin: 50,
-          hrMax: 185,
           gender: undefined,
         },
       },
@@ -167,6 +171,8 @@ describe("the profile form", () => {
     sex().onValueChange("male");
     show(USER);
     (seen.mutation as Mutation).onSuccess(USER);
+    // Age and sex can change the default heart rates.
+    expect(seen.invalidate).toHaveBeenCalledWith({ queryKey: ["zonePreview"] });
     show({ ...USER, weight: 72, gender: null });
     expect(field("weight").value).toBe("72");
     expect(sex().value).toBe("none");

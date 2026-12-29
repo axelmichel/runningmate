@@ -26,12 +26,13 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use self::{
+    daily::DailyKind,
     effect_score::{EffectScore, SegmentAverages},
     fitness::FitnessDay,
     training_effect::{HeartRateBasis, TrainingEffect},
     zones::ZoneTime,
 };
-use crate::db::{users, value::opt_f64};
+use crate::db::{daily_values, users, value::opt_f64};
 
 /// Days of history used by the fitness chart, the heart-rate trend and the VO2max of the
 /// training effect.
@@ -185,15 +186,17 @@ pub fn training_effect(
     let (_, date) = activity_basics(conn, id)?;
     let user = users::get(conn)?;
     let day = DateTime::from_timestamp(date, 0).map(|t| t.date_naive());
-    let basis = match &user {
-        Some(u) => HeartRateBasis::resolve(
-            u.hr_max,
-            u.zones.map(|z| z.upper[4]).or(u.custom_zones.map(|z| z[4])),
-            day.and_then(|day| u.age_on(day)),
-            u.hr_min,
-        ),
-        None => HeartRateBasis::resolve(None, None, None, None),
-    };
+    let measured = day
+        .map(|day| daily_values::latest(conn, DailyKind::RestingHeartRate, day))
+        .transpose()?
+        .flatten();
+    let user_ref = user.as_ref();
+    let basis = HeartRateBasis::resolve(
+        user_ref.and_then(|u| u.hr_max),
+        user_ref.zip(day).and_then(|(u, day)| u.age_on(day)),
+        user_ref.and_then(|u| u.gender),
+        measured,
+    );
     let estimate = cardio::estimate(health::run_vo2max(
         conn,
         date - HISTORY_DAYS * DAY_SECONDS,
@@ -438,15 +441,22 @@ mod tests {
         assert!(effect.from_splits);
         assert_eq!(
             effect.max_heart_rate_source,
-            training_effect::MaxHeartRateSource::Default
+            users::HeartRangeSource::Fallback
         );
         assert!(effect.aerobic > 0.0 && effect.aerobic < 2.0, "{effect:?}");
         assert_eq!(effect.anaerobic, 0.0);
         assert_eq!(effect.vo2max, None);
 
-        // The profile's heart rates count: closer to the maximum is harder.
+        // The entered maximum and the last resting heart rate up to that day count, not the minimum:
+        // closer to the maximum is harder.
         conn.execute(
-            "INSERT INTO users (name, hr_min, hr_max, vo2max) VALUES ('Me', 50, 160, 40)",
+            "INSERT INTO users (name, hr_min, hr_max, vo2max) VALUES ('Me', 70, 160, 40)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO daily_values (day, read_at, resting_heart_rate)
+             VALUES ('2025-05-01', 1, 50), ('2025-05-07', 1, 44)",
             [],
         )
         .unwrap();
@@ -456,6 +466,10 @@ mod tests {
         assert_eq!(
             (profile.resting_heart_rate, profile.max_heart_rate),
             (50, 160)
+        );
+        assert_eq!(
+            profile.resting_heart_rate_source,
+            users::RestingHeartRateSource::AppleHealth
         );
         assert_eq!(profile.vo2max_source, Some(health::Vo2maxSource::Profile));
         assert!(profile.peak_epoc > effect.peak_epoc);
@@ -477,17 +491,20 @@ mod tests {
             [],
         )
         .unwrap();
-        conn.execute("INSERT INTO users (age) VALUES (60)", [])
+        conn.execute("INSERT INTO users (age, gender) VALUES (60, 'male')", [])
             .unwrap();
         let effect = || {
             let effect = training_effect(&conn, 1, Path::new("/nonexistent"));
             let effect = effect.unwrap().unwrap();
             (effect.max_heart_rate, effect.max_heart_rate_source)
         };
-        assert_eq!(effect().1, training_effect::MaxHeartRateSource::Default);
-        conn.execute("UPDATE users SET birthday = '1985-05-06'", [])
-            .unwrap();
-        assert_eq!(effect(), (180, training_effect::MaxHeartRateSource::Age));
+        assert_eq!(effect().1, users::HeartRangeSource::Fallback);
+        conn.execute(
+            "UPDATE users SET birthday = '1985-05-06', gender = 'male'",
+            [],
+        )
+        .unwrap();
+        assert_eq!(effect(), (180, users::HeartRangeSource::AgeAndSex));
     }
 
     #[test]

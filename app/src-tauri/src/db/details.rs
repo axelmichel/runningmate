@@ -1,5 +1,5 @@
-//! The user's details as the iPhone matches them (`iphone::server`): birthday, sex, weight, heart
-//! rates and how the zones are set, each with the time of its last change. Which side counts is
+//! The user's details as the iPhone matches them (`iphone::server`): birthday, sex, weight, minimum
+//! and maximum heart rate and how the zones are set, each with the time of its last change. Which side counts is
 //! decided on the iPhone (`mobile/lib/profile/matching.dart`); here it is only read and stored.
 //! Name, height and own VO2max stay on the Mac.
 
@@ -32,6 +32,8 @@ pub struct Details {
     pub sex: Detail<Gender>,
     pub weight: Detail<f64>,
     pub maximum_heart_rate: Detail<i64>,
+    pub minimum_heart_rate: Detail<i64>,
+    /// The minimum under the name it had before, for iPhone apps from then (ADR-0019).
     pub resting_heart_rate: Detail<i64>,
     pub zones: Detail<ZoneChoice>,
 }
@@ -68,6 +70,8 @@ pub struct Changes {
     sex: Option<Change<Gender>>,
     weight: Option<Change<f64>>,
     maximum_heart_rate: Option<Change<i64>>,
+    minimum_heart_rate: Option<Change<i64>>,
+    /// The minimum from an iPhone app that knows only the old name. A newer one sends both.
     resting_heart_rate: Option<Change<i64>>,
     zones: Option<Change<ZoneChoice>>,
 }
@@ -101,7 +105,11 @@ pub fn read(conn: &Connection) -> AppResult<Details> {
             },
         )
         .optional()?;
-    let [birthday, sex, weight, maximum, resting, zones] = changed.unwrap_or_default();
+    let [birthday, sex, weight, maximum, minimum, zones] = changed.unwrap_or_default();
+    let minimum = Detail {
+        value: user.and_then(|u| u.hr_min).filter(|hr| *hr > 0),
+        changed: minimum,
+    };
     Ok(Details {
         birthday: Detail {
             value: user.and_then(|u| u.birthday.clone()),
@@ -120,10 +128,8 @@ pub fn read(conn: &Connection) -> AppResult<Details> {
             value: user.and_then(|u| u.hr_max).filter(|hr| *hr > 0),
             changed: maximum,
         },
-        resting_heart_rate: Detail {
-            value: user.and_then(|u| u.hr_min).filter(|hr| *hr > 0),
-            changed: resting,
-        },
+        minimum_heart_rate: minimum.clone(),
+        resting_heart_rate: minimum,
         zones: Detail {
             value: user.and_then(zone_choice),
             changed: zones,
@@ -174,17 +180,17 @@ pub fn apply(conn: &mut Connection, changes: &Changes) -> AppResult<()> {
             params![change.value, id],
         )?;
     }
+    let minimum = changes
+        .minimum_heart_rate
+        .as_ref()
+        .or(changes.resting_heart_rate.as_ref());
     let heart_rates = [
         (
-            &changes.maximum_heart_rate,
+            changes.maximum_heart_rate.as_ref(),
             &current.maximum_heart_rate,
             "hr_max",
         ),
-        (
-            &changes.resting_heart_rate,
-            &current.resting_heart_rate,
-            "hr_min",
-        ),
+        (minimum, &current.minimum_heart_rate, "hr_min"),
     ];
     for (change, current, column) in heart_rates {
         if let Some(change) = change
@@ -199,10 +205,10 @@ pub fn apply(conn: &mut Connection, changes: &Changes) -> AppResult<()> {
             )?;
         }
     }
-    if changes.maximum_heart_rate.is_some() || changes.resting_heart_rate.is_some() {
+    if changes.maximum_heart_rate.is_some() || minimum.is_some() {
         let stored = read(&tx)?;
         users::check_heart_rates(
-            stored.resting_heart_rate.value,
+            stored.minimum_heart_rate.value,
             stored.maximum_heart_rate.value,
         )?;
     }
@@ -257,10 +263,25 @@ mod tests {
             weight: Some(70.0),
             height: Some(175),
             birthday: Some("1980-02-29".into()),
-            hr_min: Some(50),
-            hr_max: Some(185),
             gender: Some(Gender::Female),
         }
+    }
+
+    fn zones(method: ZoneMethod, zones: Option<[i64; 5]>) -> ZonesInput {
+        ZonesInput {
+            vo2max: 40.0,
+            hr_min: Some(50),
+            hr_max: Some(185),
+            method,
+            zones,
+        }
+    }
+
+    /// All details but the zones, which are still as for a new user.
+    fn save_details(conn: &Connection) {
+        users::save(conn, &input()).unwrap();
+        conn.execute("UPDATE users SET hr_min = 50, hr_max = 185", [])
+            .unwrap();
     }
 
     fn send(conn: &mut Connection, changes: Value) -> AppResult<()> {
@@ -283,7 +304,7 @@ mod tests {
             d.sex.changed,
             d.weight.changed,
             d.maximum_heart_rate.changed,
-            d.resting_heart_rate.changed,
+            d.minimum_heart_rate.changed,
             d.zones.changed,
         ]
     }
@@ -310,7 +331,8 @@ mod tests {
             serde_json::to_value(read(&conn).unwrap()).unwrap(),
             json!({
                 "birthday": nothing, "sex": nothing, "weight": nothing,
-                "maximumHeartRate": nothing, "restingHeartRate": nothing, "zones": nothing,
+                "maximumHeartRate": nothing, "minimumHeartRate": nothing,
+                "restingHeartRate": nothing, "zones": nothing,
             })
         );
         // An empty profile says nothing either; it did not remove anything.
@@ -331,14 +353,14 @@ mod tests {
         let details = read(&conn).unwrap();
         assert_eq!(details.weight.value, None);
         assert_eq!(details.maximum_heart_rate.value, None);
-        assert_eq!(details.resting_heart_rate.value, None);
+        assert_eq!(details.minimum_heart_rate.value, None);
     }
 
     #[test]
     fn notes_when_each_detail_changes_or_is_removed() {
         let db = Db::open_in_memory().unwrap();
         let conn = db.conn().unwrap();
-        users::save(&conn, &input()).unwrap();
+        save_details(&conn);
         let first = stamps(&conn);
         assert!(first[..5].iter().all(Option::is_some));
         assert_eq!(first[5], None);
@@ -353,7 +375,7 @@ mod tests {
         assert_eq!(changed(&conn), [0; 0]);
 
         type Edit = fn(&mut UserInput);
-        let edits: [(usize, Edit, Edit); 5] = [
+        let edits: [(usize, Edit, Edit); 3] = [
             (
                 0,
                 |i| i.birthday = Some("1980-03-01".into()),
@@ -361,8 +383,6 @@ mod tests {
             ),
             (1, |i| i.gender = Some(Gender::Male), |i| i.gender = None),
             (2, |i| i.weight = Some(71.0), |i| i.weight = None),
-            (3, |i| i.hr_max = Some(186), |i| i.hr_max = None),
-            (4, |i| i.hr_min = Some(51), |i| i.hr_min = None),
         ];
         for (index, change, remove) in edits {
             for edit in [change, remove] {
@@ -376,33 +396,39 @@ mod tests {
         }
 
         users::save(&conn, &input()).unwrap();
-        for (method, zones) in [
+        for (method, bounds) in [
             (ZoneMethod::Custom, Some(BOUNDS)),
             (ZoneMethod::Karvonen, None),
         ] {
             age_stamps(&conn);
-            let zones = ZonesInput {
-                vo2max: 40.0,
-                method,
-                zones,
-            };
-            users::save_zones(&conn, &zones).unwrap();
+            users::save_zones(&conn, &zones(method, bounds)).unwrap();
             assert_eq!(changed(&conn), [5]);
         }
         // Each of the own limits by itself.
         for index in 0..BOUNDS.len() {
-            let mut zones = BOUNDS;
-            zones[index] += 1;
-            for zones in [zones, BOUNDS] {
-                let zones = ZonesInput {
-                    vo2max: 40.0,
-                    method: ZoneMethod::Karvonen,
-                    zones: Some(zones),
-                };
+            let mut moved = BOUNDS;
+            moved[index] += 1;
+            for bounds in [moved, BOUNDS] {
                 age_stamps(&conn);
-                users::save_zones(&conn, &zones).unwrap();
+                users::save_zones(&conn, &zones(ZoneMethod::Karvonen, Some(bounds))).unwrap();
                 assert_eq!(changed(&conn), [5], "limit {index}");
             }
+        }
+        // The heart rates are saved with the zones, each a change of its own.
+        for (index, hr_min, hr_max) in [
+            (3, Some(50), Some(186)),
+            (3, Some(50), None),
+            (4, Some(51), None),
+            (4, None, None),
+        ] {
+            age_stamps(&conn);
+            let edited = ZonesInput {
+                hr_min,
+                hr_max,
+                ..zones(ZoneMethod::Karvonen, None)
+            };
+            users::save_zones(&conn, &edited).unwrap();
+            assert_eq!(changed(&conn), [index]);
         }
     }
 
@@ -411,15 +437,7 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         let mut conn = db.conn().unwrap();
         users::save(&conn, &input()).unwrap();
-        users::save_zones(
-            &conn,
-            &ZonesInput {
-                vo2max: 40.0,
-                method: ZoneMethod::Custom,
-                zones: Some(BOUNDS),
-            },
-        )
-        .unwrap();
+        users::save_zones(&conn, &zones(ZoneMethod::Custom, Some(BOUNDS))).unwrap();
         age_stamps(&conn);
         send(
             &mut conn,
@@ -449,22 +467,14 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         let mut conn = db.conn().unwrap();
         users::save(&conn, &input()).unwrap();
-        users::save_zones(
-            &conn,
-            &ZonesInput {
-                vo2max: 40.0,
-                method: ZoneMethod::Karvonen,
-                zones: Some(BOUNDS),
-            },
-        )
-        .unwrap();
+        users::save_zones(&conn, &zones(ZoneMethod::Karvonen, Some(BOUNDS))).unwrap();
         age_stamps(&conn);
         let gone = |seen: i64| json!({ "value": null, "seen": seen });
         send(
             &mut conn,
             json!({
                 "birthday": gone(1), "sex": gone(2), "weight": gone(3),
-                "maximumHeartRate": gone(4), "restingHeartRate": gone(5), "zones": gone(6),
+                "maximumHeartRate": gone(4), "minimumHeartRate": gone(5), "zones": gone(6),
             }),
         )
         .unwrap();
@@ -483,7 +493,7 @@ mod tests {
     fn keeps_what_changed_here_meanwhile() {
         let db = Db::open_in_memory().unwrap();
         let mut conn = db.conn().unwrap();
-        users::save(&conn, &input()).unwrap();
+        save_details(&conn);
         age_stamps(&conn);
         send(
             &mut conn,
@@ -492,12 +502,44 @@ mod tests {
                 "sex": { "value": "male", "seen": 9 },
                 "weight": { "value": null, "seen": 9 },
                 "maximumHeartRate": { "value": 190, "seen": 9 },
-                "restingHeartRate": { "value": 48, "seen": 5 },
+                "minimumHeartRate": { "value": 48, "seen": 5 },
                 "zones": { "value": { "method": "percentMax", "bounds": null }, "seen": null },
             }),
         )
         .unwrap();
         assert_eq!(changed(&conn), [4]);
+    }
+
+    #[test]
+    fn an_older_iphone_calls_the_minimum_the_resting_heart_rate() {
+        let db = Db::open_in_memory().unwrap();
+        let mut conn = db.conn().unwrap();
+        save_details(&conn);
+        age_stamps(&conn);
+        let details = serde_json::to_value(read(&conn).unwrap()).unwrap();
+        let minimum = json!({ "value": 50, "changed": 5 });
+        assert_eq!(details["minimumHeartRate"], minimum);
+        assert_eq!(details["restingHeartRate"], minimum);
+
+        let hr_min = |conn: &Connection| users::get(conn).unwrap().unwrap().hr_min;
+        let old =
+            |value: i64, seen: i64| json!({ "restingHeartRate": { "value": value, "seen": seen } });
+        // Refused as under the new name.
+        assert!(send(&mut conn, old(185, 5)).is_err());
+        send(&mut conn, old(48, 9)).unwrap();
+        assert_eq!(hr_min(&conn), Some(50));
+        send(&mut conn, old(48, 5)).unwrap();
+        assert_eq!(hr_min(&conn), Some(48));
+
+        // A newer one sends both names, for an older Mac.
+        age_stamps(&conn);
+        let change = json!({ "value": 52, "seen": 5 });
+        send(
+            &mut conn,
+            json!({ "minimumHeartRate": change, "restingHeartRate": change }),
+        )
+        .unwrap();
+        assert_eq!(hr_min(&conn), Some(52));
     }
 
     #[test]
@@ -517,16 +559,16 @@ mod tests {
     fn stores_nothing_of_what_cannot_be_right() {
         let db = Db::open_in_memory().unwrap();
         let mut conn = db.conn().unwrap();
-        users::save(&conn, &input()).unwrap();
+        save_details(&conn);
         age_stamps(&conn);
         for (name, seen, value) in [
             ("birthday", 1, json!("01.12.2000")),
             ("birthday", 1, json!("2999-01-01")),
             ("weight", 3, json!(0)),
             ("maximumHeartRate", 4, json!(0)),
-            // Not above the resting one here.
+            // Not above the minimum here.
             ("maximumHeartRate", 4, json!(50)),
-            ("restingHeartRate", 5, json!(185)),
+            ("minimumHeartRate", 5, json!(185)),
             ("zones", 6, json!({ "method": "custom", "bounds": null })),
             (
                 "zones",

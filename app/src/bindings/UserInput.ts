@@ -8,4 +8,4 @@ export type UserInput = { name?: string, weight?: number, height?: number,
 /**
  * "YYYY-MM-DD".
  */
-birthday?: string, hrMin?: number, hrMax?: number, gender?: Gender, };
+birthday?: string, gender?: Gender, };

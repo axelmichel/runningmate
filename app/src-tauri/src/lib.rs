@@ -190,7 +190,6 @@ pub fn run() {
             commands::users::get_user,
             commands::users::save_user,
             commands::users::save_heart_rate_zones,
-            commands::users::suggested_heart_rate_zones,
             commands::users::preview_heart_rate_zones,
             commands::users::list_equipment,
             commands::users::add_equipment,
