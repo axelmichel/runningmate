@@ -3,13 +3,14 @@
 The Compare page puts up to ten activities side by side in charts, of one sport or mixed.
 
 ## Choosing activities
-Open it from the sidebar or with ⇧⌘C. **Add activity** opens a list of all activities, newest first, with the same
+Open it from the sidebar or with ⇧⌘C. **Add activity** in the head of the page opens a list of all activities, newest first, with the same
 search as the activity list: words from the title, comment or place name, and distances such as `10km` (±5 %), `>21`,
 `<5` or `5-10km`. The buttons below the search show one sport only. Click a row to add it, click it again to take it
 out.
 
 Each activity gets a colour, which it keeps while others are added or removed; the same colour marks it in every chart.
-The chips at the top show its date and title: click one to open [the activity](detail-window.md),
+The chips at the top show its day and title (with the year for another year, and the time
+when two are of the same day): click one to open [the activity](detail-window.md),
 the cross removes it and **Clear** removes all. The selection is kept until you change it.
 
 The arrow on a chip opens more ways to fill the page from that activity:
@@ -33,13 +34,14 @@ activities. Adding an activity that doesn't pass the segment turns the page back
 ![Compare page](../images/screens/compare_01.png)
 
 - **Key figures**: distance, duration, average pace (speed for rides), grade-adjusted pace, heart rate, elevation gain,
-  calories and steps per minute, one bar per activity. A figure that none of the activities has is left out.
-- **Over distance**: pace (or speed), grade-adjusted pace, heart rate, elevation and steps per minute, one line per
-  activity. **Time** switches the axis to the time since the start. Lines are averaged over short stretches so the
-  tracks can share one axis.
+  calories and steps per minute, one bar per activity in its colour; hover a bar to see whose it is. A figure that none
+  of the activities has is left out.
+- **Over distance or time**: pace (or speed), heart rate, elevation, grade-adjusted pace and steps per minute, one card
+  each with one line per activity. The switch above the cards sets the axis to **Distance** or to **Time** since the
+  start. Lines are averaged over short stretches so the tracks can share one axis.
 - **Virtual race**: how far each activity is behind (+) or ahead (−) of the fastest at every point, over the distance
-  all of them cover. The fastest is the one first at the end of that distance; its line stays at zero. The times
-  include pauses.
+  all of them cover. The fastest is the one first at the end of that distance; its line stays at zero. Beside the title
+  is how far the others are behind at the end. The times include pauses.
 - **Splits**: the pace (or speed) of each kilometre, or of each 5 km for rides. Rides and runs or walks together
   aren't compared here, since their splits differ.
 - **Training effect**: aerobic and anaerobic training effect, peak EPOC, recovery time and the effect score (see
