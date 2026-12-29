@@ -21,18 +21,20 @@ import type { PeriodKind } from "./period";
 import { atTime, clock, dayTitle, timeOfDay } from "./period-texts";
 import { ActivitySessionMark } from "./session-mark";
 
-/** Photos shown per card; the last one counts the rest. */
-const PHOTOS = 5;
+/** Map and photos shown per card; the last one counts the rest. */
+const TILES = 3;
 
-/** Map and photos, loaded once the card is scrolled to. */
+const TILE = "relative min-w-0 overflow-hidden rounded-[10px] bg-muted";
+
+/** Map and photos beside each other, loaded once the card is scrolled to. */
 function Media({
   activityId,
   visible,
-  mapHeight,
+  height,
 }: {
   activityId: number;
   visible: boolean;
-  mapHeight: number;
+  height: number;
 }) {
   const { data: points, isPending } = useSeries(activityId, visible);
   const { data: media = [] } = useQuery({
@@ -41,40 +43,40 @@ function Media({
     enabled: visible,
   });
   const photos = media.filter((m) => m.mediaType === "image" && !m.missing);
-  const shown = photos.slice(0, PHOTOS);
+  const hasMap = !!points && points.length >= 2;
+  const shown = photos.slice(0, isPending || hasMap ? TILES - 1 : TILES);
   const hidden = photos.length - shown.length;
+  if (!isPending && !hasMap && shown.length === 0) return null;
   return (
-    <>
+    <div
+      className="grid auto-cols-[minmax(0,1fr)] grid-flow-col gap-1 px-3.5 last:pb-3.5"
+      style={{ gridTemplateRows: height }}
+    >
       {isPending ? (
-        <Skeleton className="w-full rounded-none" style={{ height: mapHeight }} />
+        <Skeleton className={TILE} />
       ) : (
-        points &&
-        points.length >= 2 && (
-          <div className="overflow-hidden bg-muted" style={{ height: mapHeight }}>
+        hasMap && (
+          <span className={TILE}>
             <RouteMap points={points} />
-          </div>
+          </span>
         )
       )}
-      {shown.length > 0 && (
-        <div className="grid grid-cols-5 gap-1 px-3.5 pt-2.5 last:pb-3.5">
-          {shown.map((photo, i) => (
-            <span key={photo.id} className="relative h-16 overflow-hidden rounded-[10px] bg-muted">
-              <img
-                src={convertFileSrc(photo.filePath)}
-                alt=""
-                loading="lazy"
-                className="size-full object-cover"
-              />
-              {i === shown.length - 1 && hidden > 0 && (
-                <span className="absolute inset-0 flex items-center justify-center bg-black/50 font-semibold text-white">
-                  +{hidden}
-                </span>
-              )}
+      {shown.map((photo, i) => (
+        <span key={photo.id} className={TILE}>
+          <img
+            src={convertFileSrc(photo.filePath)}
+            alt=""
+            loading="lazy"
+            className="size-full object-cover"
+          />
+          {i === shown.length - 1 && hidden > 0 && (
+            <span className="absolute inset-0 flex items-center justify-center bg-black/50 text-lg font-semibold text-white">
+              +{hidden}
             </span>
-          ))}
-        </div>
-      )}
-    </>
+          )}
+        </span>
+      ))}
+    </div>
   );
 }
 
@@ -110,7 +112,7 @@ function Metrics({ row, detail }: { row: ActivityRow; detail?: ActivityDetail })
   ].filter((metric) => !!metric);
   if (metrics.length === 0) return null;
   return (
-    <div className="grid grid-cols-3 gap-3 px-3.5 pt-2.5 pb-3">
+    <div className="mt-auto grid grid-cols-3 gap-3 px-3.5 pt-2.5 pb-3">
       {metrics.map((metric) => (
         <Metric key={metric.label} {...metric} />
       ))}
@@ -161,10 +163,10 @@ export function ActivityCard({
       <button
         type="button"
         title={t("Open details")}
-        className="block w-full rounded-[inherit] text-left outline-none hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+        className="flex h-full w-full flex-col rounded-[inherit] text-left outline-none hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
         onClick={() => onOpen(row.id)}
       >
-        <div className="flex items-center gap-3 py-[11px] pr-3.5 pl-[11px]">
+        <div className="flex w-full items-center gap-3 py-[11px] pr-3.5 pl-[11px]">
           <SportTile view={row.viewMode} />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
@@ -204,7 +206,7 @@ export function ActivityCard({
           </p>
         )}
         {kind !== "week" && (
-          <Media activityId={row.id} visible={visible} mapHeight={kind === "month" ? 112 : 140} />
+          <Media activityId={row.id} visible={visible} height={kind === "month" ? 112 : 140} />
         )}
         {kind === "month" && <Metrics row={row} detail={detail} />}
       </button>

@@ -57,12 +57,14 @@ The marks at the days:
 - A red dot: an activity of that day is [new](#new-activities).
 
 In the middle are the 24 latest photos, up to the end of the month shown; scroll the row sideways. Below them are the
-activities, newest first, ten at a time; **Show more** adds the next ten. Each card shows:
+activities, newest first, ten at a time; **Show more** adds the next ten. The wider the window, the more cards stand
+beside each other. Each card shows:
 
 - the sport, the date, the time and the title, the distance and the time without pauses,
 - **New**, a star if the activity reached a [goal](goals.md), the sign of its training session, and a trophy if it is in
   the top 3 of a [segment](segments.md); hover them for the details,
-- the comment, a map of the route and up to five photos; with more, the last one shows how many are left,
+- the comment, and beside each other the map of the route and the photos, three in all; with more, the last one shows how
+  many are left,
 - **Pace** (**Speed** for rides), **Elevation** and **Heart rate**.
 
 ## Week

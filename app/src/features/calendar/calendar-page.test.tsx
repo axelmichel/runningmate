@@ -1067,7 +1067,8 @@ describe("the cards", () => {
     answers.activity_series = [{}, {}];
     const html = text(open()).replace(/\u202f/g, " ");
     expect(html).toContain("|Running|New|1|Thu, Dec 24 · 7:12 AM| · No. 1|8.42 km|46:18|");
-    expect(html).toContain("|Through the park|map|+2|Pace|5:30 /km|Elevation|86 m|Heart rate|151|");
+    // Map and two photos; the other five are counted.
+    expect(html).toContain("|Through the park|map|+5|Pace|5:30 /km|Elevation|86 m|Heart rate|151|");
     for (const label of [
       "Goal reached: Far",
       "Top 3 on 1 segment",
@@ -1114,8 +1115,18 @@ describe("the page", () => {
       const found = [...click(view).matchAll(/data-columns="(\d)"/g)].map(([, n]) => Number(n));
       expect(found, view).toEqual([columns]);
     }
-    click("Day");
-    expect(show().includes("grid-cols-[repeat(2")).toBe(columns === 3);
+  });
+
+  it("shows three photos of an activity without a map", () => {
+    add(time(12, 24), 5);
+    answers.activity_series = [];
+    const photo = { mediaType: "image", filePath: "a.jpg", missing: false };
+    answers.list_media = [1, 2, 3].map((id) => ({ id, ...photo }));
+    expect(open().match(/<img/g)).toHaveLength(3);
+    expect(text(show())).not.toContain("|+");
+    answers.list_media = [1, 2, 3, 4].map((id) => ({ id, ...photo }));
+    expect(show().match(/<img/g)).toHaveLength(3);
+    expect(text(show())).toContain("|+1|");
   });
 });
 

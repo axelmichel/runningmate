@@ -3,7 +3,6 @@ import { useState } from "react";
 
 import type { ActivityRow } from "@/bindings/ActivityRow";
 import { Card } from "@/components/ui/card";
-import { useColumns } from "@/hooks/use-frame";
 import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 
@@ -15,7 +14,10 @@ import { SectionHead } from "./section";
 /** Cards at first, and how many more with each click. */
 const STEP = 10;
 
-/** The activities of the period or the picked day, newest first, ten at a time. */
+/**
+ * The activities of the period or the picked day, newest first, ten at a time, and as many beside
+ * each other as there is room for.
+ */
 export function ActivityCards({
   list,
   rows,
@@ -41,7 +43,6 @@ export function ActivityCards({
 }) {
   const [more, setMore] = useState({ of: list, shown: STEP });
   const shown = more.of === list ? more.shown : STEP;
-  const beside = useColumns() === 3 && kind === "day";
   if (!rows) return null;
   const isNew = rows.filter(({ id }) => newIds.has(id)).length;
   return (
@@ -77,9 +78,8 @@ export function ActivityCards({
       )}
       <div
         className={cn(
-          "grid items-start",
+          "grid grid-cols-[repeat(auto-fill,minmax(min(100%,380px),1fr))]",
           kind === "week" ? "gap-2" : "gap-3.5",
-          beside && "grid-cols-[repeat(2,minmax(0,1fr))] gap-6",
         )}
       >
         {rows.slice(0, shown).map((row) => (
