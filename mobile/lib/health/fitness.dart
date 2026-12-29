@@ -8,34 +8,32 @@ import 'daily.dart';
 import 'period.dart';
 import 'splits.dart';
 import 'training_effect.dart';
-import 'values.dart';
 
 /// How far the trend, the VO2max and the comparison of the effect score go back.
 const historyDays = 90;
 
-/// The load of an activity, weighted by its sport; null without a split with heart rate and pace.
-double? loadOf(SportFamily family, List<Split> splits) {
-  final counted = [
-    for (final split in splits)
-      if (split.bpm > 0 && split.pace > 0) split,
-  ];
-  if (counted.isEmpty) return null;
-  final load = mean([
-    for (final split in counted)
-      if (split.speed case final speed?) split.bpm * split.pace / (speed + 1),
-  ]);
-  final weight = switch (family) {
-    SportFamily.running => 1.0,
-    SportFamily.cycling => 0.8,
-    SportFamily.walking || SportFamily.other => 0.5,
-  };
-  return (load ?? 0) * weight;
+/// The day of [time] by the clock of the iPhone, at midnight in UTC: so every day has 24 hours, also
+/// when the clocks change.
+DateTime trainingDay(DateTime time) {
+  final local = time.toLocal();
+  return DateTime.utc(local.year, local.month, local.day);
 }
 
-/// The day of [time] in UTC, as the desktop app groups the training.
-DateTime trainingDay(DateTime time) {
-  final utc = time.toUtc();
-  return DateTime.utc(utc.year, utc.month, utc.day);
+/// The load of each [trainingDay]: the sum of the peak EPOCs of its activities, whatever their sport.
+/// Those without heart rate have none and add nothing.
+Map<DateTime, double> dailyLoads(
+  Iterable<({DateTime start, double? peakEpoc})> activities,
+) {
+  final loads = <DateTime, double>{};
+  for (final (:start, :peakEpoc) in activities) {
+    if (peakEpoc == null) continue;
+    loads.update(
+      trainingDay(start),
+      (sum) => sum + peakEpoc,
+      ifAbsent: () => peakEpoc,
+    );
+  }
+  return loads;
 }
 
 class FitnessDay {
@@ -49,22 +47,25 @@ class FitnessDay {
   double get form => fitness - fatigue;
 }
 
-/// The curve over all days with training, from the first on; a day without does not move it.
-List<FitnessDay> fitnessCurve(Iterable<({DateTime day, double load})> loads) {
-  final days = <DateTime, double>{};
-  for (final (:day, :load) in loads) {
-    days.update(day, (sum) => sum + load, ifAbsent: () => load);
-  }
+/// The averages of the [dailyLoads] over about 42 (fitness) and 7 (fatigue) days. They start at 0
+/// before the first day with a load and move on every day up to [end]; a day without one has load 0.
+List<FitnessDay> fitnessCurve(
+  Map<DateTime, double> loads, {
+  required DateTime end,
+}) {
+  final days = [
+    for (final MapEntry(key: day, value: load) in loads.entries)
+      if (load > 0) day,
+  ]..sort();
   if (days.isEmpty) return const [];
-  final sorted = days.keys.toList()..sort();
-  var fitness = days[sorted.first]!;
-  var fatigue = fitness;
+  const next = Duration(days: 1);
+  var (fitness, fatigue) = (0.0, 0.0);
   return [
-    for (final day in sorted)
+    for (var day = days.first; !day.isAfter(end); day = day.add(next))
       FitnessDay(
         day,
-        fitness += (days[day]! - fitness) / 42,
-        fatigue += (days[day]! - fatigue) / 7,
+        fitness += ((loads[day] ?? 0) - fitness) / 42,
+        fatigue += ((loads[day] ?? 0) - fatigue) / 7,
       ),
   ];
 }

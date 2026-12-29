@@ -12,10 +12,17 @@ import 'zones_card.dart';
 
 /// Fitness, fatigue and form over the [historyDays] up to an activity.
 class FitnessCard extends StatelessWidget {
-  const FitnessCard(this.training, {super.key, required this.today});
+  const FitnessCard(
+    this.training,
+    this.trend, {
+    super.key,
+    required this.today,
+  });
 
-  /// Has at least one day in its trend.
   final Training training;
+
+  /// That of [training], with at least one day.
+  final List<FitnessDay> trend;
   final DateTime today;
 
   @override
@@ -23,7 +30,6 @@ class FitnessCard extends StatelessWidget {
     final texts = Texts.of(context);
     final theme = Theme.of(context);
     final colors = theme.extension<AppColors>()!;
-    final trend = training.trend;
     final last = trend.last;
     final start = training.activity.start;
     final end = trainingDay(start);
@@ -147,7 +153,7 @@ class FitnessCard extends StatelessWidget {
           ],
           if (!training.counts)
             Text(
-              texts.notInTrend(training.recording),
+              texts.notInTrend,
               style: theme.textTheme.bodySmall!.copyWith(height: 18 / 13),
             ),
         ],
@@ -286,7 +292,7 @@ class FitnessPainter extends CustomPainter {
   static const _margin = 4.0;
 
   /// The least it spans, so that small changes look small.
-  static const _leastSpan = 20.0;
+  static const _leastSpan = 5.0;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -364,7 +370,7 @@ class FormPainter extends CustomPainter {
   static const _margin = 2.0;
 
   /// As for the chart above.
-  static const _leastSpan = 20.0;
+  static const _leastSpan = 5.0;
 
   @override
   void paint(Canvas canvas, Size size) {

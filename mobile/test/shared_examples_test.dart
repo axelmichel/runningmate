@@ -9,6 +9,7 @@ import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/health/period.dart';
 import 'package:runningmate_companion/health/recording.dart';
 import 'package:runningmate_companion/health/splits.dart';
+import 'package:runningmate_companion/health/training_effect.dart';
 import 'package:runningmate_companion/profile/profile.dart';
 import 'package:runningmate_companion/profile/training.dart';
 import 'package:runningmate_companion/profile/zones.dart';
@@ -418,6 +419,81 @@ void main() {
       if (expected != null) {
         expect(found!.value, closeTo(expected['value'] as num, 1e-9));
       }
+    });
+  }
+
+  // `analysis/mod.rs` checks the same for the desktop app.
+  final curves = jsonDecode(
+    File('$_fixtures/fitness/curve.expected.json').readAsStringSync(),
+  ) as _Json;
+  for (final example in (curves['cases'] as List).cast<_Json>()) {
+    test('the fitness: ${example['name']}', () async {
+      await inTimeZone(curves['timeZone'] as String, () async {
+        final until = DateTime.parse(example['until'] as String);
+        final history = DailyHistory({
+          for (final MapEntry(:key, :value)
+              in (example['resting'] as _Json).entries)
+            DateTime.parse(key): DailyValues(
+              day: DateTime.parse(key),
+              restingHeartRate: (value as num).toDouble(),
+            ),
+        }, readAt: until);
+        final profile = Profile(
+          today: until,
+          entered: {Detail.maximumHeartRate: ?example['maximum'] as int?},
+        );
+        final past = <Workout>[];
+        final peakEpocs = <String, double?>{};
+        for (final (index, given)
+            in (example['activities'] as List).cast<_Json>().indexed) {
+          final activity = workout(
+            '$index',
+            DateTime.parse(given['start'] as String),
+            sport: given['sport'] as String,
+          );
+          past.add(activity);
+          peakEpocs[activity.id] = accumulate(
+            splitSamples([
+              for (final [int bpm, int seconds] in given['splits'] as List)
+                (bpm: bpm.toDouble(), seconds: seconds.toDouble()),
+            ]),
+            basisFor(activity, profile, history),
+          )?.peak;
+        }
+        String keyOf(DateTime day) => day.toIso8601String().substring(0, 10);
+        Matcher near(Object? value) => closeTo(value! as num, 1e-6);
+        final loads = dailyLoads([
+          for (final activity in past)
+            if (!activity.start.isAfter(until))
+              (start: activity.start, peakEpoc: peakEpocs[activity.id]),
+        ]);
+        expect(
+          {
+            for (final MapEntry(:key, :value) in loads.entries)
+              keyOf(key): value,
+          },
+          {
+            for (final MapEntry(:key, :value)
+                in (example['loads'] as _Json).entries)
+              key: near(value),
+          },
+        );
+        // Shown for one without heart rate that ends the period.
+        final shown = workout('shown', until);
+        final trend = Training(shown, Recording.of(shown), [
+          for (final activity in past)
+            (activity: activity, summary: const Summary()),
+        ]).trend(basisFor(shown, profile, history), peakEpocs);
+        expect(
+          [
+            for (final day in trend) [keyOf(day.day), day.fitness, day.fatigue],
+          ],
+          [
+            for (final [day, fitness, fatigue] in example['curve'] as List)
+              [day, near(fitness), near(fatigue)],
+          ],
+        );
+      });
     });
   }
 

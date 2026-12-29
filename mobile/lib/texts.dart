@@ -1648,18 +1648,11 @@ class Texts {
   };
 
   /// Why an activity is not in the trend.
-  String notInTrend(Recording recording) =>
-      recording.hasHeartRate && !recording.hasTrack
-      ? _text(
-          'This activity does not count here, as it has no route with altitude.',
-          'Cette activité ne compte pas ici, car elle n’a pas de parcours avec altitude.',
-          'Diese Aktivität zählt hier nicht mit, weil sie keine Strecke mit Höhe hat.',
-        )
-      : _text(
-          'This activity does not count here, as it has no heart rate.',
-          'Cette activité ne compte pas ici, car elle n’a pas de fréquence cardiaque.',
-          'Diese Aktivität zählt hier nicht mit, weil sie keine Herzfrequenz hat.',
-        );
+  String get notInTrend => _text(
+    'This activity does not count here, as it has no heart rate.',
+    'Cette activité ne compte pas ici, car elle n’a pas de fréquence cardiaque.',
+    'Diese Aktivität zählt hier nicht mit, weil sie keine Herzfrequenz hat.',
+  );
   String get openMap => _text('Open map', 'Ouvrir la carte', 'Karte öffnen');
 
   String get mapData =>

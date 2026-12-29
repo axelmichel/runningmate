@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
 
 import 'model.dart';
+import 'recording.dart';
 import 'same_recording.dart';
 import 'splits.dart';
+import 'training_effect.dart';
 
 /// A return after less than this in the background is not a new opening.
 const shortAbsence = Duration(minutes: 30);
@@ -29,6 +31,9 @@ typedef DaysReadSoFar = ({
   /// All values of a kind from this day on are stored; none for a kind that was never read.
   Map<HealthKind, DateTime> from,
 });
+
+/// A peak EPOC and the heart rates it was calculated against.
+typedef StoredPeakEpoc = ({int resting, int maximum, double? peak});
 
 /// The parts of a day that are only read when they are shown.
 typedef DayCourse = ({
@@ -62,7 +67,7 @@ class HealthStore {
         ),
       );
 
-  static const version = 16;
+  static const version = 17;
 
   final Future<Database> Function() _open;
   final DateTime Function() now;
@@ -122,6 +127,7 @@ class HealthStore {
         await _createCourses(transaction);
         await _createProfile(transaction);
         await _createSummaries(transaction);
+        await _createPeakEpocs(transaction);
         await _createGoals(transaction);
         await _createMap(transaction);
         await _createProviders(transaction);
@@ -296,10 +302,36 @@ class HealthStore {
         summary TEXT NOT NULL,
         PRIMARY KEY (source, id)
       )''');
-    const forget =
-        'BEGIN DELETE FROM summaries WHERE source = OLD.source AND id = OLD.id; END';
+    await _forgetWithActivity(database, 'summaries', trigger: 'summary');
+  }
+
+  /// The peak EPOC of each activity, null without any heart rate, and the heart rates it was
+  /// calculated against. It is gone like a [Summary], and is to be deleted when the model of the EPOC
+  /// changes.
+  static Future<void> _createPeakEpocs(DatabaseExecutor database) async {
+    await database.execute('''
+      CREATE TABLE peak_epocs (
+        source TEXT NOT NULL,
+        id TEXT NOT NULL,
+        resting INTEGER NOT NULL,
+        maximum INTEGER NOT NULL,
+        peak REAL,
+        PRIMARY KEY (source, id)
+      )''');
+    await _forgetWithActivity(database, 'peak_epocs', trigger: 'peak_epoc');
+  }
+
+  /// Deletes what [table] has of an activity as soon as something changes that it was made from, or
+  /// the activity is deleted.
+  static Future<void> _forgetWithActivity(
+    DatabaseExecutor database,
+    String table, {
+    required String trigger,
+  }) async {
+    final forget =
+        'BEGIN DELETE FROM $table WHERE source = OLD.source AND id = OLD.id; END';
     await database.execute(
-      'CREATE TRIGGER summary_of_deleted AFTER DELETE ON activities $forget',
+      'CREATE TRIGGER ${trigger}_of_deleted AFTER DELETE ON activities $forget',
     );
     const madeFrom = [
       'sport',
@@ -310,7 +342,7 @@ class HealthStore {
       'heart_rate',
     ];
     await database.execute(
-      'CREATE TRIGGER summary_of_changed AFTER UPDATE ON activities '
+      'CREATE TRIGGER ${trigger}_of_changed AFTER UPDATE ON activities '
       'WHEN ${[for (final column in madeFrom) 'OLD.$column IS NOT NEW.$column'].join(' OR ')} '
       '$forget',
     );
@@ -402,7 +434,7 @@ class HealthStore {
   /// version 13 which daily values were sent to the Mac, version 14 the heart rate and the length
   /// of the splits in the summaries, which are made again,
   /// version 15 the titles and comments of the activities; version 16 calls the minimum heart rate
-  /// no longer the resting one. sqflite runs this in a transaction.
+  /// no longer the resting one; version 17 adds the peak EPOC of the activities. sqflite runs this in a transaction.
   static Future<void> upgrade(Database database, int from, int to) async {
     if (from < 2) await _addExchange(database);
     if (from < 3) await _createCourses(database);
@@ -423,6 +455,7 @@ class HealthStore {
         "UPDATE profile SET name = replace(name, 'restingHeartRate', 'minimumHeartRate')",
       );
     }
+    if (from < 17) await _createPeakEpocs(database);
   }
 
   static Future<void> _addExchange(Database database) async {
@@ -1249,21 +1282,10 @@ class HealthStore {
   /// expected.
   Future<Summary?> summarize(String id, {required bool isFinal}) async =>
       (await database).transaction((transaction) async {
-        final row = (await transaction.query(
-          'activities',
-          columns: const [...listed, 'route', 'heart_rate'],
-          where: isId,
-          whereArgs: idArgs(id),
-        )).firstOrNull;
+        final row = await _withDetails(transaction, id);
         if (row == null) return null;
-        final (route, beats) = (row['route'], row['heart_rate']);
-        final summary = summaryOf(
-          fromRow(row).withDetails(
-            route is String ? _routeOf(_pointsOf(route)) : const [],
-            beats is String ? _beatsOf(_pointsOf(beats)) : const [],
-          ),
-        );
-        if (isFinal || route != null && beats != null) {
+        final summary = summaryOf(_detailed(row));
+        if (isFinal || row['route'] != null && row['heart_rate'] != null) {
           await transaction.insert('summaries', {
             'source': row['source'],
             'id': row['id'],
@@ -1271,6 +1293,52 @@ class HealthStore {
           }, conflictAlgorithm: ConflictAlgorithm.replace);
         }
         return summary;
+      });
+
+  static Future<Map<String, Object?>?> _withDetails(
+    DatabaseExecutor database,
+    String id,
+  ) async => (await database.query(
+    'activities',
+    columns: const [...listed, 'route', 'heart_rate'],
+    where: isId,
+    whereArgs: idArgs(id),
+  )).firstOrNull;
+
+  /// The activity in a row of [_withDetails], with what is stored of its route and heart rate.
+  static Workout _detailed(Map<String, Object?> row) {
+    final (route, beats) = (row['route'], row['heart_rate']);
+    return fromRow(row).withDetails(
+      route is String ? _routeOf(_pointsOf(route)) : const [],
+      beats is String ? _beatsOf(_pointsOf(beats)) : const [],
+    );
+  }
+
+  /// The peak EPOCs that are stored, by the id of their activity.
+  Future<Map<String, StoredPeakEpoc>> peakEpocs() async => {
+    for (final row in await (await database).query('peak_epocs'))
+      Origin(row['source']! as String, row['id']! as String).key: (
+        resting: row['resting']! as int,
+        maximum: row['maximum']! as int,
+        peak: row['peak'] as double?,
+      ),
+  };
+
+  /// Calculates the peak EPOC of an activity from what is stored of it, and keeps it; null without
+  /// any heart rate, or if the activity was removed meanwhile.
+  Future<double?> calculatePeakEpoc(String id, HeartRateBasis basis) async =>
+      (await database).transaction((transaction) async {
+        final row = await _withDetails(transaction, id);
+        if (row == null) return null;
+        final peak = Recording.of(_detailed(row)).peakEpoc(basis);
+        await transaction.insert('peak_epocs', {
+          'source': row['source'],
+          'id': row['id'],
+          'resting': basis.resting,
+          'maximum': basis.maximum,
+          'peak': peak,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+        return peak;
       });
 
   static String heartRateJson(List<HeartRatePoint> points) => jsonEncode([

@@ -1,10 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:runningmate_companion/health/fitness.dart';
+import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/health/recording.dart';
+import 'package:runningmate_companion/health/training_effect.dart';
 import 'package:runningmate_companion/profile/profile.dart';
 import 'package:runningmate_companion/profile/training.dart';
 import 'package:runningmate_companion/profile/zones.dart';
 
 import 'made_up_training.dart';
+import 'time_zone.dart';
 
 typedef _Expected = (
   String id,
@@ -22,7 +26,7 @@ typedef _Expected = (
 /// What the desktop app calculates for [madeUpTraining]: the activities were written with
 /// `writeTcx`, imported with `importer::import_file`, and these are the results of
 /// `heart_rate_zones`, `training_effect`, `effect_score` and `fitness_trend` in
-/// `app/src-tauri/src/analysis/mod.rs`. (It gives an activity without heart rate a score of 1; here
+/// `app/src-tauri/src/analysis/mod.rs`, in the time zone `Europe/Berlin`. (It gives an activity without heart rate a score of 1; here
 /// it has none.)
 const _withDetails = <_Expected>[
   (
@@ -34,8 +38,8 @@ const _withDetails = <_Expected>[
     51.7129,
     12,
     1,
-    229.584979,
-    229.584979,
+    0.815721,
+    4.894323,
   ),
   (
     'hilly',
@@ -45,9 +49,9 @@ const _withDetails = <_Expected>[
     false,
     54.7491,
     12,
-    1,
-    229.470081,
-    228.895592,
+    91,
+    0.665468,
+    3.573802,
   ),
   (
     'ride',
@@ -57,9 +61,9 @@ const _withDetails = <_Expected>[
     false,
     54.7491,
     12,
-    2,
-    224.711230,
-    200.424557,
+    91,
+    0.936539,
+    3.922378,
   ),
   (
     'hike',
@@ -69,9 +73,9 @@ const _withDetails = <_Expected>[
     false,
     54.7491,
     12,
-    3,
-    226.709081,
-    215.881184,
+    91,
+    0.942340,
+    2.896771,
   ),
   (
     'paused',
@@ -81,9 +85,9 @@ const _withDetails = <_Expected>[
     false,
     51.9088,
     12,
-    4,
-    227.701166,
-    223.380540,
+    91,
+    1.914892,
+    8.053837,
   ),
   (
     'no heart rate',
@@ -93,9 +97,9 @@ const _withDetails = <_Expected>[
     false,
     51.9088,
     null,
-    4,
-    227.701166,
-    223.380540,
+    91,
+    1.824792,
+    5.917105,
   ),
   (
     'skating',
@@ -105,9 +109,9 @@ const _withDetails = <_Expected>[
     false,
     51.9088,
     5,
-    5,
-    224.834163,
-    206.795752,
+    91,
+    2.230718,
+    6.925360,
   ),
   (
     'intervals',
@@ -117,9 +121,9 @@ const _withDetails = <_Expected>[
     false,
     52.1522,
     12,
-    5,
-    229.819292,
-    236.706528,
+    91,
+    4.375305,
+    19.792877,
   ),
   (
     'sparse',
@@ -129,9 +133,9 @@ const _withDetails = <_Expected>[
     true,
     53.1289,
     11,
-    6,
-    229.636770,
-    234.627507,
+    91,
+    4.662598,
+    16.018921,
   ),
   (
     'very sparse',
@@ -141,9 +145,9 @@ const _withDetails = <_Expected>[
     true,
     54.1056,
     11,
-    7,
-    229.485354,
-    233.006043,
+    91,
+    5.129326,
+    17.196956,
   ),
   (
     'second ride',
@@ -153,9 +157,9 @@ const _withDetails = <_Expected>[
     false,
     54.1056,
     5,
-    8,
-    224.579358,
-    203.067117,
+    91,
+    4.898632,
+    11.591765,
   ),
   (
     'easy',
@@ -165,9 +169,9 @@ const _withDetails = <_Expected>[
     false,
     54.1986,
     4,
-    9,
-    223.269106,
-    198.278782,
+    91,
+    4.800460,
+    9.310312,
   ),
 ];
 
@@ -182,8 +186,8 @@ const _withoutDetails = <_Expected>[
     49.7305,
     12,
     1,
-    229.584979,
-    229.584979,
+    1.035649,
+    6.213894,
   ),
   (
     'hilly',
@@ -193,9 +197,9 @@ const _withoutDetails = <_Expected>[
     false,
     52.8551,
     12,
-    1,
-    229.470081,
-    228.895592,
+    91,
+    0.817935,
+    4.375637,
   ),
   (
     'ride',
@@ -205,9 +209,9 @@ const _withoutDetails = <_Expected>[
     false,
     52.8551,
     12,
-    2,
-    224.711230,
-    200.424557,
+    91,
+    1.116121,
+    4.601939,
   ),
   (
     'hike',
@@ -217,9 +221,9 @@ const _withoutDetails = <_Expected>[
     false,
     52.8551,
     12,
-    3,
-    226.709081,
-    215.881184,
+    91,
+    1.103634,
+    3.290130,
   ),
   (
     'paused',
@@ -229,9 +233,9 @@ const _withoutDetails = <_Expected>[
     false,
     49.8984,
     12,
-    4,
-    227.701166,
-    223.380540,
+    91,
+    2.393228,
+    10.271295,
   ),
   (
     'no heart rate',
@@ -241,9 +245,9 @@ const _withoutDetails = <_Expected>[
     false,
     49.8984,
     null,
-    4,
-    227.701166,
-    223.380540,
+    91,
+    2.280621,
+    7.546257,
   ),
   (
     'skating',
@@ -253,9 +257,9 @@ const _withoutDetails = <_Expected>[
     false,
     49.8984,
     5,
-    5,
-    224.834163,
-    206.795752,
+    91,
+    2.770389,
+    8.645092,
   ),
   (
     'intervals',
@@ -265,9 +269,9 @@ const _withoutDetails = <_Expected>[
     false,
     49.6989,
     12,
-    5,
-    229.819292,
-    236.706528,
+    91,
+    5.714816,
+    26.311653,
   ),
   (
     'sparse',
@@ -277,9 +281,9 @@ const _withoutDetails = <_Expected>[
     true,
     50.9145,
     11,
-    6,
-    229.636770,
-    234.627507,
+    91,
+    6.036374,
+    20.890143,
   ),
   (
     'very sparse',
@@ -289,9 +293,9 @@ const _withoutDetails = <_Expected>[
     true,
     52.1302,
     11,
-    7,
-    229.485354,
-    233.006043,
+    91,
+    6.592680,
+    22.106010,
   ),
   (
     'second ride',
@@ -301,9 +305,9 @@ const _withoutDetails = <_Expected>[
     false,
     52.1302,
     5,
-    8,
-    224.579358,
-    203.067117,
+    91,
+    6.259759,
+    14.682155,
   ),
   (
     'easy',
@@ -313,23 +317,39 @@ const _withoutDetails = <_Expected>[
     false,
     52.2715,
     4,
-    9,
-    223.269106,
-    198.278782,
+    91,
+    6.100290,
+    11.597285,
   ),
 ];
 
-/// The whole curve up to the last activity.
+/// The end of the curve up to the last activity, rest days included.
 const _trend = [
-  ('2030-03-02', 229.470081, 228.895592),
-  ('2030-03-06', 224.711230, 200.424557),
-  ('2030-03-09', 226.709081, 215.881184),
-  ('2030-03-12', 227.701166, 223.380540),
-  ('2030-03-17', 229.819292, 236.706528),
-  ('2030-03-20', 229.636770, 234.627507),
-  ('2030-03-21', 229.485354, 233.006043),
-  ('2030-03-24', 224.579358, 203.067117),
-  ('2030-03-26', 223.269106, 198.278782),
+  ('2030-03-02', 0.665468, 3.573802),
+  ('2030-03-03', 0.649623, 3.063259),
+  ('2030-03-04', 0.634156, 2.625651),
+  ('2030-03-05', 0.619057, 2.250558),
+  ('2030-03-06', 0.936539, 3.922378),
+  ('2030-03-07', 0.914240, 3.362039),
+  ('2030-03-08', 0.892473, 2.881747),
+  ('2030-03-09', 0.942340, 2.896771),
+  ('2030-03-10', 0.919904, 2.482947),
+  ('2030-03-11', 0.898001, 2.128240),
+  ('2030-03-12', 1.914892, 8.053837),
+  ('2030-03-13', 1.869300, 6.903289),
+  ('2030-03-14', 1.824792, 5.917105),
+  ('2030-03-15', 1.781345, 5.071804),
+  ('2030-03-16', 1.738932, 4.347261),
+  ('2030-03-17', 4.375305, 19.792877),
+  ('2030-03-18', 4.271131, 16.965324),
+  ('2030-03-19', 4.169437, 14.541706),
+  ('2030-03-20', 4.662598, 16.018921),
+  ('2030-03-21', 5.129326, 17.196956),
+  ('2030-03-22', 5.007199, 14.740248),
+  ('2030-03-23', 4.887980, 12.634498),
+  ('2030-03-24', 4.898632, 11.591765),
+  ('2030-03-25', 4.781998, 9.935799),
+  ('2030-03-26', 4.800460, 9.310312),
 ];
 
 void main() {
@@ -337,6 +357,19 @@ void main() {
     for (final activity in madeUpTraining)
       (activity: activity, summary: Recording.of(activity).summary),
   ];
+
+  List<FitnessDay> trendOf(
+    Training training,
+    Profile profile,
+    double? resting,
+  ) {
+    HeartRateBasis basis(Workout activity) =>
+        basisOf(profile, trainingDay(activity.start), measured: resting);
+    return training.trend(basis(training.activity), {
+      for (final other in madeUpTraining)
+        other.id: Recording.of(other).peakEpoc(basis(other)),
+    });
+  }
 
   void check(Profile profile, List<_Expected> all, {double? resting}) {
     for (final (index, activity) in madeUpTraining.indexed) {
@@ -373,7 +406,7 @@ void main() {
       );
       if (effect != null) expect(recording.fromSplits, fromSplits, reason: id);
       expect(training.score(profile), score, reason: id);
-      final trend = training.trend;
+      final trend = trendOf(training, profile, resting);
       expect(trend, hasLength(days), reason: id);
       expect(trend.last.fitness, closeTo(fitness, 1e-5), reason: id);
       expect(trend.last.fatigue, closeTo(fatigue, 1e-5), reason: id);
@@ -381,30 +414,38 @@ void main() {
     }
   }
 
-  test('the numbers are those of the desktop app', () {
-    check(
-      Profile(
-        today: DateTime(2030, 4),
-        entered: const {Detail.maximumHeartRate: 188, Detail.weight: 64.0},
-      ),
-      _withDetails,
-      resting: 52,
-    );
-  });
+  final entered = Profile(
+    today: DateTime(2030, 4),
+    entered: const {Detail.maximumHeartRate: 188, Detail.weight: 64.0},
+  );
+  Future<void> onTheMac(void Function() body) =>
+      inTimeZone('Europe/Berlin', () async => body());
 
-  test('also without any details', () {
-    check(Profile(today: DateTime(2030, 4)), _withoutDetails);
-  });
+  test(
+    'the numbers are those of the desktop app',
+    () => onTheMac(() => check(entered, _withDetails, resting: 52)),
+  );
 
-  test('the trend is that of the desktop app', () {
-    final last = madeUpTraining.last;
-    final trend = Training(last, Recording.of(last), past).trend;
-    expect(trend, hasLength(_trend.length));
-    for (final (index, (day, fitness, fatigue)) in _trend.indexed) {
-      expect(trend[index].day.toIso8601String(), startsWith(day));
-      expect(trend[index].fitness, closeTo(fitness, 1e-5));
-      expect(trend[index].fatigue, closeTo(fatigue, 1e-5));
-      expect(trend[index].form, closeTo(fitness - fatigue, 1e-5));
-    }
-  });
+  test(
+    'also without any details',
+    () => onTheMac(
+      () => check(Profile(today: DateTime(2030, 4)), _withoutDetails),
+    ),
+  );
+
+  test(
+    'the trend is that of the desktop app',
+    () => onTheMac(() {
+      final last = madeUpTraining.last;
+      final training = Training(last, Recording.of(last), past);
+      final trend = trendOf(training, entered, 52);
+      final end = trend.sublist(trend.length - _trend.length);
+      for (final (index, (day, fitness, fatigue)) in _trend.indexed) {
+        expect(end[index].day.toIso8601String(), startsWith(day));
+        expect(end[index].fitness, closeTo(fitness, 1e-5));
+        expect(end[index].fatigue, closeTo(fatigue, 1e-5));
+        expect(end[index].form, closeTo(fitness - fatigue, 1e-5));
+      }
+    }),
+  );
 }

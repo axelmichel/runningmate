@@ -8,6 +8,7 @@ import 'health_store.dart';
 import 'model.dart';
 import 'period.dart';
 import 'summary_reader.dart';
+import 'training_effect.dart';
 
 /// Which day, week or month is shown of the activities or the daily values.
 class ShownPeriod {
@@ -507,6 +508,36 @@ class HealthController extends ChangeNotifier {
     goOn: goOn,
     onRead: onRead,
   );
+
+  /// The peak EPOC of each of [activities], whose route and heart rate were read (see [summaries]), by
+  /// their id. Only those are calculated that are not stored for the heart rates of [basisOf]; it stops
+  /// with those that are done when [goOn] says so.
+  Future<Map<String, double?>> peakEpocs(
+    Iterable<Workout> activities, {
+    required HeartRateBasis Function(Workout activity) basisOf,
+    required bool Function() goOn,
+    void Function(SummariesRead read)? onRead,
+  }) async {
+    final stored = await _store.peakEpocs();
+    final result = <String, double?>{};
+    final missing = <(Workout, HeartRateBasis)>[];
+    for (final activity in activities) {
+      final basis = basisOf(activity);
+      final known = stored[activity.id];
+      if (known != null &&
+          (known.resting, known.maximum) == (basis.resting, basis.maximum)) {
+        result[activity.id] = known.peak;
+      } else {
+        missing.add((activity, basis));
+      }
+    }
+    for (final (index, (activity, basis)) in missing.indexed) {
+      if (!goOn()) break;
+      result[activity.id] = await _store.calculatePeakEpoc(activity.id, basis);
+      onRead?.call((from: activity.start, share: (index + 1) / missing.length));
+    }
+    return result;
+  }
 
   /// The route of [activity] alone, for its preview.
   Future<List<RoutePoint>> route(Workout activity) =>

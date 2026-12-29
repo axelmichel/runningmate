@@ -50,6 +50,9 @@ class Recording {
   final List<Sample> samples;
   final bool fromSplits;
 
+  /// In ml/kg, the load of the activity for the fitness; null without any heart rate.
+  double? peakEpoc(HeartRateBasis basis) => accumulate(samples, basis)?.peak;
+
   /// Whether there is a route with altitude.
   bool get hasTrack => summary.splits.isNotEmpty;
 

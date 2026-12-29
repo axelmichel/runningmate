@@ -9,6 +9,7 @@ import 'package:runningmate_companion/gear/gear_store.dart';
 import 'package:runningmate_companion/goals/goals.dart';
 import 'package:runningmate_companion/health/health_store.dart';
 import 'package:runningmate_companion/health/model.dart';
+import 'package:runningmate_companion/health/training_effect.dart';
 import 'package:runningmate_companion/mac/captions.dart';
 import 'package:runningmate_companion/mac/daily_store.dart';
 import 'package:runningmate_companion/mac/mac_link.dart';
@@ -25,6 +26,14 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'fake_health.dart';
 import 'fake_mac.dart';
+
+/// As before version 17.
+Future<void> _dropPeakEpocs(Database database) async {
+  await database.execute('DROP TABLE peak_epocs');
+  for (final change in ['deleted', 'changed']) {
+    await database.execute('DROP TRIGGER peak_epoc_of_$change');
+  }
+}
 
 /// What the app uses on the iPhone, as far as it can be tested without one.
 void main() {
@@ -98,6 +107,7 @@ void main() {
     ]) {
       await database.execute('DROP TABLE $table');
     }
+    await _dropPeakEpocs(database);
     await database.setVersion(9);
     await database.close();
 
@@ -120,6 +130,7 @@ void main() {
     await before.summarize('a', isFinal: true);
     final database = await before.database;
     await database.execute('DROP TABLE activity_captions');
+    await _dropPeakEpocs(database);
     await database.setVersion(13);
     await database.close();
 
@@ -143,6 +154,7 @@ void main() {
     ]) {
       await before.execute('DROP TABLE $table');
     }
+    await _dropPeakEpocs(before);
     await before.setVersion(10);
     await before.close();
     final store = HealthStore.onDevice();
@@ -164,6 +176,7 @@ void main() {
     ]) {
       await before.execute('DROP TABLE $table');
     }
+    await _dropPeakEpocs(before);
     await before.setVersion(11);
     await before.close();
     final store = HealthStore.onDevice();
@@ -190,6 +203,7 @@ void main() {
     final before = await HealthStore.onDevice().database;
     await before.execute('DROP TABLE sent_days');
     await before.execute('DROP TABLE activity_captions');
+    await _dropPeakEpocs(before);
     await before.setVersion(12);
     await before.close();
     final store = HealthStore.onDevice();
@@ -216,6 +230,7 @@ void main() {
     ]);
     final database = await before.database;
     await database.execute('DROP TABLE activity_captions');
+    await _dropPeakEpocs(database);
     await database.setVersion(14);
     await database.close();
     final store = HealthStore.onDevice();
@@ -254,6 +269,7 @@ void main() {
         where: 'name = ?',
         whereArgs: ['agreed_minimumHeartRate'],
       );
+      await _dropPeakEpocs(before);
       await before.setVersion(15);
       await before.close();
       final store = HealthStore.onDevice();
@@ -265,6 +281,26 @@ void main() {
       expect(profile.matching.agreed![Matched.minimumHeartRate], 50);
     },
   );
+
+  test('the version before had no peak EPOC', () async {
+    final folder = Directory.systemTemp.createTempSync('runningmate');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    databaseFactory = databaseFactoryFfiNoIsolate;
+    await databaseFactory.setDatabasesPath(folder.path);
+    final before = HealthStore.onDevice();
+    await before.mergeActivities(DateTime(2030), DateTime(2031), [
+      workout('a', DateTime(2030, 5, 20, 8)),
+    ]);
+    final database = await before.database;
+    await _dropPeakEpocs(database);
+    await database.setVersion(16);
+    await database.close();
+    final store = HealthStore.onDevice();
+    addTearDown(() async => (await store.database).close());
+    expect(await store.peakEpocs(), isEmpty);
+    await store.calculatePeakEpoc('a', HeartRateBasis());
+    expect((await store.peakEpocs()).keys, ['a']);
+  });
 
   test('what an earlier version of the app stored stays', () async {
     final folder = Directory.systemTemp.createTempSync('runningmate');

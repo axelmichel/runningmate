@@ -3,8 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:runningmate_companion/health/fitness.dart';
 import 'package:runningmate_companion/health/health_source.dart';
+import 'package:runningmate_companion/health/health_store.dart';
 import 'package:runningmate_companion/health/model.dart';
+import 'package:runningmate_companion/health/training_effect.dart';
 import 'package:runningmate_companion/main.dart';
 import 'package:runningmate_companion/profile/profile.dart';
 import 'package:runningmate_companion/profile/profile_store.dart';
@@ -25,6 +28,21 @@ import 'fake_provider.dart';
 import 'fake_store.dart';
 import 'fake_tiles.dart';
 import 'geist.dart';
+
+/// Whose peak EPOCs take as long as [gate] says.
+class _SlowStore extends HealthStore {
+  _SlowStore() : super(() async => memoryStore().database);
+
+  Completer<void>? gate;
+  int calculated = 0;
+
+  @override
+  Future<double?> calculatePeakEpoc(String id, HeartRateBasis basis) async {
+    calculated++;
+    await gate?.future;
+    return super.calculatePeakEpoc(id, basis);
+  }
+}
 
 void main() {
   final monday = DateTime(2030, 5, 20, 8);
@@ -94,6 +112,7 @@ void main() {
     WidgetTester tester, {
     String language = 'en',
     Size size = const Size(390, 1400),
+    HealthStore? store,
   }) async {
     await tester.runAsync(loadGeist);
     tester.view.physicalSize = size;
@@ -101,7 +120,7 @@ void main() {
     tester.platformDispatcher.localesTestValue = [Locale(language)];
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearAllTestValues);
-    testStore = memoryStore();
+    testStore = store ?? memoryStore();
     await ProfileStore(testStore)
         .save(Profile(today: monday, entered: entered));
     await tester.pumpWidget(
@@ -404,6 +423,9 @@ void main() {
       text.text.toPlainText(includePlaceholders: false),
   ].join('|');
 
+  List<FitnessDay> trendOf(WidgetTester tester) =>
+      tester.widget<FitnessCard>(find.byType(FitnessCard)).trend;
+
   const tall = Size(390, 3000);
   const known = {Detail.maximumHeartRate: 190};
 
@@ -575,7 +597,7 @@ void main() {
       expect(find.byType(EffectCard), findsNothing);
     });
 
-    testWidgets('without a route there is no score, and it does not count', (
+    testWidgets('without a route there is no score, but it counts', (
       tester,
     ) async {
       entered = known;
@@ -587,10 +609,9 @@ void main() {
         textsOf(tester, EffectCard),
         contains('|The effect score needs a route with altitude.|'),
       );
-      expect(
-        textsOf(tester, FitnessCard),
-        endsWith('as it has no route with altitude.'),
-      );
+      expect(textsOf(tester, FitnessCard), isNot(contains('does not count')));
+      final trend = trendOf(tester);
+      expect(trend.last.fitness, greaterThan(trend[2].fitness));
     });
 
     testWidgets('points far apart', (tester) async {
@@ -752,6 +773,65 @@ void main() {
       expect(health.routeReads, reads);
     });
 
+    /// Opens the analysis while the first of three peak EPOCs is calculated.
+    Future<({_SlowStore store, Completer<void> gate})> openSlowly(
+      WidgetTester tester,
+    ) async {
+      entered = known;
+      add();
+      addEarlier([3, 120]);
+      final store = _SlowStore();
+      await openActivity(tester, size: tall, store: store);
+      final gate = store.gate = Completer<void>();
+      await tester.tap(find.text('Analysis'));
+      await tester.pumpAndSettle();
+      expect(store.calculated, 1);
+      expect(find.byType(EffectCard), findsOneWidget);
+      expect(find.byType(FitnessCard), findsNothing);
+      return (store: store, gate: gate);
+    }
+
+    testWidgets('shows how far the load of the activities is', (tester) async {
+      final (:store, :gate) = await openSlowly(tester);
+      final last = store.gate = Completer<void>();
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(store.calculated, 2);
+      final card = tester.widget<FirstReadCard>(find.byType(FirstReadCard));
+      expect(card.share, closeTo(1 / 3, 1e-9));
+      last.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(FirstReadCard), findsNothing);
+      expect(trendOf(tester), hasLength(91));
+    });
+
+    testWidgets('stops calculating the load when it is left', (tester) async {
+      final (:store, :gate) = await openSlowly(tester);
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AnalysisScreen), findsNothing);
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(store.calculated, 1);
+    });
+
+    testWidgets('shows no trend of a load that is no longer right', (
+      tester,
+    ) async {
+      final (:store, :gate) = await openSlowly(tester);
+      final newer = store.gate = Completer<void>();
+      final screen = tester.widget<AnalysisScreen>(find.byType(AnalysisScreen));
+      await screen.profile.enter(Detail.maximumHeartRate, 170);
+      await tester.pumpAndSettle();
+      expect(store.calculated, 2);
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(FitnessCard), findsNothing);
+      newer.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(FitnessCard), findsOneWidget);
+    });
+
     testWidgets('a locked iPhone is no error', (tester) async {
       add();
       addEarlier([3]);
@@ -781,17 +861,50 @@ void main() {
       entered = known;
       add();
       await open(tester, size: tall);
-      expect(
-        tester.widget<FitnessCard>(find.byType(FitnessCard)).training.trend,
-        hasLength(1),
-      );
+      expect(trendOf(tester), hasLength(1));
       addEarlier([3]);
       await tester.fling(find.byType(ListView), const Offset(0, 1000), 1000);
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<FitnessCard>(find.byType(FitnessCard)).training.trend,
-        hasLength(2),
-      );
+      // With the two rest days between.
+      expect(trendOf(tester), hasLength(4));
+    });
+
+    testWidgets('a rest day lowers the trend, and so does one without heart '
+        'rate', (tester) async {
+      entered = known;
+      add(heartRate: false);
+      addEarlier([3, 200]);
+      await open(tester, size: tall);
+      final trend = trendOf(tester);
+      // 90 days and the day itself, from the curve that began before them.
+      expect(trend, hasLength(91));
+      expect(trend.first.fitness, greaterThan(0));
+      expect(trend[87].fitness, greaterThan(trend[86].fitness));
+      expect(trend[88].fitness, lessThan(trend[87].fitness));
+      expect(trend.last.fitness, lessThan(trend[88].fitness));
+      expect(trend.last.fatigue, lessThan(trend[88].fatigue));
+    });
+
+    testWidgets('the trend follows the maximum and resting heart rate', (
+      tester,
+    ) async {
+      entered = known;
+      add();
+      addEarlier([3]);
+      await open(tester, size: tall);
+      // The days up to the last are only those of the activity before.
+      final first = trendOf(tester)[0].fitness;
+      final screen = tester.widget<AnalysisScreen>(find.byType(AnalysisScreen));
+      await screen.profile.enter(Detail.maximumHeartRate, 170);
+      await tester.pumpAndSettle();
+      final higher = trendOf(tester)[0].fitness;
+      expect(higher, greaterThan(first));
+      health.allSamples[HealthKind.restingHeartRate] = [
+        sample(monday.subtract(const Duration(days: 5)), 80),
+      ];
+      await tester.fling(find.byType(ListView), const Offset(0, 1000), 1000);
+      await tester.pumpAndSettle();
+      expect(trendOf(tester)[0].fitness, lessThan(higher));
     });
 
     testWidgets('VoiceOver reads effect, score and charts', (tester) async {
@@ -909,6 +1022,43 @@ void main() {
     final chart = painters(tester).first;
     expect(chart.lowest, 10);
     expect(chart.highest, closeTo(110, 1e-9));
+  });
+
+  testWidgets('a change of 5 ml/kg fills the charts of the trend', (
+    tester,
+  ) async {
+    Future<Finder> drawn(CustomPainter painter) async {
+      await tester.pumpWidget(
+        Center(
+          child: CustomPaint(painter: painter, size: const Size(100, 58)),
+        ),
+      );
+      return find.byType(CustomPaint);
+    }
+
+    const one = Color(0xff112233);
+    const two = Color(0xff445566);
+    expect(
+      await drawn(
+        const FitnessPainter(
+          [(at: 0, fitness: 10, fatigue: 15)],
+          fitness: one,
+          fatigue: two,
+          grid: one,
+        ),
+      ),
+      paints
+        ..circle(y: 4, color: two)
+        ..circle(y: 54, color: one),
+    );
+    expect(
+      await drawn(
+        const FormPainter([(at: 0, form: -5)], color: two, grid: one),
+      ),
+      paints
+        ..line(color: one)
+        ..line(p1: const Offset(0, 2), p2: const Offset(0, 56), color: two),
+    );
   });
 
   testWidgets('a short route below sea level', (tester) async {

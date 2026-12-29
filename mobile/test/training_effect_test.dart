@@ -198,14 +198,14 @@ void main() {
   });
 
   test(
-    'what Apple Health measured is that of the day on the desktop app',
+    'what Apple Health measured is that of the local day of the activity',
     () async {
       await inTimeZone('Europe/Berlin', () async {
         DateTime day(int hour) =>
             Training.measuredDay(workout('a', DateTime(2030, 5, 20, hour)));
-        // Still the day before in UTC, as a day of the daily values.
-        expect(day(1), DateTime(2030, 5, 19));
-        expect(day(3), DateTime(2030, 5, 20));
+        // Still the day before in UTC.
+        expect(day(1), DateTime(2030, 5, 20));
+        expect(day(23), DateTime(2030, 5, 20));
       });
     },
   );
@@ -236,38 +236,29 @@ void main() {
   });
 
   group('fitness', () {
-    Split split(int bpm, double pace, double speed) => Split(
-      kilometers: 1,
-      bpm: bpm,
-      pace: pace,
-      speed: speed,
-      power: (perKg: 1, fixed: 0),
-      seconds: 300,
-    );
+    final first = DateTime.utc(2030, 5);
+    DateTime day(int day) => DateTime.utc(2030, 5, day);
 
-    test(
-      'weights the load by sport and leaves out splits without heart rate',
-      () {
-        final splits = [split(150, 6, 2), split(0, 6, 2)];
-        expect(loadOf(SportFamily.running, splits), 300);
-        expect(loadOf(SportFamily.cycling, splits), 240);
-        expect(loadOf(SportFamily.walking, splits), 150);
-        expect(loadOf(SportFamily.running, [splits.last]), isNull);
-      },
-    );
+    test('starts at zero before the first load', () {
+      final curve = fitnessCurve({day(3): 42, first: 0}, end: day(4));
+      expect([for (final day in curve) day.day], [day(3), day(4)]);
+      expect(curve[0].fitness, closeTo(1, 1e-12));
+      expect(curve[0].fatigue, closeTo(6, 1e-12));
+      expect(curve[0].form, closeTo(-5, 1e-12));
+      expect(fitnessCurve({}, end: first), isEmpty);
+      expect(fitnessCurve({first: 0}, end: day(4)), isEmpty);
+    });
 
-    test('starts with the first load, and a day has one sum', () {
-      final first = DateTime.utc(2030, 5);
-      final curve = fitnessCurve([
-        (day: DateTime.utc(2030, 5, 9), load: 0),
-        (day: first, load: 30),
-        (day: first, load: 40),
-      ]);
-      expect((curve[0].fitness, curve[0].fatigue), (70, 70));
-      expect(curve[1].fitness, closeTo(70 - 70 / 42, 1e-12));
-      expect(curve[1].fatigue, closeTo(60, 1e-12));
-      expect(curve[1].form, greaterThan(0));
-      expect(fitnessCurve([]), isEmpty);
+    test('rest days lower fitness and fatigue', () {
+      final curve = fitnessCurve({first: 42}, end: day(11));
+      expect(curve, hasLength(11));
+      for (var i = 1; i < curve.length; i++) {
+        expect(curve[i].fitness, lessThan(curve[i - 1].fitness));
+        expect(curve[i].fatigue, lessThan(curve[i - 1].fatigue));
+      }
+      expect(curve.last.fitness, closeTo(pow(41 / 42, 10), 1e-12));
+      expect(curve.last.fatigue, closeTo(6 * pow(6 / 7, 10), 1e-12));
+      expect(curve.last.form, greaterThan(curve.first.form));
     });
 
     test('the zones of the form begin at their bounds', () {

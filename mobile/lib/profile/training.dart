@@ -30,6 +30,20 @@ HeartRateBasis basisOf(Profile profile, DateTime day, {double? measured}) =>
       measured: measured,
     );
 
+/// The [basisOf] an activity, with the resting heart rate in the [history] of its day.
+HeartRateBasis basisFor(
+  Workout activity,
+  Profile profile,
+  DailyHistory history,
+) {
+  final day = Training.measuredDay(activity);
+  return basisOf(
+    profile,
+    day,
+    measured: history.latest(HealthKind.restingHeartRate, day)?.value,
+  );
+}
+
 /// What the activities up to one, itself included, say about it.
 class Training {
   Training(this.activity, this.recording, List<PastActivity> past)
@@ -68,8 +82,8 @@ class Training {
         measured: measured,
       );
 
-  /// The day up to which the resting heart rate and VO2max of Apple Health count for [activity]: as on
-  /// the Mac its [trainingDay], as a day of the daily values.
+  /// The day up to which the resting heart rate and VO2max of Apple Health count for [activity]: its
+  /// [trainingDay], as a day of the daily values.
   static DateTime measuredDay(Workout activity) {
     final day = trainingDay(activity.start);
     return DateTime(day.year, day.month, day.day);
@@ -101,21 +115,26 @@ class Training {
     );
   }
 
-  /// Whether the activity itself is in the [trend].
-  bool get counts => loadOf(_family, recording.summary.splits) != null;
+  /// Whether the activity itself has a load in the [trend].
+  bool get counts => recording.hasHeartRate;
 
-  /// The days with training of the last [historyDays], from a curve that begins with the first
-  /// activity.
-  late final List<FitnessDay> trend = () {
+  /// The last [historyDays] up to the day of the activity, from a curve that begins with the first
+  /// activity with heart rate. [basis] is that of the activity itself; [peakEpocs] are those of the
+  /// others, by their id.
+  List<FitnessDay> trend(HeartRateBasis basis, Map<String, double?> peakEpocs) {
     final first = trainingDay(firstOf(activity));
+    final loads = dailyLoads([
+      for (final (activity: other, summary: _) in _past)
+        (
+          start: other.start,
+          peakEpoc: other.id == activity.id
+              ? recording.peakEpoc(basis)
+              : peakEpocs[other.id],
+        ),
+    ]);
     return [
-      for (final day in fitnessCurve([
-        for (final (:activity, :summary) in _past)
-          if (loadOf(familyOnMac(activity.sport), summary.splits)
-              case final load?)
-            (day: trainingDay(activity.start), load: load),
-      ]))
+      for (final day in fitnessCurve(loads, end: trainingDay(activity.start)))
         if (!day.day.isBefore(first)) day,
     ];
-  }();
+  }
 }

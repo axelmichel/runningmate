@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../health/course.dart';
+import '../health/fitness.dart';
 import '../health/health_controller.dart';
 import '../health/health_source.dart';
 import '../health/model.dart';
 import '../health/period.dart';
 import '../health/recording.dart';
 import '../health/summary_reader.dart';
+import '../health/training_effect.dart';
 import '../health/values.dart';
 import '../profile/profile.dart';
 import '../profile/profile_controller.dart';
@@ -53,8 +55,8 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
   /// With the activities of the last [historyDays], enough for the effect.
   Training? _recent;
 
-  /// With all before, which the trend needs.
-  Training? _whole;
+  /// With all before, and the trend, which needs them.
+  ({Training training, List<FitnessDay> trend})? _whole;
 
   /// How far the reading of the activities before is, while there is something to read.
   SummariesRead? _progress;
@@ -64,43 +66,58 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
   int _run = 0;
   int? _changes;
 
+  /// What of the profile the load of the activities depends on, as [_read] last took it.
+  (int?, DateTime?, Object?)? _heart;
+
+  (int?, DateTime?, Object?) get _heartNow {
+    final profile = widget.profile.profile;
+    return (profile.maximumHeartRate, profile.birthday, profile[Detail.sex]);
+  }
+
   @override
   void initState() {
     super.initState();
     widget.health.addListener(_update);
+    widget.profile.addListener(_update);
     unawaited(_read());
   }
 
   @override
   void dispose() {
     widget.health.removeListener(_update);
+    widget.profile.removeListener(_update);
     super.dispose();
   }
 
   void _update() {
     setState(() {});
-    // There can be other activities, or what was missing before.
-    if (widget.health.changes != _changes) unawaited(_read());
+    // There can be other activities or heart rates, or what was missing before.
+    if (widget.health.changes != _changes || _heartNow != _heart) {
+      unawaited(_read());
+    }
   }
 
   Future<void> _read() async {
     final run = ++_run;
     final health = widget.health;
     _changes = health.changes;
+    _heart = _heartNow;
     bool isNewest() => mounted && run == _run;
 
+    void showProgress(SummariesRead read) {
+      if (isNewest()) setState(() => _progress = read);
+    }
+
     /// Null if there is something newer.
-    Future<Training?> upToHere(DateTime? from) async {
+    Future<(Training, List<PastActivity>)?> upToHere(DateTime? from) async {
       final past = await health.summaries(
         from: from,
         upTo: widget.activity.start,
         goOn: isNewest,
-        onRead: (read) {
-          if (isNewest()) setState(() => _progress = read);
-        },
+        onRead: showProgress,
       );
       return isNewest()
-          ? Training(widget.activity, widget.recording, past)
+          ? (Training(widget.activity, widget.recording, past), past)
           : null;
     }
 
@@ -109,12 +126,26 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       if (!health.hasActivitiesSince(from)) return;
       final recent = await upToHere(from);
       if (recent == null) return;
-      setState(() => _recent = recent);
+      setState(() => _recent = recent.$1);
       if (!health.hasActivitiesSince(null)) return;
       final whole = await upToHere(null);
       if (whole == null) return;
+      final (training, past) = whole;
+      final profile = widget.profile.profile;
+      HeartRateBasis basis(Workout activity) =>
+          basisFor(activity, profile, health.history);
+      final peakEpocs = await health.peakEpocs(
+        [for (final other in past) other.activity],
+        basisOf: basis,
+        goOn: isNewest,
+        onRead: showProgress,
+      );
+      if (!isNewest()) return;
       setState(() {
-        _whole = whole;
+        _whole = (
+          training: training,
+          trend: training.trend(basis(widget.activity), peakEpocs),
+        );
         _progress = null;
         _error = null;
       });
@@ -181,7 +212,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
           _ => const Center(child: CircularProgressIndicator()),
         }
       else if (whole.trend.isNotEmpty)
-        FitnessCard(whole, today: dayOf(health.now())),
+        FitnessCard(whole.training, whole.trend, today: dayOf(health.now())),
     ];
   }
 
