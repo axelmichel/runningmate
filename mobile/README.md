@@ -52,7 +52,12 @@ and your details with RunningMate on the Mac, and shows in English, French or Ge
   - [Zones](../docs/metrics/heart-rate-zones.md), [training effect, effect score and recovery
     time](../docs/metrics/trainings-effect.md) and the [fitness trend](../docs/metrics/fitness.md) are
     calculated as in the desktop app and are the same there for the same activities and details. The
-    recovery time is the one from EPOC. Without heart rate there are only the curves and the trend.
+    recovery time is the one from EPOC. Without heart rate there are only the curves, the
+    trend and an effect score of your own.
+  - The pencil below the effect score corrects it from 1 to 12; the card then marks it as **Edited**.
+    **Calculated** brings back the calculated score. With a paired Mac the correction is
+    [synced](#titles-and-descriptions-on-both). It works without heart rate, too; an activity
+    without any curve has the effect score on its own screen instead.
   - What was assumed for the training effect is named below it, and where the VO2max comes from: the
     last one of Apple Health up to that day, if it is at most 90 days old, else [estimated from the
     heart rate](../docs/metrics/fitness.md#estimated-from-heart-rate) of the runs. The desktop app also
@@ -60,7 +65,7 @@ and your details with RunningMate on the Mac, and shows in English, French or Ge
   - The trend shows the 90 days up to the activity. The curve begins with the first activity with
     heart rate the iPhone knows; if it knows fewer than the Mac, the values differ until both are
     synced. Like the desktop app it only counts activities whose route has altitudes, so none on a
-    treadmill; these also have no effect score.
+    treadmill; these also have no calculated effect score.
   - The effect score compares with the splits of the last 90 days. Power for rides is always estimated
     from speed and your weight (70 kg without one); the desktop app uses the measured power if
     there is one, and the weight you had there when the activity came in. For rides the score can
@@ -328,6 +333,9 @@ time: the later change wins, that of the Mac if both are equally late, and clear
 get titles the Mac made up on import. A change is told at once if the Mac is within reach. What belongs to an activity the
 Mac does not have waits. An app on the Mac that is too old for it is no error.
 
+A corrected effect score goes the same way, with its own time
+([ADR-0022](../docs/adr/0022-effect-score-correction.md)).
+
 ### Shoes and bikes on both
 [Shoes and bikes](#shoes-and-bikes) are exchanged in both directions, and what you chose for each activity
 ([ADR-0015](../docs/adr/0015-sync-in-both-directions.md)). The later change wins. Those of the same name are one, a
@@ -440,7 +448,7 @@ Local Network.
   of them with the runs that count.
 - `lib/goals/goals_controller.dart`: all goals and whose numbers count for them. `goal_draft.dart`: one while it is
   entered. `mac_names.dart`: the names the desktop app makes up, by its words.
-- `lib/mac/captions.dart`: titles and descriptions of the activities and their exchange with the Mac, by the rules of
+- `lib/mac/captions.dart`: titles, descriptions and corrected effect scores of the activities and their exchange with the Mac, by the rules of
   `db/captions.rs` in the desktop app.
 - `lib/health/health_store.dart`: the database, with [sqflite](https://pub.dev/packages/sqflite):
   activities and what of them counts for the trend, daily values, the course of days, the details of the settings, the goals, the map, how far Apple Health was read,

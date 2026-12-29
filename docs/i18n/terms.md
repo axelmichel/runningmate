@@ -70,6 +70,7 @@ and of the desktop app says it alike. English and German come from the desktop a
 | Recovery time | Temps de récupération | Erholungszeit |
 | Peak EPOC | Pic d’EPOC | EPOC-Spitze |
 | Effect score | Score d’effet | Effekt-Score |
+| Edited (mark on a corrected score) | Modifié | Bearbeitet |
 | Base | Base | Grundlage |
 | Threshold | Seuil | Schwelle |
 | Fitness | Condition | Fitness |

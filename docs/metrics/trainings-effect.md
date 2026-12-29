@@ -197,6 +197,11 @@ from about 8 hours for 1 to 5 days for 12.
 | 10–11 | VO2max |
 | 12 | Anaerobic |
 
+**Correction.** If the score doesn't match how the activity felt, you can set another one from 1 to 12: on the Mac on
+the [Edit page](../ui/detail-window.md#edit), on the iPhone with the pencil below the score, also for an activity
+without heart rate. It takes the place of the calculated score, is marked as **Edited**, and the suggested rest follows
+it. Choose **Calculated** to go back. The training effect and the fitness trend don't change with it.
+
 Because the score is relative to your own recent training, the same run scores lower after a block of hard weeks than
 after a quiet month. Unlike the training effect, it doesn't know your heart-rate reserve or fitness, and as the load uses
 pace, a slow run at a high heart rate scores high.

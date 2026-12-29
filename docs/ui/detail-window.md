@@ -99,7 +99,8 @@ from, e.g. "from age and sex" when you haven't entered a maximum heart rate. Act
 training effect. See [Trainings Effect](../metrics/trainings-effect.md) for how it is calculated. The **effect score**
 under it rates the activity from 1 to 12 on twelve rising bars, compared with your training of the same sport in the
 last 90 days, with its meaning (from "Recovery" to "Anaerobic") and the suggested rest. See
-[the effect score](../metrics/trainings-effect.md#the-effect-score-112).
+[the effect score](../metrics/trainings-effect.md#the-effect-score-112). A score you corrected on the [Edit](#edit) page is
+marked as **Edited**.
 
 **Fitness trend** shows fitness and fatigue over the 90 days up to the activity, the form as bars below them, and what
 the form on that day means. Hover over it to read a day. See [Fitness](../metrics/fitness.md).
@@ -197,10 +198,11 @@ The editor remembers your last settings for the next activity.
 ![Activity: Edit](../images/screens/detail_08.png)
 
 Change the **Title**, the **Comment**, the **Type** (e.g. **Trail**, **Interval** or **Long Run** for runs, **Hiking**
-for walks, **Gravel Biking** for rides), the **Start** time, the **Duration**, the **Distance** and the **Elevation**,
-and click **Save**. The app then goes back to **Overview**; **Cancel** goes there without saving. Changing distance,
-duration or elevation here doesn't change the recorded track, so the kilometres, charts and segment times stay as they
-were; to correct the track itself, use **Fix**.
+for walks, **Gravel Biking** for rides), the **Start** time, the **Duration**, the **Distance**, the **Elevation**
+and the **Effect score**, and click **Save**. The app then goes back to **Overview**; **Cancel** goes there without
+saving. Changing distance, duration or elevation here doesn't change the recorded track, so the kilometres, charts and
+segment times stay as they were; to correct the track itself, use **Fix**. An **Effect score** you choose takes the place of the calculated one;
+**Calculated** brings that back.
 
 Fields you haven't touched follow the activity: if you choose **Re-import from TCX** or save it in another window
 meanwhile, they show the new values, and saving keeps those. What you typed stays until you save or discard it.

@@ -84,6 +84,8 @@ before you pair again.
   change, too. The iPhone calls the comment **Description**. Titles RunningMate made up on import, such as **Run in the
   Morning**, stay on the Mac. If you clear a title on the iPhone, the Mac makes up one again. This needs a current
   RunningMate on both.
+- An [effect score](../metrics/trainings-effect.md#the-effect-score-112) you corrected is synced in both directions by the same
+  rule. An older RunningMate on one side ignores it until its update.
 - An activity deleted on one device is deleted on the other, even if it was changed there afterwards. If Apple Health
   has the same run twice, it stays until both are deleted. What was deleted in Apple Health before pairing isn't deleted
   on the Mac.
