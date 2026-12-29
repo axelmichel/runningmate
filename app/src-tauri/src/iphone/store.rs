@@ -1,5 +1,5 @@
 //! What has to survive a restart: the Mac's certificate with its key and the paired iPhone, in
-//! the system keychain, and whether pairing is switched on and when the iPhone last synced, in
+//! the system keychain, and whether pairing is switched on, on which port and when the iPhone last synced, in
 //! `sync.json`.
 
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
@@ -18,6 +18,8 @@ const ENTRY: &str = "iphone_pairing";
 const SWITCH_KEY: &str = "iphone_pairing";
 /// Key in `sync.json`: Unix seconds.
 const LAST_SYNC_KEY: &str = "last_iphone_sync";
+/// Key in `sync.json`.
+const PORT_KEY: &str = "iphone_port";
 
 /// The Mac's certificate and private key, made once. The iPhone recognises the Mac by it.
 #[derive(Clone, Serialize, Deserialize)]
@@ -98,6 +100,9 @@ pub trait Store: Send + Sync {
     /// When an iPhone last synced, Unix seconds.
     fn last_sync(&self) -> AppResult<Option<i64>>;
     fn set_last_sync(&self, time: i64) -> AppResult<()>;
+    /// The port the service listened on the last time.
+    fn port(&self) -> AppResult<Option<u16>>;
+    fn set_port(&self, port: u16) -> AppResult<()>;
 }
 
 /// The real one.
@@ -140,5 +145,13 @@ impl Store for System {
 
     fn set_last_sync(&self, time: i64) -> AppResult<()> {
         sync::set_value(LAST_SYNC_KEY, &time.to_string())
+    }
+
+    fn port(&self) -> AppResult<Option<u16>> {
+        Ok(sync::value(PORT_KEY)?.and_then(|port| port.parse().ok()))
+    }
+
+    fn set_port(&self, port: u16) -> AppResult<()> {
+        sync::set_value(PORT_KEY, &port.to_string())
     }
 }

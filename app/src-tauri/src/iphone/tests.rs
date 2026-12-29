@@ -72,6 +72,7 @@ struct MemoryStore {
     on: Arc<AtomicBool>,
     secrets: Arc<Mutex<Option<Secrets>>>,
     last_sync: Arc<Mutex<Option<i64>>>,
+    port: Arc<Mutex<Option<u16>>>,
     broken: Arc<AtomicBool>,
 }
 
@@ -101,6 +102,13 @@ impl Store for MemoryStore {
             return Err(AppError::Invalid("sync.json: read-only".into()));
         }
         *self.last_sync.lock().unwrap() = Some(time);
+        Ok(())
+    }
+    fn port(&self) -> AppResult<Option<u16>> {
+        Ok(*self.port.lock().unwrap())
+    }
+    fn set_port(&self, port: u16) -> AppResult<()> {
+        *self.port.lock().unwrap() = Some(port);
         Ok(())
     }
 }
@@ -2615,4 +2623,23 @@ async fn a_request_that_fails_after_disconnecting_is_not_kept() {
         StatusCode::INTERNAL_SERVER_ERROR
     );
     assert_eq!(mac.last_error(), None);
+}
+
+#[tokio::test]
+async fn listens_on_the_same_port_again_unless_it_is_taken() {
+    let mac = Mac::switched_on();
+    let port = mac.port();
+    // As long as the first one runs, it is taken.
+    let other = Mac::started_with(mac.host.clone(), mac.store.clone());
+    other.service.switch(true).unwrap();
+    assert_ne!(other.port(), port);
+
+    let free = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let known = free.local_addr().unwrap().port();
+    drop(free);
+    let store = MemoryStore::default();
+    store.set_port(known).unwrap();
+    let again = Mac::started_with(mac.host.clone(), store);
+    again.service.switch(true).unwrap();
+    assert_eq!(again.port(), known);
 }

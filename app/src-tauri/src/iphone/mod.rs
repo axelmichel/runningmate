@@ -208,8 +208,8 @@ pub struct Service {
 
 impl Service {
     pub fn new(host: impl Host) -> Self {
-        // Any free port; Bonjour tells which. Not IPv6, whose addresses may be reachable from
-        // the internet.
+        // Any free port the first time; Bonjour tells which. Not IPv6, whose addresses may be
+        // reachable from the internet.
         let address = (Ipv4Addr::UNSPECIFIED, 0).into();
         Self::with(host, System, Bonjour, address)
     }
@@ -266,7 +266,7 @@ impl Service {
             return Ok(());
         }
         let identity = self.identity()?;
-        let listener = TcpListener::bind(self.address)?;
+        let listener = self.listen()?;
         listener.set_nonblocking(true)?;
         let port = listener.local_addr()?.port();
         let handle = Handle::new();
@@ -283,6 +283,23 @@ impl Service {
         started._announced = self.announcer.announce(port, &id)?;
         *running = Some(started);
         Ok(())
+    }
+
+    /// Listens on the port of the last time: the network can tell the iPhone that one for a while
+    /// after a restart. If it is taken, on any free one.
+    fn listen(&self) -> AppResult<TcpListener> {
+        let store = &self.shared.store;
+        if let Some(port) = store.port()?
+            && let Ok(listener) = TcpListener::bind((self.address.ip(), port))
+        {
+            return Ok(listener);
+        }
+        let listener = TcpListener::bind(self.address)?;
+        if let Err(e) = store.set_port(listener.local_addr()?.port()) {
+            // Only the next start uses another one then.
+            eprintln!("noting the port for the iPhone failed: {e}");
+        }
+        Ok(listener)
     }
 
     /// The Mac's certificate, made the first time.
