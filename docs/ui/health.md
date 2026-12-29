@@ -20,7 +20,7 @@ Four cards for the period:
   (**of your best**, with its date), and how much it changed during the period.
 - **Form**: your form at the end of the period as a share of your fitness, with its zone and date.
 
-Fitness and form are shown as percentages because the load points behind them have no unit of their own: compare them
+Fitness and form are shown as percentages because hardly anyone knows what the load behind them means: compare them
 over time, not with other apps.
 
 ## Cardio fitness (VO2max)
@@ -50,7 +50,8 @@ Your form as a share of your fitness, on a scale of five zones:
 
 ## Fitness trend
 The three values at the end of the period, and for every day of it fitness and fatigue as lines and form as bars below. Fitness is your training load averaged over about six
-weeks, fatigue over about one week, and form is the difference. Hover the chart to read the values of a day.
+weeks, fatigue over about one week, and form is the difference. The load comes from the heart rate of your activities, whatever the
+sport, and on days of rest fitness and fatigue fall. Hover the chart to read the values of a day.
 
 ## Average heart rate per activity
 One dot per activity with heart-rate data, coloured by sport (runs, rides, walks), and a grey **Trend** line: the average

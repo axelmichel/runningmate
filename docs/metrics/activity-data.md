@@ -154,7 +154,7 @@ For each split RunningMate stores:
 - the **elevation gain**, the sum of the rises within the split;
 - the position of its first trackpoint.
 
-Splits are also the basis of the fitness curve, and of the training effect and the time in zones without a track file.
+Without a track file, splits are also the basis of the training effect, the fitness curve and the time in zones.
 
 ## Best segments
 For every activity RunningMate looks for the fastest stretch over fixed distances:

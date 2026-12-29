@@ -162,7 +162,8 @@ Some more examples for an average fitness level (VO2max 45):
 - The aerobic effect depends on your fitness level, so the same run rates lower as your VO2max rises.
 - Your heart rate zones aren't used, not even the end of zone 5 when you set your own; they are only used for the
   [time in zones](heart-rate-zones.md).
-- The fitness, fatigue and form chart on the same tab is described under [Fitness and form](fitness.md).
+- The peak EPOC is also the activity's load in the chart of fitness, fatigue and form on the same tab, see
+  [Fitness and form](fitness.md).
 
 ## The effect score (1–12)
 The effect score is a simpler rating that doesn't need your maximum or resting heart rate. It compares how hard the

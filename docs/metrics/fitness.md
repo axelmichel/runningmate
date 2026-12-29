@@ -7,33 +7,27 @@ The Health page and the Effect tab of the detail view show how your training add
 RunningMate uses a training-load model in the style of Banister's fitness-fatigue model, as TrainingPeaks and
 intervals.icu show it (CTL, ATL and TSB):
 
-- **Fitness** is a slow average of your training load, over about 42 training days.
-- **Fatigue** is a fast average, over about 7 training days.
+- **Fitness** is a slow average of your training load, over about 42 days.
+- **Fatigue** is a fast average, over about 7 days.
 - **Form** is fitness minus fatigue. After hard weeks fatigue is above fitness and form is negative; after easy days
   it turns positive.
 
+The Mac and the iPhone app calculate them in the same way.
+
 ### Load of an activity
-Every [split](activity-data.md#splits) with a heart rate and a pace has a load
+The load of an activity is its **peak EPOC** in ml/kg, the one the [training effect](trainings-effect.md#epoc) shows, with the
+same maximum and resting heart rate. It counts in full for every sport: how hard an activity was is in its heart rate, so a hard swim
+has a much higher load than an easy hour of yoga.
 
-\( L = \frac{HR \times p}{v + 1} \)
+The loads of all activities on the same day are added up to the day's load. A day goes from midnight to midnight in the time zone
+of your Mac or iPhone. An activity recorded without heart rate has no load.
 
-with the average heart rate \(HR\) (bpm), the pace \(p\) (min/km) and the speed \(v\) (m/s) of the split, also for
-rides. (The [training effect](trainings-effect.md) uses its own model, based on EPOC.) An activity's load is the mean of its
-splits' loads, weighted by the activity type:
-
-| Activity | Weight |
-|----------|--------|
-| Run      | 1.0 |
-| Ride     | 0.8 |
-| Walk     | 0.5 |
-
-The loads of all activities on the same day (by UTC date) are added up to the day's load. Splits without heart rate
-have no load, and an activity recorded without heart rate isn't a training day at all, so it doesn't pull the curve
-down.
+RunningMate remembers the load of each activity. It calculates it anew when the activity's track or the maximum or resting heart rate
+for its day changes. After the first start with a new maximum heart rate the page can therefore take a moment.
 
 ### The curve
-The curve starts at your first activity with heart rate, with fitness and fatigue both set to that day's load. On
-each later training day, with that day's load \(L\):
+Fitness and fatigue start at 0 and the curve begins on the first day with a load. From then on, both move on **every** day,
+with that day's load \(L\):
 
 \( \text{fitness} = \text{fitness} + \frac{L - \text{fitness}}{42} \)
 
@@ -41,27 +35,39 @@ each later training day, with that day's load \(L\):
 
 \( \text{form} = \text{fitness} - \text{fatigue} \)
 
-Unlike TrainingPeaks, the averages only move on days **with** training: a rest day doesn't lower fitness or fatigue,
-the next activity does. Form includes the day's own training.
+A day of rest has a load of 0, so fitness and fatigue both fall, fatigue faster. Form includes the day's own training.
 
 The curve is always computed from your first activity on, also when the chart only shows a part of it, so a day has
-the same values in every period you look at.
+the same values in every period you look at. It ends today at the latest.
 
-**Example:** fitness and fatigue both stand at 100. Your next training day has a load of 200:
+Because both start at 0, fatigue is ahead of fitness at first. With steady training, form is very low for about the first two
+months after your very first activity; after that it says what it should.
 
-- fitness: \( 100 + \frac{200 - 100}{42} \approx 102.4 \)
-- fatigue: \( 100 + \frac{200 - 100}{7} \approx 114.3 \)
-- form: \( 102.4 - 114.3 = -11.9 \)
+**Example:** fitness and fatigue both stand at 40. Today's activities have a load of 80:
+
+- fitness: \( 40 + \frac{80 - 40}{42} \approx 41.0 \)
+- fatigue: \( 40 + \frac{80 - 40}{7} \approx 45.7 \)
+- form: \( 41.0 - 45.7 \approx -4.8 \) (with the values before rounding)
+
+Tomorrow you rest, a load of 0:
+
+- fitness: \( 41.0 - \frac{41.0}{42} \approx 40.0 \)
+- fatigue: \( 45.7 - \frac{45.7}{7} \approx 39.2 \)
+- form: \( 40.0 - 39.2 = 0.8 \)
+
+### Mac and iPhone
+With the same activities and heart rates both apps show the same curve. The iPhone also counts activities without a route, such as
+yoga or a run on the treadmill. Those that aren't on your Mac are missing from its curve.
 
 ### On the Effect tab
-The detail view shows fitness, fatigue and form for the 90 days up to the activity, as raw values.
+The detail view shows fitness, fatigue and form for the 90 days up to the activity, as raw values, with a value for every day.
 
 ### On the Health page
-The load numbers have no unit anyone knows, so the Health page shows them as shares:
+Hardly anyone knows what a load in ml/kg means, so the Health page shows them as shares:
 
-- **Fitness** is your fitness on the last training day of the period as a share of the highest fitness you ever
+- **Fitness** is your fitness on the last day of the period as a share of the highest fitness you ever
   reached up to the end of the period, your personal best. Below it is the change over the period, from the first to
-  the last training day in it: \( \frac{\text{last} - \text{first}}{\text{first}} \times 100 \) %.
+  the last day in it: \( \frac{\text{last} - \text{first}}{\text{first}} \times 100 \) %.
 - **Form** is form as a share of fitness, \( \frac{\text{form}}{\text{fitness}} \times 100 \) %, rated in Joe Friel's
   zones as intervals.icu shows them:
 
@@ -74,7 +80,7 @@ The load numbers have no unit anyone knows, so the Health page shows them as sha
 | above +20 % | Transition | Very rested: without training your fitness starts to drop. |
 
 A value on a boundary belongs to the zone above it (−10 % is the grey zone). In the example above, form is
-\( \frac{-11.9}{102.4} \approx -11.6 \) % of fitness: **Optimal**.
+\( \frac{-4.8}{41.0} \approx -11.6 \) % of fitness after the training: **Optimal**.
 
 ## Cardio fitness (VO2max)
 VO2max is the most oxygen your body can use, in ml per kg of body weight per minute. RunningMate takes the first of these that
