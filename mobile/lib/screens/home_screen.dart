@@ -29,6 +29,7 @@ import 'no_activity.dart';
 import 'period_switch.dart';
 import 'route_preview.dart';
 import 'session_screen.dart';
+import 'sync_menu.dart';
 import 'tab_header.dart';
 import 'training_parts.dart';
 import 'training_screen.dart';
@@ -91,55 +92,8 @@ class _HomeScreenState extends State<HomeScreen> {
   /// The kind of daily value the month shows.
   HealthKind _kind = HealthKind.steps;
 
-  /// While the button beside the title reads Apple Health again.
-  bool _readingAgain = false;
-
-  /// Reads Apple Health again, exchanges what is new with the paired Mac and says how it went. The
-  /// providers have a sync of their own.
-  Future<void> _readAgain() async {
-    setState(() => _readingAgain = true);
-    final messenger = ScaffoldMessenger.of(context);
-    final texts = Texts.of(context);
-    final paired = widget.mac.isPaired;
-    final ofValues = _tab == _Tab.dailyValues;
-    final outcome = await widget.mac.readAndSync();
-    if (!mounted) return;
-    setState(() => _readingAgain = false);
-    final health = widget.health;
-    final updated = ofValues
-        ? texts.valuesUpdated
-        : switch (health.activities) {
-            final found? => texts.updated(found.activities.length),
-            null => null,
-          };
-    // It goes on when the iPhone is unlocked.
-    if (health.isWaiting) return;
-    final message = outcome != null
-        ? texts.syncOutcome(outcome)
-        : paired
-        ? null
-        : health.error == null
-        ? updated
-        : texts.readFailed;
-    if (message == null) return;
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  Widget _readAgainButton(Texts texts) {
-    final primary = Theme.of(context).extension<AppColors>()!.primary;
-    return IconButton(
-      tooltip: widget.mac.isPaired ? texts.syncNow : texts.readAgain,
-      onPressed: _readingAgain ? null : _readAgain,
-      icon: _readingAgain
-          ? SizedBox.square(
-              dimension: 20,
-              child: CircularProgressIndicator(strokeWidth: 2, color: primary),
-            )
-          : LineIcon(LineIcons.refresh, size: 20, color: primary),
-    );
-  }
+  /// The syncs started beside the title, on either tab that has the button.
+  final _started = ValueNotifier(0);
 
   /// Forgets the picked day once the week or month on the screen has no activities or training on
   /// it: they were deleted, or another one is shown. It does not come back with them.
@@ -239,6 +193,7 @@ class _HomeScreenState extends State<HomeScreen> {
             texts.dailyValues,
             widget.health.history.readAt,
             texts.valuesReadAgo,
+            ofValues: true,
           ),
           const SizedBox(height: AppSpacing.betweenCards),
           DailyValuesView(
@@ -289,14 +244,20 @@ class _HomeScreenState extends State<HomeScreen> {
     Texts texts,
     String title,
     DateTime? readAt,
-    String Function(DateTime readAt, DateTime now) readAgo,
-  ) => _page(
+    String Function(DateTime readAt, DateTime now) readAgo, {
+    bool ofValues = false,
+  }) => _page(
     TabHeader(
       title: title,
       readAt: readAt,
       readAgo: readAgo,
       now: widget.health.now,
-      action: _readAgainButton(texts),
+      action: SyncMenu(
+        mac: widget.mac,
+        providers: widget.providers,
+        ofValues: ofValues,
+        started: _started,
+      ),
     ),
     top: AppSpacing.betweenRows,
   );

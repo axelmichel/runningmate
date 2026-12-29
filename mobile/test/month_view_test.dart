@@ -18,6 +18,7 @@ import 'fake_mac.dart';
 import 'fake_provider.dart';
 import 'fake_store.dart';
 import 'fake_tiles.dart';
+import 'sync_flyout.dart';
 
 void main() {
   late FakeHealth health;
@@ -886,7 +887,7 @@ void main() {
       tester,
     ) async {
       await open(tester);
-      final button = find.byTooltip('Read Apple Health again');
+      final button = find.byTooltip('Sync');
       expect(
         tester
             .widget<LineIcon>(
@@ -898,7 +899,8 @@ void main() {
       addMay();
       final reads = health.accessRequests;
       health.gate = Completer();
-      await tester.tap(button);
+      await toggleFlyout(tester);
+      await tester.tap(syncRow('Apple Health'));
       await tester.pump();
       // Busy while it reads: a spinner, and a second tap does nothing.
       expect(
@@ -908,7 +910,8 @@ void main() {
         ),
         findsOneWidget,
       );
-      await tester.tap(button);
+      await tester.tap(syncRow('Apple Health'));
+      await toggleFlyout(tester);
       health.gate!.complete();
       health.gate = null;
       await tester.pumpAndSettle();
@@ -924,7 +927,7 @@ void main() {
     testWidgets('its button says so when the read fails', (tester) async {
       await open(tester);
       health.accessError = const FormatException('broken');
-      await tester.tap(find.byTooltip('Read Apple Health again'));
+      await tapSync(tester);
       await tester.pumpAndSettle();
       expect(
         find.descendant(

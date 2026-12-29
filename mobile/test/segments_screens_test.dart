@@ -21,6 +21,7 @@ import 'fake_mac.dart';
 import 'fake_provider.dart';
 import 'fake_store.dart';
 import 'fake_tiles.dart';
+import 'sync_flyout.dart';
 
 /// The segments of the Mac in the whole app.
 void main() {
@@ -558,7 +559,8 @@ void main() {
   ) async {
     await open(tester);
     mac.refusesSegments = 500;
-    await tap(tester, find.byTooltip('Sync now'));
+    await tapSync(tester);
+    await tester.pumpAndSettle();
     expect(find.text('Your segments were not updated'), findsOneWidget);
     await tap(tester, find.text('Connections'));
     expect(find.text('Not everything was synced'), findsOneWidget);

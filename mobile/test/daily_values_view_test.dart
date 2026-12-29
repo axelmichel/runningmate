@@ -22,6 +22,7 @@ import 'fake_mac.dart';
 import 'fake_provider.dart';
 import 'fake_store.dart';
 import 'fake_tiles.dart';
+import 'sync_flyout.dart';
 import 'geist.dart';
 
 /// The tab of the daily values and the trends, in the whole app.
@@ -404,7 +405,8 @@ void main() {
         findsOneWidget,
       );
       health.stepsError = null;
-      await tap(tester, find.byTooltip('Read Apple Health again'));
+      await tapSync(tester);
+      await tester.pumpAndSettle();
       expect(color(), AppColors.light.primary);
       expect(find.textContaining('could not be read'), findsNothing);
       expect(find.text('Daily values updated'), findsOneWidget);
@@ -1030,7 +1032,8 @@ void main() {
     await tap(tester, find.text('Activities'));
     now = may(24, 8);
     await tap(tester, find.text('Week'));
-    await tap(tester, find.byTooltip('Read Apple Health again'));
+    await tapSync(tester);
+    await tester.pumpAndSettle();
     await tap(tester, find.text('Daily values'));
     expect(
       tester.widget<CalendarStrip>(find.byType(CalendarStrip)).selected,

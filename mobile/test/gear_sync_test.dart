@@ -264,6 +264,7 @@ void main() {
         await sync();
         app.one.add('7', morning);
         await app.connect(app.one);
+        await app.controller.readAll();
         await sync();
         expect((await app.copies()).keys, contains('test'));
         await add('Blue');
@@ -283,6 +284,7 @@ void main() {
       await sync();
       app.one.add('7', morning);
       await app.connect(app.one);
+      await app.controller.readAll();
       await sync();
       await add('Blue');
       mac.choose('test/7', gear('Blue').id);
@@ -482,6 +484,7 @@ void main() {
       mac.isReachable = false;
       app.one.add('7', morning);
       app.now = app.now.add(const Duration(minutes: 1));
+      await app.controller.readAll();
       expect(await controller().readAndSync(), isA<MacNotReached>());
       expect(await app.ids(), {'test/7'});
       expect(chosen('test/7'), 'Blue');

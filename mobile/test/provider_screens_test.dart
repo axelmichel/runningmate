@@ -10,7 +10,6 @@ import 'package:runningmate_companion/providers/provider_store.dart';
 import 'package:runningmate_companion/screens/activity_screen.dart';
 import 'package:runningmate_companion/screens/provider_screen.dart';
 import 'package:runningmate_companion/screens/synced_with.dart';
-import 'package:runningmate_companion/screens/tab_header.dart';
 import 'package:runningmate_companion/screens/workout_tile.dart';
 import 'package:runningmate_companion/widgets/app_back_button.dart';
 import 'package:runningmate_companion/widgets/app_switch.dart';
@@ -21,6 +20,7 @@ import 'fake_mac.dart';
 import 'fake_provider.dart';
 import 'fake_store.dart';
 import 'fake_tiles.dart';
+import 'sync_flyout.dart';
 
 /// Connecting a provider, and what comes of it, as the user sees it. Garmin is a fake.
 void main() {
@@ -32,7 +32,7 @@ void main() {
   late FakeProvider other;
   late FakeProviderKeychain keychain;
 
-  setUp(() {
+  setUp(() async {
     now = DateTime(2030, 5, 20, 9, 20);
     health = FakeHealth();
     mac = FakeMac(now: () => now)..found = [];
@@ -40,6 +40,7 @@ void main() {
     other = FakeProvider();
     keychain = FakeProviderKeychain();
     testStore = memoryStore(now: () => now);
+    await ProviderStore(testStore).setKeepsAllInSync(true);
   });
 
   void addRun([DateTime? start]) {
@@ -50,7 +51,7 @@ void main() {
   }
 
   Future<void> open(WidgetTester tester, {String language = 'en'}) async {
-    tester.view.physicalSize = const Size(390, 1100);
+    tester.view.physicalSize = const Size(390, 1400);
     tester.view.devicePixelRatio = 1;
     tester.platformDispatcher.localesTestValue = [Locale(language)];
     addTearDown(tester.view.reset);
@@ -97,12 +98,7 @@ void main() {
       (await ProviderStore(testStore).all())['garmin']!.settings;
 
   Future<void> syncFromTab(WidgetTester tester) async {
-    await tester.tap(
-      find.descendant(
-        of: find.byType(TabHeader),
-        matching: find.byType(IconButton),
-      ),
-    );
+    await tapSync(tester);
     await tester.pumpAndSettle();
   }
 
@@ -506,7 +502,7 @@ void main() {
     await open(tester);
     await tester.pump(const Duration(seconds: 7));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Sync now'));
+    await tapSync(tester);
     await tester.pump(const Duration(seconds: 7));
     await tester.pump();
     expect(find.text('The Mac was not reached'), findsOneWidget);

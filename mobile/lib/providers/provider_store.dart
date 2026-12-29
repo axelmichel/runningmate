@@ -77,6 +77,15 @@ class ProviderStore {
 
   Future<Database> get _database => _health.database;
 
+  static const _keepsAllInSync = 'keeps_all_in_sync';
+
+  /// Kept on this iPhone alone; off until the user turns it on.
+  Future<bool> keepsAllInSync() async =>
+      (await HealthStore.stateOf(await _database))[_keepsAllInSync] == 1;
+
+  Future<void> setKeepsAllInSync(bool keeps) async =>
+      HealthStore.setState(await _database, _keepsAllInSync, keeps ? 1 : 0);
+
   Future<Map<String, ProviderRow>> all() async => {
     for (final row in await (await _database).query('providers'))
       row['id']! as String: (

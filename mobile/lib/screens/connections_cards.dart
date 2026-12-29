@@ -22,6 +22,7 @@ import 'match_screen.dart';
 import 'pairing_screen.dart';
 import 'provider_screen.dart';
 import 'settings_parts.dart';
+import 'sync_state.dart';
 import 'tab_header.dart';
 
 /// The connections: the Mac, and the providers of activities. Files come later.
@@ -83,6 +84,14 @@ class _ConnectionsCardsState extends State<ConnectionsCards> {
       spacing: AppSpacing.betweenCards,
       children: [
         TabTitle(texts.connections),
+        SwitchCard(
+          texts.keepAllInSync,
+          texts.keepAllInSyncHint,
+          value: widget.providers.keepsAllInSync,
+          onChanged: (keeps) => unawaited(
+            keepAllInSync(context, widget.providers, widget.mac, keeps),
+          ),
+        ),
         _MacCard(mac: widget.mac, now: widget.health.now()),
         if (widget.mac.isPaired)
           _DailyValuesCard(widget.mac, now: widget.health.now()),
@@ -137,41 +146,33 @@ class _ConnectionsCardsState extends State<ConnectionsCards> {
     provider,
     providers: widget.providers,
     now: widget.health.now,
-    sync: widget.providers.readAll,
   );
 
   /// The row of a provider the user signed in to: what is transferred and when it last was, or why it
-  /// was not.
+  /// was not, and its own sync.
   Widget _signedIn(Texts texts, ActivityProvider provider) {
     final state = widget.providers.stateOf(provider);
-    final settings = widget.providers.settingsOf(provider);
-    final hasSports = settings.sports.isNotEmpty;
     final problem = state.problem;
-    final transfers = hasSports && (settings.imports || settings.exports);
-    return MergeSemantics(
-      child: _Connection(
-        icon: provider.icon,
-        name: provider.name,
-        detail: state.isBusy
-            ? texts.syncing
-            : problem != null
-            ? texts.providerProblem(problem)
-            : transfers
-            ? texts.importedAt(
-                texts.directions(
-                  canImport: settings.imports,
-                  canExport: settings.exports,
-                ),
-                state.syncedAt,
-                widget.health.now(),
-              )
-            : texts.nothingTransferred,
-        trailing: problem?.asksForSignIn ?? false
-            ? _Action(texts.signIn)
-            : problem == null
-            ? SyncedMark(texts.connected)
-            : const SizedBox.shrink(),
-        onTap: () => _open(provider),
+    return _Connection(
+      icon: provider.icon,
+      name: provider.name,
+      detail: providerDetail(
+        texts,
+        widget.providers,
+        provider,
+        widget.health.now(),
+      ),
+      trailing: problem?.asksForSignIn ?? false
+          ? _Action(texts.signIn)
+          : problem == null
+          ? SyncedMark(texts.connected)
+          : const SizedBox.shrink(),
+      onTap: () => _open(provider),
+      action: _SyncNow(
+        isSyncing: state.isSyncing,
+        onPressed: widget.providers.canSync(provider)
+            ? () => unawaited(widget.providers.sync(provider))
+            : null,
       ),
     );
   }
@@ -181,11 +182,7 @@ class _ConnectionsCardsState extends State<ConnectionsCards> {
   Widget _appleHealth(Texts texts, ActivityProvider provider) {
     final health = widget.health;
     final access = health.access;
-    final problem = switch (access) {
-      HealthAccess.denied => texts.noHealthAccess,
-      HealthAccess.doubtful => texts.healthAccessMayBeMissing,
-      HealthAccess.given || HealthAccess.unknown => null,
-    };
+    final problem = healthAccessProblem(texts, access);
     return MergeSemantics(
       child: _Connection(
         icon: provider.icon,
@@ -264,25 +261,19 @@ class _MacCard extends StatelessWidget {
           : (texts.notPaired, texts.whyPair);
     }
     if (mac.isSyncing) return (texts.syncing, texts.syncingBoth);
-    return switch (mac.outcome) {
-      SyncDone() || null when mac.comparison != null => (
+    final hasToChoose =
+        mac.comparison != null &&
+        (mac.outcome == null || mac.outcome is SyncDone);
+    if (hasToChoose) {
+      return (
         texts.whatApplies,
         texts.howManyDiffer(mac.comparison!.differences.length),
-      ),
-      SyncDone() when mac.details == DetailsMatch.failed => (
-        texts.notAllSynced,
-        lastSync,
-      ),
-      SyncDone(isComplete: true) when syncedAt != null => (
-        texts.allSynced,
-        texts.syncedInWifi(syncedAt, now),
-      ),
-      SyncDone() => (texts.notAllSynced, lastSync),
-      final MacNotReached missed => (texts.whyNotReached(missed), lastSync),
-      HealthNotRead() => (texts.healthNotRead, lastSync),
-      SyncFailed() => (texts.syncFailed, lastSync),
-      DisconnectedByMac() || null => (texts.macPaired, lastSync),
-    };
+      );
+    }
+    if (macProblem(texts, mac) case final problem?) return (problem, lastSync);
+    return mac.outcome is SyncDone
+        ? (texts.allSynced, texts.syncedInWifi(syncedAt!, now))
+        : (texts.macPaired, lastSync);
   }
 
   @override
@@ -531,6 +522,7 @@ class _Connection extends StatelessWidget {
     required this.trailing,
     this.note,
     this.onTap,
+    this.action,
   });
 
   final LineIcons icon;
@@ -542,6 +534,9 @@ class _Connection extends StatelessWidget {
   final String? note;
 
   final VoidCallback? onTap;
+
+  /// A button of its own below, apart from what [onTap] takes.
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -574,9 +569,33 @@ class _Connection extends StatelessWidget {
         trailing,
       ],
     );
+    const padding = EdgeInsets.symmetric(horizontal: 12, vertical: 10);
+    if (action case final action?) {
+      return AppCard(
+        padding: EdgeInsets.zero,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            MergeSemantics(
+              child: Semantics(
+                button: true,
+                child: InkWell(
+                  onTap: onTap,
+                  child: Padding(padding: padding, child: row),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: action,
+            ),
+          ],
+        ),
+      );
+    }
     return AppCard(
       onTap: onTap,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: padding,
       child: note == null
           ? row
           : Column(
@@ -587,6 +606,33 @@ class _Connection extends StatelessWidget {
                 Text(note, style: theme.textTheme.bodySmall),
               ],
             ),
+    );
+  }
+}
+
+/// Starts the sync of one provider, as the button of the Mac card.
+class _SyncNow extends StatelessWidget {
+  const _SyncNow({required this.isSyncing, required this.onPressed});
+
+  final bool isSyncing;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = Texts.of(context);
+    final theme = Theme.of(context);
+    final colors = theme.extension<AppColors>()!;
+    return OutlinedButton(
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, AppSpacing.tapTarget),
+        side: BorderSide(color: colors.border),
+        textStyle: theme.textTheme.labelLarge!.copyWith(fontSize: 14),
+      ),
+      child: Text(
+        isSyncing ? texts.syncing : texts.syncNow,
+        textAlign: TextAlign.center,
+      ),
     );
   }
 }

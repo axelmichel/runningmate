@@ -774,6 +774,105 @@ void main() {
       expect(app.shown.allActivities.single.id, 'test/7');
     });
 
+    test('the same recording of two, synced one by one, is one', () async {
+      one
+        ..add('7', morning)
+        ..onRequest = (_) => Future.delayed(const Duration(milliseconds: 5));
+      app.two.add('8', morning);
+      await app.connect(one);
+      await app.connect(app.two);
+      await Future.wait([
+        app.controller.sync(one.provider),
+        app.controller.sync(app.two.provider),
+      ]);
+      expect(await app.ids(), {'test/7'});
+    });
+
+    test('a single one imports, reads Apple Health and then uploads', () async {
+      final order = <String>[];
+      app.addRun('a', morning);
+      await app.connect(one);
+      await app.exportTo(one);
+      await app.shown.refresh();
+      one.onRequest = (request) async {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        order.add(request.split(' ').first);
+      };
+      app.health.onRead = () => order.add('health');
+      final result = await app.controller.sync(one.provider);
+      expect(order, ['list', 'health', 'upload']);
+      expect(result, (problem: null, isDone: true));
+    });
+
+    test('one that syncs is left to that by all others', () async {
+      final gate = Completer<void>();
+      one.add('7', morning);
+      await app.connect(one);
+      await app.connect(app.two);
+      one.onRequest = (_) => gate.future;
+      one.requests.clear();
+      app.two.requests.clear();
+      final running = app.controller.sync(one.provider);
+      await pumpEventQueue();
+      expect(await app.controller.sync(one.provider), isNull);
+      final all = app.controller.readAll();
+      await pumpEventQueue();
+      gate.complete();
+      await running;
+      await all;
+      expect(one.requests.where((r) => r.startsWith('list')), hasLength(1));
+      expect(app.two.requests.where((r) => r.startsWith('list')), hasLength(1));
+    });
+
+    test('one that is not connected is not synced', () async {
+      expect(await app.controller.sync(one.provider), isNull);
+      expect(one.requests, isEmpty);
+    });
+
+    test('a sync begun before signing out does not count any more', () async {
+      final gate = Completer<void>();
+      await app.connect(one);
+      one.onRequest = (_) => gate.future;
+      final running = app.controller.sync(one.provider);
+      await pumpEventQueue();
+      await app.controller.disconnect(one.provider);
+      expect(app.state().isSyncing, isFalse);
+      gate.complete();
+      expect(await running, (problem: null, isDone: false));
+    });
+
+    test('the end of one from before signing out leaves the new one', () async {
+      final read = Completer<void>();
+      final other = Completer<void>();
+      final again = Completer<void>();
+      await app.connect(one);
+      await app.connect(app.two);
+      // The first one waits for Apple Health, and then behind the other provider.
+      app.health.gate = read;
+      final first = app.controller.sync(one.provider);
+      await pumpEventQueue();
+      app.two.onRequest = (_) => other.future;
+      final second = app.controller.sync(app.two.provider);
+      await pumpEventQueue();
+      app.health.gate = null;
+      read.complete();
+      await pumpEventQueue();
+      await app.controller.disconnect(one.provider);
+      one.login = 'new secret';
+      await app.connect(one);
+      one.onRequest = (_) => again.future;
+      final anew = app.controller.sync(one.provider);
+      await pumpEventQueue();
+      other.complete();
+      await first;
+      await pumpEventQueue();
+      expect(app.state().isSyncing, isTrue);
+      again.complete();
+      await anew;
+      await second;
+      expect(app.state().isSyncing, isFalse);
+    });
+
     test('two exchanges at once go one after the other', () async {
       one
         ..add('7', morning)
