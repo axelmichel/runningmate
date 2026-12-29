@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../health/fitness.dart';
 import '../health/training_effect.dart';
-import '../profile/training.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
 import '../widgets/app_card.dart';

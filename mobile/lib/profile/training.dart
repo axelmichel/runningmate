@@ -2,6 +2,7 @@
 /// takes the place of a missing one (`docs/metrics/trainings-effect.md`).
 library;
 
+import '../health/daily.dart';
 import '../health/effect_score.dart';
 import '../health/fitness.dart';
 import '../health/model.dart';
@@ -29,9 +30,6 @@ HeartRateBasis basisOf(Profile profile, DateTime day, {double? measured}) =>
       measured: measured,
     );
 
-/// A VO2max, and whether it was estimated from runs or measured.
-typedef Vo2max = ({double value, bool isEstimated});
-
 /// What the activities up to one, itself included, say about it.
 class Training {
   Training(this.activity, this.recording, List<PastActivity> past)
@@ -57,24 +55,27 @@ class Training {
   Iterable<PastActivity> get _recent =>
       _past.where((other) => !other.activity.start.isBefore(firstOf(activity)));
 
-  /// Estimated from the runs, else what Apple Health [measured] last; null without both.
-  Vo2max? vo2max(double? measured) => switch (vo2maxOf([
-    for (final (:activity, :summary) in _recent)
-      if (familyOnMac(activity.sport) == SportFamily.running) summary,
-  ])) {
-    final value? => (value: value, isEstimated: true),
-    null when measured != null => (value: measured, isEstimated: false),
-    null => null,
-  };
+  /// What Apple Health [measured] last up to [measuredDay], if it isn't too old, else estimated from
+  /// the heart rate of the runs; null without both. [resting] is as for the [effect].
+  Vo2max? vo2max(Profile profile, {Measured? measured, double? resting}) =>
+      currentVo2max(
+        [
+          for (final (:activity, :summary) in _recent)
+            if (familyOnMac(activity.sport) == SportFamily.running) summary,
+        ],
+        basisOf(profile, trainingDay(activity.start), measured: resting),
+        day: measuredDay(activity),
+        measured: measured,
+      );
 
-  /// The day up to which the resting heart rate counts for the [effect] of [activity]: as on the Mac
-  /// its [trainingDay], as a day of the daily values.
-  static DateTime restingDay(Workout activity) {
+  /// The day up to which the resting heart rate and VO2max of Apple Health count for [activity]: as on
+  /// the Mac its [trainingDay], as a day of the daily values.
+  static DateTime measuredDay(Workout activity) {
     final day = trainingDay(activity.start);
     return DateTime(day.year, day.month, day.day);
   }
 
-  /// Null without heart rate. [resting] is what Apple Health measured last up to [restingDay].
+  /// Null without heart rate. [resting] is what Apple Health measured last up to [measuredDay].
   TrainingEffect? effect(Profile profile, Vo2max? vo2max, {double? resting}) =>
       TrainingEffect.of(
         recording.samples,

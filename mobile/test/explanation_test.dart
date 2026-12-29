@@ -303,7 +303,7 @@ void main() {
       }
     });
 
-    test('say that the VO2max of the runs can differ', () {
+    test('say that the VO2max on the desktop can differ', () {
       expect(about('en', HealthKind.vo2max)['note'], contains('“Fitness”'));
       expect(about('fr', HealthKind.vo2max)['note'], contains('Condition'));
       expect(about('de', HealthKind.vo2max)['note'], contains('„Fitness“'));

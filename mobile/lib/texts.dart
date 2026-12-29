@@ -20,7 +20,6 @@ import 'mac/mac_link.dart' show DailyValuesState, SyncPhase, SyncProgress;
 import 'mac/mac_pairing.dart';
 import 'profile/matching.dart';
 import 'profile/profile.dart';
-import 'profile/training.dart';
 import 'profile/zones.dart';
 import 'providers.dart';
 import 'providers/provider_controller.dart';
@@ -1518,7 +1517,8 @@ class Texts {
     ),
   };
 
-  /// What the training effect was calculated with instead of a missing detail.
+  /// What the training effect was calculated with instead of a missing detail, and where the VO2max
+  /// comes from.
   List<String> effectNotes(
     HeartRateBasis basis,
     Vo2max? vo2max, {
@@ -1544,14 +1544,15 @@ class Texts {
         'Ruhepuls angenommen: ${bpm(basis.resting.toDouble())}.',
       ),
     ?switch (vo2max) {
-      (value: _, isEstimated: true) => null,
-      (:final value, isEstimated: false) => _text(
-        'VO2max ${number(value, decimals: 1)} from Apple Health, as there are too few runs to '
-            'estimate it.',
-        'VO2max ${number(value, decimals: 1)} d’Apple Health, car il y a trop peu de courses '
-            'pour l’estimer.',
-        'VO2max ${number(value, decimals: 1)} aus Apple Health, weil es zu wenige Läufe gibt, um '
-            'sie zu schätzen.',
+      (:final value, source: Vo2maxSource.appleHealth) => _text(
+        'VO2max ${number(value, decimals: 1)} from Apple Health.',
+        'VO2max ${number(value, decimals: 1)} d’Apple Health.',
+        'VO2max ${number(value, decimals: 1)} aus Apple Health.',
+      ),
+      (:final value, source: Vo2maxSource.heartRate) => _text(
+        'VO2max ${number(value, decimals: 1)}, estimated from heart rate.',
+        'VO2max ${number(value, decimals: 1)}, estimée d’après la FC.',
+        'VO2max ${number(value, decimals: 1)}, aus dem Puls geschätzt.',
       ),
       null => _text(
         'Rated for an average fitness, as there is no VO2max.',

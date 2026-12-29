@@ -134,12 +134,14 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
     final zones = profile.zones;
     final recent = _recent;
     final whole = _whole;
+    final measuredDay = Training.measuredDay(activity);
+    final resting = health.history
+        .latest(HealthKind.restingHeartRate, measuredDay)
+        ?.value;
     final vo2max = recent?.vo2max(
-      health.history.latest(HealthKind.vo2max, dayOf(activity.start))?.value,
-    );
-    final resting = health.history.latest(
-      HealthKind.restingHeartRate,
-      Training.restingDay(activity),
+      profile,
+      measured: health.history.latest(HealthKind.vo2max, measuredDay),
+      resting: resting,
     );
     return [
       CourseCard(widget.course, zones: zones),
@@ -156,7 +158,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
           zones,
           average: heartRateRange(activity.heartRate)!.average,
         ),
-        if (recent?.effect(profile, vo2max, resting: resting?.value)
+        if (recent?.effect(profile, vo2max, resting: resting)
             case final effect?)
           EffectCard(
             effect,

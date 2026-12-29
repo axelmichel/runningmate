@@ -485,7 +485,52 @@ void main() {
         other,
         contains('|Maximum heart rate estimated from age and sex: 173 bpm.|'),
       );
-      expect(other, contains('|VO2max 48.3 from Apple Health, as there are '));
+      expect(other, endsWith('|VO2max 48.3 from Apple Health.'));
+    });
+
+    testWidgets('estimates the VO2max from the heart rate of the runs', (
+      tester,
+    ) async {
+      entered = known;
+      add();
+      // 4 km in 24 minutes at 140 bpm.
+      final start = monday.subtract(const Duration(days: 3));
+      const length = Duration(minutes: 24);
+      health.allWorkouts.add(
+        workout('before', start, length: length, distanceMeters: 4000),
+      );
+      health.allRoutes.add(
+        HealthRoute(
+          start: start,
+          end: start.add(length),
+          sourceId: watch,
+          sourceName: 'Watch',
+          points: [
+            for (var i = 0; i <= 240; i++)
+              RoutePoint(
+                time: start.add(Duration(seconds: 6 * i)),
+                latitude: i * 4000 / 240 / 110574,
+                longitude: 0,
+                altitude: 10,
+              ),
+          ],
+        ),
+      );
+      health.allSamples[HealthKind.heartRate]!.addAll([
+        for (var i = 0; i < 120; i++)
+          sample(start.add(Duration(seconds: 12 * i)), 140),
+      ]);
+      health.allSamples[HealthKind.restingHeartRate] = [sample(start, 45)];
+      // Too old to count.
+      health.allSamples[HealthKind.vo2max] = [
+        sample(monday.subtract(const Duration(days: 91)), 48),
+      ];
+      await open(tester, size: tall);
+      // (3.5 + 0.2 · 166.7 m/min) / (95 / 145).
+      expect(
+        textsOf(tester, EffectCard),
+        endsWith('|VO2max 56.2, estimated from heart rate.'),
+      );
     });
 
     testWidgets('no trend counts a run without heart rate', (tester) async {

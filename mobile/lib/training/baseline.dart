@@ -70,7 +70,7 @@ class Baseline {
     // Whole runs are rarely run at full effort, so what they say is too low for someone who mostly runs
     // easily; the fastest stretch of a run is closer to a race.
     final estimated = [
-      ?vo2maxOf([for (final run in runs) run.summary]),
+      ?vdotOf([for (final run in runs) run.summary]),
       for (final run in runs)
         for (final length in _stretches)
           if (bestPace(run.summary.splits, length) case final pace?

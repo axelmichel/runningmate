@@ -3,9 +3,14 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:runningmate_companion/health/daily.dart';
+import 'package:runningmate_companion/health/fitness.dart';
 import 'package:runningmate_companion/health/heart_range.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/health/period.dart';
+import 'package:runningmate_companion/health/recording.dart';
+import 'package:runningmate_companion/health/splits.dart';
+import 'package:runningmate_companion/profile/profile.dart';
+import 'package:runningmate_companion/profile/training.dart';
 import 'package:runningmate_companion/profile/zones.dart';
 import 'package:runningmate_companion/screens/day_values.dart';
 import 'package:runningmate_companion/screens/month_values.dart';
@@ -305,7 +310,8 @@ void _expectSame(Object? actual, Object? expected, String at) {
   }
 }
 
-/// The daily values shown here are the same as on the desktop, and so are the heart rates and zones.
+/// The daily values shown here are the same as on the desktop, and so are the heart rates and zones,
+/// and the VO2max.
 void main() {
   // `db/users.rs` checks the same for the desktop app.
   final heartRanges = jsonDecode(
@@ -350,6 +356,68 @@ void main() {
         },
         'suggested': suggestedBounds(range),
       }, example);
+    });
+  }
+
+  // `analysis/cardio.rs` checks the same for the desktop app.
+  final vo2max = jsonDecode(
+    File('$_fixtures/cardio/vo2max.expected.json').readAsStringSync(),
+  ) as _Json;
+  for (final example in (vo2max['cases'] as List).cast<_Json>()) {
+    test('the VO2max: ${example['name']}', () {
+      final given = example['given'] as _Json;
+      final at = _time(vo2max['at']);
+      DateTime ago(_Json value) =>
+          at.subtract(Duration(days: value['daysAgo'] as int));
+      // The one that is looked at, without a route.
+      final activity = workout('shown', at);
+      final day = Training.measuredDay(activity);
+      final history = DailyHistory({
+        for (final value in (given['appleHealth'] as List).cast<_Json>())
+          if (daysAfter(day, -(value['daysAgo'] as int)) case final day)
+            day: DailyValues(
+              day: day,
+              vo2max: (value['value'] as num).toDouble(),
+            ),
+      }, readAt: at);
+      final found =
+          Training(activity, Recording.of(activity), [
+            for (final (index, run)
+                in (given['runs'] as List).cast<_Json>().indexed)
+              (
+                activity: workout('$index', ago(run)),
+                summary: Summary(
+                  kilometers: (run['km'] as num).toDouble(),
+                  splits: [
+                    for (final [num km, num? speed, int bpm]
+                        in run['splits'] as List)
+                      Split(
+                        bpm: bpm,
+                        pace: 6,
+                        speed: speed?.toDouble(),
+                        power: (perKg: 0, fixed: 0),
+                        seconds: 360,
+                        kilometers: km.toDouble(),
+                      ),
+                  ],
+                ),
+              ),
+          ]).vo2max(
+            Profile(
+              today: at,
+              entered: {Detail.maximumHeartRate: ?given['maximum'] as int?},
+            ),
+            measured: history.latest(HealthKind.vo2max, day),
+            resting: (given['resting'] as num?)?.toDouble(),
+          );
+      final expected = example['expected'] as _Json?;
+      expect(found?.source, switch (expected?['source']) {
+        final String source => Vo2maxSource.values.byName(source),
+        _ => isNull,
+      });
+      if (expected != null) {
+        expect(found!.value, closeTo(expected['value'] as num, 1e-9));
+      }
     });
   }
 

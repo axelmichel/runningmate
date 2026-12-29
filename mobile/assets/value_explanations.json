@@ -58,7 +58,7 @@
         "meaning": "A measure of your endurance. The higher, the fitter. The value changes slowly, over weeks and months. It also depends on age, sex and predisposition.",
         "calendar": "The column begins just below your lowest value of the month. Days without a new value stay empty.",
         "source": "Apple Watch estimates it during outdoor runs, walks and hikes from heart rate and movement. Bike rides and treadmills do not count. RunningMate shows the last value of the day.",
-        "note": "It is an estimate, not a lab measurement. The value RunningMate calculates from your runs (“Fitness” in the desktop app) is calculated differently and can differ."
+        "note": "It is an estimate, not a lab measurement. If Garmin has one, too, the desktop app shows the mean of both under “Fitness”, so the value there can differ."
       }
     }
   },
@@ -116,7 +116,7 @@
         "meaning": "Une mesure de ton endurance. Plus elle est haute, plus tu es en forme. La valeur change lentement, au fil des semaines et des mois. Elle dépend aussi de l’âge, du sexe et de la prédisposition.",
         "calendar": "La colonne commence juste en dessous de ta valeur la plus basse du mois. Les jours sans nouvelle valeur restent vides.",
         "source": "L’Apple Watch l’estime pendant la course, la marche et la randonnée en plein air, à partir du pouls et des mouvements. Le vélo et le tapis de course ne comptent pas. RunningMate affiche la dernière valeur de la journée.",
-        "note": "C’est une estimation, pas une mesure en laboratoire. La valeur que RunningMate calcule à partir de tes courses (sous « Condition » dans l’app de bureau) est obtenue autrement et peut différer."
+        "note": "C’est une estimation, pas une mesure en laboratoire. Si Garmin en a une aussi, l’app de bureau affiche la moyenne des deux sous « Condition » ; la valeur peut donc y différer."
       }
     }
   },
@@ -174,7 +174,7 @@
         "meaning": "Ein Maß für deine Ausdauer. Je höher, desto fitter. Der Wert ändert sich langsam, über Wochen und Monate. Er hängt auch von Alter, Geschlecht und Veranlagung ab.",
         "calendar": "Die Säule beginnt knapp unter deinem niedrigsten Wert des Monats. Tage ohne neuen Wert bleiben leer.",
         "source": "Die Apple Watch schätzt ihn beim Laufen, Gehen und Wandern im Freien aus Puls und Bewegung. Radfahren und Laufband zählen nicht. RunningMate zeigt den letzten Wert des Tages.",
-        "note": "Es ist eine Schätzung, keine Messung im Labor. Der Wert, den RunningMate aus deinen Läufen berechnet (am Desktop unter „Fitness“), wird anders ermittelt und kann abweichen."
+        "note": "Es ist eine Schätzung, keine Messung im Labor. Hat auch Garmin einen Wert, zeigt die Desktop-App unter „Fitness“ den Mittelwert aus beiden. Der Wert dort kann deshalb abweichen."
       }
     }
   }

@@ -198,11 +198,11 @@ void main() {
   });
 
   test(
-    'the resting heart rate is that of the day on the desktop app',
+    'what Apple Health measured is that of the day on the desktop app',
     () async {
       await inTimeZone('Europe/Berlin', () async {
         DateTime day(int hour) =>
-            Training.restingDay(workout('a', DateTime(2030, 5, 20, hour)));
+            Training.measuredDay(workout('a', DateTime(2030, 5, 20, hour)));
         // Still the day before in UTC, as a day of the daily values.
         expect(day(1), DateTime(2030, 5, 19));
         expect(day(3), DateTime(2030, 5, 20));
@@ -282,7 +282,7 @@ void main() {
     });
   });
 
-  group('VO2max', () {
+  group('VDOT', () {
     test("is that of Daniels' tables", () {
       expect(vdot(5000, 19 * 60 + 57), closeTo(50, 0.2));
       expect(vdot(10000, 50 * 60 + 3), closeTo(40, 0.2));
@@ -290,15 +290,15 @@ void main() {
     });
 
     test('is the 90th percentile of three or more', () {
-      expect(estimatedVo2max([30, 31]), isNull);
-      expect(estimatedVo2max([for (var i = 0; i < 11; i++) 30.0 + i]), 39);
+      expect(estimatedVdot([30, 31]), isNull);
+      expect(estimatedVdot([for (var i = 0; i < 11; i++) 30.0 + i]), 39);
     });
 
     test('needs runs of 3 km', () {
       Summary run(double kilometers) =>
           Summary(kilometers: kilometers, movingSeconds: kilometers * 300);
-      expect(vo2maxOf([run(5), run(5), run(2.99)]), isNull);
-      expect(vo2maxOf([run(5), run(5), run(3)]), isNotNull);
+      expect(vdotOf([run(5), run(5), run(2.99)]), isNull);
+      expect(vdotOf([run(5), run(5), run(3)]), isNotNull);
     });
   });
 
