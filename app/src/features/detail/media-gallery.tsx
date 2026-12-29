@@ -1,9 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open as pickFiles } from "@tauri-apps/plugin-dialog";
 import { CalendarClock, FileWarning, FolderOpen, Images, Link2, Play, X } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import type { Media } from "@/bindings/Media";
@@ -36,6 +35,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { MediaLightbox } from "@/components/media-lightbox";
 import { SectionHead } from "@/features/calendar/section";
+import { useFileDrop } from "@/hooks/use-file-drop";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { isMac } from "@/lib/platform";
@@ -161,7 +161,6 @@ export function MediaGallery({
   const [viewing, setViewing] = useState<Media | null>(null);
   const [deleting, setDeleting] = useState<Media | null>(null);
   const [pending, setPending] = useState<string[]>([]);
-  const [dropping, setDropping] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const area = useRef<HTMLDivElement>(null);
   const { data: media = [] } = useQuery({
@@ -224,32 +223,7 @@ export function MediaGallery({
     if (files?.length) offer(files);
   };
 
-  // Files dragged from Finder (or Photos) onto the gallery. Tauri reports drops for the whole
-  // window with physical coordinates, so check whether they land on this gallery.
-  const offerRef = useRef(offer);
-  useEffect(() => {
-    offerRef.current = offer;
-  });
-  useEffect(() => {
-    const inside = (x: number, y: number) => {
-      const box = area.current?.getBoundingClientRect();
-      const scale = window.devicePixelRatio || 1;
-      const [cx, cy] = [x / scale, y / scale];
-      return Boolean(box && cx >= box.left && cx <= box.right && cy >= box.top && cy <= box.bottom);
-    };
-    const unlisten = getCurrentWebview().onDragDropEvent(({ payload }) => {
-      if (payload.type === "leave") setDropping(false);
-      else if (payload.type === "enter" || payload.type === "over") {
-        setDropping(inside(payload.position.x, payload.position.y));
-      } else if (payload.type === "drop") {
-        setDropping(false);
-        if (inside(payload.position.x, payload.position.y)) offerRef.current(payload.paths);
-      }
-    });
-    return () => {
-      void unlisten.then((stop) => stop());
-    };
-  }, []);
+  const dropping = useFileDrop(area, offer);
 
   const busy = addFiles.isPending || fromPhotos.isPending;
 
