@@ -37,7 +37,7 @@ The documentation can be found [here](https://axelmichel.github.io/runningmate).
 - **Segments**: mark a stretch once, and every pass over it in past and new activities is ranked.
 - **Goals** for distance, time, climb, number of activities or steps, once or repeating, and **training
   plans** for a race or for fitness, built from your recent runs.
-- **Fitness**: fitness, fatigue and form, a cardio-fitness (VO2max) estimate, heart rate and
+- **Fitness**: fitness, fatigue and form, cardio fitness (VO2max), heart rate and
   time in zones over a period.
 - A **heatmap** of all GPS tracks and a **gallery** of all photos and videos.
 - **Daily values** from the iPhone, if you allow that: steps, sleep, resting heart rate, HRV, weight and VO2max by day, week

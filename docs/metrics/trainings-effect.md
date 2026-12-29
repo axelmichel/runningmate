@@ -26,8 +26,9 @@ over from the first version of the app. It compares the activity with your train
 - Your **maximum heart rate** from the [user settings](../ui/user-settings.md#heart-rate-zones) and your **resting heart
   rate** from Apple Health, the latest one up to the day of the activity. When one is missing, a fallback is used (see
   [Fallbacks](#fallbacks)); the Effect tab says which. The minimum heart rate of the zones isn't used.
-- Your **VO2max** for the fitness level: estimated from your runs of the 90 days up to the activity, as on the
-  [Health page](../ui/health.md), or the value from your profile when there are not enough runs.
+- Your **VO2max** for the fitness level, as of the day of the activity: measured by Apple Health and Garmin, else estimated from
+  the heart rate of your runs, else the value from your profile, see
+  [Cardio fitness](fitness.md#cardio-fitness-vo2max).
 
 ## Intensity
 The intensity is the share of the heart-rate reserve, the range between resting and maximum heart rate (as in the
@@ -132,8 +133,8 @@ A maximum heart rate set too low makes every activity look harder, a resting hea
 Effect tab lists the heart rates and the VO2max it used and where they come from.
 
 ## Example
-You run 50 minutes at a steady 150 bpm. Your maximum heart rate is 185, Apple Health has a resting one of 55, and your
-runs give a VO2max of 50.
+You run 50 minutes at a steady 150 bpm. Your maximum heart rate is 185, Apple Health has a resting one of 55 and a
+VO2max of 50.
 
 - Intensity: \( I = \frac{150 - 55}{185 - 55} \approx 0.73 \).
 - Generation: \( g = 0.015 \times (e^{6.5 \times 0.73} - 1) \approx 1.72 \) ml/kg/min; time constant

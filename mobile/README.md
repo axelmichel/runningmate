@@ -53,8 +53,10 @@ and your details with RunningMate on the Mac, and shows in English, French or Ge
     time](../docs/metrics/trainings-effect.md) and the [fitness trend](../docs/metrics/fitness.md) are
     calculated as in the desktop app and are the same there for the same activities and details. The
     recovery time is the one from EPOC. Without heart rate there are only the curves and the trend.
-  - What was assumed for the training effect is named below it. If there are too few runs to estimate
-    the VO2max, it is the last one of Apple Health up to that day.
+  - What was assumed for the training effect is named below it, and where the VO2max comes from: the
+    last one of Apple Health up to that day, if it is at most 90 days old, else [estimated from the
+    heart rate](../docs/metrics/fitness.md#estimated-from-heart-rate) of the runs. The desktop app also
+    takes that of Garmin and, without any, the one in its user settings, so the effect can differ.
   - The trend shows the 90 days up to the activity. The curve begins with the first activity with
     heart rate the iPhone knows; if it knows fewer than the Mac, the values differ until both are
     synced. Like the desktop app it only counts activities whose route has altitudes, so none on a

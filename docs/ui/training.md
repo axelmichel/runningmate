@@ -43,7 +43,8 @@ involved.
 - **Volume**: the km you ran per week over the last 8 weeks, or 80 % of your weekly km over the last 26 weeks when that
   is more, and at least 10 km.
 - **Longest run**: the longest run of the last 8 weeks (of the last 26 when there was none), and at least 5 km.
-- **VO2max**: the higher of the estimate from your whole runs and the one from your fastest stretch of 3 km or more
+- **VO2max**: the [VDOT](../metrics/fitness.md#vdot-for-training-plans-only) of your runs, which can differ from the VO2max on the
+  Fitness page: the higher of the estimate from your whole runs and the one from your fastest stretch of 3 km or more
   (a best effort) in the last 26 weeks. Without either, the VO2max from your [profile](user-settings.md) is used.
   With a target time, training paces come from the lower of your current VO2max and the one the target time needs.
 

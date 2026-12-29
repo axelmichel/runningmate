@@ -36,6 +36,9 @@ comes back. **Sign out** forgets the token.
 the activities from that day on and imports them. The first sync fetches your whole history. Activities that are
 already in RunningMate from another source (same day, about the same distance) are skipped before they are downloaded.
 
+Each sync also reads the VO2max Garmin has for the activities, for the [Fitness](health.md#cardio-fitness-vo2max) page. The first
+one after the update that brought this reads it for your earlier activities, too.
+
 **Upload to Garmin Connect** sends activities that didn't come from Garmin, for example runs recorded with another
 app. Set **Activities since** (30 days ago at first) and click **Upload**. The button shows how many
 activities will go up: those since that date that weren't imported from Garmin and weren't uploaded before. Garmin skips activities it

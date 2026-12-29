@@ -56,8 +56,9 @@ You see the time in each zone on the **Analysis** page of an
 [activity](detail-window.md) and on the [Fitness](health.md) page. In the **Heart-rate trend** of the activity, the tops of zones 1, 3 and 5 are drawn as **Min**, **Ideal** and **Max** lines.
 See [Heart rate zones](../metrics/heart-rate-zones.md) for the methods and how the time in zones is worked out.
 
-**VO2max** is your own value, if you know it (for example from a lab test or your watch). It is used where RunningMate
-can't estimate one from your runs.
+**VO2max** is your own value, if you know it (for example from a lab test or your watch). It is used where
+neither Apple Health nor Garmin has a recent one and RunningMate can't [estimate one](../metrics/fitness.md#cardio-fitness-vo2max)
+from the heart rate of your runs, and for a training plan if you have too few runs.
 
 ## Shoes and Bikes
 Shoes are for runs and walks, bikes for rides. Each page lists your items with their **Distance (km)** and an
