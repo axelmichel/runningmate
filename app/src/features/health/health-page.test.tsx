@@ -47,7 +47,7 @@ const empty = {
   references: null as number[] | null,
   zones: null as object[] | null,
   activities: 0,
-  cardio: { vo2max: null, source: null, runs: 0, age: null, rating: null } as object,
+  cardio: { vo2max: null, source: null, age: null, rating: null } as object,
 };
 const full = {
   ...empty,
@@ -62,8 +62,7 @@ const full = {
   activities: 3,
   cardio: {
     vo2max: 48.1,
-    source: "runs",
-    runs: 9,
+    source: "heartRate",
     age: 40,
     rating: { level: "excellent", gender: "male", ageGroup: 40, bounds: [38.5, 42.4, 45.6, 50] },
   },
@@ -106,7 +105,7 @@ describe("the fitness", () => {
       "|Activities|3|2 with heart rate|Average heart rate|143|bpm|Fitness|87 %|of your best (Aug 1, 2026) · +4 %|Form|-6 %|Grey zone|",
     );
     expect(page).toContain("|Cardio fitness (VO2max)|Excellent for your age|48.1|ml/kg/min|");
-    expect(page).toContain("Estimated from your faster runs from 3 km.");
+    expect(page).toContain("|Estimated from heart rate: your runs from 3 km");
     expect(page).toContain("|Form|Grey zone|-6 %|of your fitness|");
     expect(page).toContain("|Fitness trend|91 days|Fitness|200|Fatigue|212|Form|-12|");
     const order = ["Average heart rate per activity", "Time in zones", "Form is fitness minus"];
@@ -128,7 +127,7 @@ describe("the fitness", () => {
   it("says what is missing for each card", () => {
     const page = open(empty);
     expect(page).toContain("|Activities|0|0 with heart rate|Average heart rate|–|");
-    expect(page).toContain("At least 3 runs of 3 km or more are needed for an estimate.");
+    expect(page).toContain("An estimate needs a run of 3 km or more with heart rate");
     expect(page).toContain("No heart-rate data in this period.");
     expect(page).toContain("Set your heart-rate zones in the user settings to see this.");
     expect(page.match(/No training in this period\./g)).toHaveLength(2);
@@ -137,10 +136,23 @@ describe("the fitness", () => {
     expect(open({ ...empty, references: [130, 160] })).not.toContain("Lines: zone 2");
   });
 
+  it("names the source of the VO2max", () => {
+    for (const [source, text] of [
+      ["measured", "Apple Health &amp; Garmin: the mean of"],
+      ["appleHealth", "Apple Health: the latest value"],
+      ["garmin", "Garmin: the latest value"],
+      ["heartRate", "Estimated from heart rate:"],
+      ["profile", "From your user settings:"],
+    ]) {
+      close();
+      expect(open({ ...full, cardio: { ...full.cardio, source } })).toContain(`|${text}`);
+    }
+  });
+
   it("isn't rated without age and sex, and may be from the profile", () => {
     const cardio = { ...full.cardio, source: "profile", rating: null };
     const page = open({ ...full, cardio });
-    expect(page).toContain("|48.1|ml/kg/min|From your user settings;");
+    expect(page).toContain("|48.1|ml/kg/min|From your user settings:");
     expect(page).toContain("Add your birthday and sex");
     expect(elements((e) => e.type === ScaleBar)).toHaveLength(1);
   });

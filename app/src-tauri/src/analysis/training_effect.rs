@@ -5,12 +5,21 @@
 //! proprietary; this is a documented approximation of its published form
 //! (`docs/metrics/trainings-effect.md`).
 
+use chrono::NaiveDate;
+use rusqlite::Connection;
 use serde::Serialize;
 use ts_rs::TS;
 
-use super::health::Vo2maxSource;
+use super::{
+    cardio::{Vo2max, Vo2maxSource},
+    daily::DailyKind,
+};
 use crate::{
-    db::users::{self, Gender, HeartRangeSource, RestingHeartRateSource},
+    db::{
+        daily_values,
+        users::{self, Gender, HeartRangeSource, RestingHeartRateSource, User},
+    },
+    error::AppResult,
     importer::track::{PAUSE_THRESHOLD, Track},
 };
 
@@ -59,6 +68,16 @@ pub struct HeartRateBasis {
 }
 
 impl HeartRateBasis {
+    /// That of `user` on `day`: with the age then, and what Apple Health measured last up to it.
+    pub fn on(conn: &Connection, user: Option<&User>, day: NaiveDate) -> AppResult<Self> {
+        Ok(Self::resolve(
+            user.and_then(|u| u.hr_max),
+            user.and_then(|u| u.age_on(day)),
+            user.and_then(|u| u.gender),
+            daily_values::latest(conn, DailyKind::RestingHeartRate, day)?,
+        ))
+    }
+
     /// The maximum of [`users::heart_range`] and the resting heart rate `measured` by Apple Health,
     /// see [`users::resting_heart_rate`].
     pub fn resolve(
@@ -268,11 +287,11 @@ pub struct TrainingEffect {
 pub fn evaluate(
     samples: &[Sample],
     basis: &HeartRateBasis,
-    vo2max: Option<(f64, Vo2maxSource)>,
+    vo2max: Option<Vo2max>,
     from_splits: bool,
 ) -> Option<TrainingEffect> {
     let total = accumulate(samples, basis)?;
-    let scale = fitness_scale(vo2max.map(|(v, _)| v));
+    let scale = fitness_scale(vo2max.map(|v| v.value));
     Some(TrainingEffect {
         aerobic: round1(aerobic_effect(total.peak_epoc, scale)),
         anaerobic: round1(anaerobic_effect(total.anaerobic_load, total.bursts)),
@@ -282,8 +301,8 @@ pub fn evaluate(
         max_heart_rate_source: basis.max_source,
         resting_heart_rate: basis.rest,
         resting_heart_rate_source: basis.rest_source,
-        vo2max: vo2max.map(|(v, _)| round1(v)),
-        vo2max_source: vo2max.map(|(_, s)| s),
+        vo2max: vo2max.map(|v| round1(v.value)),
+        vo2max_source: vo2max.map(|v| v.source),
         from_splits,
     })
 }
@@ -369,11 +388,15 @@ mod tests {
     fn fitter_athletes_need_more_for_the_same_effect() {
         let samples = series(&[(0.8, 40.0)]);
         let average = evaluate(&samples, &basis(), None, false).unwrap();
-        let fit = evaluate(&samples, &basis(), Some((60.0, Vo2maxSource::Runs)), false).unwrap();
+        let vo2max = Vo2max {
+            value: 60.0,
+            source: Vo2maxSource::HeartRate,
+        };
+        let fit = evaluate(&samples, &basis(), Some(vo2max), false).unwrap();
         assert_eq!(fit.peak_epoc, average.peak_epoc);
         assert!(fit.aerobic < average.aerobic);
         assert!(fit.recovery_hours < average.recovery_hours);
-        assert_eq!(fit.vo2max_source, Some(Vo2maxSource::Runs));
+        assert_eq!(fit.vo2max_source, Some(Vo2maxSource::HeartRate));
     }
 
     #[test]

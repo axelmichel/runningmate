@@ -26,16 +26,14 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use self::{
-    daily::DailyKind,
     effect_score::{EffectScore, SegmentAverages},
     fitness::FitnessDay,
     training_effect::{HeartRateBasis, TrainingEffect},
     zones::ZoneTime,
 };
-use crate::db::{daily_values, users, value::opt_f64};
+use crate::db::{users, value::opt_f64};
 
-/// Days of history used by the fitness chart, the heart-rate trend and the VO2max of the
-/// training effect.
+/// Days of history used by the fitness chart, the heart-rate trend and the VO2max.
 pub const HISTORY_DAYS: i64 = 90;
 
 /// View and start time of an activity.
@@ -185,30 +183,11 @@ pub fn training_effect(
 ) -> AppResult<Option<TrainingEffect>> {
     let (_, date) = activity_basics(conn, id)?;
     let user = users::get(conn)?;
-    let day = DateTime::from_timestamp(date, 0).map(|t| t.date_naive());
-    let measured = day
-        .map(|day| daily_values::latest(conn, DailyKind::RestingHeartRate, day))
-        .transpose()?
-        .flatten();
-    let user_ref = user.as_ref();
-    let basis = HeartRateBasis::resolve(
-        user_ref.and_then(|u| u.hr_max),
-        user_ref.zip(day).and_then(|(u, day)| u.age_on(day)),
-        user_ref.and_then(|u| u.gender),
-        measured,
-    );
-    let estimate = cardio::estimate(health::run_vo2max(
-        conn,
-        date - HISTORY_DAYS * DAY_SECONDS,
-        date,
-    )?)
-    .map(|v| (v, health::Vo2maxSource::Runs));
-    let vo2max = estimate.or_else(|| {
-        user.as_ref()
-            .and_then(|u| u.vo2max)
-            .filter(|v| *v > 0.0)
-            .map(|v| (v, health::Vo2maxSource::Profile))
-    });
+    let day = DateTime::from_timestamp(date, 0)
+        .unwrap_or_default()
+        .date_naive();
+    let basis = HeartRateBasis::on(conn, user.as_ref(), day)?;
+    let vo2max = cardio::current(conn, user.as_ref(), date)?;
     if let Some(track) = load_track(conn, id, imports_dir)?
         && let Some(effect) = training_effect::evaluate(
             &training_effect::track_samples(&track),
@@ -471,7 +450,7 @@ mod tests {
             profile.resting_heart_rate_source,
             users::RestingHeartRateSource::AppleHealth
         );
-        assert_eq!(profile.vo2max_source, Some(health::Vo2maxSource::Profile));
+        assert_eq!(profile.vo2max_source, Some(cardio::Vo2maxSource::Profile));
         assert!(profile.peak_epoc > effect.peak_epoc);
         assert_eq!(heart_rate_trend(&conn, 1).unwrap().points.len(), 1);
         assert_eq!(fitness_trend(&conn, 1).unwrap().len(), 1);

@@ -14,6 +14,7 @@ import {
 } from "recharts";
 
 import type { CardioFitness } from "@/bindings/CardioFitness";
+import type { Vo2maxSource } from "@/bindings/Vo2maxSource";
 import type { FitnessDay } from "@/bindings/FitnessDay";
 import type { HealthHeartPoint } from "@/bindings/HealthHeartPoint";
 import type { HealthReport } from "@/bindings/HealthReport";
@@ -33,7 +34,7 @@ import { Label } from "@/components/ui/label";
 import type { RangeInput } from "@/features/connectors/range";
 import { SectionCard } from "@/features/detail/section-card";
 import { ZoneBars } from "@/features/detail/zone-bars";
-import { t } from "@/i18n";
+import { t, tk } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatDate, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -140,27 +141,40 @@ function Figure({ value, unit }: { value: string; unit: string }) {
   );
 }
 
+/** Where the VO2max comes from; all of it goes by the end of the period, not by its length. */
+const VO2MAX_SOURCES: Record<Vo2maxSource, string> = {
+  measured: tk(
+    "Apple Health & Garmin: the mean of their latest values, at most 90 days old at the end of the period.",
+  ),
+  appleHealth: tk("Apple Health: the latest value, at most 90 days old at the end of the period."),
+  garmin: tk("Garmin: the latest value, at most 90 days old at the end of the period."),
+  heartRate: tk(
+    "Estimated from heart rate: your runs from 3 km in the 90 days up to the end of the period. Nothing was measured in that time.",
+  ),
+  profile: tk(
+    "From your user settings: in the 90 days up to the end of the period nothing was measured, and no run allows an estimate.",
+  ),
+};
+
 /** VO2max against people of the same age group and sex (Cooper Institute norms). */
 function CardioCard({ cardio }: { cardio: CardioFitness }) {
-  const { vo2max, rating } = cardio;
+  const { vo2max, source, rating } = cardio;
   return (
     <SectionCard
       title={t("Cardio fitness (VO2max)")}
       aside={rating && t("{{level}} for your age", { level: t(CARDIO_LEVELS[rating.level]) })}
     >
       {vo2max === null ? (
-        <p className={NOTE}>{t("At least 3 runs of 3 km or more are needed for an estimate.")}</p>
+        <p className={NOTE}>
+          {t(
+            "Neither Apple Health nor Garmin has a value from the 90 days up to the end of the period. An estimate needs a run of 3 km or more with heart rate, at a steady effort.",
+          )}
+        </p>
       ) : (
         <>
           <Figure value={formatNumber(vo2max, 1)} unit="ml/kg/min" />
           {rating && <ScaleBar scale={cardioScale(rating.bounds)} value={vo2max} />}
-          <p className={NOTE}>
-            {cardio.source === "profile"
-              ? t("From your user settings; there are too few runs in this period to estimate it.")
-              : t(
-                  "Estimated from your faster runs from 3 km. The value under Daily values comes from your watch and can differ.",
-                )}
-          </p>
+          <p className={NOTE}>{source && t(VO2MAX_SOURCES[source])}</p>
           {rating ? (
             // Age group and sex are personal; blurred in privacy mode.
             <p data-private className={NOTE}>

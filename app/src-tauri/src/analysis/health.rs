@@ -8,7 +8,7 @@ use ts_rs::TS;
 use chrono::DateTime;
 
 use super::{
-    cardio::{self, CardioRating},
+    cardio::{self, CardioRating, Vo2maxSource},
     fitness::FitnessDay,
     fitness_until, in_period, segment_time, zones,
     zones::ZoneTime,
@@ -57,27 +57,14 @@ pub struct HealthReport {
     pub cardio: CardioFitness,
 }
 
-/// Where a VO2max value comes from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub enum Vo2maxSource {
-    /// Estimated from the period's runs.
-    Runs,
-    /// Entered in the user settings (no runs to estimate from).
-    Profile,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct CardioFitness {
-    /// ml/kg/min; `None` without enough runs and without a value in the profile.
+    /// ml/kg/min at the end of the period, see [`cardio::current`]; the period can be shorter than the
+    /// days that count for it.
     pub vo2max: Option<f64>,
     pub source: Option<Vo2maxSource>,
-    /// Runs of at least 3 km in the period that the estimate is based on.
-    #[ts(type = "number")]
-    pub runs: i64,
     /// Age at the end of the period.
     #[ts(type = "number | null")]
     pub age: Option<i64>,
@@ -158,7 +145,7 @@ fn segment_heart_rates(conn: &Connection, from: i64, to: i64) -> AppResult<Vec<(
         .collect::<Result<_, _>>()?)
 }
 
-/// Per-run VO2max values of the period's runs of at least [`cardio::MIN_RUN_KM`].
+/// The VDOT of each of the period's runs of at least [`cardio::MIN_RUN_KM`].
 pub(crate) fn run_vo2max(conn: &Connection, from: i64, to: i64) -> AppResult<Vec<f64>> {
     let mut stmt = conn.prepare(
         "SELECT activities.distance AS km, activities.duration AS seconds, runs.pause AS pause
@@ -180,28 +167,18 @@ pub(crate) fn run_vo2max(conn: &Connection, from: i64, to: i64) -> AppResult<Vec
 fn cardio_fitness(
     conn: &Connection,
     user: Option<&users::User>,
-    from: i64,
     to: i64,
 ) -> AppResult<CardioFitness> {
-    let values = run_vo2max(conn, from, to)?;
-    let runs = values.len() as i64;
-    let (vo2max, source) = match cardio::estimate(values) {
-        Some(value) => (Some(value), Some(Vo2maxSource::Runs)),
-        None => match user.and_then(|u| u.vo2max).filter(|v| *v > 0.0) {
-            Some(value) => (Some(value), Some(Vo2maxSource::Profile)),
-            None => (None, None),
-        },
-    };
+    let vo2max = cardio::current(conn, user, to)?;
     let end = DateTime::from_timestamp(to, 0).map(|t| t.date_naive());
     let age = user.zip(end).and_then(|(user, end)| user.age_on(end));
     let rating = match (vo2max, age, user.and_then(|u| u.gender)) {
-        (Some(vo2max), Some(age), Some(gender)) => Some(cardio::rating(vo2max, age, gender)),
+        (Some(vo2max), Some(age), Some(gender)) => Some(cardio::rating(vo2max.value, age, gender)),
         _ => None,
     };
     Ok(CardioFitness {
-        vo2max,
-        source,
-        runs,
+        vo2max: vo2max.map(|v| v.value),
+        source: vo2max.map(|v| v.source),
         age,
         rating,
     })
@@ -234,7 +211,7 @@ pub fn report(conn: &Connection, from: i64, to: i64) -> AppResult<HealthReport> 
         references: bounds.map(|z| [z.upper[0], z.upper[2], z.upper[4]]),
         zones,
         activities,
-        cardio: cardio_fitness(conn, user.as_ref(), from, to)?,
+        cardio: cardio_fitness(conn, user.as_ref(), to)?,
     })
 }
 
@@ -274,8 +251,7 @@ mod tests {
         assert_eq!(report.zones, None);
         // No segments, so no training load.
         assert_eq!(report.fitness_peak, None);
-        // One run (5 km in 25 minutes) is too few for an estimate, and there is no profile.
-        assert_eq!(report.cardio.runs, 1);
+        // The run has no splits, and there is no profile.
         assert_eq!(report.cardio.vo2max, None);
     }
 
@@ -294,5 +270,69 @@ mod tests {
         conn.execute("UPDATE users SET birthday = '1985-05-06'", [])
             .unwrap();
         assert_eq!((cardio().age, cardio().rating.is_some()), (Some(40), true));
+    }
+
+    #[test]
+    fn easy_runs_are_rated_by_their_heart_rate_and_measured_values_come_first() {
+        use crate::{
+            analysis::cardio::CardioLevel,
+            db::{daily_values, garmin_vo2max},
+        };
+        let db = Db::open_in_memory().unwrap();
+        let mut conn = db.conn().unwrap();
+        // May 2025.
+        let to = 1_746_530_314;
+        conn.execute(
+            "INSERT INTO users (birthday, gender, hr_max, vo2max)
+             VALUES ('1985-05-06', 'male', 185, 30)",
+            [],
+        )
+        .unwrap();
+        // Three runs of 5 km at 6:30 per km and 140 bpm, before the period that is shown.
+        for id in 1..=3 {
+            insert_activity(&conn, id, "Running", to - (30 + id) * 86_400, 5.0, "Run");
+            for split in 0..5 {
+                conn.execute(
+                    "INSERT INTO activity_details (activity_id, segment_id, seg_distance,
+                        seg_avg_pace, seg_avg_speed, seg_avg_heart_rate, seg_time_start,
+                        seg_time_end)
+                     VALUES (?1, ?2, 1.0, 6.5, 1000 / 390.0, 140, '2025-04-05 08:00:00+00:00',
+                        '2025-04-05 08:06:30+00:00')",
+                    [id.to_string(), split.to_string()],
+                )
+                .unwrap();
+            }
+        }
+        conn.execute("UPDATE activities SET duration = 1950", [])
+            .unwrap();
+        let cardio = |conn: &Connection| report(conn, to - 7 * 86_400, to).unwrap().cardio;
+        let estimated = cardio(&conn);
+        assert_eq!(estimated.source, Some(Vo2maxSource::HeartRate));
+        assert!(
+            (estimated.vo2max.unwrap() - 53.45).abs() < 0.1,
+            "{estimated:?}"
+        );
+        assert_eq!(estimated.rating.unwrap().level, CardioLevel::Superior);
+        // The pace alone would call it poor.
+        let by_pace = cardio::estimate(run_vo2max(&conn, 0, to).unwrap()).unwrap();
+        assert_eq!(
+            cardio::rating(by_pace, 40, users::Gender::Male).level,
+            CardioLevel::Poor
+        );
+        let of_effect = |conn: &Connection| {
+            let effect =
+                crate::analysis::training_effect(conn, 1, std::path::Path::new("/nonexistent"));
+            effect.unwrap().unwrap().vo2max_source
+        };
+        assert_eq!(of_effect(&conn), Some(Vo2maxSource::HeartRate));
+
+        let days = serde_json::json!([{ "day": "2025-03-01", "vo2max": 44 }]);
+        daily_values::tests::store(&mut conn, to, days).unwrap();
+        garmin_vo2max::note(&conn, 3, Some(48.0)).unwrap();
+        let measured = cardio(&conn);
+        assert_eq!(measured.vo2max, Some(46.0));
+        assert_eq!(measured.source, Some(Vo2maxSource::Measured));
+        assert_eq!(measured.rating.unwrap().level, CardioLevel::Good);
+        assert_eq!(of_effect(&conn), Some(Vo2maxSource::Measured));
     }
 }

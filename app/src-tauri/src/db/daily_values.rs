@@ -201,6 +201,16 @@ fn history(conn: &Connection) -> AppResult<Option<DailyHistory>> {
 
 /// The value of `day`, or the last one before it, in the unit of [`DailyKind`].
 pub fn latest(conn: &Connection, kind: DailyKind, day: NaiveDate) -> AppResult<Option<f64>> {
+    latest_since(conn, kind, NaiveDate::MIN, day)
+}
+
+/// [`latest`], but none from before `first`.
+pub fn latest_since(
+    conn: &Connection,
+    kind: DailyKind,
+    first: NaiveDate,
+    day: NaiveDate,
+) -> AppResult<Option<f64>> {
     let value = match kind {
         DailyKind::Steps => "CAST(steps AS REAL)",
         DailyKind::Sleep => "sleep_ms / 60000.0",
@@ -210,11 +220,11 @@ pub fn latest(conn: &Connection, kind: DailyKind, day: NaiveDate) -> AppResult<O
         DailyKind::Vo2max => "vo2max",
     };
     let sql = format!(
-        "SELECT {value} FROM daily_values WHERE day <= ?1 AND {value} IS NOT NULL
+        "SELECT {value} FROM daily_values WHERE day BETWEEN ?1 AND ?2 AND {value} IS NOT NULL
          ORDER BY day DESC LIMIT 1"
     );
     Ok(conn
-        .query_row(&sql, [day.to_string()], |row| row.get(0))
+        .query_row(&sql, [first.to_string(), day.to_string()], |row| row.get(0))
         .optional()?)
 }
 

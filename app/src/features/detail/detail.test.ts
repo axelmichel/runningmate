@@ -98,14 +98,24 @@ describe("training effect wording", () => {
         maxHeartRateSource: "entered",
         restingHeartRateSource: "appleHealth",
         vo2max: 48.2,
-        vo2maxSource: "runs",
+        vo2maxSource: "heartRate",
         fromSplits: false,
       }),
     ).toEqual([
       "Maximum heart rate 170 bpm, as you entered it.",
       "Resting heart rate 60 bpm from Apple Health.",
-      "Rated for your VO2max of 48.2, estimated from your runs.",
+      "Rated for your VO2max of 48.2, estimated from heart rate.",
     ]);
+    const sources = {
+      measured: "Rated for your VO2max of 48.2, the mean of Apple Health & Garmin.",
+      appleHealth: "Rated for your VO2max of 48.2 from Apple Health.",
+      garmin: "Rated for your VO2max of 48.2 from Garmin.",
+      profile: "Rated for your VO2max of 48.2 from your profile.",
+    } as const;
+    for (const source of ["measured", "appleHealth", "garmin", "profile"] as const) {
+      const rated = basisNotes({ ...effect, vo2max: 48.2, vo2maxSource: source });
+      expect(rated[2]).toBe(sources[source]);
+    }
   });
 });
 

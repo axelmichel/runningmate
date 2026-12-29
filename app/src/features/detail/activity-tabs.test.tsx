@@ -121,7 +121,7 @@ const known: Record<string, unknown> = {
     restingHeartRate: 52,
     restingHeartRateSource: "appleHealth",
     vo2max: 48.3,
-    vo2maxSource: "runs",
+    vo2maxSource: "heartRate",
     fromSplits: true,
   },
   '["effectScore",1]': { score: 7, recoveryHours: 18 },
@@ -297,7 +297,7 @@ describe("the analysis", () => {
       "|Aerobic|3.4|Improving|Anaerobic|0.0|No effect|",
       "|Recovery time|1 day|Peak EPOC|54 ml/kg|",
       "|Maximum heart rate 185 bpm, as you entered it.|Resting heart rate 52 bpm from Apple Health.|",
-      "|Rated for your VO2max of 48.3, estimated from your runs.|Calculated from the split averages",
+      "|Rated for your VO2max of 48.3, estimated from heart rate.|Calculated from the split averages",
       "|Effect score|7|/ 12|Tempo – effective for increasing endurance performance.|",
       "|To fully recover you should rest for 18 hours.|",
     ]) {
