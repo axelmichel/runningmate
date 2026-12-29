@@ -72,11 +72,17 @@ export function PageAction({
   );
 }
 
-/** Scrolling content of a page, with the margins of the frame. */
+/**
+ * Scrolling content of a page, with the margins of the frame. It is as wide as the frame
+ * (`100cqw`) and not as what a scrollbar leaves of it, so that it ends where the head does; the
+ * scrollbar lies in its margin.
+ */
 export function PageBody({ className, ...props }: ComponentProps<"div">) {
   return (
-    <div className="h-full overflow-y-auto">
-      <div className={cn("grid gap-[18px] px-7 pt-px pb-8", className)} {...props} />
+    <div className="@container h-full">
+      <div className="h-full overflow-x-hidden overflow-y-auto">
+        <div className={cn("grid w-[100cqw] gap-[18px] px-7 pt-px pb-8", className)} {...props} />
+      </div>
     </div>
   );
 }
