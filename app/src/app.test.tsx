@@ -2,10 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DailyValuesInfo } from "@/bindings/DailyValuesInfo";
+import type { ImportSummary } from "@/bindings/ImportSummary";
 import type { IphoneStatus } from "@/bindings/IphoneStatus";
 import type { useOpenCompare } from "@/features/compare/compare-context";
 import type { ActivitySlot } from "@/features/detail/activity-slot";
 import { GuardContext } from "@/features/detail/use-unsaved-guard";
+import type { ImportRuns } from "@/features/import/use-import-runs";
 import i18n, { setLanguage } from "@/i18n";
 import { close, element, elements, openWindow, show } from "@/test/app-window";
 
@@ -41,6 +43,7 @@ const over = vi.hoisted(
       slot: ActivitySlot;
       compare: ReturnType<typeof useOpenCompare>;
       back: { current: (() => void) | null };
+      imports: ImportRuns;
     },
 );
 
@@ -52,41 +55,37 @@ const page = vi.hoisted(() => (name: string) => async () => {
   const { OpenCompareContext } = await import("@/features/compare/compare-context");
   const { useContext } = await import("react");
   const { BackSlotContext } = await import("@/components/back-slot");
+  const { useImportRuns } = await import("@/features/import/use-import-runs");
   const Page = (props: object) => {
     over.props = props;
     over.slot = useContext(ActivitySlotContext);
     over.compare = useContext(OpenCompareContext);
     over.back = useContext(BackSlotContext)!;
+    over.imports = useImportRuns();
     return createElement("main", null, `${name}, ${useColumns()} columns`);
   };
   return { [`${name}Page`]: Page };
 });
 vi.mock("@/features/calendar/calendar-page", page("Calendar"));
 vi.mock("@/features/compare/compare-page", page("Compare"));
+vi.mock("@/features/connectors/connections-page", page("Connections"));
 vi.mock("@/features/daily-values/daily-values-page", page("DailyValues"));
 vi.mock("@/features/gallery/gallery-page", page("Gallery"));
 vi.mock("@/features/goals/goals-page", page("Goals"));
 vi.mock("@/features/health/health-page", page("Health"));
 vi.mock("@/features/route-heatmap/route-heatmap-page", page("RouteHeatmap"));
 vi.mock("@/features/segments/segments-page", page("Segments"));
+vi.mock("@/features/settings/settings-page", page("Settings"));
 vi.mock("@/features/training/training-page", page("Training"));
 vi.mock("@/features/about-dialog", () => ({ AboutDialog: () => null }));
-vi.mock("@/features/connectors/connectors-dialog", () => ({ ConnectorsDialog: () => null }));
-vi.mock("@/features/settings/system-settings-dialog", () => ({
-  SystemSettingsDialog: () => null,
-}));
-vi.mock("@/features/settings/user-settings-dialog", () => ({ UserSettingsDialog: () => null }));
 
 const { default: App } = await import("./App");
 const { HeadSlotContext } = await import("@/components/head-slot");
 const { SidebarMenuButton, SidebarTrigger } = await import("@/components/ui/sidebar");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { AboutDialog } = await import("@/features/about-dialog");
-const { ConnectorsDialog } = await import("@/features/connectors/connectors-dialog");
 const { CalendarPage } = await import("@/features/calendar/calendar-page");
 const { DailyValuesPage } = await import("@/features/daily-values/daily-values-page");
-const { SystemSettingsDialog } = await import("@/features/settings/system-settings-dialog");
-const { UserSettingsDialog } = await import("@/features/settings/user-settings-dialog");
 
 let queries: QueryClient;
 /** What unsaved changes hold back, while there are any. */
@@ -193,6 +192,7 @@ const PAGES = [
   // entry and title, menu item, page
   ["Activities", "calendar", "Calendar"],
   ["Daily values", "daily-values", "DailyValues"],
+  ["Connections", "sync", "Connections"],
   ["Goals", "goals", "Goals"],
   ["Training", "training", "Training"],
   ["Routes", "segments", "Segments"],
@@ -200,6 +200,7 @@ const PAGES = [
   ["Heatmap", "heatmap", "RouteHeatmap"],
   ["Gallery", "gallery", "Gallery"],
   ["Compare", "compare", "Compare"],
+  ["Settings", "settings", "Settings"],
 ];
 
 describe("every page", () => {
@@ -285,6 +286,8 @@ describe("an activity over the page", () => {
     ["the entry of the page itself", () => click(entry("Activities"))],
     ["another entry", () => click(entry("Goals"))],
     ["the search", () => menu("search")],
+    ["the settings", () => menu("user")],
+    ["the state of the sync", () => click(syncEntry())],
     ["the comparison", () => over.compare!({ items: [], segment: null })],
   ];
 
@@ -306,11 +309,11 @@ describe("an activity over the page", () => {
     expect(closeIt).toHaveBeenCalledOnce();
   });
 
-  it("stays below the settings and other windows", () => {
+  it("stays below the about window", () => {
     openOne();
     held = [];
-    for (const id of ["settings", "user", "about", "sync"]) menu(id);
-    expect(isOpen(SystemSettingsDialog)).toBe(true);
+    menu("about");
+    expect(isOpen(AboutDialog)).toBe(true);
     expect(closeIt).not.toHaveBeenCalled();
     expect(held).toEqual([]);
   });
@@ -330,11 +333,6 @@ describe("an activity over the page", () => {
     (ref as (element: HTMLElement) => void)(place);
     show();
     expect(over.slot.element).toBe(place);
-  });
-
-  it("has nothing to do with what is edited under the connections", () => {
-    const { children } = element((e) => e.type === GuardContext && e.props.value === null).props;
-    expect((children as { type: unknown }).type).toBe(ConnectorsDialog);
   });
 
   it("isn't closed once it is gone", () => {
@@ -420,43 +418,58 @@ describe("what is no page", () => {
     expect(state()).toEqual([true, true]);
   });
 
-  it("opens the connections", () => {
-    const connector = () => element((e) => e.type === ConnectorsDialog).props.connector;
-    expect(connector()).toBeNull();
-    click(entry("Connections"));
-    expect(connector()).not.toBeNull();
-    press = start(1440).press;
-    menu("sync");
-    expect(connector()).not.toBeNull();
-    start(1440);
+  it("opens the connections from the start page and the daily values", () => {
     click(button("Connections"));
-    expect(connector()).not.toBeNull();
-  });
-
-  it("opens the iPhone's connection from the daily values", () => {
+    expect(shown()[0]).toBe("Connections");
     menu("daily-values");
     const { props } = element((e) => e.type === DailyValuesPage);
     expect(props.isPaired).toBe(true);
     (props.onConnect as () => void)();
     show();
-    expect(element((e) => e.type === ConnectorsDialog).props.connector).toBe("iphone");
+    expect(shown()[0]).toBe("Connections");
   });
 
-  it("opens the settings, and the user's from there", () => {
-    click(entry("Settings"));
-    expect(isOpen(SystemSettingsDialog)).toBe(true);
-    const { onUserSettings } = element((e) => e.type === SystemSettingsDialog).props;
-    (onUserSettings as () => void)();
-    show();
-    expect(isOpen(SystemSettingsDialog)).toBe(false);
-    expect(isOpen(UserSettingsDialog)).toBe(true);
-  });
-
-  it("opens the user settings and the about window from the menu", () => {
+  it("opens what belongs to the user on the page of the settings", () => {
     menu("user");
-    expect(isOpen(UserSettingsDialog)).toBe(true);
+    expect(shown()[0]).toBe("Settings");
+    expect(title()).toBe("Settings");
+  });
+
+  it("opens the about window from the menu", () => {
     menu("about");
     expect(isOpen(AboutDialog)).toBe(true);
+  });
+});
+
+describe("a running import", () => {
+  const SUMMARY = { imported: 2 } as unknown as ImportSummary;
+  const told = async (name: string, payload: object) => {
+    await vi.waitFor(() => expect(backend.listeners[name]).toBeDefined());
+    backend.listeners[name]({ payload });
+    show();
+  };
+
+  it("goes on when another page is shown, and is there again afterwards", async () => {
+    menu("sync");
+    queries.setQueryData(["activities"], []);
+    let finish!: (summary: ImportSummary) => void;
+    const command = vi.fn(() => new Promise<ImportSummary>((done) => (finish = done)));
+    const run = over.imports.start("folder", command);
+    show();
+    expect(over.imports.running).toBe("folder");
+    await vi.waitFor(() => expect(command).toHaveBeenCalledOnce());
+    menu("goals");
+    expect(shown()[0]).toBe("Goals");
+    await told("import://progress", { file: "a.tcx" });
+    expect(over.imports.runs.folder).toMatchObject({ running: true, log: [{ file: "a.tcx" }] });
+    // Finished while its page isn't shown.
+    expect(queries.getQueryState(["activities"])!.isInvalidated).toBe(false);
+    finish(SUMMARY);
+    await run;
+    expect(queries.getQueryState(["activities"])!.isInvalidated).toBe(true);
+    menu("sync");
+    expect(over.imports.running).toBeNull();
+    expect(over.imports.runs.folder).toMatchObject({ running: false, summary: SUMMARY });
   });
 });
 
@@ -555,7 +568,7 @@ describe("the state of the sync in the sidebar", () => {
     start(width);
     if (width === 960) toggle();
     click(syncEntry());
-    expect(element((e) => e.type === ConnectorsDialog).props.connector).toBe("iphone");
+    expect(shown()[0]).toBe("Connections");
     expect(sidebar()).toBe(width === 960 ? "collapsed" : "expanded");
   });
 });
@@ -602,6 +615,22 @@ describe("the head of the page", () => {
   it("tells above the fitness what it is from", () => {
     menu("health");
     expect(subtitle()).toBe("Fitness, form and heart rate from your activities");
+  });
+
+  it("tells above the connections how the last sync went, also before the first", () => {
+    menu("sync");
+    expect(subtitle()).toBe("iPhone paired, not synced yet");
+    start(1440, {}, failed());
+    menu("sync");
+    expect(subtitle()).toBe(FAILED);
+  });
+
+  it("tells above the settings whom the details go to", () => {
+    menu("settings");
+    expect(subtitle()).toBe("All details are optional · synced with your iPhone, if allowed there");
+    start(1440, {}, { ...paired(null), paired: null });
+    menu("settings");
+    expect(subtitle()).toBe("All details are optional");
   });
 
   it("gives the page a place in its head", () => {

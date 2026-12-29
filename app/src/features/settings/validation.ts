@@ -64,6 +64,9 @@ export function profileInput(form: ProfileForm, gender: Gender | null): UserInpu
   };
 }
 
+/** Why a minimum can't go with the maximum beside it. */
+export const BELOW_MAXIMUM = tk("Must be below the maximum heart rate.");
+
 export type HeartRates = { hrMin: string; hrMax: string };
 
 /**
@@ -84,13 +87,15 @@ export function validateHeartRates(rates: HeartRates, defaultMax?: number): Erro
   }
   const max = rates.hrMax.trim() === "" ? defaultMax : number(rates.hrMax);
   if (!errors.hrMin && !errors.hrMax && max !== undefined && number(rates.hrMin) >= max) {
-    errors.hrMin = tk("Must be below the maximum heart rate.");
+    errors.hrMin = BELOW_MAXIMUM;
   }
   return errors;
 }
 
-/** An entered heart rate, `null` for the default. */
-export const heartRate = (value: string) => (value.trim() === "" ? null : Number(value));
+export const validateVo2max = (value: string): string | null =>
+  value.trim() === "" || (number(value) > 0 && number(value) <= 100)
+    ? null
+    : tk("VO2max above 0 and up to 100.");
 
 /** Zone upper bounds must be whole bpm values and strictly ascending. */
 export function validateZones(zones: string[]): string | null {

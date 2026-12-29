@@ -19,17 +19,18 @@ import { tk } from "@/i18n";
 export type Page =
   | "calendar"
   | "daily-values"
+  | "sync"
   | "goals"
   | "training"
   | "segments"
   | "health"
   | "heatmap"
   | "gallery"
-  | "compare";
+  | "compare"
+  | "settings";
 
-/** What the sidebar and the menu open or do; "sync" and the last five are no pages. */
-export type Destination =
-  Page | "sync" | "search" | "settings" | "user" | "about" | "current-period";
+/** What the sidebar and the menu open or do; "user" is a part of the settings. */
+export type Destination = Page | "search" | "user" | "about" | "current-period";
 
 /** `label` is a translation key; `shortcut` as macOS writes it, set in the menu. */
 export type Entry = { id: Destination; label: string; icon: LucideIcon; shortcut: string };
@@ -74,5 +75,6 @@ export const FOOTER: Entry[] = [
 
 /** Translation key of a page's title, the name of its entry. */
 export function pageTitle(page: Page): string {
-  return GROUPS.flatMap((group) => group.entries).find((entry) => entry.id === page)!.label;
+  const entries = [...GROUPS.flatMap((group) => group.entries), ...FOOTER];
+  return entries.find((entry) => entry.id === page)!.label;
 }

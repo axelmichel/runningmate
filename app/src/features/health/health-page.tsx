@@ -152,7 +152,7 @@ const VO2MAX_SOURCES: Record<Vo2maxSource, string> = {
     "Estimated from heart rate: your runs from 3 km in the 90 days up to the end of the period. Nothing was measured in that time.",
   ),
   profile: tk(
-    "From your user settings: in the 90 days up to the end of the period nothing was measured, and no run allows an estimate.",
+    "From your settings: in the 90 days up to the end of the period nothing was measured, and no run allows an estimate.",
   ),
 };
 
@@ -190,9 +190,7 @@ function CardioCard({ cardio }: { cardio: CardioFitness }) {
             </p>
           ) : (
             <p className={NOTE}>
-              {t(
-                "Add your birthday and sex in the user settings to compare with people of your age.",
-              )}
+              {t("Add your birthday and sex in the settings to compare with people of your age.")}
             </p>
           )}
         </>
@@ -485,7 +483,7 @@ export function HealthPage() {
                   <ZoneBars zones={report.zones} />
                 ) : (
                   <p className={NOTE}>
-                    {t("Set your heart-rate zones in the user settings to see this.")}
+                    {t("Set your heart-rate zones in the settings to see this.")}
                   </p>
                 )}
               </SectionCard>

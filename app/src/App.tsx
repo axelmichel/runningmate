@@ -23,8 +23,7 @@ import type { ActivityFilter } from "@/bindings/ActivityFilter";
 import type { ViewMode } from "@/features/activities/view-mode";
 import { CalendarPage } from "@/features/calendar/calendar-page";
 import { THIS_MONTH, type Shown } from "@/features/calendar/period";
-import { lastConnector, type Connector } from "@/features/connectors/connector";
-import { ConnectorsDialog } from "@/features/connectors/connectors-dialog";
+import { ConnectionsPage } from "@/features/connectors/connections-page";
 import { useSyncState } from "@/features/connectors/sync-state";
 import { OpenCompareContext } from "@/features/compare/compare-context";
 import { parseSelection, type CompareSelection } from "@/features/compare/compare-math";
@@ -33,15 +32,15 @@ import { DailyValuesPage } from "@/features/daily-values/daily-values-page";
 import { useDailyValuesInfo } from "@/features/daily-values/use-daily-values";
 import { sourceText } from "@/features/daily-values/value-texts";
 import { ActivitySlotContext } from "@/features/detail/activity-slot";
-import { GuardContext, useGuard } from "@/features/detail/use-unsaved-guard";
+import { useGuard } from "@/features/detail/use-unsaved-guard";
 import { GalleryPage } from "@/features/gallery/gallery-page";
 import { GoalsPage } from "@/features/goals/goals-page";
 import { HealthPage } from "@/features/health/health-page";
+import { ImportRunsProvider } from "@/features/import/import-runs-provider";
 import { RouteHeatmapPage } from "@/features/route-heatmap/route-heatmap-page";
 import { SegmentsPage } from "@/features/segments/segments-page";
 import { useSegments } from "@/features/segments/use-segments";
-import { SystemSettingsDialog } from "@/features/settings/system-settings-dialog";
-import { UserSettingsDialog } from "@/features/settings/user-settings-dialog";
+import { SettingsPage } from "@/features/settings/settings-page";
 import { TrainingPage } from "@/features/training/training-page";
 import { useBackendEvents } from "@/hooks/use-backend-events";
 import { ColumnsContext, useFrame } from "@/hooks/use-frame";
@@ -67,10 +66,7 @@ function App() {
   const [filter, setFilter] = useState<ActivityFilter>({});
   // Until the cursor is in the search field.
   const [isSearching, setSearching] = useState(false);
-  const [connector, setConnector] = useState<Connector | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
-  const [userSettingsOpen, setUserSettingsOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   // Lives here so the segment window can open the Compare page with its passes.
   const [comparison, setComparison] = useState<CompareSelection>(() =>
     parseSelection(localStorage.getItem(COMPARE_STORAGE_KEY)),
@@ -110,8 +106,6 @@ function App() {
   /** The one way everything opens, from the sidebar, the menu and its shortcuts. */
   const open = (destination: Destination) => {
     switch (destination) {
-      case "sync":
-        return setConnector(lastConnector());
       case "search":
         return goTo("calendar", () => {
           setSearching(true);
@@ -120,10 +114,8 @@ function App() {
       case "calendar":
         // Back to the period shown last.
         return goTo(destination, () => setList(false));
-      case "settings":
-        return setSettingsOpen(true);
       case "user":
-        return setUserSettingsOpen(true);
+        return goTo("settings");
       case "about":
         return setAboutOpen(true);
       case "current-period":
@@ -161,112 +153,112 @@ function App() {
             })
           : page === "health"
             ? t("Fitness, form and heart rate from your activities")
-            : undefined;
+            : page === "sync"
+              ? sync?.text
+              : page === "settings"
+                ? [
+                    t("All details are optional"),
+                    ...(sync?.isPaired ? [t("synced with your iPhone, if allowed there")] : []),
+                  ].join(" · ")
+                : undefined;
 
   return (
-    <OpenCompareContext.Provider value={openComparison}>
-      <SidebarProvider
-        open={frame.sidebar.open}
-        onOpenChange={frame.sidebar.setOpen}
-        style={SIDEBAR_SIZES}
-        // Over the content it leaves the room of the collapsed one beside it.
-        className={cn(
-          frame.sidebar.floats && "[&_[data-slot=sidebar-gap]]:w-(--sidebar-width-icon)",
-        )}
-      >
-        <AppSidebar
-          page={page}
-          onOpen={open}
-          sync={sync}
-          onSync={() => setConnector("iphone")}
-          panel={frame.sidebar}
-        />
-        {/* Isolated, so maps with their high layers stay below the sidebar. */}
-        <SidebarInset className="group/inset isolate h-svh min-w-0 overflow-hidden bg-page">
-          {/* Kept below an open activity, but unseen: WebKit paints maps above what lies over them. */}
-          <div className="flex min-h-0 flex-1 flex-col group-has-data-[slot=activity-page]/inset:invisible">
-            <PageHeader title={t(pageTitle(page))} subtitle={subtitle}>
-              {(isStart || (isDaily && dailyValues)) && (
-                <PageAction
-                  label={t("Connections")}
-                  icon={RefreshCw}
-                  onClick={() => open("sync")}
-                />
-              )}
-              <div ref={setHeadSlot} className="contents" />
-            </PageHeader>
-            <div className="min-h-0 flex-1">
-              <BackSlotContext value={back}>
-                <HeadSlotContext value={headSlot}>
-                  <ActivitySlotContext value={activitySlot}>
-                    <ColumnsContext value={frame.columns}>
-                      {page === "calendar" ? (
-                        <CalendarPage
-                          shown={shown}
-                          onShownChange={setShown}
-                          isList={isList}
-                          onListChange={setList}
-                          view={viewMode}
-                          onViewChange={setViewMode}
-                          filter={filter}
-                          onFilterChange={setFilter}
-                          isSearching={isSearching}
-                          onSearched={() => setSearching(false)}
-                          details={frame.details}
-                          dataDir={info?.dataDir}
-                          onHealth={() => setPage("health")}
-                          onGoals={() => setPage("goals")}
-                          onTraining={() => setPage("training")}
-                        />
-                      ) : page === "daily-values" ? (
-                        <DailyValuesPage
-                          isPaired={sync?.isPaired}
-                          onConnect={() => setConnector("iphone")}
-                          onGoals={() => setPage("goals")}
-                        />
-                      ) : page === "health" ? (
-                        <HealthPage />
-                      ) : page === "segments" ? (
-                        <SegmentsPage dataDir={info?.dataDir} />
-                      ) : page === "goals" ? (
-                        <GoalsPage dataDir={info?.dataDir} />
-                      ) : page === "training" ? (
-                        <TrainingPage dataDir={info?.dataDir} />
-                      ) : page === "heatmap" ? (
-                        <RouteHeatmapPage />
-                      ) : page === "gallery" ? (
-                        <GalleryPage dataDir={info?.dataDir} />
-                      ) : (
-                        <ComparePage
-                          selection={comparison}
-                          onSelectionChange={changeComparison}
-                          dataDir={info?.dataDir}
-                        />
-                      )}
-                    </ColumnsContext>
-                  </ActivitySlotContext>
-                </HeadSlotContext>
-              </BackSlotContext>
+    <ImportRunsProvider>
+      <OpenCompareContext.Provider value={openComparison}>
+        <SidebarProvider
+          open={frame.sidebar.open}
+          onOpenChange={frame.sidebar.setOpen}
+          style={SIDEBAR_SIZES}
+          // Over the content it leaves the room of the collapsed one beside it.
+          className={cn(
+            frame.sidebar.floats && "[&_[data-slot=sidebar-gap]]:w-(--sidebar-width-icon)",
+          )}
+        >
+          <AppSidebar
+            page={page}
+            onOpen={open}
+            sync={sync}
+            onSync={() => open("sync")}
+            panel={frame.sidebar}
+          />
+          {/* Isolated, so maps with their high layers stay below the sidebar. */}
+          <SidebarInset className="group/inset isolate h-svh min-w-0 overflow-hidden bg-page">
+            {/* Kept below an open activity, but unseen: WebKit paints maps above what lies over them. */}
+            <div className="flex min-h-0 flex-1 flex-col group-has-data-[slot=activity-page]/inset:invisible">
+              <PageHeader title={t(pageTitle(page))} subtitle={subtitle}>
+                {(isStart || (isDaily && dailyValues)) && (
+                  <PageAction
+                    label={t("Connections")}
+                    icon={RefreshCw}
+                    onClick={() => open("sync")}
+                  />
+                )}
+                <div ref={setHeadSlot} className="contents" />
+              </PageHeader>
+              <div className="min-h-0 flex-1">
+                <BackSlotContext value={back}>
+                  <HeadSlotContext value={headSlot}>
+                    <ActivitySlotContext value={activitySlot}>
+                      <ColumnsContext value={frame.columns}>
+                        {page === "calendar" ? (
+                          <CalendarPage
+                            shown={shown}
+                            onShownChange={setShown}
+                            isList={isList}
+                            onListChange={setList}
+                            view={viewMode}
+                            onViewChange={setViewMode}
+                            filter={filter}
+                            onFilterChange={setFilter}
+                            isSearching={isSearching}
+                            onSearched={() => setSearching(false)}
+                            details={frame.details}
+                            dataDir={info?.dataDir}
+                            onHealth={() => setPage("health")}
+                            onGoals={() => setPage("goals")}
+                            onTraining={() => setPage("training")}
+                          />
+                        ) : page === "daily-values" ? (
+                          <DailyValuesPage
+                            isPaired={sync?.isPaired}
+                            onConnect={() => open("sync")}
+                            onGoals={() => setPage("goals")}
+                          />
+                        ) : page === "health" ? (
+                          <HealthPage />
+                        ) : page === "segments" ? (
+                          <SegmentsPage dataDir={info?.dataDir} />
+                        ) : page === "goals" ? (
+                          <GoalsPage dataDir={info?.dataDir} />
+                        ) : page === "training" ? (
+                          <TrainingPage dataDir={info?.dataDir} />
+                        ) : page === "heatmap" ? (
+                          <RouteHeatmapPage />
+                        ) : page === "gallery" ? (
+                          <GalleryPage dataDir={info?.dataDir} />
+                        ) : page === "sync" ? (
+                          <ConnectionsPage />
+                        ) : page === "settings" ? (
+                          <SettingsPage />
+                        ) : (
+                          <ComparePage
+                            selection={comparison}
+                            onSelectionChange={changeComparison}
+                            dataDir={info?.dataDir}
+                          />
+                        )}
+                      </ColumnsContext>
+                    </ActivitySlotContext>
+                  </HeadSlotContext>
+                </BackSlotContext>
+              </div>
             </div>
-          </div>
-          <div ref={setSlot} />
-        </SidebarInset>
-        {/* Its editor of routes has nothing to do with leaving a page. */}
-        <GuardContext value={null}>
-          <ConnectorsDialog connector={connector} onConnectorChange={setConnector} />
-        </GuardContext>
-        <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} />
-        <UserSettingsDialog open={userSettingsOpen} onOpenChange={setUserSettingsOpen} />
-        <SystemSettingsDialog
-          open={settingsOpen}
-          onOpenChange={setSettingsOpen}
-          onUserSettings={() => {
-            setSettingsOpen(false);
-            open("user");
-          }}
-        />
-      </SidebarProvider>
-    </OpenCompareContext.Provider>
+            <div ref={setSlot} />
+          </SidebarInset>
+          <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} />
+        </SidebarProvider>
+      </OpenCompareContext.Provider>
+    </ImportRunsProvider>
   );
 }
 

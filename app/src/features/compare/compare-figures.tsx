@@ -250,7 +250,7 @@ export function ZoneFigures({ entries }: { entries: CompareEntry[] }) {
     <Section title={t("Time in heart-rate zones")}>
       {!any ? (
         <p className="text-sm text-muted-foreground">
-          {t("No heart-rate zones: set them in the user settings, and record a heart rate.")}
+          {t("No heart-rate zones: set them in the settings, and record a heart rate.")}
         </p>
       ) : (
         <>

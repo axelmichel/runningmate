@@ -32,7 +32,7 @@ export function ZonesCard({
     >
       {!isPending && !zones && (
         <p className="text-sm text-muted-foreground">
-          {t("Set your heart-rate zones in the user settings to see this.")}
+          {t("Set your heart-rate zones in the settings to see this.")}
         </p>
       )}
       {zones && (

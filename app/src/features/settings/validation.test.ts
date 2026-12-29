@@ -5,7 +5,6 @@ import { setLanguage } from "@/i18n";
 import {
   formatBytes,
   isBirthday,
-  heartRate,
   profileInput,
   validateHeartRates,
   validateProfile,
@@ -85,7 +84,6 @@ describe("settings validation", () => {
     expect(wrong("127", "", 127)).toEqual(["hrMin"]);
     expect(wrong("126", "", 127)).toEqual([]);
     expect(wrong("127", "128", 127)).toEqual([]);
-    expect([heartRate(" "), heartRate("185")]).toEqual([null, 185]);
   });
 
   it("requires ascending zones", () => {

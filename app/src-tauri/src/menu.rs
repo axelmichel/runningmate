@@ -222,7 +222,7 @@ fn build<R: Runtime, M: Manager<R>>(manager: &M, language: &str) -> tauri::Resul
     let about = item("about", l.about)?;
     let settings = item("settings", l.settings)?;
     let user = item("user", l.user)?;
-    // One entry for every way of getting activities in or out (see the Connections dialog).
+    // One entry for every way of getting activities in or out (see the Connections page).
     let connections = item("sync", l.connections)?;
     let search = item("search", l.search)?;
     let current_period = item("current-period", l.current_period)?;

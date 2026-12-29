@@ -350,7 +350,7 @@ describe("the analysis", () => {
       },
     );
     for (const missing of [
-      "|Heart rate zones|Set your heart-rate zones in the user settings to see this.|",
+      "|Heart rate zones|Set your heart-rate zones in the settings to see this.|",
       "|Training effect|No heart rate recorded, so there is no training effect.|",
       "|Fitness trend|90 days|No activity with heart rate up to this one.|",
       "|No heart-rate data in this period.|",

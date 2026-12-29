@@ -129,7 +129,7 @@ describe("the fitness", () => {
     expect(page).toContain("|Activities|0|0 with heart rate|Average heart rate|–|");
     expect(page).toContain("An estimate needs a run of 3 km or more with heart rate");
     expect(page).toContain("No heart-rate data in this period.");
-    expect(page).toContain("Set your heart-rate zones in the user settings to see this.");
+    expect(page).toContain("Set your heart-rate zones in the settings to see this.");
     expect(page.match(/No activity with heart rate up to the end of this period\./g)).toHaveLength(
       2,
     );
@@ -144,7 +144,7 @@ describe("the fitness", () => {
       ["appleHealth", "Apple Health: the latest value"],
       ["garmin", "Garmin: the latest value"],
       ["heartRate", "Estimated from heart rate:"],
-      ["profile", "From your user settings:"],
+      ["profile", "From your settings:"],
     ]) {
       close();
       expect(open({ ...full, cardio: { ...full.cardio, source } })).toContain(`|${text}`);
@@ -154,7 +154,7 @@ describe("the fitness", () => {
   it("isn't rated without age and sex, and may be from the profile", () => {
     const cardio = { ...full.cardio, source: "profile", rating: null };
     const page = open({ ...full, cardio });
-    expect(page).toContain("|48.1|ml/kg/min|From your user settings:");
+    expect(page).toContain("|48.1|ml/kg/min|From your settings:");
     expect(page).toContain("Add your birthday and sex");
     expect(elements((e) => e.type === ScaleBar)).toHaveLength(1);
   });
