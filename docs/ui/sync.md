@@ -84,7 +84,7 @@ before you pair again.
 - An activity deleted on one device is deleted on the other, even if it was changed there afterwards. If Apple Health
   has the same run twice, it stays until both are deleted. What was deleted in Apple Health before pairing isn't deleted
   on the Mac.
-- Your birthday, sex, weight, maximum and resting heart rate, and how your heart-rate zones are set are matched, too,
+- Your birthday, sex, weight, minimum and maximum heart rate, and how your heart-rate zones are set are matched, too,
   unless you turn off **Match with your Mac** in the settings on the iPhone. If you paired before that was possible, it
   is off until you turn it on. The first time each side gets what only the other one has; where both differ, you choose
   on the iPhone, and until then nothing changes. After that a change or removal on one side applies to both with the

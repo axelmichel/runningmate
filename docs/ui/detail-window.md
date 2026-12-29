@@ -90,12 +90,12 @@ each curve the value there. Beside its name each curve has its lowest and highes
 See [Pace](../metrics/pace.md) and [Activity data](../metrics/activity-data.md) for how the values are worked out.
 
 **Heart rate zones** shows, for each zone with its heart-rate range, the time you spent in it and its share. You set the
-zones in the [user settings](user-settings.md); without them this card asks you to.
+zones in the [user settings](user-settings.md#heart-rate-zones); without a profile this card asks you to.
 
 **Training effect** shows the **aerobic** and the **anaerobic** training effect of the activity, each from 0.0 to 5.0
 on a scale of five steps with its meaning (from "No effect" to "Overreaching"), the **recovery time** and the **peak
 EPOC** in ml/kg. Below, it lists the maximum and resting heart rate and the VO2max it was rated with and where they come
-from, e.g. "estimated as 220 − age" when your profile has no maximum heart rate. Activities without heart rate have no
+from, e.g. "from age and sex" when you haven't entered a maximum heart rate. Activities without heart rate have no
 training effect. See [Trainings Effect](../metrics/trainings-effect.md) for how it is calculated. The **effect score**
 under it rates the activity from 1 to 12 on twelve rising bars, compared with your training of the same sport in the
 last 90 days, with its meaning (from "Recovery" to "Anaerobic") and the suggested rest. See

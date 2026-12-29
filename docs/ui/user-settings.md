@@ -9,42 +9,50 @@ and **Bikes** become available once you have saved a profile or your iPhone has 
 Fill in what you like and click **Save**. Every field is optional; emptying one removes what was there.
 
 - **Name**
-- **Birthday**, picked in the date field and written out below it. Your age is calculated from it, for the suggested heart-rate zones and for rating your
-  cardio fitness.
+- **Birthday**, picked in the date field and written out below it. Your age is calculated from it, for estimating
+  your maximum heart rate and for rating your cardio fitness.
 - **Weight (kg)**, between 20 and 300. Used for the calories and the power estimate of each activity.
 - **Height (cm)**, between 100 and 250.
-- **Resting heart rate (bpm)**, between 30 and 120. Used for the heart-rate zones with the Karvonen method.
-- **Maximum heart rate (bpm)**, between 100 and 230 and above the resting heart rate. Used for the suggested
-  heart-rate zones and the zones worked out from it.
-- **Sex**. Only used to compare your cardio fitness (VO2max) with people of your age and sex. **Not specified**
-  removes it.
+- **Sex**. Used with your age to estimate your maximum heart rate and to compare your cardio fitness (VO2max) with
+  people of your age and sex. **Not specified** removes it.
+
+Your minimum and maximum heart rate are on the page [Heart rate zones](#heart-rate-zones).
 
 A changed weight applies to activities imported or recomputed afterwards.
 
-With a paired [iPhone](sync.md#iphone), birthday, weight, both heart rates, sex and the heart-rate zones can be matched
-with the details there. What arrives from the iPhone shows up here at once, except in a field you are just changing.
+With a paired [iPhone](sync.md#iphone), birthday, weight, minimum and maximum heart rate, sex and the heart-rate zones
+can be matched with the details there. What arrives from the iPhone shows up here at once, except in a field you are just changing.
 
 ## Heart rate zones
 ![User settings: heart-rate zones](../images/screens/user_01.png)
 
-First pick how the five zones are set under **Method**:
+At the top are the two heart rates the zones are based on. Both are optional:
+
+- **Minimum heart rate (bpm)**, between 40 and 150 and below the maximum. Zone 1 starts there. Without an entry it is half
+  of the maximum.
+- **Maximum heart rate (bpm)**, between 120 and 230. Without an entry it is estimated from your age and sex, or 180 bpm if
+  your birthday or sex is missing in the profile.
+
+An empty field shows the value that counts instead, and the line below it says where that comes from. The zones on the page
+change while you type; **Save** stores everything on the page at once.
+
+Then pick how the five zones are set under **Method**:
 
 - **Custom**: you enter the upper bound of each zone in bpm. The lower bound of each zone is shown next to it: zone 1
-  starts at half the upper bound of zone 5, every other zone one beat above the previous one. Each bound must be a
+  starts at your minimum heart rate, every other zone one beat above the previous one. Each bound must be a
   whole number between 40 and 240 and above the previous one. As long as you haven't saved bounds, the page suggests
-  some: 60, 70, 80, 90 and 100 % of your maximum heart rate, or of 220 minus your age if you haven't entered one.
-  Without a birthday either, they are those for 180 bpm. Adjust them and click **Save**.
-- **Percent of maximum heart rate**: the zones end at 60, 70, 80, 90 and 100 % of the maximum heart rate from your
-  profile; zone 1 starts at 50 %.
+  some: 60, 70, 80, 90 and 100 % of the maximum heart rate above. Adjust them and click **Save**.
+- **Percent of maximum heart rate**: the zones end at 60, 70, 80, 90 and 100 % of the maximum heart rate; zone 1
+  starts at the minimum.
 - **Karvonen (heart-rate reserve)**: the same shares, but of the range between your resting and maximum heart rate,
-  added to the resting heart rate.
+  added to the resting heart rate; zone 1 starts at 50 %, and the minimum isn't used. The resting heart rate is the latest
+  one from Apple Health that your [iPhone](sync.md#iphone) sent with the daily values, else 60 bpm.
 
-For the last two the page shows the resulting zones in bpm; you can't edit them. They follow your profile: change
-your resting or maximum heart rate there and the zones change with it. Without a maximum heart rate (and, for
-Karvonen, a resting heart rate) in the profile the page asks you to enter them and you can't save the method. Your
-custom bounds are kept when you switch to another method, so switching back brings them back.
+For the last two the page shows the resulting zones in bpm; you can't edit them. Below them it says
+which resting heart rate Karvonen used. If your minimum is above the end of zone 1, a line says that zone 1 only starts
+there. Your custom bounds are kept when you switch to another method, so switching back brings them back.
 
-Until zones are saved, no time in zones is shown. With zones, you see the time in each on the **Analysis** page of an
+You see the time in each zone on the **Analysis** page of an
 [activity](detail-window.md) and on the [Fitness](health.md) page. In the **Heart-rate trend** of the activity, the tops of zones 1, 3 and 5 are drawn as **Min**, **Ideal** and **Max** lines.
 See [Heart rate zones](../metrics/heart-rate-zones.md) for the methods and how the time in zones is worked out.
 

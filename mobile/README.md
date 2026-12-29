@@ -47,13 +47,12 @@ and your details with RunningMate on the Mac, and shows in English, French or Ge
     desktop app; sports other than these and cycling keep whatever is plausible for one of them.
   - A curve has at most 300 points, each the mean of its neighbours. The ranges of elevation and
     heart rate are those of all values recorded along the axis. A chart spans at least 20 m, 20 bpm,
-    1 min/km or 5 km/h, so that small changes look small. Once your zones are known, the heart rate
-    has their colours.
+    1 min/km or 5 km/h, so that small changes look small. The heart rate has the colours of your
+    zones.
   - [Zones](../docs/metrics/heart-rate-zones.md), [training effect, effect score and recovery
     time](../docs/metrics/trainings-effect.md) and the [fitness trend](../docs/metrics/fitness.md) are
     calculated as in the desktop app and are the same there for the same activities and details. The
-    recovery time is the one from EPOC. Without zones the analysis says what is missing and leads to
-    where they are set; without heart rate there are only the curves and the trend.
+    recovery time is the one from EPOC. Without heart rate there are only the curves and the trend.
   - What was assumed for the training effect is named below it. If there are too few runs to estimate
     the VO2max, it is the last one of Apple Health up to that day.
   - The trend shows the 90 days up to the activity. The curve begins with the first activity with
@@ -177,10 +176,12 @@ changes or the activity is deleted. No text is on them; the one of an activity h
 the map.
 
 ## Settings
-Birthday, sex, weight, maximum and resting heart rate are all optional: the app never asks for them, and
+Birthday, sex, weight, maximum and minimum heart rate are all optional: the app never asks for them, and
 works without. Each can be entered, changed and removed; without a value its row says what it would be
-good for. So far the app uses the two heart rates, the birthday to suggest your own zones and to estimate
-the maximum heart rate, and the weight for the power in the effect score.
+good for. Without a maximum or minimum heart rate its row says which one counts instead: the maximum comes
+from age and sex, else it is 180 bpm, and the minimum is half of it, by the
+[rule of the desktop app](../docs/metrics/heart-rate-zones.md#your-heart-rates)
+([ADR-0019](../docs/adr/0019-heart-rate-basis.md)). The weight is used for the power in the effect score.
 The limits are those of the [desktop app](../docs/ui/user-settings.md#profile). Without a paired Mac the
 details stay on the iPhone; with one, **Match with your Mac** [matches them](#details-on-both).
 
@@ -189,15 +190,15 @@ then fills what you did not enter yourself:
 
 - The weight follows the last measurement. Birthday and sex are read again whenever the app opens. If
   Apple Health no longer gives one, the last one stays, as that can also mean missing access.
-- The maximum heart rate is not in Apple Health. The average resting heart rate of the last 7 days is
-  only offered when you enter yours: if it were filled in, the Karvonen zones would move every day.
+- Maximum and minimum heart rate are not in Apple Health.
 - What you remove stays empty until you take the value of Apple Health again, or turn this off and on.
 
 The **heart rate zones** have the three [methods](../docs/metrics/heart-rate-zones.md#methods) of the
 desktop app and are the same there for the same details. Until you pick another one it is the percentage
-of the maximum heart rate. If something is missing for the method, the screen says what. Your own limits
-begin with the suggestion of the desktop app; without maximum heart rate and birthday it is that for
-180 bpm. They stay when you change the method.
+of the maximum heart rate. Zone 1 starts at the minimum heart rate. Karvonen uses the latest resting heart
+rate of Apple Health instead, else 60 bpm; it cannot be entered and needs no turning on. A line below says
+what the zones are calculated from. Your own limits begin with the suggestion of the desktop app and stay
+when you change the method.
 
 **Delete all details** asks first. It also deletes your own limits and turns off filling in. If the
 details were matched with the Mac, they disappear there, too, with the next sync; the question says so.
@@ -310,8 +311,10 @@ turn it on.
 - What Apple Health fills in counts as the value of the iPhone, from the day it was measured. It goes
   on following Apple Health until the Mac has another value that applies; that then counts as entered.
   What disappears only because you turned off filling in comes back from the Mac.
-- A maximum heart rate that is not above the resting one is never made of two sides: then both heart
+- A maximum heart rate that is not above the minimum one is never made of two sides: then both heart
   rates come from the same one.
+- A RunningMate on the Mac from before the minimum heart rate calls it the resting one; it is matched all the
+  same.
 - Turned off or disconnected, both keep what they have. After that it begins as the first time.
 - Name, height and your own VO2max stay on the Mac. If RunningMate there is too old to
   match details, the activities are exchanged all the same.
@@ -475,9 +478,9 @@ Local Network.
   in memory. Tests keep the database in memory too, with the SQLite of the system.
 - `lib/health/same_recording.dart`: when two activities are the same recording. `health_reader.dart` says which
   version is the more complete one.
-- `lib/profile/profile.dart`: the details and all their rules: limits, what Apple Health fills, what is
-  missing for the zones. `zones.dart` calculates the zones as `resolve_zones` in `db/users.rs` of the
-  desktop app does; a change there belongs here, too, and so do limits changed in `validation.ts`.
+- `lib/profile/profile.dart`: the details and all their rules: limits and what Apple Health fills.
+  `lib/health/heart_range.dart` has the heart rates that count, `zones.dart` calculates the
+  zones, as `heart_range` and `resolve_zones` in `db/users.rs` of the desktop app do; a change there belongs here, too, and so do limits changed in `validation.ts`.
   `profile_store.dart` keeps the details in the database, `profile_controller.dart` changes them.
   `matching.dart` has the rule for what applies to iPhone and Mac.
   `training.dart` brings an activity, those before it and the details together for the analysis.

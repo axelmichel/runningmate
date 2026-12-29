@@ -149,8 +149,8 @@ Each session gets a verdict:
 - **Done as planned**: at least 80 % of the planned distance, and not harder or easier than planned. A race counts as
   done from 97 % of its distance, as GPS measures a little short.
 - **Harder than planned**: an easy, recovery or long run more than 10 s/km faster than easy pace, an easy or recovery
-  run more than 30 % longer than planned, or an average heart rate above zone 2 (once your heart-rate zones are saved
-  in the profile).
+  run more than 30 % longer than planned, or an average heart rate above zone 2 of your
+  [heart-rate zones](../metrics/heart-rate-zones.md).
 - **Easier than planned**: the fastest kilometres of a tempo or interval run (as many as its work) more than 15 s/km
   slower than the slow end of its pace.
 - **Partly done**: less than 80 % of the planned distance.

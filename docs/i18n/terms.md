@@ -187,6 +187,7 @@ Where "Elevation" names the height above the sea, as in charts, French says **Al
 | Speed | Vitesse | Geschwindigkeit |
 | Heart rate (short) | FC | Puls |
 | Maximum heart rate | FC maximale | Maximalpuls |
+| Minimum heart rate | FC minimale | Minimalpuls |
 | Elevation | Altitude | Höhe |
 | Climb | Montée | Aufstieg |
 | Average | Moyenne | Schnitt |
