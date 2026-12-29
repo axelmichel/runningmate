@@ -1,7 +1,7 @@
 ---
 id: ADR-0021
 title: What the fitness curve is made of
-status: proposed
+status: accepted
 date: 2026-12-29
 supersedes:
 superseded-by:

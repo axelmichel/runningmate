@@ -1,7 +1,7 @@
 ---
 id: ADR-0019
 title: Minimum, maximum and resting heart rate
-status: proposed
+status: accepted
 date: 2026-12-28
 supersedes:
 superseded-by:

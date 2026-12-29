@@ -1,7 +1,7 @@
 ---
 id: ADR-0022
 title: The effect score can be corrected per activity
-status: proposed
+status: accepted
 date: 2026-12-29
 supersedes:
 superseded-by:

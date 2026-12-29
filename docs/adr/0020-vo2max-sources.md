@@ -1,7 +1,7 @@
 ---
 id: ADR-0020
 title: Where the VO2max comes from
-status: proposed
+status: accepted
 date: 2026-12-28
 supersedes:
 superseded-by:

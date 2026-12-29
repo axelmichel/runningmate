@@ -1,7 +1,7 @@
 ---
 id: ADR-0017
 title: The iPhone tells the Mac how far a sync is and how it ended
-status: proposed
+status: accepted
 date: 2026-12-28
 supersedes:
 superseded-by:
