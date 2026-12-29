@@ -756,12 +756,12 @@ class Texts {
   );
   String disconnectHint({required bool hasDailyValues}) => [
     _text(
-      'Activities and details stay on both. To pair again, disconnect the iPhone on the Mac, too: Sync > '
-          'iPhone.',
+      'Activities and details stay on both. To pair again, disconnect the iPhone on the Mac, too, under '
+          'Connections.',
       'Les activités et les données restent sur les deux. Pour les jumeler à nouveau, '
-          'déconnecte aussi l’iPhone sur le Mac\u00a0: Synchroniser > iPhone.',
-      'Aktivitäten und Angaben bleiben auf beiden. Um neu zu koppeln, trenne das iPhone auch am Mac: '
-          'Synchronisieren > iPhone.',
+          'déconnecte aussi l’iPhone sur le Mac, dans Connexions.',
+      'Aktivitäten und Angaben bleiben auf beiden. Um neu zu koppeln, trenne das iPhone auch am Mac '
+          'unter Verbindungen.',
     ),
     if (hasDailyValues)
       _text(
@@ -1131,9 +1131,9 @@ class Texts {
       'Öffne RunningMate am Mac.',
     ),
     _text(
-      'Click Sync, then iPhone, and allow the connection.',
-      'Clique sur Synchroniser, puis sur iPhone, et autorise la connexion.',
-      'Klicke auf Synchronisieren, dann auf iPhone, und erlaube die Verbindung.',
+      'Click Connections, and allow the connection with an iPhone.',
+      'Clique sur Connexions et autorise la connexion avec un iPhone.',
+      'Klicke auf Verbindungen und erlaube die Verbindung mit einem iPhone.',
     ),
     _text('Enter the code.', 'Saisis le code.', 'Gib den Code ein.'),
   ];
@@ -1214,10 +1214,10 @@ class Texts {
       'Am Mac wurde ein anderer Code eingegeben. Gib dort den von oben ein.',
     ),
     PairingStatus.taken => _text(
-      'An iPhone is paired with it. Disconnect that on the Mac first: Sync > iPhone.',
-      'Un iPhone est jumelé avec lui. Déconnecte-le d’abord sur le Mac\u00a0: Synchroniser '
-          '> iPhone.',
-      'Ein iPhone ist mit ihm gekoppelt. Trenne es zuerst am Mac: Synchronisieren > iPhone.',
+      'An iPhone is paired with it. Disconnect that on the Mac first, under Connections.',
+      'Un iPhone est jumelé avec lui. Déconnecte-le d’abord sur le Mac, dans '
+          'Connexions.',
+      'Ein iPhone ist mit ihm gekoppelt. Trenne es zuerst am Mac unter Verbindungen.',
     ),
     PairingStatus.tooManyTries => _text(
       'For safety this code no longer counts. Create a new one.',
@@ -1230,12 +1230,12 @@ class Texts {
       'Ein Code gilt fünf Minuten. Erzeuge einen neuen.',
     ),
     PairingStatus.notStored => _text(
-      'This iPhone could not store the connection. Disconnect the iPhone on the Mac (Sync > '
-          'iPhone), then create a new code.',
+      'This iPhone could not store the connection. Disconnect the iPhone on the Mac under '
+          'Connections, then create a new code.',
       'Cet iPhone n’a pas pu enregistrer la connexion. Déconnecte l’iPhone sur le Mac '
-          '(Synchroniser > iPhone), puis crée un nouveau code.',
+          'dans Connexions, puis crée un nouveau code.',
       'Dieses iPhone konnte die Verbindung nicht speichern. Trenne das iPhone am Mac '
-          '(Synchronisieren > iPhone) und erzeuge dann einen neuen Code.',
+          'unter Verbindungen und erzeuge dann einen neuen Code.',
     ),
     PairingStatus.paired => _text(
       'Your activities and details are synced now and whenever you open the app. Where details '
