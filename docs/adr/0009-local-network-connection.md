@@ -1,12 +1,16 @@
-# ADR-0009: Connection with the iPhone in the local network
+---
+id: ADR-0009
+title: Connection with the iPhone in the local network
+status: proposed
+date: 2026-12-25
+supersedes:
+superseded-by:
+scope: ["app/src-tauri/src/iphone/**", "app/src-tauri/src/commands/iphone.rs", "app/src-tauri/src/db/details.rs", "app/src/features/connectors/iphone-*", "mobile/lib/mac/**", "mobile/lib/profile/matching.dart"]
+enforced-by: []
+revisit-when:
+---
 
-- Status: proposed
-- Date: 2026-12-25
-- Decision basis: O4 (direct connection in the local Wi-Fi with a short code, as in screen 08)
-- Extended by [ADR-0015](0015-sync-in-both-directions.md): goals and gear in both directions, segments from the Mac, then training
-- Extended by [ADR-0016](0016-daily-values-from-the-iphone.md): daily values to the Mac, if the user agrees
-- Extended by [ADR-0017](0017-sync-progress-and-result.md): progress and result of a sync
-- Extended by [ADR-0019](0019-heart-rate-basis.md): the minimum heart rate takes the place of the resting one
+# Connection with the iPhone in the local network
 
 ## Context
 
@@ -112,7 +116,7 @@ empty. Then, without a Mac, or if the Mac answers `404` as it doesn't know this 
 - SPAKE2 is called in `aws-lc-sys`, which the app already links for TLS, through a few lines of `unsafe` in
   `spake2.rs`. The iPhone needs the same variant; the messages of the RustCrypto crate `spake2` don't fit it.
 
-## Alternatives
+## Rejected alternatives
 
 - **Key derived from the code**: could be guessed offline.
 - **TLS with a pre-shared key from the code**: the same problem.
@@ -125,3 +129,19 @@ empty. Then, without a Mac, or if the Mac answers `404` as it doesn't know this 
 ADR-0001 to ADR-0008 are on the branch `fix/ai-coach`, which wasn't available when this was written. The number, the
 folder and the agreement with ADR-0001 have to be checked when the branches come together. That branch uses number 67
 of the migrations for something else; [ADR-0016](0016-daily-values-from-the-iphone.md) says how that is resolved.
+
+## For agents
+
+- Reach the other device only in the local network: IPv4, TLS 1.3, the certificate pinned by the pairing. No server and no account in between.
+- Put every new request in `iphone/server.rs` behind `authorize`; only pairing works without the token.
+- Keep the token, its hash and the certificate in the keychain, never in the database, a log or an error message.
+- Never treat the iPhone as paired if the confirmation of the Mac was wrong. Five minutes and three tries for a code, on both sides.
+- Answer an unknown request with `404` and let the rest of the exchange go on, so that older apps keep working.
+
+## Sources
+
+- Decision basis: O4 (direct connection in the local Wi-Fi with a short code, as in screen 08)
+- Extended by [ADR-0015](0015-sync-in-both-directions.md): goals and gear in both directions, segments from the Mac, then training
+- Extended by [ADR-0016](0016-daily-values-from-the-iphone.md): daily values to the Mac, if the user agrees
+- Extended by [ADR-0017](0017-sync-progress-and-result.md): progress and result of a sync
+- Extended by [ADR-0019](0019-heart-rate-basis.md): the minimum heart rate takes the place of the resting one

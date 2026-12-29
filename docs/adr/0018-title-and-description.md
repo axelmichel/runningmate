@@ -1,11 +1,16 @@
-# ADR-0018: Title and description of an activity in both directions
+---
+id: ADR-0018
+title: Title and description of an activity in both directions
+status: proposed
+date: 2026-12-28
+supersedes:
+superseded-by:
+scope: ["app/src-tauri/src/db/captions.rs", "mobile/lib/mac/captions.dart", "mobile/lib/screens/caption_sheet.dart"]
+enforced-by: []
+revisit-when:
+---
 
-- Status: accepted
-- Date: 2026-12-28
-- Decision basis: Axel's request of 2026-12-28
-- Extends [ADR-0015](0015-sync-in-both-directions.md) and [ADR-0009](0009-local-network-connection.md), and replaces there that
-  a title or comment edited on the Mac isn't transferred
-- Extended by [ADR-0022](0022-effect-score-correction.md): the corrected effect score
+# Title and description of an activity in both directions
 
 ## Context
 
@@ -57,9 +62,22 @@ from before this would refuse another name.
 - `db/captions.rs` has the rules of the Mac, `mobile/lib/mac/captions.dart` those of the iPhone.
 - Changes made on both between two syncs are compared by the clocks of both devices.
 
-## Alternatives
+## Rejected alternatives
 
 - **In the TCX (`Notes`)**: one time for recording, title and comment, so one of them would undo the other.
 - **More fields in the list of activities**: it only has what changed since the last sync, so what waits would need a mark of
   its own.
 - **An empty title on the Mac**: its edit page needs one, and would refuse every other change until one is typed.
+
+## For agents
+
+- Sync title and comment through `/v1/captions`, each with its own time of change, never with the recording.
+- Set `title_changed` and `comment_changed` only for a change by the user, not on import or repair. No trigger for them.
+- Leave `changed_at` as it is when a title or comment is taken over.
+- Change `db/captions.rs` and `mobile/lib/mac/captions.dart` together.
+
+## Sources
+
+- Decision basis: Axel's request of 2026-12-28
+- Extends [ADR-0015](0015-sync-in-both-directions.md) and [ADR-0009](0009-local-network-connection.md), and replaces there that a title or comment edited on the Mac isn't transferred
+- Extended by [ADR-0022](0022-effect-score-correction.md): the corrected effect score

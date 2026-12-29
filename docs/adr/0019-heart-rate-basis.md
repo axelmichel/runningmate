@@ -1,9 +1,16 @@
-# ADR-0019: Minimum, maximum and resting heart rate
+---
+id: ADR-0019
+title: Minimum, maximum and resting heart rate
+status: proposed
+date: 2026-12-28
+supersedes:
+superseded-by:
+scope: ["app/src-tauri/src/db/users.rs", "app/src-tauri/src/analysis/zones.rs", "app/src-tauri/src/analysis/training_effect.rs", "app/src/features/settings/zones*", "mobile/lib/health/heart_range.dart", "mobile/lib/profile/zones.dart", "mobile/lib/screens/zones_screen.dart"]
+enforced-by: []
+revisit-when:
+---
 
-- Status: accepted
-- Date: 2026-12-28
-- Decision basis: Axel's request of 2026-12-28 (ADR-B of the plan for sync and heart rates)
-- Extends [ADR-0009](0009-local-network-connection.md): the detail `restingHeartRate` is called `minimumHeartRate`
+# Minimum, maximum and resting heart rate
 
 ## Context
 
@@ -66,8 +73,20 @@ If a request has both names, `minimumHeartRate` counts.
 - Version 16 of the iPhone's database renames the stored detail, together with what is noted about it for the sync.
 - 110 and 220 bpm removed on the Mac count as a change there, so the next sync removes them on the iPhone, too.
 
-## Alternatives
+## Rejected alternatives
 
 - **220 − age**: too low for older people, and it doesn't tell men from women.
 - **The resting heart rate as the start of zone 1**: hardly any training is that low, and it would move the zone every day.
 - **A new version of the protocol**: older apps couldn't match any detail until both are updated.
+
+## For agents
+
+- Use `heart_range` and `resting_heart_rate` (`db/users.rs`, `mobile/lib/health/heart_range.dart`); calculate no maximum, minimum or resting heart rate elsewhere.
+- Never take the minimum for the resting heart rate. The resting one is measured and cannot be entered.
+- Change both apps together; both are tested against `app/src-tauri/tests/fixtures/heart_range.expected.json`.
+- Say in the app which heart rate was not entered.
+
+## Sources
+
+- Decision basis: Axel's request of 2026-12-28 (ADR-B of the plan for sync and heart rates)
+- Extends [ADR-0009](0009-local-network-connection.md): the detail `restingHeartRate` is called `minimumHeartRate`

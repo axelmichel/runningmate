@@ -1,9 +1,16 @@
-# ADR-0022: The effect score can be corrected per activity
+---
+id: ADR-0022
+title: The effect score can be corrected per activity
+status: proposed
+date: 2026-12-29
+supersedes:
+superseded-by:
+scope: ["app/src-tauri/src/analysis/effect_score.rs", "app/src-tauri/src/db/captions.rs", "app/src/features/detail/effect-card.tsx", "mobile/lib/screens/effect_card.dart", "mobile/lib/health/effect_score.dart"]
+enforced-by: []
+revisit-when:
+---
 
-- Status: accepted
-- Date: 2026-12-29
-- Decision basis: Axel's decision of 2026-12-28 (ADR-D of the plan for sync and heart rates)
-- Extends [ADR-0018](0018-title-and-description.md) (title and description of an activity in both directions)
+# The effect score can be corrected per activity
 
 ## Context
 
@@ -47,8 +54,20 @@ rate and is another scale.
   score.
 - `analysis/effect_score.rs` has the rule on the Mac, `mobile/lib/screens/effect_card.dart` the one on the iPhone.
 
-## Alternatives
+## Rejected alternatives
 
 - **Storing the calculated score, too**: it would be out of date with every activity added before.
 - **A request of its own**: the same rules again, and one more round for each sync.
 - **Correcting the training effect as well**: its peak EPOC is the load of the fitness curve, which then wouldn't fit any more.
+
+## For agents
+
+- Let the correction win wherever the score is shown, with the mark **Edited**. Never store the calculated score.
+- Take only whole numbers from 1 to 12.
+- Do not let the correction change the training effect, its recovery time or the fitness curve.
+- Sync it as a part of the captions with its own time of change.
+
+## Sources
+
+- Decision basis: Axel's decision of 2026-12-28 (ADR-D of the plan for sync and heart rates)
+- Extends [ADR-0018](0018-title-and-description.md) (title and description of an activity in both directions)

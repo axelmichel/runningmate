@@ -1,11 +1,16 @@
-# ADR-0016: Daily values go from the iPhone to the Mac, if the user agrees
+---
+id: ADR-0016
+title: Daily values go from the iPhone to the Mac, if the user agrees
+status: proposed
+date: 2026-12-27
+supersedes:
+superseded-by:
+scope: ["app/src-tauri/src/db/daily_values.rs", "app/src-tauri/src/analysis/daily.rs", "app/src-tauri/src/commands/daily_values.rs", "app/src/features/daily-values/**", "mobile/lib/mac/daily_*.dart", "mobile/lib/health/daily.dart"]
+enforced-by: []
+revisit-when:
+---
 
-- Status: proposed
-- Date: 2026-12-27
-- Decision basis: decisions of 2026-12-26 (steps goals on both devices, daily values on the Mac); plans, iPhone phase 14
-  and desktop phase D3
-- Extends [ADR-0009](0009-local-network-connection.md) and [ADR-0015](0015-sync-in-both-directions.md)
-- Extended by [ADR-0017](0017-sync-progress-and-result.md): a sync with a Mac that is too old for them isn't complete
+# Daily values go from the iPhone to the Mac, if the user agrees
 
 ## Context
 
@@ -102,7 +107,7 @@ go by the clock of the Mac.
 - Until the next exchange a steps goal on the Mac can be behind the iPhone.
 - The Mac finds the same day whatever its own time zone is, as days are sent as dates.
 
-## Alternatives
+## Rejected alternatives
 
 - **Part of pairing, without a question**: less to do, but nobody expects sleep and weight to be copied when syncing
   runs.
@@ -113,3 +118,16 @@ go by the clock of the Mac.
 - **Sending the finished pages**: one calculation only, but the Mac could show just the days and spans sent.
 - **Sending all days each time**: no memory needed, but a year with its hours in each exchange.
 - **Only the last seven days after the first time**: simpler, but values that arrive later would differ for good.
+
+## For agents
+
+- Send daily values only from the iPhone to the Mac, and only while the user has the switch on.
+- Never give them to a service or to the AI model.
+- Say that a value is not known instead of showing 0; the Mac never changes one.
+- Change `analysis/daily.rs` and `mobile/lib/health/daily.dart` together; both are tested against `app/src-tauri/tests/fixtures/daily_values`.
+
+## Sources
+
+- Decision basis: decisions of 2026-12-26 (steps goals on both devices, daily values on the Mac); plans, iPhone phase 14 and desktop phase D3
+- Extends [ADR-0009](0009-local-network-connection.md) and [ADR-0015](0015-sync-in-both-directions.md)
+- Extended by [ADR-0017](0017-sync-progress-and-result.md): a sync with a Mac that is too old for them isn't complete

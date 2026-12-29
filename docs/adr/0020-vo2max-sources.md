@@ -1,10 +1,16 @@
-# ADR-0020: Where the VO2max comes from
+---
+id: ADR-0020
+title: Where the VO2max comes from
+status: proposed
+date: 2026-12-28
+supersedes:
+superseded-by:
+scope: ["app/src-tauri/src/analysis/cardio.rs", "app/src-tauri/src/db/garmin_vo2max.rs", "app/src-tauri/src/training/baseline.rs", "mobile/lib/health/fitness.dart", "mobile/lib/profile/training.dart"]
+enforced-by: []
+revisit-when:
+---
 
-- Status: accepted
-- Date: 2026-12-28
-- Decision basis: Axel's request of 2026-12-28 (ADR-C of the plan for sync and heart rates)
-- Builds on [ADR-0016](0016-daily-values-from-the-iphone.md) (the VO2max of Apple Health on the Mac) and
-  [ADR-0019](0019-heart-rate-basis.md) (maximum and resting heart rate)
+# Where the VO2max comes from
 
 ## Context
 
@@ -53,8 +59,20 @@ sport.
 - `analysis/cardio.rs` has the rules of the Mac, `mobile/lib/health/fitness.dart` those of the iPhone. The tests of both read
   `app/src-tauri/tests/fixtures/cardio/vo2max.expected.json`.
 
-## Alternatives
+## Rejected alternatives
 
 - **The newer one of Apple Health and Garmin**: the value would jump between two scales with every run.
 - **VDOT with the grade-adjusted pace or only for hard runs**: it still wouldn't know how hard a run was.
 - **Estimates and measured values mixed**: then nobody could say what the value is.
+
+## For agents
+
+- Take the VO2max in this order: measured, estimated from the heart rate, from the profile. Always show where it comes from.
+- Use the VDOT only for the paces of training plans.
+- Do not treat `garmin_vo2max` as a change of the activity in the sync.
+- Change `analysis/cardio.rs` and `mobile/lib/health/fitness.dart` together; both are tested against `app/src-tauri/tests/fixtures/cardio/vo2max.expected.json`.
+
+## Sources
+
+- Decision basis: Axel's request of 2026-12-28 (ADR-C of the plan for sync and heart rates)
+- Builds on [ADR-0016](0016-daily-values-from-the-iphone.md) (the VO2max of Apple Health on the Mac) and [ADR-0019](0019-heart-rate-basis.md) (maximum and resting heart rate)

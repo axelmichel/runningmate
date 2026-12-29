@@ -1,8 +1,16 @@
-# ADR-0014: Strava with an app of the user's own, only for export
+---
+id: ADR-0014
+title: Strava with an app of the user's own, only for export
+status: proposed
+date: 2026-12-25
+supersedes:
+superseded-by:
+scope: ["mobile/lib/providers/strava/**", "mobile/lib/screens/key_sheet.dart", "mobile/lib/providers.dart"]
+enforced-by: []
+revisit-when:
+---
 
-- Status: proposed
-- Date: 2026-12-25
-- Decision basis: plan phase 5b, step 1
+# Strava with an app of the user's own, only for export
 
 ## Context
 
@@ -46,8 +54,19 @@ recognises as a duplicate.
   that leads back to the app has to be tried on an iPhone.
 - With the login server only the source of the key changes.
 
-## Alternatives
+## Rejected alternatives
 
 - **The web view used for Garmin** ([ADR-0012](0012-garmin-login-on-garmins-page.md)): only needed where a provider does
   not lead back to the app, and signing in with Google does not work in it.
 - **Import, too**: see above. The interface has it, so it can be added in the class for Strava.
+
+## For agents
+
+- Leave the import from Strava off; of the activities listed there keep only the ID.
+- Ask for the user's own client ID and secret, keep both only in the keychain and never show the secret again.
+- Store a renewed token before the next request, as the one before may no longer count.
+- Say in `mobile/lib/providers.dart` that a provider needs an own app, not in the screens.
+
+## Sources
+
+- Decision basis: plan phase 5b, step 1

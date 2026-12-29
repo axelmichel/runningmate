@@ -1,9 +1,16 @@
-# ADR-0013: A small login server for providers with a secret
+---
+id: ADR-0013
+title: A small login server for providers with a secret
+status: proposed
+date: 2026-12-25
+supersedes:
+superseded-by:
+scope: ["mobile/lib/providers/provider_service.dart", "mobile/lib/providers/strava/**"]
+enforced-by: []
+revisit-when:
+---
 
-- Status: proposed
-- Date: 2026-12-25
-- Amends: ADR-0003
-- Decision basis: plan phase 5, step 2, and phase 5b, step 3
+# A small login server for providers with a secret
 
 ## Context
 
@@ -33,7 +40,7 @@ Everything else in ADR-0003 stays as it is. Garmin does not need the server
 - Someone has to run it, pay for it and keep the secrets.
 - Where it runs, and a limit for requests, have to be decided when it is built.
 
-## Alternatives
+## Rejected alternatives
 
 - **The secret in the app**: see above.
 - **Everyone registers an own app at the provider**: works for one person, not for others.
@@ -43,3 +50,14 @@ Everything else in ADR-0003 stays as it is. Garmin does not need the server
 
 ADR-0003 is on the branch `fix/ai-coach`, which wasn't available when this was written. It is only known here from the
 plan, so the wording has to be compared with it.
+
+## For agents
+
+- Build no login server unless Axel asks for it. Nothing of it exists yet.
+- If it is built: it only adds the app's secret to the login, stores nothing and logs no contents.
+- Never send activities, health data or passwords through it.
+
+## Sources
+
+- Amends: ADR-0003
+- Decision basis: plan phase 5, step 2, and phase 5b, step 3

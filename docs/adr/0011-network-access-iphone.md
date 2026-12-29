@@ -1,8 +1,16 @@
-# ADR-0011: What the iPhone app may use the network for
+---
+id: ADR-0011
+title: What the iPhone app may use the network for
+status: proposed
+date: 2026-12-25
+supersedes:
+superseded-by:
+scope: ["mobile/lib/**/*.dart", "mobile/ios/Runner/Info.plist"]
+enforced-by: []
+revisit-when:
+---
 
-- Status: proposed
-- Date: 2026-12-25
-- Decision basis: plan phase 5, step 2
+# What the iPhone app may use the network for
 
 ## Context
 
@@ -35,6 +43,17 @@ The app only connects to these, and to each only after the user asked for it:
 - A new provider or service has to be added to this table.
 - The privacy details in App Store Connect have to be checked before the app leaves TestFlight.
 
-## Alternatives
+## Rejected alternatives
 
 - **A server that talks to the providers**: it would see the activities and credentials of everyone.
+
+## For agents
+
+- Connect only to the paired Mac, OpenFreeMap and the providers the user signed in to. Another address needs a new line in the table of this ADR first.
+- Use HTTPS with the usual check of the certificate, follow no redirects at providers, and give every request a time limit.
+- Keep credentials only in the keychain. An error names the step and the status, never the content of an answer.
+- Add no analytics, no crash reports and no server of our own in between.
+
+## Sources
+
+- Decision basis: plan phase 5, step 2

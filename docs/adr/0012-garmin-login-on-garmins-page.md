@@ -1,9 +1,16 @@
-# ADR-0012: Garmin login on Garmin's own page
+---
+id: ADR-0012
+title: Garmin login on Garmin's own page
+status: proposed
+date: 2026-12-25
+supersedes:
+superseded-by:
+scope: ["mobile/lib/providers/garmin/**", "mobile/lib/providers/sign_in_page.dart", "mobile/ios/Runner/SignInPage.swift"]
+enforced-by: []
+revisit-when:
+---
 
-- Status: proposed
-- Date: 2026-12-25
-- Supersedes: ADR-0006, as soon as the desktop app does the same; until then only for the iPhone
-- Decision basis: plan phase 5, steps 2 and 4
+# Garmin login on Garmin's own page
 
 ## Context
 
@@ -40,7 +47,7 @@ for a token of some hours. Only the first one is stored, in the keychain ([ADR-0
   just stays, and the user can only close it.
 - After about a year, or when the password is changed, the user has to sign in again; the settings stay.
 
-## Alternatives
+## Rejected alternatives
 
 - **The password in the app**, as in ADR-0006: see above.
 - **`ASWebAuthenticationSession`**: safer, as the app cannot look into the page at all. But it only returns to an address
@@ -50,3 +57,15 @@ for a token of some hours. Only the first one is stored, in the keychain ([ADR-0
 ## Open
 
 ADR-0006 is on the branch `fix/ai-coach`, which wasn't available when this was written. Its status has to be changed there.
+
+## For agents
+
+- Let the user sign in on Garmin's own page. Never read or store what is entered there.
+- Take only the one-time ticket, from the address or from the page "Success". Store only the OAuth1 token, in the keychain.
+- Change only the style of Garmin's pages, never the form.
+- If a step answers differently, report Garmin as unavailable with that step; everything else goes on.
+
+## Sources
+
+- Supersedes: ADR-0006, as soon as the desktop app does the same; until then only for the iPhone
+- Decision basis: plan phase 5, steps 2 and 4

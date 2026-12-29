@@ -1,12 +1,16 @@
-# ADR-0015: One way to sync goals, training and gear in both directions
+---
+id: ADR-0015
+title: One way to sync goals, training and gear in both directions
+status: proposed
+date: 2026-12-26
+supersedes:
+superseded-by:
+scope: ["app/src-tauri/src/db/synced.rs", "app/src-tauri/src/db/training_sync.rs", "app/src-tauri/src/db/gear.rs", "app/src-tauri/src/db/goals.rs", "app/src-tauri/src/db/route_segments.rs", "app/src-tauri/src/training/matching.rs", "mobile/lib/mac/entry_*.dart", "mobile/lib/gear/**", "mobile/lib/goals/**", "mobile/lib/training/**", "mobile/lib/segments/**"]
+enforced-by: []
+revisit-when:
+---
 
-- Status: proposed
-- Date: 2026-12-26
-- Decision basis: decisions of 2026-12-26 (kept on both devices); plan, "Zu den Phasen 10, 11 und 13: Abgleich"
-- Extends [ADR-0009](0009-local-network-connection.md), and replaces there that goals only go from the Mac to the
-  iPhone and that shoes and bikes stay on the Mac
-- Extended by [ADR-0017](0017-sync-progress-and-result.md): progress and result of a sync, and
-  [ADR-0018](0018-title-and-description.md): title and description of an activity
+# One way to sync goals, training and gear in both directions
 
 ## Context
 
@@ -172,10 +176,24 @@ a Mac, and until its numbers are there, the iPhone counts its own activities.
 - Changes made on both between two exchanges are compared by the clocks of both devices.
 - `deleted_entries` only grows, by 32 characters for each deletion.
 
-## Alternatives
+## Rejected alternatives
 
 - **An ID made from the content**: changes with it, and two equal goals made on purpose would be one.
 - **Only what changed since the last exchange**, as for activities: smaller answers, but it needs a mark for each side,
   and a restored backup makes it wrong without anybody noticing.
 - **Asking the user when both changed**, as for the details: too much for something that is changed often.
 - **A request for each kind**: the same rules three times.
+
+## For agents
+
+- Sync a new kind of entry through `db/synced.rs` and `entry_store.dart`; do not write its rules a second time.
+- Let the last change win and deleting beat changing. Triggers keep `uid`, `changed_at` and `deleted_entries`; do not set them by hand.
+- Store what this version does not know as it came, and hand it over unchanged.
+- Keep segments on the Mac only: the iPhone shows them and changes nothing.
+- Change `training/matching.rs` and `mobile/lib/training/matching.dart` together, with their tests.
+
+## Sources
+
+- Decision basis: decisions of 2026-12-26 (kept on both devices); plan, "Zu den Phasen 10, 11 und 13: Abgleich"
+- Extends [ADR-0009](0009-local-network-connection.md), and replaces there that goals only go from the Mac to the iPhone and that shoes and bikes stay on the Mac
+- Extended by [ADR-0017](0017-sync-progress-and-result.md): progress and result of a sync, and [ADR-0018](0018-title-and-description.md): title and description of an activity

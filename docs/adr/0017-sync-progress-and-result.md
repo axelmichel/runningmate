@@ -1,10 +1,16 @@
-# ADR-0017: The iPhone tells the Mac how far a sync is and how it ended
+---
+id: ADR-0017
+title: The iPhone tells the Mac how far a sync is and how it ended
+status: proposed
+date: 2026-12-28
+supersedes:
+superseded-by:
+scope: ["app/src-tauri/src/iphone/progress.rs", "app/src-tauri/src/iphone/failure.rs", "app/src-tauri/src/iphone/server.rs", "mobile/lib/mac/sync_report.dart", "mobile/lib/mac/mac_controller.dart", "app/src/features/connectors/sync-state.ts"]
+enforced-by: []
+revisit-when:
+---
 
-- Status: accepted
-- Date: 2026-12-28
-- Decision basis: decisions of 2026-12-28 (progress on both devices); plan `plans/2026-12-28-sync-heart-rates-python-cleanup.md`, ADR-A
-- Extends [ADR-0009](0009-local-network-connection.md), [ADR-0015](0015-sync-in-both-directions.md) and
-  [ADR-0016](0016-daily-values-from-the-iphone.md)
+# The iPhone tells the Mac how far a sync is and how it ended
 
 ## Context
 
@@ -58,8 +64,20 @@ keeps that, with the number of days sent and the time, in its database, so that 
 - `iphone/progress.rs` keeps progress and result, only until the app is quit. The windows hear of it by the event `iphone://sync`.
 - On the iPhone `mobile/lib/mac/sync_report.dart` tells it, and `daily_store.dart` keeps the state of the daily values.
 
-## Alternatives
+## Rejected alternatives
 
 - **The Mac guesses from the requests**: works with older iPhone apps, but it knows neither totals nor the end.
 - **A total first, then counting requests on the Mac**: fewer requests, but activities that need none wouldn't count.
 - **A connection that stays open**: one more thing that can break, for a few numbers.
+
+## For agents
+
+- Never let an exchange fail or wait because progress cannot be told; only the end is waited for, a few seconds.
+- Note the last sync when the iPhone says that the exchange went to its end, not at a request.
+- Give a new part of the exchange a phase both apps know; an older Mac refuses an unknown one.
+- Keep progress and result in memory only and forget them when the iPhone is disconnected.
+
+## Sources
+
+- Decision basis: decisions of 2026-12-28 (progress on both devices); plan `plans/2026-12-28-sync-heart-rates-python-cleanup.md`, ADR-A
+- Extends [ADR-0009](0009-local-network-connection.md), [ADR-0015](0015-sync-in-both-directions.md) and [ADR-0016](0016-daily-values-from-the-iphone.md)

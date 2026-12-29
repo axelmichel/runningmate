@@ -1,8 +1,16 @@
-# ADR-0010: One interface for all providers of activities
+---
+id: ADR-0010
+title: One interface for all providers of activities
+status: proposed
+date: 2026-12-25
+supersedes:
+superseded-by:
+scope: ["mobile/lib/providers.dart", "mobile/lib/providers/**", "mobile/lib/screens/provider_screen.dart", "mobile/lib/main.dart"]
+enforced-by: []
+revisit-when:
+---
 
-- Status: proposed
-- Date: 2026-12-25
-- Decision basis: plan phase 5, steps 3 and 5 to 11; O3 (rebuilt in Dart, not shared from the Rust core)
+# One interface for all providers of activities
 
 ## Context
 
@@ -55,8 +63,19 @@ write the route later and an upload cannot be replaced.
 - The desktop app keeps its own module for Garmin in Rust. The plan wanted one for both; O3 decided against a shared
   core, so a change at Garmin has to be made twice.
 
-## Alternatives
+## Rejected alternatives
 
 - **A row per source, merged when shown**: every total, trend and goal would have to know the rule for duplicates.
 - **Leaving out everything the provider's app wrote to Apple Health**: loses what the provider was not asked for, such
   as activities before the first day or of a sport that is not transferred.
+
+## For agents
+
+- Add a provider as one entry in `mobile/lib/providers.dart` and one class that implements `ProviderService`. No provider by name in screens, database or exchange.
+- Keep one row for each recording in `activities`; where else it is belongs into `copies`.
+- Never upload what came from a provider, was written by its app or is listed there. Export stays off until the user turns it on.
+- Tell a failure only at the provider it belongs to; the others go on.
+
+## Sources
+
+- Decision basis: plan phase 5, steps 3 and 5 to 11; O3 (rebuilt in Dart, not shared from the Rust core)

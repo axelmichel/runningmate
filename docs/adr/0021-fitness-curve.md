@@ -1,10 +1,16 @@
-# ADR-0021: What the fitness curve is made of
+---
+id: ADR-0021
+title: What the fitness curve is made of
+status: proposed
+date: 2026-12-29
+supersedes:
+superseded-by:
+scope: ["app/src-tauri/src/analysis/fitness.rs", "app/src-tauri/src/analysis/epoc.rs", "mobile/lib/health/fitness.dart", "mobile/lib/health/training_effect.dart"]
+enforced-by: []
+revisit-when:
+---
 
-- Status: accepted
-- Date: 2026-12-29
-- Decision basis: Axel's request (ADR-E of the plan for sync and heart rates)
-- Builds on [ADR-0019](0019-heart-rate-basis.md) (maximum and resting heart rate) and
-  [ADR-0020](0020-vo2max-sources.md) (one set of examples for both apps)
+# What the fitness curve is made of
 
 ## Context
 
@@ -53,10 +59,22 @@ anew. On the iPhone, a changed activity, route or heart rate removes its peak.
 - `analysis/epoc.rs` and `analysis/fitness.rs` have the rules of the Mac, `mobile/lib/health/fitness.dart` those of the iPhone. The tests
   of both read `app/src-tauri/tests/fixtures/fitness/curve.expected.json`.
 
-## Alternatives
+## Rejected alternatives
 
 - **TRIMP** (minutes times intensity): simpler, but a second measure of how hard an activity was beside the training effect.
 - **Weights per sport on top of the EPOC**: the heart rate already knows that yoga is easier than a swim.
 - **The curve starts with the first load as its value**, as before: with days of rest in the average, fitness would fall from there, and
   the first day would stay the personal best for long.
 - **Calculating the peaks each time**: every track would be read whenever the page opens.
+
+## For agents
+
+- Take the peak EPOC as load for every sport, without a weight for any of them.
+- Let fitness and fatigue move every day, also on days of rest, by local calendar days.
+- Empty `activity_epoc` and `peak_epocs` when the EPOC model changes.
+- Change both apps together; both are tested against `app/src-tauri/tests/fixtures/fitness/curve.expected.json`.
+
+## Sources
+
+- Decision basis: Axel's request (ADR-E of the plan for sync and heart rates)
+- Builds on [ADR-0019](0019-heart-rate-basis.md) (maximum and resting heart rate) and [ADR-0020](0020-vo2max-sources.md) (one set of examples for both apps)
