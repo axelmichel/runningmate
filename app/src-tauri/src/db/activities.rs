@@ -895,6 +895,34 @@ pub struct DeletedFiles {
 /// segments drawn on it stay too. The assigned shoe or bike gives the distance back. Its sources
 /// are remembered, so it isn't imported again. Returns the files to remove.
 pub fn delete(conn: &mut Connection, id: i64) -> AppResult<DeletedFiles> {
+    remove(conn, id, |tx| sources::remember_deleted(tx, id))
+}
+
+/// Like [`delete`], for a second copy of the recording kept as `kept`: its sources are remembered
+/// with that one and not as deleted, so the iPhone doesn't delete the recording.
+pub fn delete_copy(conn: &mut Connection, id: i64, kept: i64) -> AppResult<DeletedFiles> {
+    remove(conn, id, |tx| sources::move_to(tx, id, kept))
+}
+
+/// Whether the user did something with the activity that would be lost with it.
+pub fn is_used(conn: &Connection, id: i64) -> AppResult<bool> {
+    Ok(conn.query_row(
+        "SELECT edited <> 0 OR COALESCE(title_changed, comment_changed, effect_score_changed,
+                gear_changed) IS NOT NULL
+            OR EXISTS (SELECT 1 FROM media WHERE activity_id = ?1)
+            OR EXISTS (SELECT 1 FROM connector_links WHERE activity_id = ?1)
+            OR EXISTS (SELECT 1 FROM training_sessions WHERE activity_id = ?1)
+         FROM activities WHERE id = ?1",
+        [id],
+        |row| row.get(0),
+    )?)
+}
+
+fn remove(
+    conn: &mut Connection,
+    id: i64,
+    remember: impl FnOnce(&Connection) -> AppResult<()>,
+) -> AppResult<DeletedFiles> {
     let view = ViewMode::from_activity_type(&activity_type_of(conn, id)?);
     let tx = conn.transaction()?;
     let file_id: Option<String> = tx.query_row(
@@ -908,7 +936,7 @@ pub fn delete(conn: &mut Connection, id: i64) -> AppResult<DeletedFiles> {
             .collect::<rusqlite::Result<Vec<String>>>()?
     };
     add_to_equipment(&tx, id, -distance_of(&tx, id)?)?;
-    sources::remember_deleted(&tx, id)?;
+    remember(&tx)?;
     if let Some(table) = view.table() {
         tx.execute(&format!("DELETE FROM {table} WHERE activity_id = ?1"), [id])?;
     }

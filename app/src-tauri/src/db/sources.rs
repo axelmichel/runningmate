@@ -221,6 +221,40 @@ pub fn remember_skipped(
     Ok(())
 }
 
+/// Lets the sources of a second copy count as skipped copies of `kept`, before the copy is deleted.
+pub fn move_to(conn: &Connection, copy: i64, kept: i64) -> AppResult<()> {
+    if let Some(origin) = origin(conn, copy)? {
+        remember_skipped(conn, kept, &origin, start_of(conn, copy)?)?;
+    }
+    conn.execute(
+        "UPDATE OR REPLACE skipped_sources SET activity_id = ?1 WHERE activity_id = ?2",
+        [kept, copy],
+    )?;
+    Ok(())
+}
+
+/// Another activity recorded at about the same time as this one with a distance (km) that is `same`.
+pub fn other_copy(
+    conn: &Connection,
+    activity_id: i64,
+    same: impl Fn(f64) -> bool,
+) -> AppResult<Option<i64>> {
+    let start = start_of(conn, activity_id)?;
+    let others: Vec<(i64, f64)> = conn
+        .prepare(
+            "SELECT id, distance FROM activities WHERE id <> ?1 AND distance IS NOT NULL
+                AND ABS(COALESCE(file_start, CAST(date AS INTEGER), 0) - ?2) <= ?3 ORDER BY id",
+        )?
+        .query_map(params![activity_id, start, SAME_START_SECONDS], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })?
+        .collect::<Result<_, _>>()?;
+    Ok(others
+        .into_iter()
+        .find(|(_, km)| same(*km))
+        .map(|(id, _)| id))
+}
+
 /// Remembers every ID an activity is known under: its own, those of linked services and of
 /// skipped copies. Call before the activity and its links are deleted.
 ///

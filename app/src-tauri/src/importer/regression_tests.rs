@@ -1377,3 +1377,82 @@ fn a_route_with_gaps_has_the_measured_distance_but_no_longer_steps() {
     .unwrap();
     assert_eq!(near.metrics.distance, whole.metrics.distance);
 }
+
+#[test]
+fn stored_distances_are_corrected_once_and_a_copy_they_hid_goes() {
+    let dir = tempfile::tempdir().unwrap();
+    let imports = dir.path().join("imports");
+    let db = Db::open_in_memory().unwrap();
+    // As the version before stored them: along the route.
+    let add = |file_id: &str, xml: &str, day: i64| {
+        let xml = &xml.replace("2026-11-14", &format!("2026-11-{}", 14 + day));
+        let mut p = process(file_id, xml, 70.0).unwrap();
+        p.track = Track::new(p.track.points, p.view, 70.0);
+        p.metrics = metrics::compute(&p.track);
+        p.segments = segments::split(&p.track);
+        let mut conn = db.conn().unwrap();
+        let id = store(&mut conn, &p, None, "en").unwrap();
+        archive::write(&imports, file_id, xml).unwrap();
+        activities::set_changed_at(&conn, id, 5).unwrap();
+        id
+    };
+    let mixed = sent_by_iphone(1200, 3600.0, true);
+    let garmin = add(
+        "garmin_activity_2026-11-14_1",
+        &sent_by_iphone(1200, 0.0, false),
+        0,
+    );
+    let copy = add("iphone-sync.healthkit.COPY", &mixed, 0);
+    let alone = add("iphone-sync.healthkit.ALONE", &mixed, 1);
+    let edited = add("iphone-sync.healthkit.EDITED", &mixed, 2);
+    let good = add(
+        "iphone-sync.healthkit.GOOD",
+        &sent_by_iphone(1200, 3600.0, false),
+        3,
+    );
+    let conn = || db.conn().unwrap();
+    conn()
+        .execute("UPDATE activities SET distance = 4 WHERE id = ?1", [edited])
+        .unwrap();
+    let distance = |id: i64| activities::distance_of(&conn(), id).unwrap();
+    let before = distance(good);
+    assert!(distance(alone) > 1000.0);
+
+    apply_data_fixes(&db, &imports, "en").unwrap();
+    assert_eq!(distance(alone), 3.6);
+    assert_eq!(distance(edited), 4.0);
+    assert_eq!(distance(good), before);
+    // Told by nobody: the recording is the same.
+    assert_eq!(activities::changed_at(&conn(), alone).unwrap(), 5);
+    let exists = |id: i64| {
+        conn()
+            .query_row("SELECT COUNT(*) FROM activities WHERE id = ?1", [id], |r| {
+                r.get::<_, i64>(0)
+            })
+            .unwrap()
+            == 1
+    };
+    assert!(exists(garmin) && !exists(copy));
+    // Known as the one that stays, and not as deleted, which the iPhone would do, too.
+    let count = |table: &str| {
+        conn()
+            .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .unwrap()
+    };
+    assert_eq!((count("skipped_sources"), count("deleted_sources")), (1, 0));
+    let origin = Origin::from_iphone("healthkit", "COPY");
+    let start = 1_794_662_412;
+    assert_eq!(
+        sources::known_as(&conn(), &origin, start).unwrap(),
+        Some(garmin)
+    );
+
+    // Once: a distance entered later stays.
+    conn()
+        .execute("UPDATE activities SET distance = 5 WHERE id = ?1", [alone])
+        .unwrap();
+    apply_data_fixes(&db, &imports, "en").unwrap();
+    assert_eq!(distance(alone), 5.0);
+}

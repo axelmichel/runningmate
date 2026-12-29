@@ -127,7 +127,6 @@ fn cumulative(steps: &[f64]) -> impl Iterator<Item = f64> + '_ {
 
 impl Track {
     /// `weight` is the body weight in kg.
-    #[cfg(test)]
     pub fn new(points: Vec<RawPoint>, view: ViewMode, weight: f64) -> Self {
         Self::with_measured(points, view, weight, None)
     }

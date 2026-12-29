@@ -816,6 +816,65 @@ fn date_corrected_files(db: &Db, imports_dir: &Path) -> AppResult<()> {
     Ok(())
 }
 
+/// Gives the activities the iPhone sent the distance that was measured where their route is far off
+/// (see [`Track::of_file`]), with speed, paces, splits, best segments and passes. One whose distance
+/// the user changed stays as it is. An activity that is the same recording as another one now, which
+/// the wrong distance hid, is left out like any copy, unless the user did something with it.
+///
+/// The recordings didn't change, so the iPhone isn't told.
+fn correct_measured_distances(db: &Db, imports_dir: &Path) -> AppResult<()> {
+    let (weight, activities) = {
+        let conn = db.conn()?;
+        let activities: Vec<(i64, String)> = conn
+            .prepare("SELECT id, file_id FROM activities WHERE file_id IS NOT NULL ORDER BY id")?
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        (body_weight(&conn)?, activities)
+    };
+    for (activity_id, file_id) in activities {
+        if !sources::is_from_iphone(&file_id) {
+            continue;
+        }
+        let path = archive::archive_path(imports_dir, &file_id);
+        let Ok(p) = archive::read(&path).and_then(|xml| process(&file_id, &xml, weight)) else {
+            continue;
+        };
+        let before = Track::new(p.track.points.clone(), p.view, weight).total_km;
+        if (before - p.track.total_km).abs() < 0.01 {
+            continue;
+        }
+        let mut conn = db.conn()?;
+        let stored = activities::distance_of(&conn, activity_id)?;
+        if (stored - before).abs() > 0.02 {
+            continue;
+        }
+        let recorded = activities::changed_at(&conn, activity_id)?;
+        let tx = conn.transaction()?;
+        tx.execute(
+            "UPDATE activities SET distance = ?1, calories = ?2 WHERE id = ?3",
+            params![p.metrics.distance, p.metrics.calories, activity_id],
+        )?;
+        activities::add_to_equipment(&tx, activity_id, p.metrics.distance - stored)?;
+        store_type_row(&tx, &p, activity_id)?;
+        store_segments(&tx, activity_id, &p.segments)?;
+        store_best_segments(&tx, &p, activity_id)?;
+        route_segments::store_efforts(&tx, activity_id, &p.track)?;
+        // Over what the trigger just noted.
+        activities::set_changed_at(&tx, activity_id, recorded)?;
+        tx.commit()?;
+        let copy_of = sources::other_copy(&conn, activity_id, |km| {
+            same_distance(km, p.metrics.distance)
+        })?;
+        if let Some(kept) = copy_of
+            && !activities::is_used(&conn, activity_id)?
+        {
+            activities::delete_copy(&mut conn, activity_id, kept)?;
+            std::fs::remove_file(&path)?;
+        }
+    }
+    Ok(())
+}
+
 fn data_fix_applied(db: &Db, name: &str) -> AppResult<bool> {
     Ok(db.conn()?.query_row(
         "SELECT EXISTS (SELECT 1 FROM data_fixes WHERE name = ?1)",
@@ -874,7 +933,8 @@ fn clear_placeholder_heart_rates(db: &Db) -> AppResult<()> {
 /// ([`fix_clock_jumps`]), calories and power from the ACSM estimates
 /// ([`recompute_energy`]), pauses and segment cuts ([`recompute_pauses_and_segments`]), then
 /// best segments across a clock running backwards, then the grade-adjusted pace
-/// ([`recompute_grade_adjusted_pace`]), then the start of each activity's file. Returns where to look the weather up again.
+/// ([`recompute_grade_adjusted_pace`]), then the start of each activity's file, then the
+/// distances of activities from the iPhone ([`correct_measured_distances`]). Returns where to look the weather up again.
 pub fn apply_data_fixes(
     db: &Db,
     imports_dir: &Path,
@@ -928,6 +988,11 @@ pub fn apply_data_fixes(
             Ok(())
         })?;
         mark_data_fix(db, "file-start")?;
+    }
+    // After the start of the files, which tells copies.
+    if !data_fix_applied(db, "measured-distances")? {
+        correct_measured_distances(db, imports_dir)?;
+        mark_data_fix(db, "measured-distances")?;
     }
     Ok(weather)
 }

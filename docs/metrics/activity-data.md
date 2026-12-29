@@ -206,5 +206,9 @@ database, recomputing them from their archived files:
 6. **Start of the recording**: the first time in each activity's file is stored, which tells whether a later copy is
    the same recording.
 
+7. **Measured distance**: activities from the iPhone whose route is far off get the measured distance, with calories,
+   speed, paces, splits and best segments, unless you changed the distance yourself. If that shows an activity to be the
+   same recording as another one, only the other one stays, unless you edited it or added something to it.
+
 Fixes 2 to 6 only change the values named; your title, comment, distance, duration and other edits stay as they are.
 Activities whose archived file is missing are skipped.
