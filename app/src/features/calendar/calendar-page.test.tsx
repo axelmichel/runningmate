@@ -1066,7 +1066,7 @@ describe("the cards", () => {
     }));
     answers.activity_series = [{}, {}];
     const html = text(open()).replace(/\u202f/g, " ");
-    expect(html).toContain("|Running|New|1|Thu, Dec 24 · 7:12 AM| · No. 1|8.42 km|46:18|");
+    expect(html).toContain("|No. 1|New|1|Thu, Dec 24 · 7:12 AM · Running|8.42 km|46:18|");
     // Map and two photos; the other five are counted.
     expect(html).toContain("|Through the park|map|+5|Pace|5:30 /km|Elevation|86 m|Heart rate|151|");
     for (const label of [
@@ -1079,7 +1079,7 @@ describe("the cards", () => {
     }
     expect(elements((e) => String(e.props.className).includes("bg-(--new-dot)"))).toHaveLength(1);
     expect(html).toContain("|Speed|22.5 km/h|");
-    expect(html).toContain("|Yoga|1|Tue, Dec 22 · 9:00 AM| · No. 3|30:30|");
+    expect(html).toContain("|No. 3|1|Tue, Dec 22 · 9:00 AM · Yoga|30:30|");
     expect(day("Thursday, December 24")["aria-label"]).toBe(
       "Thursday, December 24, 1 activity, 8.4 km, New",
     );

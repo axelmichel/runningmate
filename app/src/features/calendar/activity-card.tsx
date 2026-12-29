@@ -149,6 +149,7 @@ export function ActivityCard({
     row.viewMode === "All"
       ? t(row.displayType || row.activityType || "Activity")
       : sportName(row.viewMode);
+  const title = kind === "month" ? row.title?.trim() : undefined;
   const distance = row.distance ? `${formatNumber(row.distance, 2)} km` : null;
   const time = row.movingTime == null ? null : clock(row.movingTime);
   const when =
@@ -170,7 +171,12 @@ export function ActivityCard({
           <SportTile view={row.viewMode} />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <span className="truncate text-base leading-[22px] font-semibold">{name}</span>
+              <span
+                data-private={title ? true : undefined}
+                className="truncate text-base leading-[22px] font-semibold"
+              >
+                {title || name}
+              </span>
               {isNew && (
                 <span className="shrink-0 rounded-full bg-(--new-label) px-2 py-0.5 text-[11px] leading-[15px] font-semibold text-(--on-new-label)">
                   {t("New")}
@@ -189,8 +195,7 @@ export function ActivityCard({
               />
             </div>
             <div className="truncate text-[13px] leading-[18px] text-muted-foreground">
-              {when.join(" · ")}
-              {kind === "month" && row.title && <span data-private> · {row.title}</span>}
+              {(title ? [...when, name] : when).join(" · ")}
             </div>
           </div>
           <div className="shrink-0 text-right tabular-nums">

@@ -60,7 +60,7 @@ In the middle are the 24 latest photos, up to the end of the month shown; scroll
 activities, newest first, ten at a time; **Show more** adds the next ten. The wider the window, the more cards stand
 beside each other. Each card shows:
 
-- the sport, the date, the time and the title, the distance and the time without pauses,
+- the title, below it the date, the time and the sport, the distance and the time without pauses,
 - **New**, a star if the activity reached a [goal](goals.md), the sign of its training session, and a trophy if it is in
   the top 3 of a [segment](segments.md); hover them for the details,
 - the comment, and beside each other the map of the route and the photos, three in all; with more, the last one shows how
