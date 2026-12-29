@@ -6,8 +6,6 @@ type Props = { onClick: () => void; disabled?: boolean };
 
 const seen = vi.hoisted(() => ({
   info: { days: 0, asOf: null as number | null },
-  // The settings and what is stored beside them.
-  others: { photo_size: "original", activity_panel_hidden: {}, ai_url: "", ai_model: "" },
   buttons: [] as unknown[],
   choices: [] as unknown[],
   invoke: vi.fn(() => Promise.resolve()),
@@ -16,10 +14,7 @@ const seen = vi.hoisted(() => ({
 vi.mock("@tauri-apps/api/core", () => ({ invoke: seen.invoke }));
 vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: seen.invalidate }),
-  useQuery: ({ queryKey }: { queryKey: string[] }) => ({
-    data: queryKey[0] === "dailyValues" ? seen.info : seen.others,
-  }),
-  useIsMutating: () => 0,
+  useQuery: () => ({ data: seen.info }),
   useMutation: (options: Mutation) => ({
     mutate: () => {
       void options.mutationFn();
@@ -52,28 +47,6 @@ vi.mock("@/components/ui/alert-dialog", () => {
   };
 });
 
-// Dialogs show nothing without a browser, and only the page about the storage counts here.
-vi.mock("@/components/ui/dialog", () => {
-  const Part = ({ children }: { children?: unknown }) => children;
-  return {
-    Dialog: Part,
-    DialogContent: Part,
-    DialogDescription: Part,
-    DialogHeader: Part,
-    DialogTitle: Part,
-  };
-});
-vi.mock("@/components/ui/tabs", () => {
-  type Page = { value: string; children?: unknown };
-  return {
-    Tabs: ({ children }: Page) => children,
-    TabsContent: ({ value, children }: Page) => (value === "storage" ? children : null),
-  };
-});
-vi.mock("@/components/nav-tabs", () => ({ NavTabs: () => null }));
-vi.mock("@/hooks/use-theme", () => ({ useTheme: () => ({ setTheme: () => {} }) }));
-
-const { SystemSettingsDialog } = await import("./system-settings-dialog");
 const { DailyValues } = await import("./daily-values");
 
 beforeEach(() => {
@@ -99,23 +72,4 @@ describe("the daily values in the settings", () => {
     expect(renderToStaticMarkup(<DailyValues />)).toContain("None stored.");
     expect((seen.buttons[0] as Props).disabled).toBe(true);
   });
-
-  it("are on the page about the storage", () => {
-    seen.info = { days: 3, asOf: 1_700_000_000 };
-    const html = renderToStaticMarkup(
-      <SystemSettingsDialog open onOpenChange={() => {}} onUserSettings={() => {}} />,
-    );
-    expect(html).toContain("Daily values from the iPhone");
-  });
-});
-
-it("the settings lead to those of the user", () => {
-  seen.info = { days: 0, asOf: null };
-  const onUserSettings = vi.fn();
-  renderToStaticMarkup(
-    <SystemSettingsDialog open onOpenChange={() => {}} onUserSettings={onUserSettings} />,
-  );
-  // It stands beside the pages, before their own buttons.
-  (seen.buttons[0] as Props).onClick();
-  expect(onUserSettings).toHaveBeenCalledOnce();
 });

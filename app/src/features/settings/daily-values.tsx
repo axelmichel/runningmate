@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { DIALOG_BUTTON } from "@/components/dialog-frame";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -13,7 +14,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
+import { Card } from "@/components/ui/card";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 
@@ -33,24 +34,28 @@ export function DailyValues() {
   if (!info) return null;
 
   return (
-    <div className="grid gap-2">
-      <Label>{t("Daily values from the iPhone")}</Label>
-      <p className="text-sm text-muted-foreground">{dailyValuesStored(info)}</p>
-      <p className="text-xs text-muted-foreground">
-        {t(
-          "Steps, sleep, resting heart rate, HRV, weight and VO2max for each day. They are only used on this computer, and never given to the AI.",
-        )}
-      </p>
-      <div>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={info.days === 0 || remove.isPending}
-          onClick={() => setConfirming(true)}
-        >
-          {t("Delete daily values…")}
-        </Button>
+    <Card className="flex-row items-center gap-4 rounded-[18px] px-4 py-3.5">
+      <div className="grid min-w-0 flex-1 gap-0.5">
+        <h3 className="text-base leading-[21px] font-medium">
+          {t("Daily values from the iPhone")}
+        </h3>
+        <p className="text-[13px] leading-[18px] text-muted-foreground">
+          {dailyValuesStored(info)}
+        </p>
+        <p className="text-[13px] leading-[18px] text-muted-foreground">
+          {t(
+            "Steps, sleep, resting heart rate, HRV, weight and VO2max for each day. They are only used on this computer, and never given to the AI.",
+          )}
+        </p>
       </div>
+      <Button
+        variant="outline"
+        className={DIALOG_BUTTON}
+        disabled={info.days === 0 || remove.isPending}
+        onClick={() => setConfirming(true)}
+      >
+        {t("Delete…")}
+      </Button>
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -69,6 +74,6 @@ export function DailyValues() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </Card>
   );
 }
