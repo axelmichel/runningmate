@@ -15,6 +15,7 @@ use super::{
     *,
 };
 use crate::{
+    analysis,
     db::{
         activities::{self, ActivityUpdate, tests::insert_activity},
         connectors::{self, Direction},
@@ -1906,6 +1907,14 @@ impl Iphone {
 
 /// Saves the edit page of the Mac with this title and comment.
 fn edit(mac: &Mac, id: i64, title: &str, comment: &str) {
+    let score = activities::get(&mac.host.db().conn().unwrap(), id)
+        .unwrap()
+        .effect_score;
+    save(mac, id, title, comment, score).unwrap();
+}
+
+/// Saves the edit page of the Mac with these fields.
+fn save(mac: &Mac, id: i64, title: &str, comment: &str, score: Option<u8>) -> AppResult<()> {
     let mut conn = mac.host.db().conn().unwrap();
     let saved = activities::get(&conn, id).unwrap();
     let update = ActivityUpdate {
@@ -1917,8 +1926,9 @@ fn edit(mac: &Mac, id: i64, title: &str, comment: &str) {
         duration: saved.duration.unwrap(),
         distance: saved.distance.unwrap(),
         elevation_gain: saved.elevation_gain.unwrap_or(0.0),
+        effect_score: score,
     };
-    activities::update(&mut conn, &update).unwrap();
+    activities::update(&mut conn, &update)
 }
 
 fn said(value: Option<&str>, changed: i64) -> Value {
@@ -1936,7 +1946,7 @@ async fn the_last_change_of_title_and_comment_wins_each_on_its_own() {
         let saved = activities::get(&conn(), id).unwrap();
         (saved.title.unwrap(), saved.comment.unwrap())
     };
-    let listed = |title: Value, comment: Value| json!([{ "source": "healthkit", "id": "A1", "title": title, "comment": comment }]);
+    let listed = |title: Value, comment: Value| json!([{ "source": "healthkit", "id": "A1", "title": title, "comment": comment, "effectScore": null }]);
     let ok = StatusCode::NO_CONTENT;
     // The Mac made up the title.
     assert_eq!(iphone.captions().await, json!([]));
@@ -2007,6 +2017,84 @@ async fn the_last_change_of_title_and_comment_wins_each_on_its_own() {
         iphone.caption("healthkit/A1", &invalid).await,
         StatusCode::UNPROCESSABLE_ENTITY
     );
+}
+
+#[tokio::test]
+async fn the_last_correction_of_the_effect_score_wins() {
+    let mac = Mac::switched_on();
+    let iphone = Iphone::paired(&mac).await;
+    iphone.put_status("healthkit/A1", run_start(), RUN).await;
+    let id = mac.seen()[0].1;
+    let conn = || mac.host.db().conn().unwrap();
+    let shown = || {
+        let score = analysis::effect_score(&conn(), id).unwrap();
+        (score.score, score.edited)
+    };
+    let said = |value: Option<u8>, changed: i64| json!({ "value": value, "changed": changed });
+    let listed = |score: Value| json!([{ "source": "healthkit", "id": "A1", "title": null, "comment": null, "effectScore": score }]);
+    let calculated = shown();
+    assert!(!calculated.1);
+    let recorded = activities::changed_at(&conn(), id).unwrap();
+
+    for (sent, kept) in [
+        ((Some(9), 100), (Some(9), 100)),
+        // Not later: the Mac keeps its own.
+        ((Some(3), 100), (Some(9), 100)),
+        ((Some(3), 99), (Some(9), 100)),
+        ((Some(12), 101), (Some(12), 101)),
+        ((None, 102), (None, 102)),
+        ((Some(1), 103), (Some(1), 103)),
+    ] {
+        let changes = json!({ "effectScore": said(sent.0, sent.1) });
+        let status = iphone.caption("healthkit/A1", &changes).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        assert_eq!(iphone.captions().await, listed(said(kept.0, kept.1)));
+        let expected = kept.0.map_or(calculated, |score| (score, true));
+        assert_eq!(shown(), expected);
+    }
+    // The recording is the same as before, and a title alone leaves the score.
+    assert_eq!(activities::changed_at(&conn(), id).unwrap(), recorded);
+    let title = json!({ "title": { "value": "Hill", "changed": 200 } });
+    iphone.caption("healthkit/A1", &title).await;
+    assert_eq!(shown(), (1, true));
+
+    for invalid in [
+        json!({ "value": 0, "changed": 300 }),
+        json!({ "value": 13, "changed": 300 }),
+        json!({ "value": 7, "changed": -1 }),
+    ] {
+        let status = iphone
+            .caption("healthkit/A1", &json!({ "effectScore": invalid }))
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    let score = async || iphone.captions().await[0]["effectScore"].clone();
+    // Saved on the Mac without another score.
+    save(&mac, id, "Hill", "", Some(1)).unwrap();
+    assert_eq!(score().await, said(Some(1), 103));
+    // Changed and cleared there: later, whatever its clock says.
+    save(&mac, id, "Hill", "", Some(8)).unwrap();
+    assert!((score().await["changed"].as_i64().unwrap() - now()).abs() < 60);
+    let ahead = now() + 1000;
+    let sent = json!({ "effectScore": said(Some(5), ahead) });
+    iphone.caption("healthkit/A1", &sent).await;
+    for (value, changed) in [(Some(6), ahead + 1), (None, ahead + 2)] {
+        save(&mac, id, "Hill", "", value).unwrap();
+        assert_eq!(score().await, said(value, changed));
+    }
+    assert_eq!(shown(), calculated);
+    for invalid in [0, 13] {
+        assert!(save(&mac, id, "Hill", "", Some(invalid)).is_err());
+    }
+    assert_eq!(score().await, said(None, ahead + 2));
+
+    // Imported again it keeps the correction.
+    save(&mac, id, "Hill", "", Some(4)).unwrap();
+    let later = now() + 2000;
+    let answer = iphone.put_status("healthkit/A1", later, RUN).await;
+    assert_eq!(answer["status"], "replaced");
+    assert_eq!(shown(), (4, true));
 }
 
 #[tokio::test]

@@ -1,5 +1,5 @@
-//! Title and comment of the activities as Mac and iPhone exchange them
-//! (`docs/adr/0018-title-and-description.md`). Each has the time of its last change by the user, which
+//! Title and comment of the activities and the effect scores the user corrected, as Mac and iPhone
+//! exchange them (`docs/adr/0018-title-and-description.md`, `0022-effect-score-correction.md`). Each has the time of its last change by the user, which
 //! [`activities::update`] notes. A title the Mac made up on import is none of the user, so the
 //! iPhone never hears of it.
 
@@ -14,34 +14,39 @@ use super::{
 };
 use crate::{
     activity_type::ViewMode,
+    analysis::effect_score,
     error::{AppError, AppResult},
     importer::metrics::activity_title,
 };
 
-/// A title or comment and when the user last changed it.
+/// A title, comment or effect score and when the user last changed it.
 #[derive(Debug, Serialize, Deserialize)]
-pub struct Said {
+pub struct Said<T = String> {
     /// `None` if it was cleared.
-    value: Option<String>,
+    value: Option<T>,
     /// Unix seconds.
     changed: i64,
 }
 
 /// What the user said about an activity; `None` for what was never set.
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Caption {
     source: String,
     /// The source's own ID.
     id: String,
     title: Option<Said>,
     comment: Option<Said>,
+    effect_score: Option<Said<u8>>,
 }
 
 /// What the iPhone changed of an activity; what is missing stays.
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Changes {
     title: Option<Said>,
     comment: Option<Said>,
+    effect_score: Option<Said<u8>>,
 }
 
 /// Only spaces are no text.
@@ -49,13 +54,14 @@ fn text(value: Option<String>) -> Option<String> {
     value.filter(|text| !text.trim().is_empty())
 }
 
-/// Every activity the iPhone can know whose title or comment the user ever changed.
+/// Every activity the iPhone can know whose title, comment or effect score the user ever changed.
 pub fn list(conn: &Connection) -> AppResult<Vec<Caption>> {
     let mut stmt = conn.prepare(
         "SELECT source, source_id, file_id, title, title_changed, title_cleared, comment,
-            comment_changed
+            comment_changed, effect_score, effect_score_changed
          FROM activities
-         WHERE COALESCE(title_changed, comment_changed) IS NOT NULL AND file_id <> '' ORDER BY id",
+         WHERE COALESCE(title_changed, comment_changed, effect_score_changed) IS NOT NULL
+            AND file_id <> '' ORDER BY id",
     )?;
     let captions = stmt.query_map([], |row| {
         let (source, id) = activities::origin_of(row)?;
@@ -77,6 +83,13 @@ pub fn list(conn: &Connection) -> AppResult<Vec<Caption>> {
                 opt_i64(row, "comment_changed")?,
                 opt_string(row, "comment")?,
             ),
+            effect_score: match opt_i64(row, "effect_score_changed")? {
+                Some(changed) => Some(Said {
+                    value: row.get("effect_score")?,
+                    changed,
+                }),
+                None => None,
+            },
         })
     })?;
     Ok(captions.collect::<Result<_, _>>()?)
@@ -94,6 +107,10 @@ pub fn receive(
     for said in [&changes.title, &changes.comment].into_iter().flatten() {
         synced::checked_time(said.changed)?;
     }
+    if let Some(said) = &changes.effect_score {
+        synced::checked_time(said.changed)?;
+        effect_score::check(said.value)?;
+    }
     let activity =
         sources::by_origin(conn, origin)?.ok_or_else(|| AppError::NotFound("activity".into()))?;
     let tx = conn.unchecked_transaction()?;
@@ -102,10 +119,11 @@ pub fn receive(
         Ok((
             opt_i64(row, "title_changed")?,
             opt_i64(row, "comment_changed")?,
+            opt_i64(row, "effect_score_changed")?,
         ))
     };
-    let (title_changed, comment_changed) = tx.query_row(
-        "SELECT title_changed, comment_changed FROM activities WHERE id = ?1",
+    let (title_changed, comment_changed, score_changed) = tx.query_row(
+        "SELECT title_changed, comment_changed, effect_score_changed FROM activities WHERE id = ?1",
         [activity],
         own,
     )?;
@@ -129,6 +147,15 @@ pub fn receive(
         tx.execute(
             "UPDATE activities SET comment = ?2, comment_changed = ?3 WHERE id = ?1",
             params![activity, text(value).unwrap_or_default(), changed],
+        )?;
+    }
+    if let Some(Said { value, changed }) = changes
+        .effect_score
+        .filter(|s| score_changed < Some(s.changed))
+    {
+        tx.execute(
+            "UPDATE activities SET effect_score = ?2, effect_score_changed = ?3 WHERE id = ?1",
+            params![activity, value, changed],
         )?;
     }
     // Over what the trigger just noted.

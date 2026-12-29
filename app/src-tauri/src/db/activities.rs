@@ -14,7 +14,7 @@ use super::{
 };
 use crate::{
     activity_type::ViewMode,
-    analysis::cardio,
+    analysis::{cardio, effect_score},
     error::{AppError, AppResult},
 };
 
@@ -455,6 +455,8 @@ pub struct ActivityDetail {
     #[ts(type = "number | null")]
     pub total_steps: Option<i64>,
     pub pause: Option<String>,
+    /// The effect score (1–12) the user gave it in place of the calculated one.
+    pub effect_score: Option<u8>,
     /// Shoe (runs, walks) or bike (rides).
     pub equipment: Option<AssignedEquipment>,
 }
@@ -659,6 +661,7 @@ pub fn get(conn: &Connection, id: i64) -> AppResult<ActivityDetail> {
             avg_steps: opt_i64(row, "avg_steps")?,
             total_steps: opt_i64(row, "total_steps")?,
             pause: opt_string(row, "pause")?,
+            effect_score: row.get("effect_score")?,
             equipment,
         })
     })?)
@@ -680,17 +683,20 @@ pub struct ActivityUpdate {
     pub duration: i64,
     pub distance: f64,
     pub elevation_gain: f64,
+    /// 1–12; `None` for the calculated one.
+    pub effect_score: Option<u8>,
 }
 
 /// Saves the edit page and marks the activity as reviewed (`new = 0`, `edited = 1`). A changed
-/// distance is passed on to the assigned shoe or bike. Notes when title and comment changed, for
-/// the iPhone (`db::captions`): later than the time before, whatever the clock says.
+/// distance is passed on to the assigned shoe or bike. Notes when title, comment and effect score
+/// changed, for the iPhone (`db::captions`): later than the time before, whatever the clock says.
 pub fn update(conn: &mut Connection, update: &ActivityUpdate) -> AppResult<()> {
     if update.duration < 0 || update.distance < 0.0 || update.elevation_gain < 0.0 {
         return Err(AppError::Invalid(
             "duration, distance and elevation must not be negative".into(),
         ));
     }
+    effect_score::check(update.effect_score)?;
     let tx = conn.transaction()?;
     let previous = distance_of(&tx, update.id)?;
     let changed = tx.execute(
@@ -701,7 +707,10 @@ pub fn update(conn: &mut Connection, update: &ActivityUpdate) -> AppResult<()> {
                 ELSE MAX(?9, COALESCE(title_changed, 0) + 1) END,
              title_cleared = title_cleared AND COALESCE(title, '') = ?1,
              comment_changed = CASE WHEN COALESCE(comment, '') = ?2 THEN comment_changed
-                ELSE MAX(?9, COALESCE(comment_changed, 0) + 1) END
+                ELSE MAX(?9, COALESCE(comment_changed, 0) + 1) END,
+             effect_score = ?10,
+             effect_score_changed = CASE WHEN effect_score IS ?10 THEN effect_score_changed
+                ELSE MAX(?9, COALESCE(effect_score_changed, 0) + 1) END
          WHERE id = ?8",
         params![
             update.title,
@@ -712,7 +721,8 @@ pub fn update(conn: &mut Connection, update: &ActivityUpdate) -> AppResult<()> {
             update.distance,
             update.elevation_gain,
             update.id,
-            chrono::Utc::now().timestamp()
+            chrono::Utc::now().timestamp(),
+            update.effect_score
         ],
     )?;
     if changed == 0 {
@@ -1260,6 +1270,7 @@ pub(crate) mod tests {
                 duration: 3500,
                 distance: 10.2,
                 elevation_gain: 60.0,
+                effect_score: None,
             },
         )
         .unwrap();
@@ -1297,6 +1308,7 @@ pub(crate) mod tests {
             duration: 3600,
             distance: 12.5,
             elevation_gain: 0.0,
+            effect_score: None,
         };
         update(&mut conn, &edit).unwrap();
         assert!((shoe(&conn) - 112.5).abs() < 1e-9);

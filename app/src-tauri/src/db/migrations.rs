@@ -1064,4 +1064,13 @@ WHERE trim(title) <> ''
     peak REAL -- ml/kg; NULL: no heart rate
 )"#],
     ),
+    // The effect score the user gave an activity in place of the calculated one, and when they last
+    // changed or cleared it (`db::captions`, ADR-0022). NULL: none, and never.
+    (
+        81,
+        &[
+            "ALTER TABLE activities ADD COLUMN effect_score INTEGER",
+            "ALTER TABLE activities ADD COLUMN effect_score_changed INTEGER",
+        ],
+    ),
 ];

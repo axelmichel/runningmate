@@ -153,7 +153,7 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         let conn = db.conn().unwrap();
 
-        assert_eq!(current_version(&conn).unwrap(), 80);
+        assert_eq!(current_version(&conn).unwrap(), 81);
         assert_eq!(
             columns(&conn, "activities"),
             [
@@ -182,7 +182,9 @@ mod tests {
                 "title_changed",
                 "title_cleared",
                 "comment_changed",
-                "garmin_vo2max"
+                "garmin_vo2max",
+                "effect_score",
+                "effect_score_changed"
             ]
         );
         assert_eq!(
@@ -458,7 +460,7 @@ mod tests {
 
             let db = Db::from_connection(conn).unwrap();
             let mut conn = db.conn().unwrap();
-            assert_eq!(current_version(&conn).unwrap(), 80);
+            assert_eq!(current_version(&conn).unwrap(), 81);
             let source: (String, String) = conn
                 .query_row("SELECT source, source_id FROM activities", [], |row| {
                     Ok((row.get(0)?, row.get(1)?))

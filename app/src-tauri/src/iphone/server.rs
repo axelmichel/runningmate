@@ -624,7 +624,7 @@ struct Captions {
     captions: Vec<Caption>,
 }
 
-/// The titles and comments the user gave the activities (ADR-0018).
+/// The titles, comments and effect scores the user gave the activities (ADR-0018, ADR-0022).
 async fn list_captions(State(shared): State<App>) -> ApiResult<Json<Captions>> {
     blocking(shared, move |shared| {
         let captions = captions::list(&*shared.host.db().conn()?)?;
@@ -633,7 +633,7 @@ async fn list_captions(State(shared): State<App>) -> ApiResult<Json<Captions>> {
     .await
 }
 
-/// Takes the title and comment changed on the iPhone.
+/// Takes the title, comment and effect score changed on the iPhone.
 async fn receive_caption(
     State(shared): State<App>,
     Path((source, id)): Path<(String, String)>,

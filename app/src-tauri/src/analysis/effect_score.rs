@@ -1,17 +1,24 @@
 //! Effect score (1–12) and recovery time: the app's own heuristic from split averages compared
-//! with the last 90 days, shown beside the EPOC-based training effect (`training_effect.rs`).
+//! with the last 90 days, unless the user corrected it (ADR-0022). Shown beside the EPOC-based training effect (`training_effect.rs`).
 
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::activity_type::ViewMode;
+use crate::{
+    activity_type::ViewMode,
+    error::{AppError, AppResult},
+};
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct EffectScore {
-    /// 1–12.
+    /// 1–12: what the user gave the activity, else the calculated one.
     pub score: u8,
+    /// Whether it is from the user.
+    pub edited: bool,
+    /// What counts without a correction.
+    pub calculated: u8,
     /// Suggested rest in hours.
     pub recovery_hours: f64,
 }
@@ -81,16 +88,27 @@ pub fn recovery_hours(score: u8) -> f64 {
     6.0 * (0.28 * f64::from(score)).exp()
 }
 
-pub fn effect_score(
-    view: ViewMode,
-    current: &SegmentAverages,
-    history: &[SegmentAverages],
-) -> EffectScore {
-    let score = score(view, current, baseline(view, history));
-    EffectScore {
-        score,
-        recovery_hours: recovery_hours(score),
+impl EffectScore {
+    /// The correction of the user wins, also one like the calculated score.
+    pub fn of(calculated: u8, corrected: Option<u8>) -> Self {
+        let score = corrected.unwrap_or(calculated);
+        Self {
+            score,
+            edited: corrected.is_some(),
+            calculated,
+            recovery_hours: recovery_hours(score),
+        }
     }
+}
+
+/// Refuses a correction that isn't on the scale; `None` clears it.
+pub fn check(corrected: Option<u8>) -> AppResult<()> {
+    if corrected.is_some_and(|score| !(1..=12).contains(&score)) {
+        return Err(AppError::Invalid(
+            "the effect score must be from 1 to 12".into(),
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(test)]

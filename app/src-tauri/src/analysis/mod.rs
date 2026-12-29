@@ -229,9 +229,20 @@ fn averages_from_row(row: &rusqlite::Row) -> rusqlite::Result<Option<SegmentAver
     )
 }
 
-/// The 1–12 effect score: the activity's split averages against the splits of the same sport in
-/// the 90 days before it.
+/// The 1–12 effect score, as the user corrected it or else calculated.
 pub fn effect_score(conn: &Connection, id: i64) -> AppResult<EffectScore> {
+    let calculated = calculated_score(conn, id)?;
+    let corrected = conn.query_row(
+        "SELECT effect_score FROM activities WHERE id = ?1",
+        [id],
+        |row| row.get(0),
+    )?;
+    Ok(EffectScore::of(calculated, corrected))
+}
+
+/// The activity's split averages against the splits of the same sport in
+/// the 90 days before it.
+fn calculated_score(conn: &Connection, id: i64) -> AppResult<u8> {
     let (view, date) = activity_basics(conn, id)?;
     let current = conn.query_row(
         "SELECT AVG(seg_avg_heart_rate) AS hr, AVG(seg_avg_power) AS power,
@@ -246,10 +257,7 @@ pub fn effect_score(conn: &Connection, id: i64) -> AppResult<EffectScore> {
             .iter()
             .all(|v| *v != 0.0)
     }) else {
-        return Ok(EffectScore {
-            score: 1,
-            recovery_hours: effect_score::recovery_hours(1),
-        });
+        return Ok(1);
     };
 
     let types = view.allowed_types();
@@ -278,7 +286,8 @@ pub fn effect_score(conn: &Connection, id: i64) -> AppResult<EffectScore> {
         .query_map(rusqlite::params_from_iter(values), averages_from_row)?
         .filter_map(|r| r.transpose())
         .collect::<Result<_, _>>()?;
-    Ok(effect_score::effect_score(view, &current, &history))
+    let baseline = effect_score::baseline(view, &history);
+    Ok(effect_score::score(view, &current, baseline))
 }
 
 /// Fitness, fatigue and form for the 90 days up to the activity.
@@ -686,5 +695,30 @@ mod tests {
         insert_activity(&conn, 2, "Running", day - DAY_SECONDS, 1.0, "Without HR");
         segment(2, 0);
         assert_eq!(effect_score(&conn, 3).unwrap(), with_history);
+    }
+
+    #[test]
+    fn a_corrected_effect_score_wins_until_it_is_cleared() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        // Without splits it is calculated as 1.
+        insert_activity(&conn, 1, "Running", 1_746_530_314, 1.0, "Run");
+        let correct = |score: Option<u8>| {
+            conn.execute("UPDATE activities SET effect_score = ?1", [score])
+                .unwrap();
+            effect_score(&conn, 1).unwrap()
+        };
+        let calculated = effect_score(&conn, 1).unwrap();
+        assert_eq!((calculated.score, calculated.edited), (1, false));
+        for score in [9, 1] {
+            let corrected = correct(Some(score));
+            assert_eq!(
+                (corrected.score, corrected.edited, corrected.calculated),
+                (score, true, 1)
+            );
+            let rest = effect_score::recovery_hours(score);
+            assert_eq!(corrected.recovery_hours, rest);
+        }
+        assert_eq!(correct(None), calculated);
     }
 }

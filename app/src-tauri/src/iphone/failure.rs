@@ -21,7 +21,7 @@ pub const SYNC_PATH: &str = "/v1/sync";
 #[ts(export)]
 pub enum IphoneSyncStep {
     Details,
-    /// With their titles and descriptions.
+    /// With their titles, descriptions and corrected effect scores.
     Activities,
     /// Shoes, bikes, and which activity used them.
     Gear,
