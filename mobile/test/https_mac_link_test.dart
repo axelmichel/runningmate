@@ -499,7 +499,7 @@ void main() {
     }
   });
 
-  test('exchanges titles and comments', () async {
+  test('exchanges titles, comments and effect scores', () async {
     final link = paired();
     answer = (
       200,
@@ -516,6 +516,12 @@ void main() {
             'id': 'a run',
             'title': null,
             'comment': {'value': 'Wet', 'changed': 0},
+            'effectScore': {'value': 9, 'changed': 102},
+          },
+          {
+            'source': 'file',
+            'id': 'b',
+            'effectScore': {'value': null, 'changed': 103},
           },
         ],
       },
@@ -533,7 +539,14 @@ void main() {
             CaptionPart.comment: (changed: 101, text: null),
           },
         ),
-        ('file/a run', {CaptionPart.comment: (changed: 0, text: 'Wet')}),
+        (
+          'file/a run',
+          {
+            CaptionPart.comment: (changed: 0, text: 'Wet'),
+            CaptionPart.effectScore: (changed: 102, text: '9'),
+          },
+        ),
+        ('file/b', {CaptionPart.effectScore: (changed: 103, text: null)}),
       ].toString(),
     );
 
@@ -557,10 +570,20 @@ void main() {
           'PUT /v1/captions/file/a%20run',
           {
             'comment': {'value': 'Wet', 'changed': 0},
+            'effectScore': {'value': 9, 'changed': 102},
+          },
+        ),
+        (
+          'PUT /v1/captions/file/b',
+          {
+            'effectScore': {'value': null, 'changed': 103},
           },
         ),
       ].toString(),
     );
+    // A number, which the texts above don't tell from a text.
+    final sent = jsonDecode(asked[1].$3) as Map<String, dynamic>;
+    expect(sent['effectScore'], {'value': 9, 'changed': 102});
   });
 
   test('sends daily values, and deletes them', () async {

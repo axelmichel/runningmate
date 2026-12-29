@@ -346,7 +346,9 @@ class HttpsMacLink implements MacLink {
             for (final part in CaptionPart.values)
               if (item[part.name] case final Map<String, dynamic> said)
                 part: (
-                  text: said['value'] as String?,
+                  text: part == CaptionPart.effectScore
+                      ? (said['value'] as int?)?.toString()
+                      : said['value'] as String?,
                   changed: said['changed'] as int,
                 ),
           },
@@ -362,7 +364,12 @@ class HttpsMacLink implements MacLink {
       json: {
         for (final MapEntry(key: part, value: (:text, :changed))
             in caption.texts.entries)
-          part.name: {'value': text, 'changed': changed},
+          part.name: {
+            'value': part == CaptionPart.effectScore && text != null
+                ? int.parse(text)
+                : text,
+            'changed': changed,
+          },
       },
     ),
   );

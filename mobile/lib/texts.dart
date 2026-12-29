@@ -572,9 +572,9 @@ class Texts {
     ?_detailsLeft(details),
     if (failed.contains(SyncStep.captions))
       _text(
-        'titles and descriptions were not updated',
-        'les titres et descriptions n’ont pas été mis à jour',
-        'Titel und Beschreibungen wurden nicht aktualisiert',
+        'titles, descriptions and corrected effect scores were not updated',
+        'les titres, descriptions et scores d’effet corrigés n’ont pas été mis à jour',
+        'Titel, Beschreibungen und korrigierte Effekt-Scores wurden nicht aktualisiert',
       ),
     if (failed.contains(SyncStep.gear))
       _text(
@@ -1262,9 +1262,13 @@ class Texts {
   );
 
   /// What the analysis of an activity shows: `Curves, zones, effect and fitness`. Without heart rate
-  /// it need not have any training to show.
+  /// it need not have any training to show, only the effect score the user can give.
   String analysisParts(Recording recording) => !recording.hasHeartRate
-      ? course
+      ? _text(
+          'Curves and effect score',
+          'Courbes et score d’effet',
+          'Verlauf und Effekt-Score',
+        )
       : recording.hasTrack
       ? _text(
           'Curves, zones, effect and fitness',
@@ -1442,16 +1446,44 @@ class Texts {
 
   String get effectScore =>
       _text('Effect score', 'Score d’effet', 'Effekt-Score');
-  String scoreSpoken(int score, int highest) => _text(
-    '$effectScore $score of $highest',
-    '$effectScore $score sur $highest',
-    '$effectScore $score von $highest',
+  String scoreSpoken(int score, int highest, {required bool isEdited}) => [
+    _text(
+      '$effectScore $score of $highest',
+      '$effectScore $score sur $highest',
+      '$effectScore $score von $highest',
+    ),
+    if (isEdited) editedMark,
+  ].join(', ');
+
+  /// On a score the user corrected.
+  String get editedMark => _text('Edited', 'Modifié', 'Bearbeitet');
+  String get correctEffectScore => _text(
+    'Correct the effect score',
+    'Corriger le score d’effet',
+    'Effekt-Score korrigieren',
   );
-  String get noEffectScore => _text(
-    'The effect score needs a route with altitude.',
-    'Le score d’effet nécessite un parcours avec altitude.',
-    'Den Effekt-Score gibt es nur mit einer Strecke mit Höhe.',
-  );
+
+  /// The choice that takes a correction back.
+  String withoutCorrection(int? calculated) => calculated == null
+      ? _text('No effect score', 'Aucun score d’effet', 'Kein Effekt-Score')
+      : _text(
+          'Calculated: $calculated',
+          'Calculé\u00a0: $calculated',
+          'Berechnet: $calculated',
+        );
+
+  /// Why none was calculated.
+  String noEffectScore({required bool hasHeartRate}) => hasHeartRate
+      ? _text(
+          'The effect score needs a route with altitude.',
+          'Le score d’effet nécessite un parcours avec altitude.',
+          'Den Effekt-Score gibt es nur mit einer Strecke mit Höhe.',
+        )
+      : _text(
+          'The effect score is only calculated with heart rate and a route with altitude.',
+          'Le score d’effet n’est calculé qu’avec la fréquence cardiaque et un parcours avec altitude.',
+          'Der Effekt-Score wird nur mit Herzfrequenz und einer Strecke mit Höhe berechnet.',
+        );
 
   /// What a score from 1 to 12 means, as in the desktop app.
   String aboutScore(int score) => switch (score) {
@@ -1888,6 +1920,7 @@ class Texts {
   String captionPart(CaptionPart part) => switch (part) {
     CaptionPart.title => _text('Title', 'Titre', 'Titel'),
     CaptionPart.comment => _text('Description', 'Description', 'Beschreibung'),
+    CaptionPart.effectScore => effectScore,
   };
 
   String number(num value, {int decimals = 0}) =>

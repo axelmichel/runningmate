@@ -216,7 +216,7 @@ void main() {
     testWidgets('is missing without route and heart rate', (tester) async {
       for (final (hasRoute, hasHeartRate, parts) in [
         (false, false, null),
-        (true, false, 'Curves'),
+        (true, false, 'Curves and effect score'),
         (false, true, 'Curves, zones and effect'),
       ]) {
         add(route: hasRoute, heartRate: hasHeartRate);
@@ -269,6 +269,8 @@ void main() {
       await tester.tap(find.textContaining('Yoga'));
       await tester.pump();
       expect(find.text('Analysis'), findsNothing);
+      // Whether it has an analysis is not known yet.
+      expect(find.byType(EffectCard), findsNothing);
       // Back before the yoga was read: its answer changes nothing.
       health.detailsGate = null;
       await tester.tap(find.textContaining('2.00 km'));
@@ -457,7 +459,11 @@ void main() {
       );
       expect(effect, isNot(contains('assumed')));
       expect(
-        tester.widget<EffectCard>(find.byType(EffectCard)).effect.basis.resting,
+        tester
+            .widget<EffectCard>(find.byType(EffectCard))
+            .effect!
+            .basis
+            .resting,
         60,
       );
       final trend = textsOf(tester, FitnessCard);
@@ -562,7 +568,11 @@ void main() {
       await open(tester, size: tall);
       expect(find.text('No heart rate'), findsOneWidget);
       expect(find.byType(ZonesCard), findsNothing);
-      expect(find.byType(EffectCard), findsNothing);
+      expect(
+        textsOf(tester, EffectCard),
+        'Effect score|The effect score is only calculated with heart rate and a '
+        'route with altitude.',
+      );
       expect(
         textsOf(tester, FitnessCard),
         endsWith('This activity does not count here, as it has no heart rate.'),
@@ -594,7 +604,7 @@ void main() {
       ];
       await open(tester, size: tall);
       expect(find.text('No heart rate along the route'), findsOneWidget);
-      expect(find.byType(EffectCard), findsNothing);
+      expect(textsOf(tester, EffectCard), startsWith('Effect score|'));
     });
 
     testWidgets('without a route there is no score, but it counts', (

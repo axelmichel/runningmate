@@ -26,6 +26,7 @@ import 'activity_values.dart';
 import 'analysis_screen.dart';
 import 'calendar_strip.dart';
 import 'caption_sheet.dart';
+import 'effect_card.dart';
 import 'gear_choice.dart';
 import 'goal_cards.dart';
 import 'goals_screen.dart';
@@ -34,6 +35,7 @@ import 'map_preview.dart';
 import 'map_screen.dart';
 import 'messages.dart';
 import 'no_activity.dart';
+import 'score_sheet.dart';
 import 'segment_screen.dart';
 import 'segments_card.dart';
 import 'session_screen.dart';
@@ -340,6 +342,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
                 recording,
                 health: widget.health,
                 profile: widget.profile,
+                mac: widget.mac,
               ),
             ),
           ),
@@ -399,6 +402,23 @@ class _ActivityScreenState extends State<ActivityScreen> {
                 child: HeartRateChart(details),
               )
             : _Missing(texts.noHeartRate),
+      // Else it is in the analysis. Without any curve there is no heart rate and so no calculated
+      // score.
+      if (details != null && _analysis == null)
+        EffectCard(
+          null,
+          calculatedScore: null,
+          correctedScore: activity.correctedScore,
+          onCorrect: () => ScoreSheet.open(
+            context,
+            activity,
+            widget.mac,
+            calculated: null,
+            corrected: activity.correctedScore,
+          ),
+          vo2max: null,
+          fromSplits: false,
+        ),
     ];
   }
 }

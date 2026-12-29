@@ -63,8 +63,9 @@ enum HowThere {
 typedef Copy = ({String place, HowThere how, DateTime? at, String app});
 
 /// What the user can say about an activity. The comment, as the desktop app names it, is called
-/// description on the screens.
-enum CaptionPart { title, comment }
+/// description on the screens. The effect score, from 1 to 12, takes the place of the calculated
+/// one; it is kept as text like the others.
+enum CaptionPart { title, comment, effectScore }
 
 class Workout {
   const Workout({
@@ -103,6 +104,12 @@ class Workout {
   /// What the user said about it, without what is empty; only in lists of activities, and with the
   /// details of one of them.
   final Map<CaptionPart, String> caption;
+
+  /// The effect score the user gave it; null if the calculated one counts.
+  int? get correctedScore => switch (caption[CaptionPart.effectScore]) {
+    final score? => int.parse(score),
+    null => null,
+  };
 
   /// Lower-case name of the workout type, e.g. `running`.
   final String sport;

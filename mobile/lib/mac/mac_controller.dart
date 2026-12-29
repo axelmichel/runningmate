@@ -492,8 +492,8 @@ class MacController extends ChangeNotifier {
     }
   }
 
-  /// Exchanges the titles and comments of the activities. They are shown at the end of the exchange,
-  /// with the activities.
+  /// Exchanges titles, comments and corrected effect scores of the activities. They are shown at the
+  /// end of the exchange, with the activities.
   Future<bool> _exchangeCaptions(MacLink link, SyncReport report) => _step(
     report,
     // An older app on the Mac would not know a name of their own.

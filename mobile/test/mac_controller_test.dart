@@ -401,7 +401,8 @@ void main() {
       SyncStep.dailyValues: 'PUT daily-values',
     };
     const says = {
-      SyncStep.captions: 'titles and descriptions were not updated',
+      SyncStep.captions:
+          'titles, descriptions and corrected effect scores were not updated',
       SyncStep.gear: 'your shoes and bikes were not updated',
       SyncStep.goals: 'your goals were not updated',
       SyncStep.training: 'your training plans were not updated',

@@ -38,7 +38,7 @@ class CaptionSheet extends StatefulWidget {
 
 class _CaptionSheetState extends State<CaptionSheet> {
   late final _fields = {
-    for (final part in CaptionPart.values)
+    for (final part in [CaptionPart.title, CaptionPart.comment])
       part: TextEditingController(text: widget.activity.caption[part]),
   };
 

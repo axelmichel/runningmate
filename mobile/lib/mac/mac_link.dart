@@ -90,7 +90,7 @@ typedef DetailChange = ({Object? value, int? seen});
 /// that was chosen, in Unix seconds.
 typedef MacGearChoice = ({Origin origin, String? gear, int changed});
 
-/// A title or comment, null if it was cleared, and when that was changed, in Unix seconds.
+/// A title, comment or corrected effect score, null if it was cleared, and when that was changed, in Unix seconds.
 typedef CaptionText = ({String? text, int changed});
 
 /// What is said about an activity on the Mac; a part that was never changed is missing.

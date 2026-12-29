@@ -7,10 +7,11 @@ import 'package:runningmate_companion/mac/mac_link.dart';
 import 'fake_mac.dart';
 import 'provider_setup.dart';
 
-/// Title and description of the activities, as iPhone and Mac exchange them, with both in memory.
+/// Title, description and corrected effect score of the activities, as iPhone and Mac exchange them, with both in memory.
 void main() {
   const title = CaptionPart.title;
   const comment = CaptionPart.comment;
+  const effectScore = CaptionPart.effectScore;
   late ProviderSetup app;
   late FakeMac mac;
 
@@ -122,6 +123,89 @@ void main() {
       await expectSettled({title: kept});
     });
   }
+
+  group('a corrected effect score', () {
+    test('goes to the Mac and comes from there, beside the title', () async {
+      await sync();
+      await type({effectScore: '9'});
+      expect(activity().correctedScore, 9);
+      await expectSettled({effectScore: '9'});
+      app.now = app.now.add(const Duration(minutes: 1));
+      mac.say('a', effectScore, '4');
+      await type({title: 'Hill'}, reaches: false);
+      await sync();
+      expect(activity().correctedScore, 4);
+      await expectSettled({title: 'Hill', effectScore: '4'});
+    });
+
+    test('is cleared from both sides', () async {
+      await sync();
+      await type({effectScore: '9'});
+      await type({effectScore: ''});
+      expect(activity().correctedScore, isNull);
+      expect(onMac(), {effectScore: null});
+      await expectSettled({});
+      await type({effectScore: '8'});
+      app.now = app.now.add(const Duration(minutes: 1));
+      mac.say('a', effectScore, null);
+      await sync();
+      expect(activity().correctedScore, isNull);
+      await expectSettled({});
+    });
+
+    for (final (name, mine, theirs, kept) in [
+      ('later on the iPhone', 200, 100, '3'),
+      ('later on the Mac', 100, 200, '12'),
+      ('at the same time', 100, 100, '12'),
+    ]) {
+      test('changed on both, $name', () async {
+        await sync();
+        final now = app.now;
+        final base = mac.seconds;
+        app.now = now.add(Duration(seconds: mine));
+        await type({effectScore: '3'}, reaches: false);
+        app.now = now;
+        mac.say('a', effectScore, '12', changed: base + theirs);
+        app.now = now.add(const Duration(minutes: 10));
+        await sync();
+        await expectSettled({effectScore: kept});
+      });
+    }
+
+    test(
+      'is ignored by a Mac that only knows titles, until its update',
+      () async {
+        mac.knowsEffectScores = false;
+        await sync();
+        await type({title: 'Hill', effectScore: '9'});
+        expect((await sync()).isComplete, isTrue);
+        expect(onMac(), {title: 'Hill'});
+        expect(activity().correctedScore, 9);
+        mac.knowsEffectScores = true;
+        await sync();
+        await expectSettled({title: 'Hill', effectScore: '9'});
+      },
+    );
+
+    test(
+      'goes with a deleted activity, stays with one written again',
+      () async {
+        app.addRun('b', DateTime(2030, 5, 19, 8), meters: 7000);
+        await sync();
+        await type({effectScore: '9'});
+        await type({effectScore: '2'}, id: 'b');
+        app
+          ..lose('a')
+          ..lose('b')
+          ..addRun('again', app.morning, meters: 9000);
+        await sync();
+        expect(await app.ids(), {'again'});
+        expect(activity('again').correctedScore, 9);
+        final database = await app.store.database;
+        expect(await database.query('activity_captions'), hasLength(1));
+      },
+    );
+  });
 
   test('a title from here and a description from there both stay', () async {
     await sync();

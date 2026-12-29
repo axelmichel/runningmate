@@ -11,7 +11,8 @@ import 'mac_store.dart';
 typedef _Texts = Map<CaptionPart, CaptionText>;
 
 /// Keeps in the database of the [HealthStore] what the user calls the activities and says about
-/// them. Title and comment each have their own time of the last change (ADR-0018).
+/// them, and which effect scores they corrected. Each part has its own time of the last change
+/// (ADR-0018, ADR-0022).
 class CaptionStore {
   CaptionStore(this._health);
 
@@ -107,8 +108,9 @@ class CaptionStore {
       });
 }
 
-/// Exchanges titles and comments with the Mac in both directions. The activities come before it.
-/// Returns whether all of it worked; an app on the Mac that is too old for it is no failure.
+/// Exchanges titles, comments and corrected effect scores with the Mac in both directions. The
+/// activities come before it. Returns whether all of it worked; an app on the Mac that is too old for
+/// it is no failure. One that only lacks the effect scores ignores them, and is told them each time.
 Future<bool> exchangeCaptions(
   CaptionStore store,
   MacLink link, {

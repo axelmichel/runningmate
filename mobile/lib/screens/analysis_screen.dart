@@ -12,6 +12,7 @@ import '../health/recording.dart';
 import '../health/summary_reader.dart';
 import '../health/training_effect.dart';
 import '../health/values.dart';
+import '../mac/mac_controller.dart';
 import '../profile/profile.dart';
 import '../profile/profile_controller.dart';
 import '../profile/training.dart';
@@ -25,6 +26,7 @@ import 'effect_card.dart';
 import 'first_read_card.dart';
 import 'fitness_card.dart';
 import 'messages.dart';
+import 'score_sheet.dart';
 import 'zones_card.dart';
 
 /// The curves of an activity, its time in the heart rate zones, its training effect and the fitness
@@ -38,6 +40,7 @@ class AnalysisScreen extends StatefulWidget {
     super.key,
     required this.health,
     required this.profile,
+    required this.mac,
   });
 
   /// With route and heart rate, which [course] and [recording] were made from.
@@ -46,6 +49,9 @@ class AnalysisScreen extends StatefulWidget {
   final Recording recording;
   final HealthController health;
   final ProfileController profile;
+
+  /// Keeps a correction of the effect score.
+  final MacController mac;
 
   @override
   State<AnalysisScreen> createState() => _AnalysisScreenState();
@@ -157,6 +163,39 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
     }
   }
 
+  /// The effect score the user gave the activity, as of the last change here or on the Mac.
+  int? get _correctedScore =>
+      (widget.health.allActivities
+                  .where((activity) => activity.id == widget.activity.id)
+                  .firstOrNull ??
+              widget.activity)
+          .correctedScore;
+
+  /// The training effect with the effect score, which can be corrected without heart rate, too.
+  Widget _effectCard(
+    Training training,
+    Profile profile,
+    Vo2max? vo2max,
+    double? resting,
+  ) {
+    final corrected = _correctedScore;
+    final calculated = training.score(profile);
+    return EffectCard(
+      training.effect(profile, vo2max, resting: resting),
+      calculatedScore: calculated,
+      correctedScore: corrected,
+      onCorrect: () => ScoreSheet.open(
+        context,
+        widget.activity,
+        widget.mac,
+        calculated: calculated,
+        corrected: corrected,
+      ),
+      vo2max: vo2max,
+      fromSplits: widget.recording.fromSplits,
+    );
+  }
+
   List<Widget> _content(Profile profile) {
     final texts = Texts.of(context);
     final activity = widget.activity;
@@ -183,21 +222,13 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
                 text: texts.heartRateNeededAlong,
               )
             : HintCard(title: texts.noHeartRate, text: texts.heartRateNeeded)
-      else ...[
+      else
         ZonesCard(
           recording,
           zones,
           average: heartRateRange(activity.heartRate)!.average,
         ),
-        if (recent?.effect(profile, vo2max, resting: resting)
-            case final effect?)
-          EffectCard(
-            effect,
-            score: recent!.score(profile),
-            vo2max: vo2max,
-            fromSplits: recording.fromSplits,
-          ),
-      ],
+      if (recent != null) _effectCard(recent, profile, vo2max, resting),
       if (whole == null)
         ?switch ((health.firstRead, _progress)) {
           _ when _failure != null => null,

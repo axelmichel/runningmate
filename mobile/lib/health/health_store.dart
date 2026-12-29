@@ -46,7 +46,8 @@ typedef DayCourse = ({
 
 /// What was read from Apple Health, in a database on the iPhone. `mac/mac_store.dart` keeps there
 /// what the paired Mac has, `mac/entry_store.dart` what is kept on both,
-/// `mac/daily_store.dart` which daily values it was sent, `mac/captions.dart` titles and comments,
+/// `mac/daily_store.dart` which daily values it was sent, `mac/captions.dart` titles, comments
+/// and corrected effect scores,
 /// `gear/gear_store.dart` what the activities were done with, `segments/segment_store.dart` the segments of the Mac,
 /// `providers/provider_store.dart` what the providers have,
 /// `profile/profile_store.dart` what the user entered, `map/map_store.dart` the map.
@@ -138,7 +139,7 @@ class HealthStore {
         await _createCaptions(transaction);
       });
 
-  /// The title and the comment the user gave an activity, null for one that was cleared, and when,
+  /// The title, comment and effect score the user gave an activity, null for one that was cleared, and when,
   /// see `mac/captions.dart`. `part` is a [CaptionPart].
   static Future<void> _createCaptions(DatabaseExecutor database) =>
       database.execute('''

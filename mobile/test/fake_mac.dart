@@ -379,7 +379,11 @@ class FakeMac implements MacFinder, MacKeychain {
   /// Answers with this status to requests about them; 404 as its app is older.
   int? refusesCaptions;
 
-  /// Someone changes the title or comment of the activity on the Mac, or clears it with null.
+  /// Whether its app knows corrected effect scores; else it ignores them.
+  bool knowsEffectScores = true;
+
+  /// Someone changes the title, comment or effect score of the activity on the Mac, or clears it with
+  /// null.
   void say(String activity, CaptionPart part, String? text, {int? changed}) =>
       (captions[activity] ??= {})[part] = (
         text: text,
@@ -896,6 +900,7 @@ class _Link implements MacLink {
     }
     // As `db/captions.rs` does.
     for (final MapEntry(key: part, value: (:text, :changed)) in texts.entries) {
+      if (part == CaptionPart.effectScore && !_mac.knowsEffectScores) continue;
       if ((_mac.captions[key]?[part]?.changed ?? -1) >= changed) continue;
       _mac.say(key, part, text, changed: changed);
     }

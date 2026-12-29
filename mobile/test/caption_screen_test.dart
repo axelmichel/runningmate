@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:runningmate_companion/health/health_source.dart';
 import 'package:runningmate_companion/health/model.dart';
 import 'package:runningmate_companion/mac/captions.dart';
 import 'package:runningmate_companion/main.dart';
 import 'package:runningmate_companion/screens/activity_screen.dart';
 import 'package:runningmate_companion/screens/analysis_screen.dart';
+import 'package:runningmate_companion/screens/effect_card.dart';
 import 'package:runningmate_companion/screens/map_screen.dart';
+import 'package:runningmate_companion/screens/score_sheet.dart';
 import 'package:runningmate_companion/screens/workout_tile.dart';
 
 import 'fake_health.dart';
@@ -14,7 +17,7 @@ import 'fake_provider.dart';
 import 'fake_store.dart';
 import 'fake_tiles.dart';
 
-/// Title and description of an activity, in the whole app.
+/// Title, description and corrected effect score of an activity, in the whole app.
 void main() {
   final now = DateTime(2030, 5, 23, 15);
   final morning = DateTime(2030, 5, 23, 8);
@@ -135,6 +138,121 @@ void main() {
     await openActivity(tester);
     expect(onScreen<ActivityScreen>('Hill'), findsOneWidget);
     expect(onScreen<ActivityScreen>('Wet'), findsOneWidget);
+  });
+
+  /// Gives the run altitudes, for curves without heart rate and a calculated effect score.
+  void climb() {
+    health.allRoutes = [
+      HealthRoute(
+        start: morning,
+        end: morning.add(const Duration(hours: 1)),
+        sourceId: watch,
+        sourceName: 'Watch',
+        points: [
+          for (var i = 0; i <= 360; i++)
+            RoutePoint(
+              time: morning.add(Duration(seconds: 10 * i)),
+              latitude: i * 5000 / 360 / 110574,
+              longitude: 0,
+              altitude: 10 + i / 10,
+            ),
+        ],
+      ),
+    ];
+  }
+
+  testWidgets(
+    'the effect score is corrected and cleared, and goes to the Mac',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      mac.pair();
+      climb();
+      await openActivity(tester);
+      await tap(tester, find.text('Analysis'));
+      final calculated = tester
+          .widget<EffectCard>(find.byType(EffectCard))
+          .calculatedScore!;
+      void shows(int score, {required bool isEdited}) {
+        expect(
+          find.bySemanticsLabel(
+            'Effect score $score of 12${isEdited ? ', Edited' : ''}',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          onScreen<EffectCard>('Edited'),
+          isEdited ? findsOneWidget : findsNothing,
+        );
+        // Beside the other scale.
+        expect(onScreen<EffectCard>('Aerobic'), findsOneWidget);
+      }
+
+      final correct = find.byTooltip('Correct the effect score');
+      shows(calculated, isEdited: false);
+      await tap(tester, correct);
+      await tap(tester, find.byTooltip('Close without changing'));
+      shows(calculated, isEdited: false);
+      expect(mac.captions, isEmpty);
+
+      final other = calculated == 12 ? 11 : 12;
+      await tap(tester, correct);
+      await tap(tester, onScreen<ScoreSheet>('$other'));
+      shows(other, isEdited: true);
+      expect(mac.captions['a']!.keys, [CaptionPart.effectScore]);
+      expect(mac.captions['a']![CaptionPart.effectScore]!.text, '$other');
+
+      await tap(tester, correct);
+      await tap(tester, find.text('Calculated: $calculated'));
+      shows(calculated, isEdited: false);
+      expect(mac.captions['a']![CaptionPart.effectScore]!.text, isNull);
+      semantics.dispose();
+    },
+  );
+
+  testWidgets('without heart rate the score is given without a Mac, too', (
+    tester,
+  ) async {
+    health.allSamples = {};
+    climb();
+    await openActivity(tester);
+    // It is in the analysis.
+    expect(find.byType(EffectCard), findsNothing);
+    await tap(tester, find.text('Analysis'));
+    expect(find.text('No heart rate'), findsOneWidget);
+    expect(onScreen<EffectCard>('Edited'), findsNothing);
+    await tap(tester, find.byTooltip('Correct the effect score'));
+    await tap(tester, onScreen<ScoreSheet>('5'));
+    expect(onScreen<EffectCard>('Edited'), findsOneWidget);
+    expect(onScreen<EffectCard>('Aerobic'), findsNothing);
+    await tap(tester, find.byTooltip('Correct the effect score'));
+    expect(tester.widget<ScoreSheet>(find.byType(ScoreSheet)).corrected, 5);
+    await tap(tester, find.text('No effect score'));
+    expect(onScreen<EffectCard>('Edited'), findsNothing);
+  });
+
+  testWidgets('without any curve the score is on the screen of the activity', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    Finder score(int score) =>
+        find.bySemanticsLabel('Effect score $score of 12, Edited');
+    mac
+      ..pair()
+      ..say('a', CaptionPart.effectScore, '5');
+    health
+      ..allSamples = {}
+      ..allRoutes = [];
+    await openActivity(tester);
+    expect(find.text('Analysis'), findsNothing);
+    expect(score(5), findsOneWidget);
+    await tap(tester, find.byTooltip('Correct the effect score'));
+    expect(tester.widget<ScoreSheet>(find.byType(ScoreSheet)).corrected, 5);
+    await tap(tester, find.text('No effect score'));
+    expect(onScreen<EffectCard>('Edited'), findsNothing);
+    await tap(tester, find.byTooltip('Correct the effect score'));
+    await tap(tester, onScreen<ScoreSheet>('7'));
+    expect(score(7), findsOneWidget);
+    semantics.dispose();
   });
 
   testWidgets('it says so if it cannot be stored', (tester) async {

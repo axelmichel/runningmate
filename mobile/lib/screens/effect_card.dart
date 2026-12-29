@@ -4,24 +4,33 @@ import '../health/fitness.dart';
 import '../health/training_effect.dart';
 import '../texts.dart';
 import '../theme/colors.dart';
+import '../theme/theme.dart';
 import '../widgets/app_card.dart';
+import '../widgets/line_icon.dart';
 import 'zones_card.dart';
 
-/// The training effect of an activity with the time to recover, its effect score, and what had to
-/// be assumed.
+/// The training effect of an activity with the time to recover, its effect score, which can be
+/// corrected, and what had to be assumed.
 class EffectCard extends StatelessWidget {
   const EffectCard(
     this.effect, {
     super.key,
-    required this.score,
+    required this.calculatedScore,
+    required this.correctedScore,
+    required this.onCorrect,
     required this.vo2max,
     required this.fromSplits,
   });
 
-  final TrainingEffect effect;
+  /// Null without heart rate.
+  final TrainingEffect? effect;
 
   /// Null if there is none for the activity.
-  final int? score;
+  final int? calculatedScore;
+
+  /// The one of the user, which wins; null if they gave none.
+  final int? correctedScore;
+  final VoidCallback onCorrect;
   final Vo2max? vo2max;
   final bool fromSplits;
 
@@ -45,12 +54,11 @@ class EffectCard extends StatelessWidget {
         ],
       ),
     );
-    final score = this.score;
-    final notes = texts.effectNotes(
-      effect.basis,
-      vo2max,
-      fromSplits: fromSplits,
-    );
+    final effect = this.effect;
+    final score = correctedScore ?? calculatedScore;
+    final notes = effect == null
+        ? const <String>[]
+        : texts.effectNotes(effect.basis, vo2max, fromSplits: fromSplits);
     return AppCard(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -60,32 +68,55 @@ class EffectCard extends StatelessWidget {
           Semantics(
             header: true,
             child: Text(
-              texts.trainingEffect,
+              effect == null ? texts.effectScore : texts.trainingEffect,
               style: theme.textTheme.titleMedium,
             ),
           ),
-          _Pair(
-            _Effect(texts.aerobic, effect.aerobic),
-            _Effect(texts.anaerobic, effect.anaerobic),
-          ),
-          line,
-          _Pair(
-            value(texts.recoveryTime, texts.recovery(effect.recovery)),
-            value(texts.peakEpoc, '${texts.number(effect.peakEpoc)} ml/kg'),
-          ),
-          line,
-          if (score == null)
-            Text(texts.noEffectScore, style: muted)
-          else ...[
-            _Score(score),
-            Text(
-              texts.aboutScore(score),
-              style: theme.textTheme.bodyMedium!.copyWith(
-                fontSize: 14,
-                height: 20 / 14,
-              ),
+          if (effect != null) ...[
+            _Pair(
+              _Effect(texts.aerobic, effect.aerobic),
+              _Effect(texts.anaerobic, effect.anaerobic),
             ),
+            line,
+            _Pair(
+              value(texts.recoveryTime, texts.recovery(effect.recovery)),
+              value(texts.peakEpoc, '${texts.number(effect.peakEpoc)} ml/kg'),
+            ),
+            line,
           ],
+          if (score != null) _Score(score, isEdited: correctedScore != null),
+          Row(
+            spacing: 12,
+            children: [
+              Expanded(
+                child: score == null
+                    ? Text(
+                        texts.noEffectScore(hasHeartRate: effect != null),
+                        style: muted,
+                      )
+                    : Text(
+                        texts.aboutScore(score),
+                        style: theme.textTheme.bodyMedium!.copyWith(
+                          fontSize: 14,
+                          height: 20 / 14,
+                        ),
+                      ),
+              ),
+              IconButton(
+                tooltip: texts.correctEffectScore,
+                onPressed: onCorrect,
+                style: IconButton.styleFrom(
+                  fixedSize: const Size.square(AppSpacing.tapTarget),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                icon: LineIcon(
+                  LineIcons.pencil,
+                  size: 20,
+                  color: colors.textMuted,
+                ),
+              ),
+            ],
+          ),
           if (notes.isNotEmpty) ...[
             line,
             Column(
@@ -183,13 +214,14 @@ class _Effect extends StatelessWidget {
   }
 }
 
-/// Twelve rising bars, filled up to the score.
+/// Twelve rising bars, filled up to the score, with a mark on one of the user.
 class _Score extends StatelessWidget {
-  const _Score(this.score);
+  const _Score(this.score, {required this.isEdited});
 
   static const _highest = 12;
 
   final int score;
+  final bool isEdited;
 
   @override
   Widget build(BuildContext context) {
@@ -198,7 +230,7 @@ class _Score extends StatelessWidget {
     final colors = theme.extension<AppColors>()!;
     return Semantics(
       container: true,
-      label: texts.scoreSpoken(score, _highest),
+      label: texts.scoreSpoken(score, _highest, isEdited: isEdited),
       child: ExcludeSemantics(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -229,9 +261,33 @@ class _Score extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 1,
                 children: [
-                  Text(
-                    texts.effectScore,
-                    style: theme.textTheme.bodySmall!.copyWith(height: 18 / 13),
+                  Wrap(
+                    spacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        texts.effectScore,
+                        style: theme.textTheme.bodySmall!.copyWith(
+                          height: 18 / 13,
+                        ),
+                      ),
+                      if (isEdited)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7),
+                          decoration: BoxDecoration(
+                            color: colors.surface,
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: Text(
+                            texts.editedMark,
+                            style: theme.textTheme.bodySmall!.copyWith(
+                              fontSize: 11,
+                              height: 18 / 11,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                   Text.rich(
                     TextSpan(

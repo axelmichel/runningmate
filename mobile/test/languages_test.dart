@@ -234,6 +234,10 @@ void main() {
     await tap(tester, text(texts.cancel));
     await tap(tester, text(texts.analysis));
     await at('analysis');
+    await tap(tester, find.byTooltip(texts.correctEffectScore));
+    await at('effect score');
+    await tap(tester, find.text('12'));
+    await at('corrected effect score');
     await back(tester);
     await tap(tester, find.bySemanticsLabel(texts.openMap));
     await at('map question');
