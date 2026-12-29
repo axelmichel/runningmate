@@ -124,7 +124,7 @@ const known: Record<string, unknown> = {
     vo2maxSource: "heartRate",
     fromSplits: true,
   },
-  '["effectScore",1]': { score: 7, recoveryHours: 18 },
+  '["effectScore",1]': { score: 7, edited: false, calculated: 7, recoveryHours: 18 },
   '["fitness",1]': [
     { day: "2026-11-30", fitness: 190, fatigue: 180, form: 10 },
     { day: "2026-12-24", fitness: 199.2, fatigue: 211.4, form: -12.2 },
@@ -303,6 +303,14 @@ describe("the analysis", () => {
     ]) {
       expect(html).toContain(figures);
     }
+  });
+
+  it("marks a corrected effect score, beside the training effect", () => {
+    expect(tab("analysis")).not.toContain("Edited");
+    const corrected = { score: 9, edited: true, calculated: 7, recoveryHours: 74 };
+    const html = tab("analysis", {}, { '["effectScore",1]': corrected });
+    expect(html).toContain("|Effect score|Edited|9|/ 12|Threshold – very strong");
+    expect(html).toContain("|Aerobic|3.4|Improving|");
   });
 
   it("measures the zones by the one with the most time", () => {

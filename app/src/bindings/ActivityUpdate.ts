@@ -3,4 +3,8 @@
 /**
  * Fields the edit page can change; every field shown there is saved.
  */
-export type ActivityUpdate = { id: number, title: string, comment: string, typeDetail: string | null, date: number, duration: number, distance: number, elevationGain: number, };
+export type ActivityUpdate = { id: number, title: string, comment: string, typeDetail: string | null, date: number, duration: number, distance: number, elevationGain: number, 
+/**
+ * 1–12; `None` for the calculated one.
+ */
+effectScore: number | null, };

@@ -121,6 +121,10 @@ function Field({
     </div>
   );
 }
+
+/** A corrected effect score can be each of these. */
+const SCORES = Array.from({ length: 12 }, (_, i) => String(i + 1));
+
 const FIELD = "h-11 rounded-[13px] px-3 text-[15px] md:text-[15px]";
 
 /** The fields of the form with what is saved for the activity. */
@@ -133,6 +137,8 @@ function savedFields(activity: ActivityDetail) {
     duration: durationText(activity.duration),
     distance: activity.distance?.toString() ?? "",
     elevation: activity.elevationGain?.toString() ?? "",
+    /** Empty for the calculated one. */
+    effectScore: activity.effectScore?.toString() ?? "",
   };
 }
 type Fields = ReturnType<typeof savedFields>;
@@ -146,7 +152,7 @@ function updateOf(id: number, fields: Fields): ActivityUpdate | null {
   const date = fields.date ? Math.floor(new Date(fields.date).getTime() / 1000) : null;
   if (title === "" || duration == null || date == null) return null;
   if (!(distance >= 0 && elevationGain >= 0)) return null;
-  const { comment, typeDetail } = fields;
+  const { comment, typeDetail, effectScore } = fields;
   return {
     id,
     title,
@@ -156,6 +162,7 @@ function updateOf(id: number, fields: Fields): ActivityUpdate | null {
     duration,
     distance,
     elevationGain,
+    effectScore: effectScore ? Number(effectScore) : null,
   };
 }
 
@@ -174,6 +181,10 @@ export function EditTab({
   const { data: typeDetails = [] } = useQuery({
     queryKey: ["typeDetails", activity.viewMode],
     queryFn: () => api.activityTypeDetails(activity.viewMode),
+  });
+  const { data: score } = useQuery({
+    queryKey: ["effectScore", activity.id],
+    queryFn: () => api.activityEffectScore(activity.id),
   });
   // Only what was edited is kept here: the rest follows the activity, which may change meanwhile
   // (read again from its file, or saved in another window).
@@ -306,6 +317,31 @@ export function EditTab({
                   value={form.elevation}
                   onChange={set("elevation")}
                 />
+              </Field>
+              <Field htmlFor="effect-score" label={t("Effect score")}>
+                <Select
+                  value={form.effectScore || "calculated"}
+                  onValueChange={(v) => edit("effectScore", v === "calculated" ? "" : v)}
+                >
+                  <SelectTrigger
+                    id="effect-score"
+                    className={cn(FIELD, "w-full data-[size=default]:h-11")}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="calculated">
+                      {score
+                        ? t("Calculated ({{score}})", { score: score.calculated })
+                        : t("Calculated")}
+                    </SelectItem>
+                    {SCORES.map((value) => (
+                      <SelectItem key={value} value={value}>
+                        {value}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </Field>
               <p className="col-span-2 text-[13px] leading-[19px] text-muted-foreground">
                 {t(

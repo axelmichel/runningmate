@@ -42,6 +42,10 @@ reviewed: boolean, avgSpeed: number | null, avgPace: string | null,
  */
 avgGap: string | null, fastestPace: string | null, slowestPace: string | null, avgHeartRate: number | null, avgPower: number | null, avgSteps: number | null, totalSteps: number | null, pause: string | null, 
 /**
+ * The effect score (1–12) the user gave it in place of the calculated one.
+ */
+effectScore: number | null, 
+/**
  * Shoe (runs, walks) or bike (rides).
  */
 equipment: AssignedEquipment | null, };

@@ -2,9 +2,17 @@
 
 export type EffectScore = { 
 /**
- * 1–12.
+ * 1–12: what the user gave the activity, else the calculated one.
  */
 score: number, 
+/**
+ * Whether it is from the user.
+ */
+edited: boolean, 
+/**
+ * What counts without a correction.
+ */
+calculated: number, 
 /**
  * Suggested rest in hours.
  */

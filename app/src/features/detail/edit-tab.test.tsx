@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ActivityDetail } from "@/bindings/ActivityDetail";
@@ -7,6 +8,8 @@ const backend = vi.hoisted(() => ({
   /** What is stored, which the page may not have loaded yet. */
   stored: {} as object,
   updates: [] as object[],
+  /** What is loaded by the first part of the key. */
+  loaded: {} as Record<string, unknown>,
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 vi.mock("react", async (original) => ({
@@ -22,7 +25,7 @@ vi.mock("@tanstack/react-query", () => ({
     invalidateQueries: () => Promise.resolve(),
     setQueryData: () => {},
   }),
-  useQuery: () => ({ data: [] }),
+  useQuery: ({ queryKey: [key] }: { queryKey: string[] }) => ({ data: backend.loaded[key] }),
   useMutation: ({
     mutationFn,
     onSuccess,
@@ -52,16 +55,18 @@ vi.mock("@/lib/api", () => ({
 vi.mock("./media-gallery", () => ({ MediaGallery: () => null }));
 vi.mock("@/components/ui/select", () => {
   const Part = () => null;
+  const Holder = ({ children }: { children?: ReactNode }) => children;
   return {
-    Select: (props: object) => (void props, null),
-    SelectContent: Part,
-    SelectItem: Part,
+    // Another function than the others, to be told apart.
+    Select: (props: { children?: ReactNode }) => Holder(props),
+    SelectContent: Holder,
+    SelectItem: (props: object) => (void props, null),
     SelectTrigger: Part,
     SelectValue: Part,
   };
 });
 
-const { Select } = await import("@/components/ui/select");
+const { Select, SelectItem } = await import("@/components/ui/select");
 const { ActivityActionsCard } = await import("./activity-actions");
 const { EditTab } = await import("./edit-tab");
 const { GuardContext } = await import("./use-unsaved-guard");
@@ -75,6 +80,7 @@ const run = {
   duration: 2778,
   distance: 8.42,
   elevationGain: 86,
+  effectScore: null,
   viewMode: "All",
 } as ActivityDetail;
 const stored = {
@@ -86,6 +92,7 @@ const stored = {
   duration: 2778,
   distance: 8.42,
   elevationGain: 86,
+  effectScore: null,
 };
 
 let editor: { dirty: boolean; save: () => Promise<unknown> } | null = null;
@@ -115,9 +122,18 @@ const type = (id: string, value: string) => {
   field(id).onChange({ target: { value } });
   show();
 };
+/** The choice of the type, then that of the effect score. */
+const choice = (index: number) =>
+  elements((e) => e.type === Select)[index].props as {
+    value: string;
+    onValueChange: (value: string) => void;
+  };
 const pickType = (value: string) => {
-  const { onValueChange } = element((e) => e.type === Select).props;
-  (onValueChange as (value: string) => void)(value);
+  choice(0).onValueChange(value);
+  show();
+};
+const pickScore = (value: string) => {
+  choice(1).onValueChange(value);
   show();
 };
 const save = async () => {
@@ -129,6 +145,7 @@ beforeEach(() => {
   close();
   vi.clearAllMocks();
   backend.updates = [];
+  backend.loaded = {};
 });
 
 describe("the edit page", () => {
@@ -152,6 +169,36 @@ describe("the edit page", () => {
     page({ typeDetail: "Trail" });
     pickType("default");
     expect(await save()).toEqual(stored);
+  });
+
+  it("corrects the effect score, and takes it back to the calculated one", async () => {
+    page();
+    expect(choice(1).value).toBe("calculated");
+    pickScore("9");
+    expect(editor!.dirty).toBe(true);
+    expect(await save()).toEqual({ ...stored, effectScore: 9 });
+    close();
+    page({ effectScore: 9 });
+    expect(choice(1).value).toBe("9");
+    type("title", "Tempo run");
+    expect(await save()).toEqual({ ...stored, title: "Tempo run", effectScore: 9 });
+    type("title", "Morning run");
+    pickScore("calculated");
+    expect(await save()).toEqual(stored);
+  });
+
+  it("offers every effect score, and says which is the calculated one", () => {
+    const offered = () =>
+      elements(
+        (e) =>
+          e.type === SelectItem && (e.props.value === "calculated" || Number(e.props.value) > 0),
+      ).map((e) => e.props.children);
+    page();
+    const scores = Array.from({ length: 12 }, (_, i) => String(i + 1));
+    expect(offered()).toEqual(["Calculated", ...scores]);
+    backend.loaded = { effectScore: { score: 9, edited: true, calculated: 7 } };
+    page({ effectScore: 9 });
+    expect(offered()).toEqual(["Calculated (7)", ...scores]);
   });
 
   it("follows the activity where nothing is edited", async () => {

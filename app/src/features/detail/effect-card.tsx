@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
+import { Badge } from "@/components/ui/badge";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
@@ -111,7 +112,10 @@ export function EffectCard({ activityId }: { activityId: number }) {
           <div className="flex items-end gap-4">
             <EffectMeter score={score.score} />
             <div>
-              <div className="text-[13px] text-muted-foreground">{t("Effect score")}</div>
+              <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
+                {t("Effect score")}
+                {score.edited && <Badge variant="secondary">{t("Edited")}</Badge>}
+              </div>
               <div className="text-[30px] leading-9 font-semibold tabular-nums">
                 {score.score}
                 <span className="text-base text-muted-foreground"> / 12</span>
