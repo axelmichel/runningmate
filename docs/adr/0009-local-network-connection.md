@@ -6,6 +6,7 @@
 - Extended by [ADR-0015](0015-sync-in-both-directions.md): goals and gear in both directions, segments from the Mac, then training
 - Extended by [ADR-0016](0016-daily-values-from-the-iphone.md): daily values to the Mac, if the user agrees
 - Extended by [ADR-0017](0017-sync-progress-and-result.md): progress and result of a sync
+- Extended by [ADR-0019](0019-heart-rate-basis.md): the minimum heart rate takes the place of the resting one
 
 ## Context
 
@@ -61,7 +62,7 @@ key and the pairing fails.
 | `GET /v1/activities/{source}/{id}` | the TCX file |
 | `PUT /v1/activities/{source}/{id}?changed=` with the TCX file | `{"status": …}`: `imported`, `replaced`, `unchanged`, `similar` (with the `source` and `id` kept), `needsRoute` or `deleted` |
 | `DELETE /v1/activities/{source}/{id}?start=` | `204` |
-| `GET /v1/details` | `{birthday, sex, weight, maximumHeartRate, restingHeartRate, zones}`, each `{value, changed}` |
+| `GET /v1/details` | `{birthday, sex, weight, maximumHeartRate, minimumHeartRate, restingHeartRate, zones}`, each `{value, changed}`; `restingHeartRate` is the minimum under its [old name](0019-heart-rate-basis.md) |
 | `PUT /v1/details` with what is to change, each `{value, seen}` | `204`, or `422` if a value is impossible; then nothing is stored |
 | `GET /v1/goals` | `{goals: [{id, name, view, spec, start, end, archived, created}], activities: [{view, date, distance, duration, elevation}]}` |
 
@@ -84,7 +85,7 @@ The iPhone compares and decides, so the rule is in one place (`mobile/lib/profil
   say. If both did, the later change wins, and that of the Mac if they are equally late.
 - A side that says nothing never deletes anything: it gets what the other one has.
 - The same method with own limits on one side only isn't a difference; the limits are added.
-- If the heart rates of both sides don't go together (maximum not above resting), both come from one side: the first
+- If the heart rates of both sides don't go together (maximum not above minimum), both come from one side: the first
   time from the Mac, later from the side that changed one of them last.
 - The Mac only takes a change if its own value still has the time `seen`. Otherwise it keeps its value, which arrives
   with the next exchange.
