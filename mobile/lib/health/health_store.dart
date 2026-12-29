@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 
 import 'model.dart';
 import 'recording.dart';
+import 'routes.dart';
 import 'same_recording.dart';
 import 'splits.dart';
 import 'training_effect.dart';
@@ -68,7 +69,7 @@ class HealthStore {
         ),
       );
 
-  static const version = 17;
+  static const version = 18;
 
   final Future<Database> Function() _open;
   final DateTime Function() now;
@@ -435,7 +436,8 @@ class HealthStore {
   /// version 13 which daily values were sent to the Mac, version 14 the heart rate and the length
   /// of the splits in the summaries, which are made again,
   /// version 15 the titles and comments of the activities; version 16 calls the minimum heart rate
-  /// no longer the resting one; version 17 adds the peak EPOC of the activities. sqflite runs this in a transaction.
+  /// no longer the resting one; version 17 adds the peak EPOC of the activities; version 18 reads
+  /// routes again that were mixed from several. sqflite runs this in a transaction.
   static Future<void> upgrade(Database database, int from, int to) async {
     if (from < 2) await _addExchange(database);
     if (from < 3) await _createCourses(database);
@@ -457,6 +459,39 @@ class HealthStore {
       );
     }
     if (from < 17) await _createPeakEpocs(database);
+    if (from < 18) await _forgetMixedRoutes(database);
+  }
+
+  /// Until version 18 all recordings of the way of a workout were put together, see [withoutCopies].
+  /// A route that is much longer than what was measured is read again from Apple Health, and sent to
+  /// the Mac as something it lacks.
+  static Future<void> _forgetMixedRoutes(Database database) async {
+    final found = seconds(DateTime.now());
+    // One after the other: together they would need a lot of memory.
+    for (final row in await database.query(
+      'activities',
+      columns: const ['id', 'distance_m'],
+      where: 'source = ? AND in_health = 1 AND from_mac = 0 AND distance_m > 0 AND route IS NOT NULL',
+      whereArgs: const [Origin.health],
+    )) {
+      final id = [Origin.health, row['id']];
+      final stored = (await database.query(
+        'activities',
+        columns: const ['route'],
+        where: 'source = ? AND id = ?',
+        whereArgs: id,
+      )).single;
+      final length = routeLength(
+        _routeOf(_pointsOf(stored['route']! as String)),
+      );
+      if (length <= 1.5 * (row['distance_m']! as int)) continue;
+      await database.update(
+        'activities',
+        {'route': null, 'found_s': found},
+        where: 'source = ? AND id = ?',
+        whereArgs: id,
+      );
+    }
   }
 
   static Future<void> _addExchange(Database database) async {

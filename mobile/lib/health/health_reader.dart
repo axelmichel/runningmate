@@ -285,8 +285,10 @@ Future<List<HealthRoute>> _findRoutes(
         sourceName: other.sourceName,
       ),
   ], routes);
-  return matches[near.indexWhere((other) => other.id == workout.id)] ??
-      const [];
+  return withoutCopies(
+    matches[near.indexWhere((other) => other.id == workout.id)] ?? const [],
+    workout.distanceMeters,
+  );
 }
 
 Future<HeartRate> _readHeartRate(

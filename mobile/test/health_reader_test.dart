@@ -132,6 +132,36 @@ void main() {
       },
     );
 
+    test('take one of several recordings of the same time', () async {
+      for (final (distance, latitude) in [(150, 1.0), (60, 2.0)]) {
+        health.allWorkouts = [workout('a', morning, distanceMeters: distance)];
+        health.allRoutes = [
+          // About 111 m.
+          route(morning, const Duration(hours: 1), latitude: 1),
+          // About 55 m.
+          HealthRoute(
+            start: morning,
+            end: morning.add(const Duration(minutes: 50)),
+            sourceId: watch,
+            sourceName: watch,
+            points: [
+              for (final (minute, longitude) in [(0, 0.0), (50, 0.0005)])
+                RoutePoint(
+                  time: morning.add(Duration(minutes: minute)),
+                  latitude: 2,
+                  longitude: longitude,
+                ),
+            ],
+          ),
+        ];
+        final found = (await readDetailed()).single;
+        expect(found.route.map((point) => point.latitude), [
+          latitude,
+          latitude,
+        ], reason: '$distance m');
+      }
+    });
+
     test('get a route that began before it, also after an older one', () async {
       health.allWorkouts = [
         workout('a', morning),
