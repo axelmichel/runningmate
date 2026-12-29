@@ -51,8 +51,11 @@ already or refused. All rules below follow from this table.
 only saves work.
 
 **The Mac is not part of it.** The exchange with the providers and the one with the Mac are two processes: neither starts the
-other, waits for it, or says anything of its result. When the app is opened both begin, after Apple Health was read. Later each
-has its own **Sync now**: on the screen of a provider, and that of the Mac, which the button beside the title belongs to. An
+other, waits for it, or says anything of its result. When the app is opened the one with the Mac begins, after Apple Health was
+read; that with the providers only if the user turned on **Keep all in sync**, a setting of the iPhone that is off at first.
+Each can be started on its own: every provider, and the Mac, in the menu of the button beside the title and under
+**Connections**. A sync of one provider goes in the same queue and order as that of all, so that the same recording of two is
+still recognised. An
 activity that arrives from a provider meanwhile goes to the Mac with the next exchange. The first version of a recording the
 Mac gets stays, so of one that is at a provider and in Apple Health that can be the one of Apple Health.
 

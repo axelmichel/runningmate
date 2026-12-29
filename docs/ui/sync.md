@@ -56,7 +56,8 @@ it. Enter the code and click **Connect**. The code is valid for five minutes and
 entries it no longer counts and the iPhone has to create a new one. Both devices must be in the same Wi-Fi, and macOS
 and iOS may ask whether RunningMate may find devices in the local network.
 
-An exchange begins when the app is opened on the iPhone, with **Sync now** there, and with **Sync now** on the Mac. For the
+An exchange begins when the app is opened on the iPhone, with **Sync now** or **Mac** in the menu of the button beside the
+title there, and with **Sync now** on the Mac. For the
 last one RunningMate has to be open on the iPhone: iOS lets no other device wake an app. If it isn't, the Mac says so and waits;
 the sync begins as soon as you open it. The bottom of the [sidebar](main-window.md#sidebar) shows when the last one was.
 
@@ -64,7 +65,10 @@ Being paired and being connected are two things, and the page names both: **Pair
 connect, **connected right now** that its app is open and reaches this Mac. Only then the line between the two devices is drawn in full.
 
 The sync with the iPhone has nothing to do with Garmin Connect, neither here nor on the iPhone: each is started,
-runs and fails on its own.
+runs and fails on its own. On the iPhone, **Keep all in sync** (in that menu and under **Connections**, off at first)
+decides about Garmin Connect and Strava there: off, opening the app and coming back to it only read Apple Health and sync
+the Mac, and those two sync when you start them; on, they sync then, too. It is a setting of the iPhone alone, and changes
+nothing on the Mac.
 
 While it runs, both devices show which part it is at and how far, such as **Syncing activities 12/40**, with a bar. Afterwards the
 sidebar and the Connections page say what came of it: how many activities went from and to the iPhone, and whether your daily
