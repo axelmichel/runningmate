@@ -39,7 +39,7 @@ vi.mock("@tanstack/react-query", () => ({
 vi.mock("@/hooks/use-now", () => ({ useNow: () => NOW }));
 
 const NOW = 1_790_000_000;
-const { syncState, useSyncState } = await import("./sync-state");
+const { syncState, syncTitle, useSyncState } = await import("./sync-state");
 
 const status = (lastSync: number | null, on = true): IphoneStatus => ({
   on,
@@ -251,5 +251,28 @@ describe("the state of the sync", () => {
     const interval = query.options.refetchInterval;
     expect(interval({ state: { status: "success" } })).toBe(30_000);
     expect(interval({ state: { status: "error" } })).toBe(false);
+  });
+});
+
+describe("the title above the iPhone", () => {
+  const error: IphoneError = {
+    step: "goals",
+    path: "GET /v1/goals",
+    status: 500,
+    message: "disk full",
+    time: NOW,
+  };
+  const ended = (outcome: IphoneSyncResult["outcome"]) => ({ outcome }) as IphoneSyncResult;
+  it.each<[string, Partial<IphoneStatus>]>([
+    ["No iPhone paired", { paired: null }],
+    ["Not synced yet", { paired: { name: "iPhone", pairedAt: NOW, lastSync: null } }],
+    ["Synced", {}],
+    ["Syncing…", { syncing: progress(), lastError: error }],
+    ["Everything is synced", { lastResult: ended("complete") }],
+    ["Not everything was synced", { lastResult: ended("incomplete") }],
+    ["Not everything was synced", { lastError: error }],
+    ["Sync interrupted", { lastResult: ended("interrupted"), lastError: error }],
+  ])("is “%s”", (title, over) => {
+    expect(syncTitle({ ...status(NOW - 60), ...over })).toBe(title);
   });
 });

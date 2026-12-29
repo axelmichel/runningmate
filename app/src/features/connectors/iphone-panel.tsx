@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Unplug } from "lucide-react";
 import { useState } from "react";
 
 import type { DailyValuesInfo } from "@/bindings/DailyValuesInfo";
 import type { IphoneError } from "@/bindings/IphoneError";
 import type { IphoneRequest } from "@/bindings/IphoneRequest";
 import type { IphoneStatus } from "@/bindings/IphoneStatus";
+import { FactCard, SwitchRow } from "@/components/form-parts";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -17,20 +17,22 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
+import { SectionHead } from "@/features/calendar/section";
 import { parseLocalDay } from "@/features/dashboard/dashboard";
 import { dailyValuesStored } from "@/features/settings/daily-values-text";
 import { useNow } from "@/hooks/use-now";
-import { t } from "@/i18n";
+import { t, withLabel } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { CODE_LENGTH, codeDigits, needsPolling } from "./iphone-code";
-import { failureText, lastSyncText, percentOf, progressText } from "./sync-state";
+import { failureText, lastSyncText, percentOf, progressText, syncTitle } from "./sync-state";
+import { SyncWave } from "./sync-wave";
 
 const QUERY_KEY = ["iphone"];
 /** An iPhone asks and confirms on its own, so the panel looks again this often (ms). */
@@ -48,7 +50,7 @@ function CodeForm({ request }: { request: IphoneRequest }) {
 
   return (
     <form
-      className="grid max-w-sm gap-3"
+      className="grid gap-3"
       onSubmit={(event) => {
         event.preventDefault();
         enter.mutate();
@@ -61,7 +63,7 @@ function CodeForm({ request }: { request: IphoneRequest }) {
         <Label htmlFor="iphone-code">{t("Code")}</Label>
         <Input
           id="iphone-code"
-          className="w-40 text-center font-mono text-lg tracking-[0.3em]"
+          className="h-12 rounded-[13px] text-center font-mono text-lg tracking-[0.3em] md:text-lg"
           inputMode="numeric"
           autoComplete="off"
           autoFocus
@@ -80,11 +82,14 @@ function CodeForm({ request }: { request: IphoneRequest }) {
           {String(enter.error)}
         </p>
       )}
-      <div>
-        <Button type="submit" disabled={checking || code.length !== CODE_LENGTH}>
-          {checking ? t("Checking the code…") : t("Connect")}
-        </Button>
-      </div>
+      <Button
+        type="submit"
+        size="xl"
+        className="h-12"
+        disabled={checking || code.length !== CODE_LENGTH}
+      >
+        {checking ? t("Checking the code…") : t("Connect")}
+      </Button>
     </form>
   );
 }
@@ -115,29 +120,44 @@ function SyncFailure({ error }: { error: IphoneError }) {
 function SyncStatus({ status }: { status: IphoneStatus }) {
   const now = useNow(30_000);
   const { syncing } = status;
-  if (!syncing) return <p className="text-sm">{lastSyncText(status, now)}</p>;
+  if (!syncing) return <p>{lastSyncText(status, now)}</p>;
   const percent = percentOf(syncing);
   return (
-    <div className="grid gap-2 text-sm">
+    <div className="grid gap-2">
       <p>{progressText(syncing)}</p>
       <Progress value={percent} className={cn(percent === null && "animate-pulse")} />
     </div>
   );
 }
 
-/** How many daily values are stored here, as of when and up to which day. */
-function StoredDailyValues({ info }: { info: DailyValuesInfo }) {
-  const last = info.last === null ? null : parseLocalDay(info.last);
+/** What goes in which direction; the daily values with how many are stored here. */
+function Exchanged({ info }: { info: DailyValuesInfo | undefined }) {
+  const last = info?.last ? parseLocalDay(info.last) : null;
+  const both = t("in both directions");
   return (
-    <div className="grid gap-0.5 border-t pt-4 text-sm">
-      <span className="font-medium">{t("Daily values from the iPhone")}</span>
-      <span className="text-muted-foreground">{dailyValuesStored(info)}</span>
-      {last && (
-        <span className="text-muted-foreground">
-          {t("Last day: {{date}}", { date: formatDate(last.getTime() / 1000) })}
-        </span>
-      )}
-    </div>
+    <>
+      <SectionHead title={t("What is synced")} />
+      <FactCard
+        label={t("What is synced")}
+        facts={[
+          { name: t("Activities"), value: both },
+          { name: t("Daily values"), value: t("from the iPhone") },
+          { name: t("Details and zones"), value: both },
+          { name: t("Goals and training"), value: both },
+          { name: t("Shoes and bikes"), value: both },
+          { name: t("Segments"), value: t("to the iPhone") },
+        ]}
+      />
+      <div className="grid gap-1 text-[13px] leading-[19px] text-muted-foreground">
+        <p>{t("Daily values, and your details, only as far as you allow it on the iPhone.")}</p>
+        {info && (
+          <p>
+            {withLabel(t("Daily values from the iPhone"), dailyValuesStored(info))}
+            {last && ` · ${t("Last day: {{date}}", { date: formatDate(last.getTime() / 1000) })}`}
+          </p>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -176,7 +196,7 @@ function DisconnectDialog({
   );
 }
 
-/** The switch, then the paired iPhone or the way to pair one. */
+/** How it stands with the iPhone and the way to pair one, then what is exchanged with it. */
 export function IphonePanelView({
   status,
   dailyValues,
@@ -197,75 +217,88 @@ export function IphonePanelView({
   const { on, paired, request, failure, lastError } = status;
   const hasDailyValues = (dailyValues?.days ?? 0) > 0;
   return (
-    <div className="grid gap-4">
-      <div className="grid gap-2">
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id="iphone-on"
-            checked={on}
-            disabled={busy}
-            onCheckedChange={(checked) => onSwitch(checked === true)}
-          />
-          <Label htmlFor="iphone-on">{t("Allow the connection with an iPhone")}</Label>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          {t(
-            "While this is on and RunningMate is open, your iPhone finds this Mac in the same Wi-Fi. The connection is encrypted, and only the iPhone paired here gets data.",
-          )}
-        </p>
-      </div>
-
-      {paired ? (
-        <div className="flex items-center justify-between gap-3 border-t pt-4 text-sm">
-          <div className="grid gap-0.5">
-            <span className="font-medium">{paired.name}</span>
-            <span className="text-muted-foreground">
-              {t("Paired since {{date}}", { date: formatDate(paired.pairedAt) })}
-              {!on && ` · ${t("not reachable while switched off")}`}
-            </span>
-          </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={busy}
-            onClick={() => (hasDailyValues ? setConfirming(true) : onDisconnect(false))}
-          >
-            <Unplug />
-            {t("Disconnect")}
-          </Button>
-          <DisconnectDialog
-            open={confirming}
-            onOpenChange={setConfirming}
-            onDisconnect={onDisconnect}
-          />
-        </div>
-      ) : (
-        on && (
-          <div className="grid gap-3 border-t pt-4">
-            {request ? (
-              <CodeForm key={request.id} request={request} />
-            ) : (
-              <>
-                {failure && <Failure failure={failure} />}
-                <p className="text-sm text-muted-foreground">
-                  {t(
-                    "Waiting for an iPhone. Choose to connect a Mac in RunningMate on the iPhone; the code it shows is entered here.",
-                  )}
-                </p>
-              </>
+    <>
+      <Card className="gap-3.5 rounded-[18px] px-4 pt-[18px] pb-4">
+        <SyncWave isConnected={on && paired !== null} />
+        <div aria-live="polite" className="grid gap-0.5 text-center">
+          <h2 className="text-base leading-[21px] font-semibold">{syncTitle(status)}</h2>
+          <div className="grid gap-1 text-[13px] leading-[18px] text-muted-foreground">
+            {paired && <SyncStatus status={status} />}
+            {paired && (
+              <p>
+                <span data-private>{paired.name}</span>
+                {` · ${t("Paired since {{date}}", { date: formatDate(paired.pairedAt) })}`}
+                {!on && ` · ${t("not reachable while switched off")}`}
+              </p>
             )}
           </div>
-        )
-      )}
-      {paired && <SyncStatus status={status} />}
-      {lastError && <SyncFailure error={lastError} />}
-      {dailyValues && (paired || hasDailyValues) && <StoredDailyValues info={dailyValues} />}
-      {error != null && (
-        <p role="alert" className="text-xs break-words text-destructive">
-          {String(error)}
-        </p>
-      )}
-    </div>
+        </div>
+        {lastError && <SyncFailure error={lastError} />}
+        {paired ? (
+          <>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+              {/* The iPhone starts every exchange (ADR-0009). */}
+              <Button size="xl" className="h-12" disabled aria-describedby="iphone-starts">
+                {t("Sync now")}
+              </Button>
+              <Button
+                size="xl"
+                variant="outline"
+                className="h-12 font-medium"
+                disabled={busy}
+                onClick={() => (hasDailyValues ? setConfirming(true) : onDisconnect(false))}
+              >
+                {t("Disconnect")}
+              </Button>
+            </div>
+            <p
+              id="iphone-starts"
+              className="text-center text-[13px] leading-[18px] text-muted-foreground"
+            >
+              {t("The iPhone starts every sync: open RunningMate there, or tap Sync now.")}
+            </p>
+          </>
+        ) : !on ? (
+          <Button size="xl" className="h-12" disabled={busy} onClick={() => onSwitch(true)}>
+            {t("Pair")}
+          </Button>
+        ) : request ? (
+          <CodeForm key={request.id} request={request} />
+        ) : (
+          <>
+            {failure && <Failure failure={failure} />}
+            <p className="text-center text-muted-foreground">
+              {t(
+                "Waiting for an iPhone. Choose to connect a Mac in RunningMate on the iPhone; the code it shows is entered here.",
+              )}
+            </p>
+          </>
+        )}
+        {error != null && (
+          <p role="alert" className="text-xs break-words text-destructive">
+            {String(error)}
+          </p>
+        )}
+      </Card>
+      <Card className="rounded-[18px] px-4 py-0.5">
+        <SwitchRow
+          label={t("Allow the connection with an iPhone")}
+          detail={t(
+            "While this is on and RunningMate is open, your iPhone finds this Mac in the same Wi-Fi. The connection is encrypted, and only the iPhone paired here gets data.",
+          )}
+          isOn={on}
+          disabled={busy}
+          onChange={onSwitch}
+        />
+      </Card>
+      {/* The values stay after disconnecting. */}
+      <Exchanged info={paired || hasDailyValues ? dailyValues : undefined} />
+      <DisconnectDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        onDisconnect={onDisconnect}
+      />
+    </>
   );
 }
 

@@ -118,6 +118,17 @@ export function lastSyncText({ paired, lastResult }: IphoneStatus, now: number):
   ].join(" · ");
 }
 
+/** In a few words how the exchange with the paired iPhone stands. Claims no more than is known. */
+export function syncTitle({ paired, syncing, lastError, lastResult }: IphoneStatus): string {
+  if (!paired) return t("No iPhone paired");
+  if (syncing) return t("Syncing…");
+  if (lastResult?.outcome === "interrupted") return t("Sync interrupted");
+  if (lastError || lastResult?.outcome === "incomplete") return t("Not everything was synced");
+  if (lastResult) return t("Everything is synced");
+  // What came of it is only known until the app is quit.
+  return paired.lastSync === null ? t("Not synced yet") : t("Synced");
+}
+
 export type SyncState = {
   text: string;
   /** How far the running sync is, `null` without one; `percent` is `null` if that can't be said. */

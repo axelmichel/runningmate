@@ -20,7 +20,7 @@ export type SyncedWith = {
 };
 
 /** "today, 9:20 AM" or "Thu, Dec 24, 9:20 AM" */
-function momentOf(time: number, today: string): string {
+export function momentOf(time: number, today: string): string {
   const day = localDay(new Date(time * 1000));
   const values = { time: timeOfDay(time) };
   return day === today

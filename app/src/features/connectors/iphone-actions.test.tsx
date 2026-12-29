@@ -38,8 +38,9 @@ vi.mock("@tanstack/react-query", () => ({
   },
 }));
 // Clicks need a browser; the handlers are called directly.
-vi.mock("@/components/ui/checkbox", () => ({
-  Checkbox: (props: (typeof seen.controls)[number]) => {
+vi.mock("@/components/form-parts", () => ({
+  FactCard: () => null,
+  SwitchRow: (props: (typeof seen.controls)[number]) => {
     seen.controls.push(props);
     return null;
   },
@@ -98,9 +99,15 @@ beforeEach(() => {
 describe("the actions of the iPhone panel", () => {
   it("switches the connection on and off", () => {
     show(ON);
-    seen.controls[0].onCheckedChange(false);
+    seen.controls[0].onChange(false);
     expect(seen.invoke).toHaveBeenLastCalledWith("iphone_switch", { on: false });
-    seen.controls[0].onCheckedChange(true);
+    seen.controls[0].onChange(true);
+    expect(seen.invoke).toHaveBeenLastCalledWith("iphone_switch", { on: true });
+  });
+
+  it("allows the connection to pair", () => {
+    show({ ...ON, on: false });
+    seen.controls[0].onClick();
     expect(seen.invoke).toHaveBeenLastCalledWith("iphone_switch", { on: true });
   });
 

@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { PenLine, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import type { FixEdit } from "@/bindings/FixEdit";
 import type { PendingRoute } from "@/bindings/PendingRoute";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -14,6 +15,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { SportTile } from "@/features/activities/sport-tile";
+import { SectionHead } from "@/features/calendar/section";
 import { RouteFixEditor } from "@/features/detail/route-fix-editor";
 import { invalidateGoals } from "@/features/goals/goal-math";
 import { invalidateSegments } from "@/features/segments/segment-math";
@@ -78,7 +81,8 @@ export function DrawRouteDialog({
             <RouteFixEditor
               source={source}
               saving={save.isPending}
-              onSave={(edits) => save.mutate(edits)}
+              // Waited for when the page is left with a route that isn't saved.
+              onSave={(edits) => save.mutateAsync(edits)}
             />
           ) : (
             <Skeleton className="size-full" />
@@ -102,40 +106,54 @@ export function PendingRoutes() {
   if (files.length === 0) return null;
 
   return (
-    <section className="grid gap-2 rounded-lg border p-3">
-      <div>
-        <h3 className="text-sm font-semibold">{t("Waiting for a route")}</h3>
-        <p className="text-xs text-muted-foreground">
-          {t("These files have no GPS. Draw the route to import them.")}
-        </p>
+    <>
+      <div className="mt-2">
+        <SectionHead title={t("Waiting for a route")} />
       </div>
-      <ul className="divide-y text-sm">
-        {files.map((file) => (
-          <li key={file.fileId} className="flex items-center gap-3 py-1.5">
-            <div className="min-w-0 flex-1">
-              <div className="truncate">{file.fileId}</div>
-              <div className="text-xs text-muted-foreground tabular-nums">
-                {formatDateTime(file.start)} · {t(file.sport)} · {formatDuration(file.duration)}
-                {file.distance != null && ` · ${formatNumber(file.distance, 2)} km`}
-              </div>
-            </div>
-            <Button size="sm" onClick={() => setDrawing(file)}>
-              <PenLine />
-              {t("Draw route")}
-            </Button>
-            <Button
-              size="icon"
-              variant="ghost"
-              aria-label={t("Remove")}
-              disabled={discard.isPending}
-              onClick={() => discard.mutate(file.fileId)}
-            >
-              <Trash2 />
-            </Button>
-          </li>
-        ))}
-      </ul>
+      {files.map((file) => (
+        <Card
+          key={file.fileId}
+          className="flex-row items-center gap-3 rounded-[18px] px-3.5 py-3"
+          title={file.fileId}
+        >
+          <SportTile view={file.viewMode} />
+          <span className="grid min-w-0 flex-1">
+            <span className="text-[15px] leading-5 font-semibold">
+              {t(file.sport)}
+              {file.distance != null && `, ${formatNumber(file.distance, 1)} km`}
+            </span>
+            <span className="text-[13px] leading-[18px] text-muted-foreground tabular-nums">
+              {formatDateTime(file.start)} · {formatDuration(file.duration)}
+            </span>
+            <span data-private className="truncate text-xs text-muted-foreground">
+              {file.fileId}
+            </span>
+          </span>
+          <Button
+            size="xl"
+            variant="outline"
+            className="px-3.5 text-sm"
+            onClick={() => setDrawing(file)}
+          >
+            {t("Draw")}
+          </Button>
+          <Button
+            size="icon"
+            variant="ghost"
+            className="-mx-1.5"
+            aria-label={t("Remove")}
+            title={t("Remove")}
+            disabled={discard.isPending}
+            onClick={() => discard.mutate(file.fileId)}
+          >
+            <Trash2 />
+          </Button>
+        </Card>
+      ))}
+      <p className="text-[13px] leading-[19px] text-muted-foreground">
+        {t("These files have no GPS. Draw the route to import them.")}
+      </p>
       <DrawRouteDialog file={drawing} onClose={() => setDrawing(null)} />
-    </section>
+    </>
   );
 }

@@ -6,7 +6,7 @@ import { Progress as ProgressBar } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { t } from "@/i18n";
 
-import type { ImportRun } from "./use-import-run";
+import type { ImportRun } from "./use-import-runs";
 
 function Entry({ entry }: { entry: Progress }) {
   const { outcome } = entry;
@@ -46,7 +46,6 @@ function Entry({ entry }: { entry: Progress }) {
   );
 }
 
-/** Progress bar, per-file log and summary of an import run. */
 /**
  * Progress of an import or sync: first the reading phase (files may be downloaded from iCloud
  * Drive), then a log entry per file. `onCancel` adds a Cancel button while it runs.

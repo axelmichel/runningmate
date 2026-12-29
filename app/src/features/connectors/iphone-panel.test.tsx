@@ -158,4 +158,33 @@ describe("the iPhone panel", () => {
     expect(codeDigits("48-29a1")).toBe("48291");
     expect(codeDigits("48291377")).toBe("482913");
   });
+
+  it("pairs one from the start, by allowing the connection", () => {
+    expect(panel(OFF)).toMatch(/<button[^>]*>(Pair)</);
+    expect(panel(ON)).not.toMatch(/<button[^>]*>(Pair)</);
+  });
+
+  it("says why a sync can't be started here", () => {
+    const html = panel({ ...ON, paired: PAIRED });
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>(Sync now)</);
+    expect(html).toContain("The iPhone starts every sync");
+    expect(panel(ON)).not.toContain("Sync now<");
+  });
+
+  it("tells what is synced in which direction", () => {
+    const html = panel(ON).replace(/<[^>]*>+/g, "|");
+    for (const fact of [
+      "Activities||in both directions",
+      "Daily values||from the iPhone",
+      "Details and zones||in both directions",
+      "Segments||to the iPhone",
+    ])
+      expect(html).toContain(fact);
+  });
+
+  it("draws the connection only while there is one", () => {
+    const pale = (status: IphoneStatus) => panel(status).includes("w-[148px] shrink-0 opacity-30");
+    expect([pale(OFF), pale(ON), pale({ ...OFF, paired: PAIRED })]).toEqual([true, true, true]);
+    expect(pale({ ...ON, paired: PAIRED })).toBe(false);
+  });
 });
