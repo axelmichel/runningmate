@@ -120,6 +120,8 @@ describe("the page of the connections", () => {
     loaded.iphone = {
       on: true,
       paired: null,
+      connected: false,
+      syncWanted: false,
       request: null,
       failure: null,
       lastError: null,

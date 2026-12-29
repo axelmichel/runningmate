@@ -171,6 +171,8 @@ export const api = {
   garminUpload: (ids: number[]) => invoke<ImportSummary>("garmin_upload", { ids }),
   iphoneStatus: () => invoke<IphoneStatus>("iphone_status"),
   iphoneSwitch: (on: boolean) => invoke<void>("iphone_switch", { on }),
+  /** Begins once the app is open on the iPhone. */
+  iphoneRequestSync: () => invoke<void>("iphone_request_sync"),
   /** The code the iPhone shows, for its pairing request `request`. */
   iphoneEnterCode: (request: string, code: string) =>
     invoke<void>("iphone_enter_code", { request, code }),

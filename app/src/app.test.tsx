@@ -102,6 +102,8 @@ const paired = (
 ): IphoneStatus => ({
   on: true,
   paired: { name: "iPhone", pairedAt: 1, lastSync },
+  connected: false,
+  syncWanted: false,
   request: null,
   failure: null,
   lastError,

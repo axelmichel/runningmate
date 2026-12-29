@@ -31,7 +31,14 @@ import { formatDate, formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { CODE_LENGTH, codeDigits, needsPolling } from "./iphone-code";
-import { failureText, lastSyncText, percentOf, progressText, syncTitle } from "./sync-state";
+import {
+  connectionText,
+  failureText,
+  lastSyncText,
+  percentOf,
+  progressText,
+  syncTitle,
+} from "./sync-state";
 import { SyncWave } from "./sync-wave";
 
 const QUERY_KEY = ["iphone"];
@@ -202,6 +209,7 @@ export function IphonePanelView({
   dailyValues,
   busy,
   error,
+  onSync,
   onSwitch,
   onDisconnect,
 }: {
@@ -210,16 +218,17 @@ export function IphonePanelView({
   dailyValues: DailyValuesInfo | undefined;
   busy: boolean;
   error: unknown;
+  onSync: () => void;
   onSwitch: (on: boolean) => void;
   onDisconnect: (deletesDailyValues: boolean) => void;
 }) {
   const [confirming, setConfirming] = useState(false);
-  const { on, paired, request, failure, lastError } = status;
+  const { on, paired, connected, request, failure, syncing, syncWanted, lastError } = status;
   const hasDailyValues = (dailyValues?.days ?? 0) > 0;
   return (
     <>
       <Card className="gap-3.5 rounded-[18px] px-4 pt-[18px] pb-4">
-        <SyncWave isConnected={on && paired !== null} />
+        <SyncWave isConnected={connected} />
         <div aria-live="polite" className="grid gap-0.5 text-center">
           <h2 className="text-base leading-[21px] font-semibold">{syncTitle(status)}</h2>
           <div className="grid gap-1 text-[13px] leading-[18px] text-muted-foreground">
@@ -227,37 +236,33 @@ export function IphonePanelView({
             {paired && (
               <p>
                 <span data-private>{paired.name}</span>
+                {!syncing && ` · ${connectionText(status)}`}
                 {` · ${t("Paired since {{date}}", { date: formatDate(paired.pairedAt) })}`}
-                {!on && ` · ${t("not reachable while switched off")}`}
               </p>
             )}
           </div>
         </div>
         {lastError && <SyncFailure error={lastError} />}
         {paired ? (
-          <>
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-              {/* The iPhone starts every exchange (ADR-0009). */}
-              <Button size="xl" className="h-12" disabled aria-describedby="iphone-starts">
-                {t("Sync now")}
-              </Button>
-              <Button
-                size="xl"
-                variant="outline"
-                className="h-12 font-medium"
-                disabled={busy}
-                onClick={() => (hasDailyValues ? setConfirming(true) : onDisconnect(false))}
-              >
-                {t("Disconnect")}
-              </Button>
-            </div>
-            <p
-              id="iphone-starts"
-              className="text-center text-[13px] leading-[18px] text-muted-foreground"
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+            <Button
+              size="xl"
+              className="h-12"
+              disabled={busy || !on || syncing !== null || syncWanted}
+              onClick={onSync}
             >
-              {t("The iPhone starts every sync: open RunningMate there, or tap Sync now.")}
-            </p>
-          </>
+              {t("Sync now")}
+            </Button>
+            <Button
+              size="xl"
+              variant="outline"
+              className="h-12 font-medium"
+              disabled={busy}
+              onClick={() => (hasDailyValues ? setConfirming(true) : onDisconnect(false))}
+            >
+              {t("Disconnect")}
+            </Button>
+          </div>
         ) : !on ? (
           <Button size="xl" className="h-12" disabled={busy} onClick={() => onSwitch(true)}>
             {t("Pair")}
@@ -302,7 +307,7 @@ export function IphonePanelView({
   );
 }
 
-/** The iPhone app: pair it with the code it shows, and disconnect it. */
+/** The iPhone app: pair it with the code it shows, sync with it, and disconnect it. */
 export function IphonePanel() {
   const queryClient = useQueryClient();
   const status = useQuery({
@@ -312,6 +317,7 @@ export function IphonePanel() {
   });
   const dailyValues = useQuery({ queryKey: ["dailyValues"], queryFn: api.dailyValuesInfo });
   const refresh = () => queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+  const sync = useMutation({ mutationFn: api.iphoneRequestSync, onSettled: refresh });
   const turn = useMutation({ mutationFn: api.iphoneSwitch, onSettled: refresh });
   const disconnect = useMutation({ mutationFn: api.iphoneDisconnect, onSettled: refresh });
 
@@ -326,8 +332,9 @@ export function IphonePanel() {
     <IphonePanelView
       status={status.data}
       dailyValues={dailyValues.data}
-      busy={turn.isPending || disconnect.isPending}
-      error={turn.error ?? disconnect.error}
+      busy={sync.isPending || turn.isPending || disconnect.isPending}
+      error={sync.error ?? turn.error ?? disconnect.error}
+      onSync={() => sync.mutate()}
       onSwitch={(on) => turn.mutate(on)}
       onDisconnect={(deletes) => disconnect.mutate(deletes)}
     />

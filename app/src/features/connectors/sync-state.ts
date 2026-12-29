@@ -17,10 +17,12 @@ const MINUTE = 60;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 /**
- * The iPhone starts every sync. While one runs the backend tells how far it is; the state is asked
- * for this often, too (ms), as an iPhone can fall silent or be too old to tell.
+ * While a sync runs the backend tells how far it is. The state is asked for this often, too (ms), as
+ * nobody tells when the iPhone comes or goes.
  */
-const POLL = 30_000;
+const POLL = 5_000;
+/** How often "4 min ago" is looked at again (ms). */
+const CLOCK = 30_000;
 const QUERY_KEY = ["iphone"];
 /** Sent by the backend with how far the sync is, or `null` once it has ended. */
 const SYNC_EVENT = "iphone://sync";
@@ -119,14 +121,25 @@ export function lastSyncText({ paired, lastResult }: IphoneStatus, now: number):
 }
 
 /** In a few words how the exchange with the paired iPhone stands. Claims no more than is known. */
-export function syncTitle({ paired, syncing, lastError, lastResult }: IphoneStatus): string {
+export function syncTitle(status: IphoneStatus): string {
+  const { paired, syncing, syncWanted, lastError, lastResult } = status;
   if (!paired) return t("No iPhone paired");
   if (syncing) return t("Syncing…");
+  if (syncWanted) return t("Waiting for the iPhone…");
   if (lastResult?.outcome === "interrupted") return t("Sync interrupted");
   if (lastError || lastResult?.outcome === "incomplete") return t("Not everything was synced");
   if (lastResult) return t("Everything is synced");
   // What came of it is only known until the app is quit.
   return paired.lastSync === null ? t("Not synced yet") : t("Synced");
+}
+
+/** Whether the paired iPhone can sync right now; being paired alone doesn't say that. */
+export function connectionText({ on, connected, syncWanted }: IphoneStatus): string {
+  if (!on) return t("not reachable while switched off");
+  if (connected) return t("connected right now");
+  return syncWanted
+    ? t("not connected: open RunningMate on the iPhone, then the sync begins")
+    : t("not connected: RunningMate isn't open on the iPhone, or it is in another Wi-Fi");
 }
 
 export type SyncState = {
@@ -143,7 +156,7 @@ export type SyncState = {
 
 /** How far the exchange with the iPhone has come. */
 export function syncState(status: IphoneStatus, now: number): SyncState {
-  const { on, paired, lastError, syncing, lastResult } = status;
+  const { on, paired, lastError, syncing, syncWanted, lastResult } = status;
   if (!paired) {
     return {
       text: t("No iPhone paired"),
@@ -163,9 +176,11 @@ export function syncState(status: IphoneStatus, now: number): SyncState {
   return {
     text: syncing
       ? progressText(syncing)
-      : on
-        ? synced
-        : `${synced} · ${t("not reachable while switched off")}`,
+      : syncWanted
+        ? t("Waiting for the iPhone…")
+        : on
+          ? synced
+          : `${synced} · ${t("not reachable while switched off")}`,
     running: syncing && { percent: percentOf(syncing) },
     hasFailed,
     isCurrent: on && !hasFailed && lastSync !== null && now - lastSync < DAY,
@@ -196,6 +211,6 @@ export function useSyncState(): SyncState | null {
     // After an error, such as a locked keychain, it isn't asked for again and again.
     refetchInterval: ({ state }) => (state.status === "error" ? false : POLL),
   });
-  const now = useNow(POLL);
+  const now = useNow(CLOCK);
   return data ? syncState(data, now) : null;
 }

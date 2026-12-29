@@ -44,6 +44,8 @@ const { syncState, syncTitle, useSyncState } = await import("./sync-state");
 const status = (lastSync: number | null, on = true): IphoneStatus => ({
   on,
   paired: { name: "iPhone", pairedAt: NOW - 90 * 86_400, lastSync },
+  connected: false,
+  syncWanted: false,
   request: null,
   failure: null,
   lastError: null,
@@ -249,7 +251,7 @@ describe("the state of the sync", () => {
     query.data = status(NOW - 60);
     expect(useSyncState()?.text).toBe("iPhone synced 1 min ago");
     const interval = query.options.refetchInterval;
-    expect(interval({ state: { status: "success" } })).toBe(30_000);
+    expect(interval({ state: { status: "success" } })).toBe(5_000);
     expect(interval({ state: { status: "error" } })).toBe(false);
   });
 });

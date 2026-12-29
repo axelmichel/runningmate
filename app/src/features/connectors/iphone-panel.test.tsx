@@ -12,6 +12,8 @@ import { IphonePanel } from "./iphone-panel";
 const OFF: IphoneStatus = {
   on: false,
   paired: null,
+  connected: false,
+  syncWanted: false,
   request: null,
   failure: null,
   lastError: null,
@@ -164,10 +166,14 @@ describe("the iPhone panel", () => {
     expect(panel(ON)).not.toMatch(/<button[^>]*>(Pair)</);
   });
 
-  it("says why a sync can't be started here", () => {
-    const html = panel({ ...ON, paired: PAIRED });
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>(Sync now)</);
-    expect(html).toContain("The iPhone starts every sync");
+  it("tells being paired from being connected", () => {
+    const away = panel({ ...ON, paired: PAIRED });
+    expect(away).toMatch(/<button(?![^>]*disabled="")[^>]*>(Sync now)</);
+    expect(away).toContain("not connected: RunningMate isn&#x27;t open on the iPhone");
+    expect(panel({ ...ON, paired: PAIRED, connected: true })).toContain("connected right now");
+    const waiting = panel({ ...ON, paired: PAIRED, syncWanted: true });
+    expect(waiting).toContain("Waiting for the iPhone…");
+    expect(waiting).toContain("open RunningMate on the iPhone, then the sync begins");
     expect(panel(ON)).not.toContain("Sync now<");
   });
 
@@ -185,6 +191,8 @@ describe("the iPhone panel", () => {
   it("draws the connection only while there is one", () => {
     const pale = (status: IphoneStatus) => panel(status).includes("w-[148px] shrink-0 opacity-30");
     expect([pale(OFF), pale(ON), pale({ ...OFF, paired: PAIRED })]).toEqual([true, true, true]);
-    expect(pale({ ...ON, paired: PAIRED })).toBe(false);
+    // Paired is not yet connected.
+    expect(pale({ ...ON, paired: PAIRED })).toBe(true);
+    expect(pale({ ...ON, paired: PAIRED, connected: true })).toBe(false);
   });
 });

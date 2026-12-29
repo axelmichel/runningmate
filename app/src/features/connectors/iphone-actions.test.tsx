@@ -76,6 +76,8 @@ const { IphonePanel } = await import("./iphone-panel");
 const ON: IphoneStatus = {
   on: true,
   paired: null,
+  connected: false,
+  syncWanted: false,
   request: null,
   failure: null,
   lastError: null,
@@ -111,6 +113,19 @@ describe("the actions of the iPhone panel", () => {
     expect(seen.invoke).toHaveBeenLastCalledWith("iphone_switch", { on: true });
   });
 
+  it("asks the iPhone for a sync, unless one is wanted or runs", () => {
+    const paired = { name: "Test phone", pairedAt: 0, lastSync: null };
+    show({ ...ON, paired });
+    seen.controls[0].onClick();
+    expect(seen.invoke).toHaveBeenLastCalledWith("iphone_request_sync");
+    const syncing = { id: "a", phase: "goals", done: 0, total: 0, startedAt: 0 } as const;
+    for (const more of [{ syncWanted: true }, { syncing }, { on: false }]) {
+      seen.controls.length = 0;
+      show({ ...ON, paired, ...more });
+      expect(seen.controls[0].disabled).toBe(true);
+    }
+  });
+
   it("disconnects the paired iPhone", () => {
     show({ ...ON, paired: { name: "Test phone", pairedAt: 0, lastSync: null } });
     seen.controls[1].onClick();
@@ -143,9 +158,9 @@ describe("the actions of the iPhone panel", () => {
   it("looks at the status again after each action", () => {
     const request = { id: "a", name: "x", checking: false, triesLeft: 3, wrongCode: false };
     show({ ...ON, request });
-    expect(seen.mutations).toHaveLength(3);
+    expect(seen.mutations).toHaveLength(4);
     for (const mutation of seen.mutations as Mutation[]) void mutation.onSettled();
-    expect(seen.invalidate).toHaveBeenCalledTimes(3);
+    expect(seen.invalidate).toHaveBeenCalledTimes(4);
     expect(seen.invalidate).toHaveBeenCalledWith({ queryKey: ["iphone"] });
   });
 
