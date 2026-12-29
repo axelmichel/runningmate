@@ -130,7 +130,9 @@ describe("the fitness", () => {
     expect(page).toContain("An estimate needs a run of 3 km or more with heart rate");
     expect(page).toContain("No heart-rate data in this period.");
     expect(page).toContain("Set your heart-rate zones in the user settings to see this.");
-    expect(page.match(/No activity with heart rate up to the end of this period\./g)).toHaveLength(2);
+    expect(page.match(/No activity with heart rate up to the end of this period\./g)).toHaveLength(
+      2,
+    );
     expect(page).not.toMatch(/Lines: zone 2|Grey zone/);
     close();
     expect(open({ ...empty, references: [130, 160] })).not.toContain("Lines: zone 2");
