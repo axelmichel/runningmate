@@ -1046,4 +1046,10 @@ WHERE trim(title) <> ''
     AND title NOT GLOB activity_type || ' - [0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]'"#,
         ],
     ),
+    // The VO2max Garmin had after each activity (`db::garmin_vo2max`, ADR-0020). NULL: not read yet;
+    // 0: Garmin has none.
+    (
+        79,
+        &["ALTER TABLE activities ADD COLUMN garmin_vo2max REAL"],
+    ),
 ];

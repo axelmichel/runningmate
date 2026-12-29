@@ -15,6 +15,7 @@ use crate::{
     db::{
         Db,
         connectors::{self, ConnectorLink, Direction, ExportCandidate},
+        garmin_vo2max,
         sources::{self, Origin},
     },
     error::{AppError, AppResult},
@@ -103,6 +104,9 @@ pub fn garmin_sign_out() -> AppResult<()> {
 ///
 /// The start of the next sync only advances after an open-ended sync, and no further than the
 /// oldest failed download, so a limited range or a failure never leaves a gap behind.
+///
+/// Garmin's VO2max comes along with each activity. For those here from before it was read, their
+/// part of the list is read once more at the end.
 #[tauri::command]
 pub async fn garmin_sync(app: AppHandle, range: Option<DateRange>) -> AppResult<ImportSummary> {
     let range = range.unwrap_or_default();
@@ -188,6 +192,11 @@ pub async fn garmin_sync(app: AppHandle, range: Option<DateRange>) -> AppResult<
     if summary.cancelled {
         return Ok(summary);
     }
+    // A sync that brought the activities hasn't failed without it; the next one tries again.
+    let _ = read_missing_vo2max(&app.state::<Db>(), async |from| {
+        api.activities(&from, &garmin::today()).await
+    })
+    .await;
     let open_ended = range.from.is_none() && range.to.is_none();
     if open_ended
         && let Some(day) = garmin::resume_day(
@@ -200,6 +209,32 @@ pub async fn garmin_sync(app: AppHandle, range: Option<DateRange>) -> AppResult<
     }
     sync::set_value(garmin::LAST_RUN_KEY, &chrono::Local::now().to_rfc3339())?;
     Ok(summary)
+}
+
+/// Reads Garmin's VO2max for the activities it has that were here before that was stored. `list` gives
+/// Garmin's activities from a day ("YYYY-MM-DD") on; it isn't called if there is nothing to read.
+async fn read_missing_vo2max(
+    db: &Db,
+    list: impl AsyncFnOnce(String) -> AppResult<Vec<ActivitySummary>>,
+) -> AppResult<()> {
+    let Some(unread) = garmin_vo2max::unread(&*db.conn()?)? else {
+        return Ok(());
+    };
+    let listed = list(unread.from.to_string()).await?;
+    let mut conn = db.conn()?;
+    let tx = conn.transaction()?;
+    for activity in &listed {
+        let origin = Origin::of_file(&garmin::file_id(activity));
+        if let Some(id) = sources::known_as(&tx, &origin, activity.start().unwrap_or(0))? {
+            garmin_vo2max::note(&tx, id, activity.vo2max)?;
+        }
+    }
+    // Garmin doesn't have the others any more; without a note it would be asked with every sync.
+    for id in unread.ids {
+        garmin_vo2max::note(&tx, id, None)?;
+    }
+    tx.commit()?;
+    Ok(())
 }
 
 /// What a sync does with an activity it needn't download: already imported from Garmin, deleted
@@ -240,7 +275,7 @@ fn known_activity(
     Ok(Some(ImportOutcome::Similar { activity_id }))
 }
 
-/// Links a synced Garmin activity to the one it became or matched. A similar activity recorded
+/// Links a synced Garmin activity to the one it became or matched, and notes its VO2max. A similar activity recorded
 /// at another time is not linked, or deleting it would take this one with it; an upload that
 /// comes back stays an upload, and keeps its time.
 fn link_synced(
@@ -254,6 +289,7 @@ fn link_synced(
     {
         return Ok(());
     }
+    garmin_vo2max::note(conn, activity_id, activity.vo2max)?;
     let uploaded = connectors::links(conn, activity_id)?
         .iter()
         .any(|l| l.connector == connectors::GARMIN && l.direction == Direction::Export);
@@ -383,6 +419,7 @@ mod tests {
             activity_name: None,
             distance: Some(5000.0),
             start_time_gmt: None,
+            vo2max: None,
         };
         let noon = remote.start().unwrap();
         assert_eq!(known_activity(&conn, &remote).unwrap(), None);
@@ -439,6 +476,7 @@ mod tests {
             activity_name: None,
             distance: Some(5000.0),
             start_time_gmt: None,
+            vo2max: None,
         }
     }
 
@@ -560,5 +598,101 @@ mod tests {
             known_activity(&conn, &synced(500, "2025-05-06 08:00:00")).unwrap(),
             Some(ImportOutcome::Deleted)
         );
+    }
+
+    fn vo2max_of(db: &Db, id: i64) -> Option<f64> {
+        db.conn()
+            .unwrap()
+            .query_row(
+                "SELECT garmin_vo2max FROM activities WHERE id = ?1",
+                [id],
+                |row| row.get(0),
+            )
+            .unwrap()
+    }
+
+    #[test]
+    fn a_sync_notes_the_vo2max_of_the_activity_it_belongs_to() {
+        let db = Db::open_in_memory().unwrap();
+        let morning = ActivitySummary {
+            vo2max: Some(48.0),
+            ..synced(99, "2025-05-06 08:00:00")
+        };
+        let evening = ActivitySummary {
+            vo2max: Some(49.0),
+            ..synced(100, "2025-05-06 18:00:00")
+        };
+        {
+            let conn = db.conn().unwrap();
+            insert_activity(&conn, 1, "Running", morning.start().unwrap(), 5.0, "x");
+            let similar = ImportOutcome::Similar { activity_id: 1 };
+            link_synced(&conn, 1, &morning, &similar).unwrap();
+            // Recorded at another time: not this activity.
+            link_synced(&conn, 1, &evening, &similar).unwrap();
+        }
+        assert_eq!(vo2max_of(&db, 1), Some(48.0));
+    }
+
+    #[tokio::test]
+    async fn the_vo2max_of_activities_from_before_is_read_once() {
+        let db = Db::open_in_memory().unwrap();
+        let listed: Vec<ActivitySummary> = [
+            (91, 1, Some(41.0)),
+            (92, 2, Some(42.0)),
+            (93, 3, Some(43.0)),
+            (94, 4, None),
+            (99, 9, Some(59.0)),
+        ]
+        .map(|(id, day, vo2max)| ActivitySummary {
+            vo2max,
+            ..synced(id, &format!("2025-05-0{day} 08:00:00"))
+        })
+        .into();
+        {
+            let conn = db.conn().unwrap();
+            for (id, run) in (1..).zip(&listed[..4]) {
+                insert_activity(&conn, id, "Running", run.start().unwrap(), 5.0, "x");
+            }
+            // Deleted at Garmin, and one it never had.
+            let start = listed[0].start().unwrap();
+            insert_activity(&conn, 5, "Running", start + 86_400 * 30, 5.0, "x");
+            insert_activity(&conn, 6, "Running", start - 86_400 * 30, 5.0, "x");
+            // Downloaded, uploaded (2), a skipped copy (3), and two the iPhone sent.
+            conn.execute_batch(
+                "UPDATE activities SET file_id = 'garmin_activity_2025-05-01_91' WHERE id = 1;
+                 UPDATE activities SET source = 'garmin', source_id = '94' WHERE id = 4;
+                 UPDATE activities SET source = 'garmin', source_id = '95' WHERE id = 5;",
+            )
+            .unwrap();
+            let direction = Direction::Export;
+            connectors::link(&conn, 2, connectors::GARMIN, Some("92"), direction).unwrap();
+            let copy = Origin::from_iphone("garmin", "93");
+            sources::remember_skipped(&conn, 3, &copy, listed[2].start().unwrap()).unwrap();
+        }
+        let failed = read_missing_vo2max(&db, async |_| Err(AppError::GarminSignInRequired)).await;
+        assert!(failed.is_err());
+        assert_eq!(vo2max_of(&db, 1), None);
+
+        read_missing_vo2max(&db, async |from| {
+            assert_eq!(from, "2025-04-30");
+            Ok(listed)
+        })
+        .await
+        .unwrap();
+        let read = [1, 2, 3, 4, 5, 6].map(|id| vo2max_of(&db, id));
+        assert_eq!(
+            read,
+            [
+                Some(41.0),
+                Some(42.0),
+                Some(43.0),
+                Some(0.0),
+                Some(0.0),
+                None
+            ]
+        );
+        read_missing_vo2max(&db, async |_| panic!("everything is read"))
+            .await
+            .unwrap();
     }
 }

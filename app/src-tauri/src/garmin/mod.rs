@@ -109,6 +109,7 @@ mod tests {
             activity_name: Some("Lunch run".into()),
             distance: None,
             start_time_gmt: None,
+            vo2max: None,
         };
         assert_eq!(file_id(&activity), "garmin_activity_2025-05-06_18412345678");
     }
