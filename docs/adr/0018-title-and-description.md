@@ -5,6 +5,7 @@
 - Decision basis: Axel's request of 2026-12-28
 - Extends [ADR-0015](0015-sync-in-both-directions.md) and [ADR-0009](0009-local-network-connection.md), and replaces there that
   a title or comment edited on the Mac isn't transferred
+- Extended by [ADR-0022](0022-effect-score-correction.md): the corrected effect score
 
 ## Context
 
