@@ -477,7 +477,7 @@ void main() {
           app
             ..lose('a')
             ..addRun('c', later, sourceId: other);
-          final outcome = (await app.macController.readAndSync())! as SyncDone;
+          final outcome = (await app.syncBoth())! as SyncDone;
           expect(outcome.exchanged.deleted, 0);
           expect(app.mac.requests, isNot(contains(startsWith('DELETE'))));
           expect(await app.ids(), {'c', 'other'});
@@ -650,14 +650,14 @@ void main() {
         (settings) => settings.copyWith(imports: false, exports: true),
       );
       app.mac.pair();
-      await app.macController.readAndSync();
+      await app.syncBoth();
       app.lose('a');
       await app.sync();
       app.mac.find('b')!
         ..start = DateTime(2030, 5, 16)
         ..tcx = trackOf(DateTime(2030, 5, 19), hour)
         ..changed = app.mac.seconds + 1;
-      await app.macController.readAndSync();
+      await app.syncBoth();
       await app.change(app.one, (settings) => settings.copyWith(imports: true));
       await app.sync();
       expect(await app.ids(), {'b', 'other'});
@@ -727,7 +727,7 @@ void main() {
         ..pair()
         ..add(const Origin('test', '7'), morning);
       await app.macController.pair(app.mac.stored!);
-      await app.macController.readAndSync();
+      await app.syncBoth();
       expect(await app.ids(), {'other'});
     });
 
@@ -737,11 +737,11 @@ void main() {
       app.addRun('other', DateTime(2030, 5, 19));
       app.mac.pair();
       await app.connect(app.one);
-      await app.macController.readAndSync();
+      await app.syncBoth();
       expect(await app.ids(), {'test/7', 'other'});
       app.lose('a');
       app.now = app.now.add(const Duration(minutes: 1));
-      final outcome = (await app.macController.readAndSync())! as SyncDone;
+      final outcome = (await app.syncBoth())! as SyncDone;
       expect(outcome.exchanged.deleted, 1);
       expect(app.mac.activities.single.origins.single.key, 'other');
       await app.sync();
@@ -758,7 +758,7 @@ void main() {
       app.mac.pair();
       await app.macController.pair(app.mac.stored!);
       app.lose('a');
-      await app.macController.readAndSync();
+      await app.syncBoth();
       expect(await app.ids(), {'test/7', 'other'});
       // From then on it counts.
       app.addRun('a', morning);
@@ -793,7 +793,7 @@ void main() {
         );
       app.addRun('a', morning);
       app.addRun('other', DateTime(2030, 5, 19));
-      await app.macController.readAndSync();
+      await app.syncBoth();
       expect(await app.ids(), {'a', 'other'});
       app.lose('a');
       await app.shown.refresh();
@@ -823,16 +823,16 @@ void main() {
       app.one.add('7', morning);
       app.addRun('a', morning);
       await app.connect(app.one);
-      await app.macController.readAndSync();
+      await app.syncBoth();
       app.mac.remove('test/7');
       for (var i = 0; i < 2; i++) {
         app.now = app.now.add(const Duration(minutes: 1));
-        await app.macController.readAndSync();
+        await app.syncBoth();
         expect(await app.ids(), isEmpty);
       }
       app.two.add('9', morning.add(const Duration(seconds: 30)));
       await app.connect(app.two);
-      await app.macController.readAndSync();
+      await app.syncBoth();
       expect(await app.ids(), isEmpty);
     });
 
@@ -840,19 +840,19 @@ void main() {
       app.mac.pair();
       app.one.add('7', morning);
       await app.connect(app.one);
-      await app.macController.readAndSync();
+      await app.syncBoth();
       app.now = app.now.add(const Duration(minutes: 1));
       app.mac.find('test/7')!
         ..start = morning.subtract(const Duration(days: 1))
         ..changed = app.mac.seconds;
-      await app.macController.readAndSync();
+      await app.syncBoth();
       expect(
         (await app.store.activities()).single.start,
         morning.subtract(const Duration(days: 1)),
       );
       app.now = app.now.add(const Duration(minutes: 1));
       app.mac.remove('test/7');
-      await app.macController.readAndSync();
+      await app.syncBoth();
       app.two.add('9', morning);
       await app.connect(app.two);
       await app.sync();
@@ -863,14 +863,14 @@ void main() {
       app.mac
         ..pair()
         ..add(const Origin('test', '7'), morning);
-      await app.macController.readAndSync();
+      await app.syncBoth();
       app.one.add('7', morning);
       await app.connect(app.one);
       await app.sync();
       app.mac.remove('test/7');
       for (var i = 0; i < 2; i++) {
         app.now = app.now.add(const Duration(minutes: 1));
-        await app.macController.readAndSync();
+        await app.syncBoth();
         expect(await app.ids(), isEmpty);
       }
     });
@@ -880,7 +880,7 @@ void main() {
     Future<(int, int)> exchange() async {
       app.now = app.now.add(const Duration(minutes: 1));
       app.mac.requests.clear();
-      final outcome = (await app.macController.readAndSync())! as SyncDone;
+      final outcome = (await app.syncBoth())! as SyncDone;
       expect((outcome.exchanged.deleted, outcome.exchanged.failed), (0, 0));
       return (outcome.exchanged.sent, outcome.exchanged.received);
     }
@@ -923,7 +923,7 @@ void main() {
         await exchange();
         app.mac.remove('test/7');
         app.now = app.now.add(const Duration(minutes: 1));
-        await app.macController.readAndSync();
+        await app.syncBoth();
         expect(await app.ids(), isEmpty);
       },
     );
@@ -1027,7 +1027,7 @@ void main() {
       app.addRun('a', morning, hasHeartRate: false);
       app.addRun('b', morning, hasHeartRate: false, sourceId: other);
       app.now = app.now.add(const Duration(minutes: 1));
-      await app.macController.readAndSync();
+      await app.syncBoth();
       app.one.add('7', morning);
       await app.connect(app.one);
       await app.sync();
@@ -1055,7 +1055,7 @@ void main() {
         ..pair()
         ..refuses['test/7'] = 500
         ..add(const Origin('file', 'run.tcx'), morning);
-      await app.macController.readAndSync();
+      await app.syncBoth();
       expect(await app.ids(), {'test/7'});
       expect((await app.store.activities()).single.mac?.state, MacState.there);
     });

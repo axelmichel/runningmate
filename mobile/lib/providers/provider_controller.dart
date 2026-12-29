@@ -150,14 +150,6 @@ class ProviderController extends ChangeNotifier {
 
   bool isConnected(ActivityProvider provider) => stateOf(provider).isConnected;
 
-  bool get hasConnected => providers.any(isConnected);
-
-  /// The connected ones the last exchange failed for.
-  List<ActivityProvider> get failing => [
-    for (final provider in providers)
-      if (isConnected(provider) && stateOf(provider).problem != null) provider,
-  ];
-
   /// What is transferred; before a choice what the design begins with.
   TransferSettings settingsOf(ActivityProvider provider) =>
       stateOf(provider)._row?.settings ??

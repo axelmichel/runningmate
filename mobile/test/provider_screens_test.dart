@@ -392,7 +392,8 @@ void main() {
         expect(find.byType(WorkoutTile), findsOneWidget);
         expect(find.byType(SnackBar), findsNothing);
         await syncFromTab(tester);
-        expect(find.textContaining('Garmin Connect: $short'), findsOneWidget);
+        // That button is not about the providers.
+        expect(find.textContaining(short), findsNothing);
         await tap(tester, language == 'en' ? 'Connections' : 'Verbindungen');
         expect(find.text(short), findsOneWidget);
         // Only the tick of Apple Health.
@@ -450,21 +451,29 @@ void main() {
     expect(find.text('Connected'), findsOneWidget);
     await tap(tester, 'Activities');
     expect(find.byType(WorkoutTile), findsOneWidget);
-    // Nobody is connected, so the button has nothing to say of it.
+    // The button is not about the providers.
     await syncFromTab(tester);
     expect(find.textContaining('Garmin'), findsNothing);
   });
 
-  testWidgets('the button beside the title says what it does', (tester) async {
-    await open(tester);
-    expect(find.byTooltip('Sync now'), findsNothing);
+  testWidgets('the button beside the title leaves the providers alone', (
+    tester,
+  ) async {
     keychain.stored['garmin'] = 'secret';
     await open(tester);
-    expect(find.byTooltip('Sync now'), findsOneWidget);
-    garmin.add('7', morning);
+    expect(find.byTooltip('Sync now'), findsNothing);
+    garmin
+      ..requests.clear()
+      ..add('7', morning);
     await syncFromTab(tester);
+    expect(garmin.requests, isEmpty);
+    await tap(tester, 'Connections');
+    await tap(tester, 'Garmin Connect');
+    await tap(tester, 'Sync now');
+    expect(garmin.requests, isNotEmpty);
+    await back(tester);
+    await tap(tester, 'Activities');
     expect(find.byType(WorkoutTile), findsOneWidget);
-    expect(find.textContaining('Garmin'), findsNothing);
   });
 
   testWidgets('new activities come when the app is shown again', (
@@ -488,7 +497,9 @@ void main() {
     expect(find.byType(WorkoutTile), findsOneWidget);
   });
 
-  testWidgets('with a Mac that is not reached, both are said', (tester) async {
+  testWidgets('a Mac that is not reached is said without the providers', (
+    tester,
+  ) async {
     mac.pair();
     keychain.stored['garmin'] = 'secret';
     garmin.error = const ProviderUnreachable();
@@ -498,25 +509,34 @@ void main() {
     await tester.tap(find.byTooltip('Sync now'));
     await tester.pump(const Duration(seconds: 7));
     await tester.pump();
-    expect(
-      find.text('The Mac was not reached · Garmin Connect: Not reached'),
-      findsOneWidget,
-    );
+    expect(find.text('The Mac was not reached'), findsOneWidget);
     await tester.pumpAndSettle();
   });
 
-  testWidgets('with a Mac, it is not "all synced" if a provider fails', (
+  testWidgets('the sync with the Mac does not wait for a provider', (
     tester,
   ) async {
     mac = FakeMac(now: () => now)..pair();
     keychain.stored['garmin'] = 'secret';
-    garmin.error = const ProviderUnreachable();
+    final gate = Completer<void>();
+    garmin.onRequest = (_) => gate.future;
+    addRun();
     await open(tester);
-    await syncFromTab(tester);
-    expect(find.text('Garmin Connect: Not reached'), findsOneWidget);
-    garmin.error = null;
+    // Garmin has not answered yet.
+    expect(mac.activities, hasLength(1));
     await syncFromTab(tester);
     expect(find.text('Everything is synced'), findsOneWidget);
+    gate.complete();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('the sync with a provider does not ask the Mac', (tester) async {
+    mac = FakeMac(now: () => now)..pair();
+    keychain.stored['garmin'] = 'secret';
+    await openGarmin(tester);
+    mac.requests.clear();
+    await tap(tester, 'Sync now');
+    expect(mac.requests, isEmpty);
   });
 
   group('an activity', () {

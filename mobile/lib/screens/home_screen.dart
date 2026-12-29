@@ -94,8 +94,8 @@ class _HomeScreenState extends State<HomeScreen> {
   /// While the button beside the title reads Apple Health again.
   bool _readingAgain = false;
 
-  /// Reads Apple Health again, exchanges activities with the providers and the paired Mac and says how
-  /// it went.
+  /// Reads Apple Health again, exchanges what is new with the paired Mac and says how it went. The
+  /// providers have a sync of their own.
   Future<void> _readAgain() async {
     setState(() => _readingAgain = true);
     final messenger = ScaffoldMessenger.of(context);
@@ -114,19 +114,13 @@ class _HomeScreenState extends State<HomeScreen> {
           };
     // It goes on when the iPhone is unlocked.
     if (health.isWaiting) return;
-    final message = texts.withProviders(
-      outcome != null
-          ? texts.syncOutcome(outcome)
-          : paired
-          ? null
-          : health.error == null
-          ? updated
-          : texts.readFailed,
-      [
-        for (final provider in widget.providers.failing)
-          (provider.name, widget.providers.stateOf(provider).problem!),
-      ],
-    );
+    final message = outcome != null
+        ? texts.syncOutcome(outcome)
+        : paired
+        ? null
+        : health.error == null
+        ? updated
+        : texts.readFailed;
     if (message == null) return;
     messenger
       ..hideCurrentSnackBar()
@@ -136,9 +130,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _readAgainButton(Texts texts) {
     final primary = Theme.of(context).extension<AppColors>()!.primary;
     return IconButton(
-      tooltip: widget.mac.isPaired || widget.providers.hasConnected
-          ? texts.syncNow
-          : texts.readAgain,
+      tooltip: widget.mac.isPaired ? texts.syncNow : texts.readAgain,
       onPressed: _readingAgain ? null : _readAgain,
       icon: _readingAgain
           ? SizedBox.square(

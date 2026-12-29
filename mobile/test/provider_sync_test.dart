@@ -281,7 +281,7 @@ void main() {
       app.mac
         ..pair()
         ..add(const Origin('test', '7'), morning);
-      await app.macController.readAndSync();
+      await app.syncBoth();
       await app.connect(one);
       await app.exportTo(one);
       await app.sync();
@@ -647,7 +647,6 @@ void main() {
         expect(one.requests, isNot(contains('upload')));
         expect(app.state(app.two).problem, isNull);
         expect(app.shown.error, isNull);
-        expect(app.controller.failing, [one.provider]);
         expect(
           app.state().reason,
           problem == ProviderProblem.unavailable ? 'list: 1' : null,
@@ -1017,6 +1016,6 @@ void main() {
     await app.sync();
     expect(await app.ids(), {'a'});
     expect(one.requests, isEmpty);
-    expect(app.controller.failing, isEmpty);
+    expect(app.state().problem, isNull);
   });
 }

@@ -36,7 +36,7 @@ class ProviderScreen extends StatelessWidget {
   final ProviderController providers;
   final DateTime Function() now;
 
-  /// Exchanges everything that is new.
+  /// Exchanges what is new with the providers.
   final Future<void> Function() sync;
 
   static Future<void> open(

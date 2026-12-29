@@ -137,7 +137,7 @@ class _ConnectionsCardsState extends State<ConnectionsCards> {
     provider,
     providers: widget.providers,
     now: widget.health.now,
-    sync: widget.mac.readAndSync,
+    sync: widget.providers.readAll,
   );
 
   /// The row of a provider the user signed in to: what is transferred and when it last was, or why it

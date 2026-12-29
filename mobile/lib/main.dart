@@ -102,7 +102,6 @@ class _CompanionAppState extends State<CompanionApp> {
     healthStore: widget.store,
     access: widget.mac,
     background: widget.background,
-    readAll: _providers.readAll,
   );
   late final _map = MapController(
     healthStore: widget.store,
@@ -122,14 +121,15 @@ class _CompanionAppState extends State<CompanionApp> {
     );
   }
 
-  /// First what is new at the providers and in Apple Health, then the exchange with the Mac, if one is
-  /// paired.
+  /// First what is new in Apple Health. Then the exchange with the Mac, if one is paired, and that with
+  /// the providers, each on its own: neither waits for the other or fails because of it.
   Future<void> _comeBack() async {
     // First, as the settings can be opened while the rest is still read.
     await _ifPossible(_profile.open);
     await _ifPossible(_map.open);
     unawaited(_mac.open());
-    await _health.comeBack(read: _providers.readAll);
+    await _health.comeBack();
+    unawaited(_providers.readAll());
     await _ifPossible(_profile.readHealth);
     await _mac.sync();
   }

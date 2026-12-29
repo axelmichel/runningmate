@@ -544,25 +544,6 @@ class Texts {
     );
   }
 
-  /// What the button beside the title says: [message], and the providers it did not work with. With
-  /// one of them not everything is synced.
-  String? withProviders(
-    String? message,
-    Iterable<(String name, ProviderProblem problem)> failing,
-  ) {
-    final parts = [
-      for (final part in message?.split(_between) ?? const <String>[])
-        if (failing.isEmpty || part != allSynced) part,
-      for (final (name, problem) in failing)
-        _text(
-          '$name: ${providerProblem(problem)}',
-          '$name\u00a0: ${providerProblem(problem)}',
-          '$name: ${providerProblem(problem)}',
-        ),
-    ];
-    return parts.isEmpty ? null : _capitalized(parts.join(_between));
-  }
-
   /// What did not work beside the activities.
   List<String> _left(
     DetailsMatch details,

@@ -307,9 +307,8 @@ class HealthController extends ChangeNotifier {
   /// Shows the week or month [steps] after the shown one, or before it if negative: its last day.
   void turn(int steps) => show(day: _shown.turned(steps));
 
-  /// The app is shown, after a start or from the background: shows what is stored, then reads, with
-  /// [read] if there is more to read than Apple Health.
-  Future<void> comeBack({Future<void> Function()? read}) async {
+  /// The app is shown, after a start or from the background: shows what is stored, then reads.
+  Future<void> comeBack() async {
     try {
       await _open();
       await _store.show(now(), allRead: allRead(_soFar));
@@ -318,7 +317,7 @@ class HealthController extends ChangeNotifier {
     } on Exception {
       // The read says why, as it needs the store too.
     }
-    await (read ?? refresh)();
+    await refresh();
   }
 
   /// The app goes to the background.

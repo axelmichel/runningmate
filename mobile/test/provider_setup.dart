@@ -56,7 +56,6 @@ class ProviderSetup {
       healthStore: store,
       access: mac.access,
       background: inTest,
-      readAll: controller.readAll,
     );
   }
 
@@ -102,6 +101,12 @@ class ProviderSetup {
     one.requests.clear();
     two.requests.clear();
     await controller.readAll();
+  }
+
+  /// The providers, then Apple Health and the Mac, as if each had been synced after the other.
+  Future<SyncOutcome?> syncBoth() async {
+    await controller.readAll();
+    return macController.sync();
   }
 
   Future<void> connect(FakeProvider fake) async =>
