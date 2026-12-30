@@ -18,6 +18,7 @@ import 'fake_mac.dart';
 import 'fake_provider.dart';
 import 'fake_store.dart';
 import 'fake_tiles.dart';
+import 'sync_flyout.dart';
 
 /// The goals with the activities, below the daily values and on their own screen, in the whole app.
 void main() {
@@ -587,13 +588,15 @@ void main() {
       // The activities are exchanged, the goals not.
       mac.refusesGoals = 500;
       await tap(tester, find.byTooltip('Back'));
-      await tap(tester, find.byTooltip('Sync now'));
+      await tapSync(tester);
+      await tester.pumpAndSettle();
       await tap(tester, find.text('Show all'));
       expect(find.byType(GoalCard), findsNWidgets(2));
       expect(synced, findsNothing);
       mac.refusesGoals = null;
       await tap(tester, find.byTooltip('Back'));
-      await tap(tester, find.byTooltip('Sync now'));
+      await tapSync(tester);
+      await tester.pumpAndSettle();
       await tap(tester, find.text('Show all'));
       expect(synced, findsOneWidget);
       mac.isReachable = false;
@@ -781,11 +784,13 @@ void main() {
     mac.goals = [goalOnMac(name: 'Three runs')];
     await open(tester);
     mac.refusesGoals = 500;
-    await tap(tester, find.byTooltip('Sync now'));
+    await tapSync(tester);
+    await tester.pumpAndSettle();
     expect(find.text('Your goals were not updated'), findsOneWidget);
     expect(find.text('Three runs'), findsOneWidget);
     mac.add(const Origin('garmin', '7'), may(20));
-    await tap(tester, find.byTooltip('Sync now'));
+    await tapSync(tester);
+    await tester.pumpAndSettle();
     expect(
       find.text('0 sent to the Mac, 1 received, your goals were not updated'),
       findsOneWidget,

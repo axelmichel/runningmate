@@ -14,6 +14,23 @@ the sidebar, with **File → Connections…** or with ⌘O. The [state of the iP
 In a narrow window the right part is below the left one. Strava and other services aren't supported yet; RunningMate on the
 iPhone can upload to Strava.
 
+## Keep all in sync
+The switch below **Folder**, off at first. While it is on, each time you open RunningMate on the Mac, whichever page is shown,
+it does one after the other:
+
+1. imports from Garmin Connect, as **Import now** does,
+2. uploads to Garmin Connect, as **Upload** does,
+3. syncs the folder, as **Sync** does.
+
+Switching it on does the same right away. The rows show progress and result as if you had clicked the buttons. Garmin Connect
+is left out while you aren't signed in, and a step with nothing to do is left out, too: an upload without activities to send, a
+folder without new files or no folder at all. If a step fails or you **Cancel** it, the next one follows. While another import
+runs, the sync waits for it. Switching it off stops nothing that already runs, but the following steps don't start.
+
+When RunningMate is opened, no period is set: the import starts where the last one ended, the upload takes activities of
+the last 30 days, and the folder all new files. Switching it on uses the periods you have set on the page. Nothing is synced
+again while RunningMate stays open. The [iPhone](#iphone) isn't part of it: it syncs when RunningMate is opened there.
+
 ## Files
 Drop one or more `.tcx`, `.gpx` or `.fit` files on **Drop TCX, GPX or FIT files here**, or click **Choose files**. Other files are
 left out. The files are copied into RunningMate's archive; the originals stay where they are. While another import runs,
@@ -56,7 +73,8 @@ it. Enter the code and click **Connect**. The code is valid for five minutes and
 entries it no longer counts and the iPhone has to create a new one. Both devices must be in the same Wi-Fi, and macOS
 and iOS may ask whether RunningMate may find devices in the local network.
 
-An exchange begins when the app is opened on the iPhone, with **Sync now** there, and with **Sync now** on the Mac. For the
+An exchange begins when the app is opened on the iPhone, with **Sync now** or **Mac** in the menu of the button beside the
+title there, and with **Sync now** on the Mac. For the
 last one RunningMate has to be open on the iPhone: iOS lets no other device wake an app. If it isn't, the Mac says so and waits;
 the sync begins as soon as you open it. The bottom of the [sidebar](main-window.md#sidebar) shows when the last one was.
 
@@ -64,7 +82,10 @@ Being paired and being connected are two things, and the page names both: **Pair
 connect, **connected right now** that its app is open and reaches this Mac. Only then the line between the two devices is drawn in full.
 
 The sync with the iPhone has nothing to do with Garmin Connect, neither here nor on the iPhone: each is started,
-runs and fails on its own.
+runs and fails on its own. On the iPhone, **Keep all in sync** (in that menu and under **Connections**, off at first)
+decides about Garmin Connect and Strava there: off, opening the app and coming back to it only read Apple Health and sync
+the Mac, and those two sync when you start them; on, they sync then, too. It is a setting of the iPhone alone, and changes
+nothing on the Mac.
 
 While it runs, both devices show which part it is at and how far, such as **Syncing activities 12/40**, with a bar. Afterwards the
 sidebar and the Connections page say what came of it: how many activities went from and to the iPhone, and whether your daily
@@ -193,7 +214,7 @@ Everything lives in the `RunningData` folder in your home directory:
 | `imports/{name}.orig.tcx.tar.gz` | The original file of an activity you fixed on its **Fix** page, kept so you can reset to it. |
 | `imports/pending/` | Files waiting for a route. |
 | `media/` | Photos and videos copied into RunningMate, photos scaled down to the [photo size](settings.md#photo-size). |
-| `appdata/settings.json` | The [settings](settings.md). |
+| `appdata/settings.json` | The [settings](settings.md), and whether **Keep all in sync** is on. |
 | `appdata/sync.json` | The sync folder, the last sync with the folder, Garmin and the iPhone, and whether an iPhone may connect. |
 
 The archives are what RunningMate goes back to when an activity is recomputed, so don't delete the `imports` folder.

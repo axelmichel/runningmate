@@ -17,6 +17,7 @@ import 'fake_mac.dart';
 import 'fake_provider.dart';
 import 'fake_store.dart';
 import 'fake_tiles.dart';
+import 'sync_flyout.dart';
 
 /// What the app shows of what it stored, and when it reads.
 void main() {
@@ -76,7 +77,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  final button = find.byTooltip('Read Apple Health again');
   final progress = find.byType(LinearProgressIndicator);
   final spinner = find.byType(CircularProgressIndicator);
   final failed = find.textContaining('could not be read');
@@ -198,7 +198,7 @@ void main() {
     now = DateTime(2030, 5, 21, 9);
     health.workoutRanges.clear();
     health.stepRanges.clear();
-    await tester.tap(button);
+    await tapSync(tester);
     await tester.pumpAndSettle();
     expect(health.workoutRanges, [
       (DateTime(2030, 4, 20), now.add(const Duration(days: 1))),
@@ -277,7 +277,7 @@ void main() {
     expect(progress, findsNothing);
     expect(find.byType(WorkoutTile), findsOneWidget);
     health.historyError = null;
-    await tester.tap(button);
+    await tapSync(tester);
     await tester.pumpAndSettle();
     expect(find.text('Updated: 1 activity'), findsOneWidget);
     expect(failed, findsNothing);
@@ -322,7 +322,7 @@ void main() {
     await comeBack(tester);
     await tester.tap(find.byTooltip('Previous month'));
     await tester.tap(find.byTooltip('Previous month'));
-    await tester.tap(button);
+    await tapSync(tester);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     // Not "Updated: no activity" for a month that is not known.
@@ -342,7 +342,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(failed, findsNothing);
       expect(progress, findsOneWidget);
-      await tester.tap(button);
+      await tapSync(tester);
       await tester.pumpAndSettle();
       // Nor does the button say that it is updated.
       expect(find.byType(SnackBar), findsNothing);
@@ -350,7 +350,7 @@ void main() {
       await comeBack(tester);
       expect(progress, findsNothing);
       expect(failed, findsNothing);
-      await tester.tap(button);
+      await tapSync(tester);
       await tester.pumpAndSettle();
       expect(find.text('Updated: 1 activity'), findsOneWidget);
     });
@@ -394,7 +394,7 @@ void main() {
       await start(tester);
       expect(failed, findsOneWidget);
       health.accessError = const HealthLocked();
-      await tester.tap(button);
+      await tapSync(tester);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(failed, findsNothing);

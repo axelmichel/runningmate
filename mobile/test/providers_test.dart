@@ -56,7 +56,7 @@ void main() {
     List<ActivityProvider>? providers,
     bool fakeSettings = true,
   }) async {
-    tester.view.physicalSize = const Size(390, 1100);
+    tester.view.physicalSize = const Size(390, 1400);
     tester.view.devicePixelRatio = 1;
     tester.platformDispatcher.localesTestValue = [Locale(language)];
     addTearDown(tester.view.reset);

@@ -321,7 +321,8 @@ void main() {
       await tester.pump();
       await tester.pump();
       // By this the Mac knows that the iPhone is there.
-      expect((mac.questions, mac.requests), (1, isEmpty));
+      expect(mac.questions, 1);
+      expect(mac.requests, isEmpty);
       mac.wantsSync = true;
       await tester.pump(pause);
       await tester.pump();

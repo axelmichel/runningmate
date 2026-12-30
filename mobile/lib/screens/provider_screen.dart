@@ -29,28 +29,24 @@ class ProviderScreen extends StatelessWidget {
     super.key,
     required this.providers,
     required this.now,
-    required this.sync,
   });
 
   final ActivityProvider provider;
   final ProviderController providers;
   final DateTime Function() now;
 
-  /// Exchanges what is new with the providers.
-  final Future<void> Function() sync;
-
   static Future<void> open(
     BuildContext context,
     ActivityProvider provider, {
     required ProviderController providers,
     required DateTime Function() now,
-    required Future<void> Function() sync,
   }) => Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) =>
-          ProviderScreen(provider, providers: providers, now: now, sync: sync),
+      builder: (_) => ProviderScreen(provider, providers: providers, now: now),
     ),
   );
+
+  Future<void> _sync() => providers.sync(provider);
 
   bool get _canConnect => providers.canConnect(provider);
 
@@ -73,7 +69,7 @@ class ProviderScreen extends StatelessWidget {
     if (await providers.asksForKey(provider)) {
       if (!context.mounted || !await _enterKey(context)) return;
     }
-    if (await providers.connect(provider)) await sync();
+    if (await providers.connect(provider)) await _sync();
   }
 
   /// Returns whether a key was entered and stored.
@@ -398,7 +394,7 @@ class ProviderScreen extends StatelessWidget {
             )
           else
             _Tappable(
-              onTap: state.isBusy ? null : sync,
+              onTap: state.isBusy ? null : _sync,
               child: _Button(state.isBusy ? texts.syncing : texts.syncNow),
             ),
           if (state.isConnected)

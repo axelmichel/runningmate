@@ -23,6 +23,7 @@ import 'fake_mac.dart';
 import 'fake_provider.dart';
 import 'fake_store.dart';
 import 'fake_tiles.dart';
+import 'sync_flyout.dart';
 
 /// Matching the details with the Mac as the user sees it, through the whole app.
 void main() {
@@ -554,8 +555,13 @@ void main() {
       await differ(tester, isOn: true);
       await open(tester);
       await tapText(tester, 'Choose what applies');
+      final apply = find.text('Apply on both devices');
+      await tester.ensureVisible(apply);
+      await tester.pumpAndSettle();
+      // Nothing passes in between, so that the tap is what finds it out, not a question for a sync.
       mac.token = null;
-      await tapText(tester, 'Apply on both devices');
+      await tester.tap(apply);
+      await tester.pumpAndSettle();
       expect(screen, findsNothing);
       expect(find.text('No Mac paired'), findsOneWidget);
     });
@@ -645,13 +651,12 @@ void main() {
   });
 
   group('the connections', () {
-    for (final (language, title, count, choose, sync, message) in [
+    for (final (language, title, count, choose, message) in [
       (
         'en',
         'What should apply?',
         'One detail differs between iPhone and Mac.',
         'Choose what applies',
-        'Sync now',
         'Your details differ on iPhone and Mac',
       ),
       (
@@ -659,7 +664,6 @@ void main() {
         'Was soll gelten?',
         'Eine Angabe unterscheidet sich zwischen iPhone und Mac.',
         'Auswählen, was gilt',
-        'Jetzt synchronisieren',
         'Deine Angaben unterscheiden sich auf iPhone und Mac',
       ),
     ]) {
@@ -687,12 +691,12 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip(sync));
+        await tapSync(tester);
         await tester.pumpAndSettle();
         expect(find.text(message), findsOneWidget);
         now = now.add(const Duration(hours: 1));
         health.allWorkouts = [workout('a', DateTime(2030, 5, 20, 8))];
-        await tester.tap(find.byTooltip(sync));
+        await tapSync(tester);
         await tester.pumpAndSettle();
         expect(
           find.text(

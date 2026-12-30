@@ -17,13 +17,18 @@ export type ImportRun = {
 
 export type RunKind = "garminImport" | "garminUpload" | "folder" | "files";
 
+/** How a run ended. */
+export type RunEnd = { error: string | null };
+
 export type ImportRuns = {
   /** The last run of each kind, going on or over. */
   runs: Partial<Record<RunKind, ImportRun>>;
   /** They report through the same events and are stopped by the same command, so there is only one. */
   running: RunKind | null;
-  /** Does nothing while another one is running. */
-  start: (kind: RunKind, command: () => Promise<ImportSummary>) => Promise<void>;
+  /** Does nothing while another one is running, and then says so with `null`. */
+  start: (kind: RunKind, command: () => Promise<ImportSummary>) => Promise<RunEnd | null>;
+  /** Waits until none is running. */
+  idle: () => Promise<void>;
   /** Stops the running one after the current file. */
   cancel: () => void;
   /** Drops what came of these. */

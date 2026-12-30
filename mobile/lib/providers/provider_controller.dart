@@ -57,8 +57,22 @@ enum AtProvider {
   leftOut,
 }
 
+/// How one sync of a provider went: its [problem], or whether it ran to its end. Neither if it
+/// could not finish, as the iPhone was locked, or signed out meanwhile.
+typedef ProviderSyncResult = ({ProviderProblem? problem, bool isDone});
+
+/// A sync that is not over yet, with what it found so far.
+class _Running {
+  _Running(this.credentials);
+
+  final String credentials;
+  ProviderProblem? problem;
+  bool isDone = false;
+}
+
 /// What is known of a provider.
 class ProviderState {
+  _Running? _running;
   String? _credentials;
   ProviderKey? _key;
   ProviderRow? _row;
@@ -81,10 +95,16 @@ class ProviderState {
   /// The last complete exchange.
   DateTime? get syncedAt => _row?.syncedAt;
 
-  /// Whether the user is logging in, or something is exchanged.
-  bool get isBusy => _busy > 0;
+  /// Whether activities are synced, from the first request to the last, also while it waits for
+  /// its turn. One that was begun before the user signed out does not count.
+  bool get isSyncing =>
+      identical(_running?.credentials, _credentials) && _running != null;
+
+  /// Whether the user is logging in, or something is synced.
+  bool get isBusy => _busy > 0 || isSyncing;
 
   void _fail(ProviderProblem? problem, [String? reason]) {
+    if (problem != null) _running?.problem = problem;
     _problem = problem;
     _reason = reason;
   }
@@ -187,11 +207,33 @@ class ProviderController extends ChangeNotifier {
     );
   }
 
+  /// Whether the providers also sync when the app is opened, and not only by hand.
+  bool get keepsAllInSync => _keepsAllInSync;
+  bool _keepsAllInSync = false;
+
+  Future<void> setKeepsAllInSync(bool keeps) async {
+    await _store.setKeepsAllInSync(keeps);
+    _keepsAllInSync = keeps;
+    notifyListeners();
+  }
+
+  /// Whether a sync of [provider], which is connected, can be started, and would transfer something.
+  bool canSync(ActivityProvider provider) =>
+      !stateOf(provider).isBusy && transfers(provider);
+
+  /// Whether something is to be transferred with [provider] at all.
+  bool transfers(ActivityProvider provider) {
+    final settings = settingsOf(provider);
+    return settings.sports.isNotEmpty && (settings.imports || settings.exports);
+  }
+
   Future<void>? _opening;
 
-  /// Reads which providers are connected.
+  /// Reads which providers are connected, and whether all are kept in sync.
   Future<void> open() => _opening ??= () async {
     try {
+      _keepsAllInSync = await _store.keepsAllInSync();
+      notifyListeners();
       if (_services.isEmpty) return;
       final rows = await _store.all();
       for (final provider in providers) {
@@ -330,14 +372,59 @@ class ProviderController extends ChangeNotifier {
     ));
   }
 
+  /// The app is shown: all providers sync if the user wants them kept in sync.
+  Future<void> comeBack() async {
+    await open();
+    if (_keepsAllInSync) await readAll();
+  }
+
   /// Reads everything anew: first the connected providers, then Apple Health, whose copies of the
   /// same activities are left out then. What the providers do not have is uploaded at the end.
+  /// Those that sync already are left to that.
   Future<void> readAll() async {
     await open();
-    final importing = _queued(_importAll);
-    await _patiently(importing);
+    final (:over) = await _exchange(providers);
+    await _patiently(over);
+  }
+
+  /// The same for [provider] alone. Null if it is not connected, or busy already.
+  Future<ProviderSyncResult?> sync(ActivityProvider provider) async {
+    await open();
+    final state = stateOf(provider);
+    if (!state.isConnected || state.isBusy) return null;
+    final (:over) = await _exchange([provider]);
+    // Set by [_exchange] before it first waits.
+    final running = _started[provider.id]!;
+    await over;
+    return (problem: running.problem, isDone: running.isDone);
+  }
+
+  /// The last sync begun of each provider.
+  final _started = <String, _Running>{};
+
+  /// Imports from those of [asked] that are connected and not syncing, reads Apple Health and then
+  /// uploads; [over] ends with the upload. Apple Health does not wait long for them.
+  Future<({Future<void> over})> _exchange(List<ActivityProvider> asked) async {
+    final which = [
+      for (final provider in asked)
+        if (isConnected(provider) && !stateOf(provider).isSyncing) provider,
+    ];
+    final begun = <ProviderState, _Running>{};
+    for (final provider in which) {
+      final state = stateOf(provider);
+      final running = _Running(state._credentials!);
+      begun[state] = state._running = _started[provider.id] = running;
+    }
+    void end() {
+      for (final MapEntry(key: state, value: running) in begun.entries) {
+        if (identical(state._running, running)) state._running = null;
+      }
+      notifyListeners();
+    }
+
+    await _patiently(_queued(() => _importAll(which)));
     await health.refresh();
-    await _patiently(_queued(_exportAll));
+    return (over: _queued(() => _exportAll(which)).whenComplete(end));
   }
 
   Future<void> _patiently(Future<void> work) =>
@@ -363,55 +450,59 @@ class ProviderController extends ChangeNotifier {
   /// The exchange with each provider whose activities were listed, to be ended by [_exportAll].
   final _begun = <String, ({ProviderSync sync, TransferSettings settings})>{};
 
-  Future<void> _importAll() => _forEach((provider, sync, state) async {
-    // Fixed on: after a new installation the keychain still has the credentials.
-    if (state._row == null) await _save(provider, _newRow(provider));
-    final settings = settingsOf(provider);
-    if (!settings.imports && !settings.exports) {
-      state._fail(null);
-      return;
-    }
-    var mayHaveMore = true;
-    try {
-      final stored = await sync.import(
-        listedAt: state._row?.listedAt,
-        onSome: health.reload,
-      );
-      mayHaveMore = stored > 0;
-      _begun[provider.id] = (sync: sync, settings: settings);
-    } finally {
-      // Also what was stored before it was interrupted.
-      if (mayHaveMore) await health.reload();
-    }
-  });
+  Future<void> _importAll(List<ActivityProvider> which) =>
+      _forEach(which, (provider, sync, state) async {
+        // Fixed on: after a new installation the keychain still has the credentials.
+        if (state._row == null) await _save(provider, _newRow(provider));
+        final settings = settingsOf(provider);
+        if (!settings.imports && !settings.exports) {
+          state._fail(null);
+          return;
+        }
+        var mayHaveMore = true;
+        try {
+          final stored = await sync.import(
+            listedAt: state._row?.listedAt,
+            onSome: health.reload,
+          );
+          mayHaveMore = stored > 0;
+          _begun[provider.id] = (sync: sync, settings: settings);
+        } finally {
+          // Also what was stored before it was interrupted.
+          if (mayHaveMore) await health.reload();
+        }
+      });
 
-  Future<void> _exportAll() => _forEach((provider, _, state) async {
-    final begun = _begun.remove(provider.id);
-    // Without knowing what it has nothing is uploaded.
-    if (begun == null) return;
-    final (:sync, :settings) = begun;
-    // Without knowing what is in Apple Health something could be missing.
-    if (health.isWaiting) return;
-    await sync.export();
-    if (!sync.isConnected()) return;
-    final isComplete = sync.failed == 0;
-    final at = health.now();
-    // Changed meanwhile, it has to be begun anew. Also if Apple Health was not read so far: what it
-    // still brings has to be compared with what the provider has.
-    final isSettled =
-        identical(settings, settingsOf(provider)) &&
-        health.hasActivitiesSince(settings.since);
-    await _save(provider, (
-      settings: settingsOf(provider),
-      listedAt: isComplete && isSettled ? at : state._row?.listedAt,
-      syncedAt: isComplete ? at : state._row?.syncedAt,
-    ));
-    state._fail(isComplete ? null : ProviderProblem.incomplete);
-    await health.reload();
-  });
+  Future<void> _exportAll(List<ActivityProvider> which) =>
+      _forEach(which, (provider, _, state) async {
+        final begun = _begun.remove(provider.id);
+        // Without knowing what it has nothing is uploaded.
+        if (begun == null) return;
+        final (:sync, :settings) = begun;
+        // Without knowing what is in Apple Health something could be missing.
+        if (health.isWaiting) return;
+        await sync.export();
+        if (!sync.isConnected()) return;
+        final isComplete = sync.failed == 0;
+        final at = health.now();
+        // Changed meanwhile, it has to be begun anew. Also if Apple Health was not read so far: what it
+        // still brings has to be compared with what the provider has.
+        final isSettled =
+            identical(settings, settingsOf(provider)) &&
+            health.hasActivitiesSince(settings.since);
+        await _save(provider, (
+          settings: settingsOf(provider),
+          listedAt: isComplete && isSettled ? at : state._row?.listedAt,
+          syncedAt: isComplete ? at : state._row?.syncedAt,
+        ));
+        state._fail(isComplete ? null : ProviderProblem.incomplete);
+        state._running?.isDone = true;
+        await health.reload();
+      });
 
-  /// Does [work] for each connected provider. What goes wrong with one is noted there.
+  /// Does [work] for each connected one of [which]. What goes wrong with one is noted there.
   Future<void> _forEach(
+    List<ActivityProvider> which,
     Future<void> Function(
       ActivityProvider provider,
       ProviderSync sync,
@@ -419,7 +510,7 @@ class ProviderController extends ChangeNotifier {
     )
     work,
   ) async {
-    for (final provider in providers) {
+    for (final provider in which) {
       final state = stateOf(provider);
       final credentials = state._credentials;
       if (credentials == null) continue;

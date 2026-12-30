@@ -90,9 +90,10 @@ and your details with RunningMate on the Mac, and shows in English, French or Ge
 - the **Trends**, from any value and with **Show trend** in the month: the average of the last 7 days
   for each day, of the last 14 for weight and VO2max, over 1 to 12 months, above the kilometres run and
   walked per week,
-- the **Connections**: the [paired Mac](#with-the-mac) with the last sync and the switch for the
+- the **Connections**: [Keep all in sync](#syncing), the [paired Mac](#with-the-mac) with the last sync and the switch for the
   [daily values](#daily-values-on-the-mac), then
-  **Apple Health**, which is connected from the start, and the [providers](#providers) you signed in to, and
+  **Apple Health**, which is connected from the start, and the [providers](#providers) you signed in to, each with its
+  own **Sync now**, and
   under **Add** the others. Tapping a provider shows what is transferred with it. **Choose** for
   TCX and GPX files is there as designed but does nothing yet. Apple Health has a tick once something from it was read. Its row
   says that access is or may be missing, and opens the settings of iOS instead, when Apple Health
@@ -108,7 +109,7 @@ its position when you switch, and back leads to where you came from.
 It stores what it has read in a database on the iPhone and shows that at once when it starts. Turning
 to another day, week or month shows what is stored; only one that began after the last read is read
 then. Until a new day is read, the last values are there with their date, but not yet its steps. The app
-reads when it opens or comes back from the background, when you pull down and with the button beside the title:
+reads when it opens or comes back from the background, when you pull down and from the [button beside the title](#syncing):
 
 - **The first time** it reads all activities, without route and heart rate, month by month from the
   newest to the oldest, and the daily values: first the last 14 days, then quarter by quarter back to
@@ -143,6 +144,22 @@ and activities to a
 shows up or a kind is missing, allow the access in the Health app: profile picture > Privacy > Apps >
 RunningMate. (iOS does not tell apps what was denied.) The row under **Connections** names the way in
 the Settings app: Health > Data Access & Devices > RunningMate.
+
+## Syncing
+The button beside the title of **Activities** and **Daily values** opens a small menu with one row for each sync: **Mac**, if
+one is paired, which reads Apple Health and exchanges with the Mac, else **Apple Health**, which reads it again; and one for each
+[provider](#providers) you signed in to. A row says that it is syncing, with its progress where there is one, when it last did,
+or what went wrong. Tapping it starts that sync alone, and a message then says how it went. A running one cannot be
+started twice, and one with nothing to transfer cannot be started.
+
+**Keep all in sync**, in that menu and at the top of **Connections**, is off until you turn it on. It is kept on this iPhone
+only.
+
+- **Off:** opening the app and coming back to it read Apple Health and sync the Mac, nothing else. The providers sync only
+  when you start them.
+- **On:** they sync then, too. Turning it on starts every sync that is not running.
+
+Under **Connections** each provider you signed in to also has a **Sync now** of its own, and so does the Mac.
 
 ## Title and description
 The pencil on the screen of an activity opens a sheet for its title and a short description; both are optional, of any
@@ -234,9 +251,10 @@ The last part of the settings: version and build number, **Map data** with the s
 Under **Connections**, tap **Garmin Connect** and then **Sign in at Garmin Connect**. That opens Garmin's own
 page, styled like the app, under **Sign in to Garmin Connect**: the app does not see your password, and keeps what it
 gets for the login only in the keychain of this iPhone
-([ADR-0012](../docs/adr/0012-garmin-login-on-garmins-page.md)). From then on activities are exchanged when the app
-opens or comes back from the background, and with **Sync now** on the screen of the provider. The sync [with the Mac](#with-the-mac)
-is another one: neither waits for the other or says anything of it.
+([ADR-0012](../docs/adr/0012-garmin-login-on-garmins-page.md)). From then on activities are exchanged when you start
+its [sync](#syncing): in the menu beside the title, with **Sync now** under **Connections** or on the screen of the provider,
+and right after signing in. With [Keep all in sync](#syncing) also when the app opens or comes back from the background.
+The sync [with the Mac](#with-the-mac) is another one: neither waits for the other or says anything of it.
 
 - **Import** is on, **Export** is off until you turn it on. Both only apply to the sports you pick (running, cycling, walking
   with hiking) and to activities since the date you pick, 30 days before you signed in unless you change it.
@@ -276,9 +294,9 @@ boxes ticked there: one is for uploading, the other for seeing what is there alr
 **Pair** under **Connections** shows a code to enter on the Mac;
 [Sync](../docs/ui/sync.md#iphone) describes both sides. From then on both exchange activities
 directly in the local Wi-Fi ([ADR-0009](../docs/adr/0009-local-network-connection.md)): when the
-app opens or comes back from the background, with the button beside the title, with **Sync now**
+app opens or comes back from the background, with **Mac** in the menu [beside the title](#syncing), with **Sync now**
 or by pulling down under **Connections**, and with **Sync now** on the Mac while the app is shown
-([ADR-0023](../docs/adr/0023-the-mac-asks-for-a-sync.md)). The button then says what happened, such as
+([ADR-0023](../docs/adr/0023-the-mac-asks-for-a-sync.md)). After a sync from that menu a message says what happened, such as
 "3 sent to the Mac, 2 received", that **the Mac was not reached** if it isn't in the Wi-Fi, or that it **does not answer** if it
 was found but the exchange broke off. Without the Mac everything else works as before.
 

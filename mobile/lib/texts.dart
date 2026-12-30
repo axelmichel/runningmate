@@ -95,11 +95,6 @@ class Texts {
   String get dailyValues =>
       _text('Daily values', 'Valeurs du jour', 'Tageswerte');
   String get connections => _text('Connections', 'Connexions', 'Verbindungen');
-  String get readAgain => _text(
-    'Read Apple Health again',
-    'Relire Apple Health',
-    'Apple Health neu lesen',
-  );
   String updated(int activities) => _text(
     'Updated: ${activityCount(activities)}',
     'Mis à jour\u00a0: ${activityCount(activities)}',
@@ -616,6 +611,7 @@ class Texts {
     'Tout est synchronisé',
     'Alles abgeglichen',
   );
+
   /// Whether it was not there at all, or did not answer.
   String whyNotReached(MacNotReached missed) =>
       missed.wasFound ? macNotAnswering : macNotReached;
@@ -649,6 +645,27 @@ class Texts {
     'La synchronisation n’a pas fonctionné',
     'Die Synchronisierung hat nicht geklappt',
   );
+  String get sync => _text('Sync', 'Synchroniser', 'Synchronisieren');
+  String get keepAllInSync => _text(
+    'Keep all in sync',
+    'Tout garder synchronisé',
+    'Alles abgeglichen halten',
+  );
+  String get keepAllInSyncHint => _text(
+    'Also sync the services you are signed in to whenever you open the app',
+    'Synchroniser aussi, à chaque ouverture de l’app, les services auxquels tu es connecté',
+    'Beim Öffnen der App auch die Dienste abgleichen, bei denen du angemeldet bist',
+  );
+
+  /// After a sync of one provider that was started beside the title.
+  String providerSynced(String name) =>
+      _text('$name synced', '$name synchronisé', '$name abgeglichen');
+  String providerFailed(String name, ProviderProblem problem) => _text(
+    '$name: ${providerProblem(problem)}',
+    '$name\u00a0: ${providerProblem(problem)}',
+    '$name: ${providerProblem(problem)}',
+  );
+
   String get syncNow =>
       _text('Sync now', 'Synchroniser', 'Jetzt synchronisieren');
   String get syncing =>

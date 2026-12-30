@@ -26,6 +26,7 @@ import 'fake_mac.dart';
 import 'fake_provider.dart';
 import 'fake_store.dart';
 import 'fake_tiles.dart';
+import 'sync_flyout.dart';
 import 'made_up_plans.dart';
 
 /// Training plans on their own screen, and their sessions with the activities, in the whole app.
@@ -356,7 +357,8 @@ void main() {
           if (request == 'GET entries/plans') throw const MacRefusal(500);
         };
       await open(tester);
-      await tap(tester, find.byTooltip('Sync now'));
+      await tapSync(tester);
+      await tester.pumpAndSettle();
       expect(find.text('Your training plans were not updated'), findsOneWidget);
       await tap(tester, find.text('Connections'));
       expect(find.text('Not everything was synced'), findsOneWidget);
@@ -382,7 +384,8 @@ void main() {
         ],
       );
       await open(tester);
-      await tap(tester, find.byTooltip('Sync now'));
+      await tapSync(tester);
+      await tester.pumpAndSettle();
       expect(mac.entriesOf(EntryKind.plans), hasLength(1));
       expect(mac.entriesOf(EntryKind.sessions), isEmpty);
       // As the message, and in the card.
@@ -495,7 +498,8 @@ void main() {
       expect(signs(tester, TrainingSection), [Verdict.planned]);
       for (final (day, isThere) in [(25, true), (26, false)]) {
         now = DateTime(2030, 5, day, 9);
-        await tap(tester, find.byTooltip('Read Apple Health again'));
+        await tapSync(tester);
+        await tester.pumpAndSettle();
         expect(
           find.byType(TrainingSection),
           isThere ? findsOneWidget : findsNothing,
@@ -511,7 +515,8 @@ void main() {
       await tap(tester, find.text('Week'));
       for (final day in [25, 26]) {
         now = DateTime(2030, 5, day, 9);
-        await tap(tester, find.byTooltip('Read Apple Health again'));
+        await tapSync(tester);
+        await tester.pumpAndSettle();
       }
       await tap(tester, find.text('Day'));
       expect(find.byType(TrainingSection), findsNothing);

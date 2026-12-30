@@ -36,7 +36,7 @@ export function ImportRunsProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [runs, setRuns] = useState<ImportRuns["runs"]>({});
   // At once, while the state only follows with the next render.
-  const active = useRef<RunKind | null>(null);
+  const active = useRef<{ kind: RunKind; over: Promise<void> } | null>(null);
 
   const value = useMemo<ImportRuns>(() => {
     const change = (kind: RunKind, by: (run: ImportRun) => Partial<ImportRun>) =>
@@ -48,8 +48,9 @@ export function ImportRunsProvider({ children }: { children: ReactNode }) {
       runs,
       running: (Object.keys(runs) as RunKind[]).find((kind) => runs[kind]?.running) ?? null,
       start: async (kind, command) => {
-        if (active.current) return;
-        active.current = kind;
+        if (active.current) return null;
+        let end!: () => void;
+        active.current = { kind, over: new Promise<void>((resolve) => (end = resolve)) };
         change(kind, () => STARTED);
         const listening: (() => void)[] = [];
         try {
@@ -63,10 +64,13 @@ export function ImportRunsProvider({ children }: { children: ReactNode }) {
           );
           const summary = await command();
           change(kind, () => ({ running: false, summary }));
+          return { error: null };
         } catch (error) {
           change(kind, () => ({ running: false, error: String(error) }));
+          return { error: String(error) };
         } finally {
           active.current = null;
+          end();
           listening.forEach((stop) => stop());
           for (const key of CHANGED) void queryClient.invalidateQueries({ queryKey: [key] });
           invalidateSegments(queryClient);
@@ -74,9 +78,10 @@ export function ImportRunsProvider({ children }: { children: ReactNode }) {
           invalidateTraining(queryClient);
         }
       },
+      idle: () => active.current?.over ?? Promise.resolve(),
       cancel: () => {
         if (!active.current) return;
-        change(active.current, () => ({ cancelling: true }));
+        change(active.current.kind, () => ({ cancelling: true }));
         void api.cancelImport();
       },
       forget: (...kinds) =>

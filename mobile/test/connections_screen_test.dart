@@ -11,7 +11,6 @@ import 'package:runningmate_companion/mac/pairing_keys.dart';
 import 'package:runningmate_companion/main.dart';
 import 'package:runningmate_companion/providers.dart';
 import 'package:runningmate_companion/providers/provider_controller.dart';
-import 'package:runningmate_companion/screens/tab_header.dart';
 import 'package:runningmate_companion/screens/activity_screen.dart';
 import 'package:runningmate_companion/screens/connections_cards.dart';
 import 'package:runningmate_companion/screens/pairing_screen.dart';
@@ -30,6 +29,7 @@ import 'fake_mac.dart';
 import 'fake_provider.dart';
 import 'fake_store.dart';
 import 'fake_tiles.dart';
+import 'sync_flyout.dart';
 
 /// The connection with the Mac as the user sees it.
 void main() {
@@ -102,11 +102,6 @@ void main() {
     await wait(tester, const Duration(seconds: 7));
     await tester.pumpAndSettle();
   }
-
-  final button = find.descendant(
-    of: find.byType(TabHeader),
-    matching: find.byType(IconButton),
-  );
 
   String shownCode(WidgetTester tester) => [
     for (final text in tester.widgetList<Text>(
@@ -283,7 +278,7 @@ void main() {
       expect(find.text('Sent: 366 days, last at 9:20\u202fAM'), findsOneWidget);
       // The button beside the title says the same.
       await tap(tester, 'Activities');
-      await tester.tap(button);
+      await tapSync(tester);
       await tester.pumpAndSettle();
       expect(
         find.text('Everything is synced · daily values: 366 days'),
@@ -335,7 +330,7 @@ void main() {
       mac.found = [mac.address];
       await waitForMac(tester);
       await tap(tester, 'Activities');
-      await tester.tap(button);
+      await tapSync(tester);
       await tester.pumpAndSettle();
       expect(
         find.text(
@@ -363,7 +358,7 @@ void main() {
         findsOneWidget,
       );
       await tap(tester, 'Activities');
-      await tester.tap(button);
+      await tapSync(tester);
       await tester.pumpAndSettle();
       expect(
         find.textContaining('our daily values were not updated'),
@@ -805,7 +800,7 @@ void main() {
     for (final (language, tooltip, exchanged, more, nothing, gone, cut) in [
       (
         'en',
-        'Sync now',
+        'Sync',
         '1 sent to the Mac, 2 received',
         '0 sent to the Mac, 0 received, 1 deleted, 1 failed',
         'Everything is synced',
@@ -815,7 +810,7 @@ void main() {
       ),
       (
         'de',
-        'Jetzt synchronisieren',
+        'Synchronisieren',
         '1 an den Mac gesendet, 2 empfangen',
         '0 an den Mac gesendet, 0 empfangen, 1 gelöscht, 1 fehlgeschlagen',
         'Alles abgeglichen',
@@ -836,7 +831,7 @@ void main() {
           ..add(const Origin('garmin', '7'), DateTime(2030, 5, 19, 8))
           ..add(const Origin('garmin', '8'), DateTime(2030, 5, 18, 8));
         Future<void> expectMessage(String text) async {
-          await tester.tap(button);
+          await tapSync(tester);
           await tester.pumpAndSettle();
           expect(find.text(text), findsOneWidget);
           now = now.add(const Duration(minutes: 1));
@@ -873,7 +868,7 @@ void main() {
       addRun();
       await open(tester);
       health.accessError = const HealthLocked();
-      await tester.tap(button);
+      await tapSync(tester);
       await tester.pumpAndSettle();
       expect(find.byType(SnackBar), findsNothing);
       // Also if only the route could not be read any more.
@@ -881,7 +876,7 @@ void main() {
         ..accessError = null
         ..routesError = const HealthLocked();
       addRun(id: 'b', start: DateTime(2030, 5, 19, 8));
-      await tester.tap(button);
+      await tapSync(tester);
       await tester.pumpAndSettle();
       expect(mac.requests, isNotEmpty);
       expect(find.byType(SnackBar), findsNothing);

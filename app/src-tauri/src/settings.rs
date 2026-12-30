@@ -33,6 +33,8 @@ pub struct SystemSettings {
     pub location_lookup: bool,
     /// How far photos copied into the media folder are scaled down.
     pub photo_size: PhotoSize,
+    /// Syncs Garmin Connect and the sync folder whenever the app is opened.
+    pub keep_in_sync: bool,
 }
 
 /// Size of the photos copied into the media folder; linked originals are never changed.
@@ -106,6 +108,7 @@ impl Default for SystemSettings {
             activity_panel_hidden: PanelHidden::default(),
             location_lookup: true,
             photo_size: PhotoSize::default(),
+            keep_in_sync: false,
         }
     }
 }
@@ -192,6 +195,18 @@ mod tests {
         assert_eq!(settings.photo_size, PhotoSize::Small);
         assert_eq!(settings.photo_size.limits(), Some((1920, 80)));
         assert_eq!(PhotoSize::Original.limits(), None);
+    }
+
+    #[test]
+    fn keep_all_in_sync_is_off_at_first_and_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        fs::write(&path, r#"{"language": "de"}"#).unwrap();
+        let mut settings = load_from(&path).unwrap();
+        assert!(!settings.keep_in_sync);
+        settings.keep_in_sync = true;
+        save_to(&path, &settings).unwrap();
+        assert!(load_from(&path).unwrap().keep_in_sync);
     }
 
     #[test]

@@ -14,11 +14,12 @@ import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 
-import { OPEN_RANGE, rangeText, toDateRange, type RangeInput } from "./range";
+import { rangeText, type RangeInput } from "./range";
 import { DoneButton } from "./range-dialog";
 import { RangeFields } from "./range-fields";
 import { RunView } from "./run-view";
 import { SourceRow } from "./source-row";
+import { folderSync } from "./source-runs";
 
 /** Last segment of a folder path ("…/RunGap/Documents/Export" → "Export"). */
 function folderName(path: string): string {
@@ -26,10 +27,15 @@ function folderName(path: string): string {
 }
 
 /** Imports new TCX, GPX and FIT files from a watched folder (e.g. an iCloud export). */
-export function FolderRow() {
+export function FolderRow({
+  range,
+  onRangeChange,
+}: {
+  range: RangeInput;
+  onRangeChange: (range: RangeInput) => void;
+}) {
   const queryClient = useQueryClient();
   const { running, start } = useImportRuns();
-  const [range, setRange] = useState<RangeInput>(OPEN_RANGE);
   const [isOpen, setOpen] = useState(false);
   const { data: status, error } = useQuery({
     queryKey: ["folderSync"],
@@ -83,7 +89,7 @@ export function FolderRow() {
               size="xl"
               className="px-3.5 text-sm"
               disabled={count === 0 || isBusy}
-              onClick={() => void start("folder", () => api.syncFolder(toDateRange(range)))}
+              onClick={() => void start("folder", folderSync(range))}
             >
               {running === "folder" ? t("Syncing…") : t("Sync")}
             </Button>
@@ -128,7 +134,7 @@ export function FolderRow() {
               <RangeFields
                 id="folder"
                 value={range}
-                onChange={setRange}
+                onChange={onRangeChange}
                 disabled={isBusy}
                 hint={t(
                   "Optional. Newest activities are imported first; with dates, the sync time isn't advanced.",

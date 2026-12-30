@@ -113,6 +113,23 @@ describe("the runs of imports, syncs and uploads", () => {
     expect(Object.keys(now().runs)).toEqual(["folder", "files"]);
   });
 
+  it("say how they ended, or that they didn't start, and when none goes on", async () => {
+    await now().idle();
+    const folder = command();
+    const run = now().start("folder", folder.run);
+    expect(await now().start("files", folder.run)).toBeNull();
+    let isIdle = false;
+    void now()
+      .idle()
+      .then(() => (isIdle = true));
+    await begun(folder.run);
+    expect(isIdle).toBe(false);
+    folder.failed("no connection");
+    expect(await run).toEqual({ error: "no connection" });
+    await vi.waitFor(() => expect(isIdle).toBe(true));
+    expect(await now().start("files", async () => SUMMARY)).toEqual({ error: null });
+  });
+
   it("tell why one failed, and let the next one start afresh", async () => {
     const garmin = command();
     const run = now().start("garminImport", garmin.run);

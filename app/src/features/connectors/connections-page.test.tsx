@@ -47,18 +47,27 @@ vi.mock("@/hooks/use-file-drop", () => ({
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: async () => drop.picked }));
 const toast = vi.hoisted(() => ({ info: vi.fn(), success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
+vi.mock("@/hooks/use-theme", () => ({ useTheme: () => ({ setTheme: () => {} }) }));
 // The map needs a browser.
 vi.mock("@/features/detail/route-fix-editor", () => ({ RouteFixEditor: () => null }));
 
 const { Button } = await import("@/components/ui/button");
 const { ConnectionsPage } = await import("./connections-page");
 const { FilesSection } = await import("./files-section");
-const { FolderRow } = await import("./folder-row");
+const { FolderRow: Row } = await import("./folder-row");
 const { GarminRow, GarminSection } = await import("./garmin-section");
 const { PendingRoutes } = await import("./pending-routes");
 const { RouteFixEditor } = await import("@/features/detail/route-fix-editor");
 const { RangeFields } = await import("./range-fields");
+const { KeepInSync } = await import("./keep-in-sync-row");
 const { useGarmin } = await import("./use-garmin");
+
+const { useState } = await import("react");
+/** The row with its period, which the page holds. */
+const FolderRow = () => {
+  const [range, setRange] = useState({ from: "", to: "" });
+  return <Row range={range} onRangeChange={setRange} />;
+};
 
 const RUN: ImportRun = {
   running: false,
@@ -69,7 +78,10 @@ const RUN: ImportRun = {
   cancelling: false,
 };
 /** Runs the command at once, as the provider does while nothing else goes on. */
-const start = vi.fn<ImportRuns["start"]>(async (_, command) => void (await command()));
+const start = vi.fn<ImportRuns["start"]>(async (_, command) => {
+  await command();
+  return { error: null };
+});
 const forget = vi.fn();
 let runs: ImportRuns;
 const open = (page: ReactNode) =>
@@ -106,7 +118,7 @@ beforeEach(() => {
   resetBackend();
   vi.clearAllMocks();
   drop.picked = null;
-  runs = { runs: {}, running: null, start, cancel: vi.fn(), forget };
+  runs = { runs: {}, running: null, start, idle: async () => {}, cancel: vi.fn(), forget };
   Object.assign(loaded, {
     garmin: GARMIN,
     today: Date.now(),
@@ -136,6 +148,29 @@ describe("the page of the connections", () => {
       expect(page).toContain(`|${part}|`);
     expect(page).toContain("|Waiting for a route|");
     expect(page).toContain("Draw the route to import them.");
+  });
+});
+
+describe("Keep all in sync", () => {
+  it("is on the page, with the periods set up there", async () => {
+    const periods = () => element((e) => e.type === KeepInSync).props.periods;
+    loaded.settings = { keep_in_sync: false };
+    expect(open(<ConnectionsPage />)).toContain("|Keep all in sync|");
+    expect(periods()).toEqual({
+      since: expect.stringMatching(/^\d{4}-\d\d-\d\d$/),
+      range: { from: "", to: "" },
+      folderRange: { from: "", to: "" },
+    });
+    // The folder's period is the one behind its own button.
+    const setUp = element(
+      (e) => e.props["aria-label"] === "Set up the folder" && e.type === Button,
+    );
+    (setUp.props.onClick as () => void)();
+    text();
+    const folder = elements((e) => e.type === RangeFields && e.props.id === "folder")[0];
+    (folder.props.onChange as (range: object) => void)({ from: "2026-12-01", to: "" });
+    text();
+    expect(periods()).toMatchObject({ folderRange: { from: "2026-12-01", to: "" } });
   });
 });
 

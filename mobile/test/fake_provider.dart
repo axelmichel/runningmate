@@ -179,11 +179,13 @@ List<ActivityProvider> withFakeGarmin([FakeProvider? garmin]) => [
         : provider,
 ];
 
-/// The keychain and [store] as after signing in to Garmin and switching the export on.
+/// The keychain and [store] as after signing in to Garmin, switching the export on and keeping all in
+/// sync.
 Future<FakeProviderKeychain> connectedGarmin(
   HealthStore store,
   DateTime now,
 ) async {
+  await ProviderStore(store).setKeepsAllInSync(true);
   await ProviderStore(store).save('garmin', (
     settings: TransferSettings.initial(now).copyWith(exports: true),
     listedAt: null,

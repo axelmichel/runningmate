@@ -14,6 +14,7 @@ import 'fake_mac.dart';
 import 'fake_provider.dart';
 import 'fake_store.dart';
 import 'fake_tiles.dart';
+import 'sync_flyout.dart';
 
 /// Keeping shoes and bikes, and choosing them for an activity, in the whole app.
 void main() {
@@ -408,7 +409,8 @@ void main() {
     mac.pair();
     await open(tester);
     mac.refusesChoices = 500;
-    await tap(tester, find.byTooltip('Sync now'));
+    await tapSync(tester);
+    await tester.pumpAndSettle();
     expect(find.text('Your shoes and bikes were not updated'), findsOneWidget);
     await tap(tester, find.text('Connections'));
     expect(find.text('Not everything was synced'), findsOneWidget);

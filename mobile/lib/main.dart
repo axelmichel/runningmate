@@ -124,8 +124,9 @@ class _CompanionAppState extends State<CompanionApp> {
     );
   }
 
-  /// First what is new in Apple Health. Then the exchange with the Mac, if one is paired, and that with
-  /// the providers, each on its own: neither waits for the other or fails because of it.
+  /// First what is new in Apple Health. Then the exchange with the Mac, if one is paired, and, if all
+  /// are kept in sync, that with the providers, each on its own: neither waits for the other or fails
+  /// because of it.
   Future<void> _comeBack() async {
     // First, as the settings can be opened while the rest is still read.
     await _ifPossible(_profile.open);
@@ -133,7 +134,7 @@ class _CompanionAppState extends State<CompanionApp> {
     unawaited(_mac.open());
     _mac.heedWishes();
     await _health.comeBack();
-    unawaited(_providers.readAll());
+    unawaited(_providers.comeBack());
     await _ifPossible(_profile.readHealth);
     await _mac.sync();
   }

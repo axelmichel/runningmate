@@ -22,6 +22,7 @@ import 'fake_store.dart';
 import 'fake_strava.dart';
 import 'fake_tiles.dart';
 import 'geist.dart';
+import 'sync_flyout.dart';
 
 /// The screens of the connection with the Mac as the drafts show them.
 void main() {
@@ -71,6 +72,23 @@ void main() {
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/06-connections-${brightness.name}.png'),
       );
+      // The provider with its own sync.
+      await tester.drag(find.byType(ListView), const Offset(0, -600));
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile(
+          'goldens/06-connections-scrolled-${brightness.name}.png',
+        ),
+      );
+      await tester.tap(find.text('Aktivitäten'));
+      await tester.pumpAndSettle();
+      await tester.tap(syncButton);
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/06-sync-flyout-${brightness.name}.png'),
+      );
     });
 
     testWidgets('screen 07, connecting Strava, in ${brightness.name}', (
@@ -100,7 +118,6 @@ void main() {
               healthStore: testStore,
               keychain: FakeProviderKeychain(),
             ),
-            sync: () async {},
             now: () => DateTime(2026, 12, 24, 9, 20),
           ),
         ),
@@ -131,6 +148,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Verbindungen'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Strava'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Strava'));
       await tester.pumpAndSettle();

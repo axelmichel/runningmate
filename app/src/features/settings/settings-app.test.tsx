@@ -72,6 +72,7 @@ const SETTINGS: SystemSettings = {
   activity_panel_hidden: { running: ["weather"], cycling: [], walking: [] },
   location_lookup: true,
   photo_size: "recommended",
+  keep_in_sync: false,
 };
 const USER = { hrMin: 50, hrMax: 185, zoneMethod: "percentMax", customZones: null, zones: null };
 const MB = 1024 * 1024;

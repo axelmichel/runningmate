@@ -24,6 +24,7 @@ import type { ViewMode } from "@/features/activities/view-mode";
 import { CalendarPage } from "@/features/calendar/calendar-page";
 import { THIS_MONTH, type Shown } from "@/features/calendar/period";
 import { ConnectionsPage } from "@/features/connectors/connections-page";
+import { SyncOnOpen } from "@/features/connectors/sync-on-open";
 import { useSyncState } from "@/features/connectors/sync-state";
 import { OpenCompareContext } from "@/features/compare/compare-context";
 import { parseSelection, type CompareSelection } from "@/features/compare/compare-math";
@@ -171,6 +172,7 @@ function App() {
 
   return (
     <ImportRunsProvider>
+      <SyncOnOpen />
       <OpenCompareContext.Provider value={openComparison}>
         <SidebarProvider
           open={frame.sidebar.open}

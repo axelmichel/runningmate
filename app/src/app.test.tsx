@@ -20,7 +20,8 @@ vi.mock("react/jsx-dev-runtime", async (original) =>
 );
 const backend = vi.hoisted(() => ({
   listeners: {} as Record<string, (event: object) => void>,
-  settings: { layout: "light", language: "en" },
+  settings: { layout: "light", language: "en", keep_in_sync: false },
+  commands: [] as string[],
   setTheme: vi.fn(),
 }));
 vi.mock("@tauri-apps/api/event", () => ({
@@ -30,8 +31,10 @@ vi.mock("@tauri-apps/api/event", () => ({
   },
 }));
 vi.mock("@tauri-apps/api/core", () => ({
-  invoke: (command: string) =>
-    command === "get_settings" ? Promise.resolve(backend.settings) : new Promise(() => {}),
+  invoke: (command: string) => {
+    backend.commands.push(command);
+    return command === "get_settings" ? Promise.resolve(backend.settings) : new Promise(() => {});
+  },
 }));
 vi.mock("@/hooks/use-theme", () => ({ useTheme: () => ({ setTheme: backend.setTheme }) }));
 
@@ -372,13 +375,13 @@ describe("what the backend tells", () => {
   it("goes by settings changed in another window", async () => {
     const settings = known(["settings"]);
     await vi.waitFor(() => expect(backend.setTheme).toHaveBeenLastCalledWith("light"));
-    backend.settings = { layout: "dark", language: "de" };
+    backend.settings = { layout: "dark", language: "de", keep_in_sync: false };
     backend.listeners["settings://changed"]({});
     expect(settings()).toBe(true);
     await vi.waitFor(() => expect(backend.setTheme).toHaveBeenLastCalledWith("dark"));
     await vi.waitFor(() => expect(i18n.language).toBe("de"));
     setLanguage("en");
-    backend.settings = { layout: "light", language: "en" };
+    backend.settings = { layout: "light", language: "en", keep_in_sync: false };
   });
 });
 
@@ -472,6 +475,18 @@ describe("a running import", () => {
     menu("sync");
     expect(over.imports.running).toBeNull();
     expect(over.imports.runs.folder).toMatchObject({ running: false, summary: SUMMARY });
+  });
+});
+
+describe("opening the app with Keep all in sync", () => {
+  it.each([true, false])("syncs without the connections being shown: %s", async (isOn) => {
+    backend.settings = { ...backend.settings, keep_in_sync: isOn };
+    backend.commands.length = 0;
+    start(1440);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(shown()[0]).toBe("Calendar");
+    expect(backend.commands.includes("garmin_status")).toBe(isOn);
+    backend.settings = { ...backend.settings, keep_in_sync: false };
   });
 });
 

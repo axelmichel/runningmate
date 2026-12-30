@@ -99,6 +99,9 @@ class HealthController extends ChangeNotifier {
   Future<void>? _running;
   bool _again = false;
 
+  /// Whether Apple Health is being read.
+  bool get isReading => _running != null;
+
   /// What is stored; nothing of it before [_open].
   bool _opened = false;
   ReadSoFar _soFar = (
@@ -400,6 +403,7 @@ class HealthController extends ChangeNotifier {
       } while (_again);
     } finally {
       _running = null;
+      notifyListeners();
     }
   }
 

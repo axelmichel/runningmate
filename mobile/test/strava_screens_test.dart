@@ -31,13 +31,14 @@ void main() {
   Exception? cannotOpen;
   const storedKey = '{"id":"123","secret":"geheim"}';
 
-  setUp(() {
+  setUp(() async {
     now = DateTime(2030, 5, 20, 9, 20);
     health = FakeHealth();
     strava = FakeStrava(() => now);
     garmin = FakeProvider(id: 'garmin', name: 'Garmin Connect');
     keychain = FakeProviderKeychain();
     testStore = memoryStore(now: () => now);
+    await ProviderStore(testStore).setKeepsAllInSync(true);
     opened = [];
     cannotOpen = null;
   });
