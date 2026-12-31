@@ -90,6 +90,16 @@ describe("the figures", () => {
     expect(panel(null, null, undefined, { onOpenDetails: () => {} })).toContain("Open activity");
   });
 
+  it("clamp a long comment to three lines, without a padding that shows more", () => {
+    const html = panel(null, null, undefined, {
+      more: { comment: "One\nTwo\nThree\nFour" },
+      onOpenDetails: () => {},
+    });
+    const [, classes] = /<p [^>]*class="([^"]*)">One\n/.exec(html)!;
+    expect(classes.split(" ")).toContain("line-clamp-3");
+    expect(classes).not.toMatch(/(^| )p[tby]?-/);
+  });
+
   it("tell the goals, the places on segments, the weather and the route", () => {
     const loaded = {
       '["goalHits",1]': [{ goalId: 3, name: "40 km a week" }],
