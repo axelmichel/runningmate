@@ -205,8 +205,9 @@ export function ActivityCard({
             )}
           </div>
         </div>
+        {/* Space by margin: padding would show the top of the first line clamped away. */}
         {comment && (
-          <p data-private className="line-clamp-4 px-3.5 pb-2.5 text-sm whitespace-pre-line">
+          <p data-private className="mx-3.5 mb-2.5 line-clamp-4 text-sm whitespace-pre-line">
             {comment}
           </p>
         )}

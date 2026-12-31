@@ -1044,6 +1044,20 @@ describe("the cards", () => {
     expect(listed()).toHaveLength(10);
   });
 
+  // Without a browser only the classes can be checked: a padding shows what the clamp hides.
+  it("clamp a long comment to four lines, spaced by a margin", () => {
+    add(time(12, 24), 8.42, "Running");
+    const comment = "One\nTwo\nThree\nFour\nFive\nSix";
+    answers.get_activity = { comment };
+    open();
+    const { props } = element((e) => e.type === "p" && e.props.children === comment);
+    const classes = String(props.className).split(" ");
+    expect(classes).toEqual(
+      expect.arrayContaining(["line-clamp-4", "whitespace-pre-line", "mx-3.5", "mb-2.5"]),
+    );
+    expect(classes.filter((c) => /^p[tby]?-/.test(c))).toEqual([]);
+  });
+
   it("tell the comment, the figures and what is new", () => {
     const id = add(time(12, 24, 7, 12), 8.42, "Running", {
       elevationGain: 86,
