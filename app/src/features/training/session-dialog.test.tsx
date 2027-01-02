@@ -105,6 +105,8 @@ const setDate = (value: string) => {
 };
 
 beforeEach(() => {
+  // A day of another year is written with its year, so today is set.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 15, 12) });
   close();
   resetBackend();
   onClose.mockClear();
