@@ -1913,6 +1913,18 @@ class Texts {
           },
         ].join(' · ');
 
+  String get previousActivity =>
+      _text('Previous activity', 'Activité précédente', 'Vorige Aktivität');
+  String get nextActivity =>
+      _text('Next activity', 'Activité suivante', 'Nächste Aktivität');
+
+  /// A position as VoiceOver says it; written as `2/3` it would be read as a fraction.
+  String positionOf(int position, int count) => _text(
+    '$position of $count',
+    '$position sur $count',
+    '$position von $count',
+  );
+
   String get titleAndDescription => _text(
     'Title and description',
     'Titre et description',

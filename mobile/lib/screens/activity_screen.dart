@@ -20,7 +20,6 @@ import '../training/training.dart';
 import '../widgets/app_back_button.dart';
 import '../widgets/app_card.dart';
 import '../widgets/line_icon.dart';
-import '../widgets/segmented_switch.dart';
 import '../widgets/sport_icon.dart';
 import 'activity_values.dart';
 import 'analysis_screen.dart';
@@ -255,15 +254,12 @@ class _ActivityScreenState extends State<ActivityScreen> {
                   spacing: AppSpacing.betweenCards,
                   children: [
                     if (activities!.length > 1)
-                      SegmentedSwitch(
-                        quiet: true,
-                        columns: 2,
-                        segments: [
-                          for (final other in activities)
-                            (other.id, texts.activityName(other)),
-                        ],
-                        selected: activity.id,
-                        onChanged: (id) => _pick(_day, id),
+                      _ActivitySwitch(
+                        activities,
+                        shown: activities.indexWhere(
+                          (other) => other.id == activity.id,
+                        ),
+                        onPicked: (id) => _pick(_day, id),
                       ),
                     ..._content(
                       context,
@@ -420,6 +416,88 @@ class _ActivityScreenState extends State<ActivityScreen> {
           fromSplits: false,
         ),
     ];
+  }
+}
+
+/// Steps through the activities of a day, in one line: the one shown and its position between the
+/// arrows to the one before and after it.
+class _ActivitySwitch extends StatelessWidget {
+  const _ActivitySwitch(
+    this.activities, {
+    required this.shown,
+    required this.onPicked,
+  });
+
+  final List<Workout> activities;
+
+  /// Which of [activities] is shown.
+  final int shown;
+  final ValueChanged<String> onPicked;
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = Texts.of(context);
+    final theme = Theme.of(context);
+    final colors = theme.extension<AppColors>()!;
+    final name = texts.activityName(activities[shown]);
+    final position = shown + 1;
+    final style = theme.textTheme.bodyMedium!.copyWith(
+      fontSize: 14,
+      fontWeight: FontWeight.w500,
+      color: colors.text,
+    );
+    Widget step(LineIcons icon, String label, int to) {
+      final isThere = to >= 0 && to < activities.length;
+      return IconButton(
+        tooltip: label,
+        onPressed: isThere ? () => onPicked(activities[to].id) : null,
+        // As high as the other switches.
+        style: IconButton.styleFrom(
+          fixedSize: const Size.square(AppSpacing.tapTarget),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        icon: LineIcon(
+          icon,
+          size: 20,
+          color: isThere ? colors.text : colors.text.withValues(alpha: 0.35),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.segmentedOuter),
+      ),
+      child: Row(
+        children: [
+          step(LineIcons.chevronLeft, texts.previousActivity, shown - 1),
+          Expanded(
+            child: Semantics(
+              container: true,
+              label: '$name, ${texts.positionOf(position, activities.length)}',
+              excludeSemantics: true,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  // Only the name is cut; the position stays.
+                  Flexible(
+                    child: Text(
+                      name,
+                      overflow: TextOverflow.ellipsis,
+                      style: style,
+                    ),
+                  ),
+                  Text(' · $position/${activities.length}', style: style),
+                ],
+              ),
+            ),
+          ),
+          step(LineIcons.chevronRight, texts.nextActivity, shown + 1),
+        ],
+      ),
+    );
   }
 }
 

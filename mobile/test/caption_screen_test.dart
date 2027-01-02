@@ -281,9 +281,12 @@ void main() {
     await type(tester, long, '');
     await openActivity(tester);
     // The first in the list is the later one.
-    await tap(tester, find.text(short));
     expect(onScreen<ActivityScreen>(long), findsOneWidget);
-    expect(find.text('Running · 7.00 km'), findsOneWidget);
+    // In the switch between the two.
+    expect(onScreen<ActivityScreen>(short), findsOneWidget);
+    await tap(tester, find.byTooltip('Next activity'));
+    expect(onScreen<ActivityScreen>('Running · 7.00 km'), findsOneWidget);
+    await tap(tester, find.byTooltip('Previous activity'));
 
     await tap(tester, find.text('Open map'));
     await tap(tester, find.text('Only the route'));

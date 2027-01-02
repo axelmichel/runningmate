@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:runningmate_companion/health/health_source.dart';
 import 'package:runningmate_companion/health/model.dart';
@@ -12,8 +12,10 @@ import 'package:runningmate_companion/screens/calendar_strip.dart';
 import 'package:runningmate_companion/screens/heart_rate_chart.dart';
 import 'package:runningmate_companion/screens/route_map.dart';
 import 'package:runningmate_companion/screens/synced_with.dart';
+import 'package:runningmate_companion/texts.dart';
 import 'package:runningmate_companion/theme/colors.dart';
-import 'package:runningmate_companion/widgets/segmented_switch.dart';
+import 'package:runningmate_companion/theme/theme.dart';
+import 'package:runningmate_companion/widgets/line_icon.dart';
 import 'package:runningmate_companion/widgets/sport_icon.dart';
 import 'package:runningmate_companion/widgets/value_tile.dart';
 
@@ -161,7 +163,8 @@ void main() {
         expect(day(number), findsOneWidget);
       }
       expect(find.text('Mon, May 20 · 8:00\u202fAM'), findsOneWidget);
-      expect(find.byType(SegmentedSwitch<String>), findsNothing);
+      expect(find.byTooltip('Previous activity'), findsNothing);
+      expect(find.byTooltip('Next activity'), findsNothing);
 
       // The first one of the day.
       await tapDay(tester, 21);
@@ -183,28 +186,35 @@ void main() {
       await open(tester, 'Yoga');
       // The one tapped, not the first one of the day.
       expect(find.text('Tue, May 21 · 6:00\u202fPM'), findsOneWidget);
-      final chooser = tester.widget<SegmentedSwitch<String>>(
-        find.byType(SegmentedSwitch<String>),
-      );
-      expect(chooser.segments, [
-        ('morning', 'Walking · 3.00 km'),
-        ('evening', 'Yoga · 30:00'),
-      ]);
-      expect(chooser.selected, 'evening');
-      expect((chooser.quiet, chooser.columns), (true, 2));
+      expect(find.text('Yoga · 30:00'), findsOneWidget);
+      expect(find.text(' · 2/2'), findsOneWidget);
+      expect(find.text('Walking · 3.00 km'), findsNothing);
 
       final reads = health.routeReads;
-      await tester.tap(find.text('Walking · 3.00 km'));
+      await tester.tap(find.byTooltip('Previous activity'));
       await tester.pumpAndSettle();
+      expect(find.text('Walking · 3.00 km'), findsOneWidget);
+      expect(find.text(' · 1/2'), findsOneWidget);
       expect(find.text('Tue, May 21 · 7:00\u202fAM'), findsOneWidget);
       expect(tester.widget<SportIcon>(find.byType(SportIcon)).sport, 'walking');
       expect(health.routeReads, reads + 1);
 
       // Tapping its day again changes nothing.
-      await tester.tap(find.text('Yoga · 30:00'));
+      await tester.tap(find.byTooltip('Next activity'));
       await tester.pumpAndSettle();
       await tapDay(tester, 21);
       expect(find.text('Tue, May 21 · 6:00\u202fPM'), findsOneWidget);
+    });
+
+    testWidgets('shows the first activity of another day picked', (
+      tester,
+    ) async {
+      await open(tester, 'Yoga');
+      await tapDay(tester, 20);
+      expect(find.byTooltip('Next activity'), findsNothing);
+      await tapDay(tester, 21);
+      expect(find.text('Walking · 3.00 km'), findsOneWidget);
+      expect(find.text(' · 1/2'), findsOneWidget);
     });
 
     testWidgets('pages through the weeks and keeps what is shown', (
@@ -592,13 +602,220 @@ void main() {
           tester.getSize(find.text('Verbinden').first).height,
           lessThan(2 * 14 * scale),
         );
-        await tester.tap(find.textContaining('Hochintensives'));
+        await tester.tap(find.byTooltip('Nächste Aktivität'));
         await tester.pumpAndSettle();
         expect(find.textContaining('very long name'), findsOneWidget);
         expect(tester.takeException(), isNull, reason: '$scale');
         await tester.pumpWidget(const SizedBox());
       }
     });
+  });
+
+  group('the switch between the activities of a day', () {
+    /// [count] runs on the Monday, of 1 km, 2 km and so on.
+    void runs(int count) => health.allWorkouts = [
+      for (var i = 1; i <= count; i++)
+        workout(
+          'run$i',
+          monday.add(Duration(hours: i)),
+          distanceMeters: 1000 * i,
+        ),
+    ];
+
+    Finder previous(Texts texts) => find.byTooltip(texts.previousActivity);
+    Finder next(Texts texts) => find.byTooltip(texts.nextActivity);
+
+    /// Which of the arrows can be tapped, and that the other one is dimmed.
+    (bool, bool) arrows(WidgetTester tester, Texts texts) {
+      bool isActive(Finder arrow) {
+        final button = tester.widget<IconButton>(
+          find.ancestor(of: arrow, matching: find.byType(IconButton)),
+        );
+        final icon = button.icon as LineIcon;
+        final isActive = button.onPressed != null;
+        expect(icon.color.a, isActive ? 1 : closeTo(0.35, 0.01));
+        return isActive;
+      }
+
+      return (isActive(previous(texts)), isActive(next(texts)));
+    }
+
+    for (final count in [2, 3, 5]) {
+      testWidgets('reaches each of $count, without going round', (
+        tester,
+      ) async {
+        runs(count);
+        final texts = Texts(const Locale('en'));
+        await open(tester, '1.00 km');
+
+        void expectShown(int position) {
+          final name = 'Running · $position.00 km';
+          expect(find.text(name), findsOneWidget);
+          expect(find.text(' · $position/$count'), findsOneWidget);
+          expect(tiles(tester), contains('Distance $position.00 km'));
+          expect(arrows(tester, texts), (position > 1, position < count));
+        }
+
+        expectShown(1);
+        await tester.tap(previous(texts));
+        await tester.pumpAndSettle();
+        expectShown(1);
+        for (var position = 2; position <= count; position++) {
+          await tester.tap(next(texts));
+          await tester.pumpAndSettle();
+          expectShown(position);
+        }
+        await tester.tap(next(texts));
+        await tester.pumpAndSettle();
+        expectShown(count);
+        for (var position = count - 1; position >= 1; position--) {
+          await tester.tap(previous(texts));
+          await tester.pumpAndSettle();
+          expectShown(position);
+        }
+      });
+    }
+
+    testWidgets('counts anew after reading Apple Health again', (tester) async {
+      runs(3);
+      final texts = Texts(const Locale('en'));
+      await open(tester, '2.00 km');
+      expect(find.text(' · 2/3'), findsOneWidget);
+
+      health.allWorkouts = [
+        workout('early', monday, distanceMeters: 9000),
+        ...health.allWorkouts,
+      ];
+      await pullDown(tester);
+      expect(find.text('Running · 2.00 km'), findsOneWidget);
+      expect(find.text(' · 3/4'), findsOneWidget);
+
+      // The one shown is gone: the first one of the day.
+      health.allWorkouts = [
+        for (final activity in health.allWorkouts)
+          if (activity.id != 'run2') activity,
+      ];
+      await pullDown(tester);
+      expect(find.text('Running · 9.00 km'), findsOneWidget);
+      expect(find.text(' · 1/3'), findsOneWidget);
+
+      health.allWorkouts = [health.allWorkouts.first];
+      await pullDown(tester);
+      expect(previous(texts), findsNothing);
+      expect(next(texts), findsNothing);
+    });
+
+    for (final (language, before, after, position) in [
+      ('en', 'Previous activity', 'Next activity', '2 of 3'),
+      ('fr', 'Activité précédente', 'Activité suivante', '2 sur 3'),
+      ('de', 'Vorige Aktivität', 'Nächste Aktivität', '2 von 3'),
+    ]) {
+      testWidgets('tells VoiceOver what it does, in $language', (tester) async {
+        final semantics = tester.ensureSemantics();
+        runs(3);
+        final texts = Texts(Locale(language));
+        await open(
+          tester,
+          language == 'en' ? '2.00 km' : '2,00 km',
+          language: language,
+        );
+        expect((texts.previousActivity, texts.nextActivity), (before, after));
+        for (final arrow in [previous(texts), next(texts)]) {
+          expect(
+            tester.getSemantics(arrow),
+            isSemantics(isButton: true, isEnabled: true, hasTapAction: true),
+          );
+        }
+        final name = texts.activityName(health.allWorkouts[1]);
+        expect(find.bySemanticsLabel('$name, $position'), findsOneWidget);
+
+        // As VoiceOver taps.
+        tester.semantics.tap(
+          find.semantics.byPredicate((node) => node.tooltip == after),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(' · 3/3'), findsOneWidget);
+        expect(
+          tester.getSemantics(next(texts)),
+          isSemantics(isButton: true, isEnabled: false, hasTapAction: false),
+        );
+        semantics.dispose();
+      });
+
+      testWidgets('stays one line with a long name, in $language', (
+        tester,
+      ) async {
+        runs(3);
+        health.allWorkouts[1] = workout(
+          'run2',
+          monday.add(const Duration(hours: 2)),
+          sport: 'high_intensity_interval_training',
+          distanceMeters: 2000,
+        );
+        final texts = Texts(Locale(language));
+        // The narrowest iPhone.
+        for (final scale in [1.0, 3.1]) {
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          await open(
+            tester,
+            language == 'en' ? '2.00 km' : '2,00 km',
+            language: language,
+            size: const Size(320, 568),
+          );
+          final reason = '$scale';
+          expect(tester.takeException(), isNull, reason: reason);
+          final name = find.text(texts.activityName(health.allWorkouts[1]));
+          final paragraph = tester.renderObject<RenderParagraph>(
+            find.descendant(of: name, matching: find.byType(RichText)),
+          );
+          expect(paragraph.didExceedMaxLines, isTrue, reason: reason);
+          expect(paragraph.overflow, TextOverflow.ellipsis);
+          final position = find.text(' · 2/3');
+          expect(tester.getSize(name).height, tester.getSize(position).height);
+          Rect button(Finder arrow) => tester.getRect(
+            find.ancestor(of: arrow, matching: find.byType(IconButton)),
+          );
+          final left = button(previous(texts));
+          final right = button(next(texts));
+          expect((left.left, right.right), (20, 300), reason: reason);
+          expect((left.width, right.width), (44, 44), reason: reason);
+          expect(tester.getRect(name).left, greaterThanOrEqualTo(left.right));
+          expect(
+            tester.getRect(position).right,
+            lessThanOrEqualTo(right.left),
+            reason: reason,
+          );
+          await tester.pumpWidget(const SizedBox());
+        }
+      });
+    }
+
+    for (final (brightness, colors) in [
+      (Brightness.light, AppColors.light),
+      (Brightness.dark, AppColors.dark),
+    ]) {
+      testWidgets('has the surface of a switch, ${brightness.name}', (
+        tester,
+      ) async {
+        tester.platformDispatcher.platformBrightnessTestValue = brightness;
+        runs(2);
+        await open(tester, '1.00 km');
+        final box = tester.widget<Container>(
+          find
+              .ancestor(
+                of: find.byTooltip('Next activity'),
+                matching: find.byType(Container),
+              )
+              .first,
+        );
+        final decoration = box.decoration! as BoxDecoration;
+        expect(decoration.color, colors.surface);
+        expect(
+          decoration.borderRadius,
+          BorderRadius.circular(AppRadius.segmentedOuter),
+        );
+      });
+    }
   });
 
   group('the route', () {
@@ -787,6 +1004,213 @@ void main() {
       'RunningMate on the Mac',
       'Connect',
     ]);
+  });
+
+  group('the switch between the activities of a day', () {
+    /// [count] runs on the Monday, of 1 km, 2 km and so on.
+    void runs(int count) => health.allWorkouts = [
+      for (var i = 1; i <= count; i++)
+        workout(
+          'run$i',
+          monday.add(Duration(hours: i)),
+          distanceMeters: 1000 * i,
+        ),
+    ];
+
+    Finder previous(Texts texts) => find.byTooltip(texts.previousActivity);
+    Finder next(Texts texts) => find.byTooltip(texts.nextActivity);
+
+    /// Which of the arrows can be tapped, and that the other one is dimmed.
+    (bool, bool) arrows(WidgetTester tester, Texts texts) {
+      bool isActive(Finder arrow) {
+        final button = tester.widget<IconButton>(
+          find.ancestor(of: arrow, matching: find.byType(IconButton)),
+        );
+        final icon = button.icon as LineIcon;
+        final isActive = button.onPressed != null;
+        expect(icon.color.a, isActive ? 1 : closeTo(0.35, 0.01));
+        return isActive;
+      }
+
+      return (isActive(previous(texts)), isActive(next(texts)));
+    }
+
+    for (final count in [2, 3, 5]) {
+      testWidgets('reaches each of $count, without going round', (
+        tester,
+      ) async {
+        runs(count);
+        final texts = Texts(const Locale('en'));
+        await open(tester, '1.00 km');
+
+        void expectShown(int position) {
+          final name = 'Running · $position.00 km';
+          expect(find.text(name), findsOneWidget);
+          expect(find.text(' · $position/$count'), findsOneWidget);
+          expect(tiles(tester), contains('Distance $position.00 km'));
+          expect(arrows(tester, texts), (position > 1, position < count));
+        }
+
+        expectShown(1);
+        await tester.tap(previous(texts));
+        await tester.pumpAndSettle();
+        expectShown(1);
+        for (var position = 2; position <= count; position++) {
+          await tester.tap(next(texts));
+          await tester.pumpAndSettle();
+          expectShown(position);
+        }
+        await tester.tap(next(texts));
+        await tester.pumpAndSettle();
+        expectShown(count);
+        for (var position = count - 1; position >= 1; position--) {
+          await tester.tap(previous(texts));
+          await tester.pumpAndSettle();
+          expectShown(position);
+        }
+      });
+    }
+
+    testWidgets('counts anew after reading Apple Health again', (tester) async {
+      runs(3);
+      final texts = Texts(const Locale('en'));
+      await open(tester, '2.00 km');
+      expect(find.text(' · 2/3'), findsOneWidget);
+
+      health.allWorkouts = [
+        workout('early', monday, distanceMeters: 9000),
+        ...health.allWorkouts,
+      ];
+      await pullDown(tester);
+      expect(find.text('Running · 2.00 km'), findsOneWidget);
+      expect(find.text(' · 3/4'), findsOneWidget);
+
+      // The one shown is gone: the first one of the day.
+      health.allWorkouts = [
+        for (final activity in health.allWorkouts)
+          if (activity.id != 'run2') activity,
+      ];
+      await pullDown(tester);
+      expect(find.text('Running · 9.00 km'), findsOneWidget);
+      expect(find.text(' · 1/3'), findsOneWidget);
+
+      health.allWorkouts = [health.allWorkouts.first];
+      await pullDown(tester);
+      expect(previous(texts), findsNothing);
+      expect(next(texts), findsNothing);
+    });
+
+    for (final (language, before, after, position) in [
+      ('en', 'Previous activity', 'Next activity', '2 of 3'),
+      ('fr', 'Activité précédente', 'Activité suivante', '2 sur 3'),
+      ('de', 'Vorige Aktivität', 'Nächste Aktivität', '2 von 3'),
+    ]) {
+      testWidgets('tells VoiceOver what it does, in $language', (tester) async {
+        final semantics = tester.ensureSemantics();
+        runs(3);
+        final texts = Texts(Locale(language));
+        await open(
+          tester,
+          language == 'en' ? '2.00 km' : '2,00 km',
+          language: language,
+        );
+        expect((texts.previousActivity, texts.nextActivity), (before, after));
+        for (final arrow in [previous(texts), next(texts)]) {
+          expect(
+            tester.getSemantics(arrow),
+            isSemantics(isButton: true, isEnabled: true, hasTapAction: true),
+          );
+        }
+        final name = texts.activityName(health.allWorkouts[1]);
+        expect(find.bySemanticsLabel('$name, $position'), findsOneWidget);
+
+        // As VoiceOver taps.
+        tester.semantics.tap(
+          find.semantics.byPredicate((node) => node.tooltip == after),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(' · 3/3'), findsOneWidget);
+        expect(
+          tester.getSemantics(next(texts)),
+          isSemantics(isButton: true, isEnabled: false, hasTapAction: false),
+        );
+        semantics.dispose();
+      });
+
+      testWidgets('stays one line with a long name, in $language', (
+        tester,
+      ) async {
+        runs(3);
+        health.allWorkouts[1] = workout(
+          'run2',
+          monday.add(const Duration(hours: 2)),
+          sport: 'high_intensity_interval_training',
+          distanceMeters: 2000,
+        );
+        final texts = Texts(Locale(language));
+        // The narrowest iPhone.
+        for (final scale in [1.0, 3.1]) {
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          await open(
+            tester,
+            language == 'en' ? '2.00 km' : '2,00 km',
+            language: language,
+            size: const Size(320, 568),
+          );
+          final reason = '$scale';
+          expect(tester.takeException(), isNull, reason: reason);
+          final name = find.text(texts.activityName(health.allWorkouts[1]));
+          final paragraph = tester.renderObject<RenderParagraph>(
+            find.descendant(of: name, matching: find.byType(RichText)),
+          );
+          expect(paragraph.didExceedMaxLines, isTrue, reason: reason);
+          expect(paragraph.overflow, TextOverflow.ellipsis);
+          final position = find.text(' · 2/3');
+          expect(tester.getSize(name).height, tester.getSize(position).height);
+          Rect button(Finder arrow) => tester.getRect(
+            find.ancestor(of: arrow, matching: find.byType(IconButton)),
+          );
+          final left = button(previous(texts));
+          final right = button(next(texts));
+          expect((left.left, right.right), (20, 300), reason: reason);
+          expect((left.width, right.width), (44, 44), reason: reason);
+          expect(tester.getRect(name).left, greaterThanOrEqualTo(left.right));
+          expect(
+            tester.getRect(position).right,
+            lessThanOrEqualTo(right.left),
+            reason: reason,
+          );
+          await tester.pumpWidget(const SizedBox());
+        }
+      });
+    }
+
+    for (final (brightness, colors) in [
+      (Brightness.light, AppColors.light),
+      (Brightness.dark, AppColors.dark),
+    ]) {
+      testWidgets('has the surface of a switch, ${brightness.name}', (
+        tester,
+      ) async {
+        tester.platformDispatcher.platformBrightnessTestValue = brightness;
+        runs(2);
+        await open(tester, '1.00 km');
+        final box = tester.widget<Container>(
+          find
+              .ancestor(
+                of: find.byTooltip('Next activity'),
+                matching: find.byType(Container),
+              )
+              .first,
+        );
+        final decoration = box.decoration! as BoxDecoration;
+        expect(decoration.color, colors.surface);
+        expect(
+          decoration.borderRadius,
+          BorderRadius.circular(AppRadius.segmentedOuter),
+        );
+      });
+    }
   });
 
   group('the route', () {

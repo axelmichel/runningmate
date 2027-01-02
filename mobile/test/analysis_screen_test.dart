@@ -266,14 +266,14 @@ void main() {
       await openActivity(tester);
       expect(find.text('Analysis'), findsOneWidget);
       final gate = health.detailsGate = Completer<void>();
-      await tester.tap(find.textContaining('Yoga'));
+      await tester.tap(find.byTooltip('Next activity'));
       await tester.pump();
       expect(find.text('Analysis'), findsNothing);
       // Whether it has an analysis is not known yet.
       expect(find.byType(EffectCard), findsNothing);
       // Back before the yoga was read: its answer changes nothing.
       health.detailsGate = null;
-      await tester.tap(find.textContaining('2.00 km'));
+      await tester.tap(find.byTooltip('Previous activity'));
       await tester.pumpAndSettle();
       gate.complete();
       await tester.pumpAndSettle();
