@@ -1,7 +1,8 @@
-//! TCX import: parse, compute metrics and segments, store them and archive the file. Ported
-//! from `importer/file/tcx_file.py`; charts and maps are no longer pre-rendered.
+//! TCX import: parse, compute metrics and segments, store them and archive the file.
+//! Charts and maps are drawn from the archive when they are shown.
 
 pub mod archive;
+pub mod fit;
 pub mod gpx;
 pub mod grade;
 pub mod metrics;
@@ -95,6 +96,16 @@ pub fn body_weight(conn: &Connection) -> AppResult<f64> {
         .unwrap_or(track::DEFAULT_BODY_WEIGHT))
 }
 
+/// The view for the sport of a file; one the app has no view for is an error.
+fn view_of(file_id: &str, sport: &str) -> AppResult<ViewMode> {
+    match ViewMode::from_activity_type(sport) {
+        ViewMode::All => Err(AppError::Invalid(format!(
+            "{file_id}: unsupported sport \"{sport}\""
+        ))),
+        view => Ok(view),
+    }
+}
+
 /// Parses and computes everything for one TCX document; `weight` is the body weight in kg.
 pub fn process(file_id: &str, xml: &str, weight: f64) -> AppResult<Processed> {
     let activity = tcx::parse(xml)?;
@@ -103,19 +114,15 @@ pub fn process(file_id: &str, xml: &str, weight: f64) -> AppResult<Processed> {
             "{file_id}: no GPS track in this file"
         )));
     }
-    let view = ViewMode::from_activity_type(&activity.sport);
-    if view == ViewMode::All {
-        return Err(AppError::Invalid(format!(
-            "{file_id}: unsupported sport \"{}\"",
-            activity.sport
-        )));
-    }
-    let track = Track::new(activity.points, view, weight);
+    let view = view_of(file_id, &activity.sport)?;
+    let file_start = activity.samples[0].time.timestamp();
+    let sport = activity.sport.clone();
+    let track = Track::of_file(file_id, activity, view, weight);
     Ok(Processed {
         file_id: file_id.to_string(),
         origin: Origin::of_file(file_id),
-        file_start: activity.samples[0].time.timestamp(),
-        sport: activity.sport,
+        file_start,
+        sport,
         view,
         metrics: metrics::compute(&track),
         segments: segments::split(&track),
@@ -124,7 +131,7 @@ pub fn process(file_id: &str, xml: &str, weight: f64) -> AppResult<Processed> {
 }
 
 /// File extensions the importer reads.
-pub const EXTENSIONS: [&str; 2] = ["tcx", "gpx"];
+pub const EXTENSIONS: [&str; 3] = ["tcx", "gpx", "fit"];
 
 /// Whether `path` is a file the importer reads (by extension).
 pub fn is_activity_file(path: &Path) -> bool {
@@ -133,13 +140,13 @@ pub fn is_activity_file(path: &Path) -> bool {
         .is_some_and(|e| EXTENSIONS.iter().any(|x| e.eq_ignore_ascii_case(x)))
 }
 
-fn is_gpx(path: &Path) -> bool {
+fn has_extension(path: &Path, extension: &str) -> bool {
     path.extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("gpx"))
+        .is_some_and(|e| e.eq_ignore_ascii_case(extension))
 }
 
-/// `file_id` for a TCX or GPX path: the file name without `.tcx` or `.gpx`, as in Python. A run
-/// exported as both counts as a duplicate.
+/// `file_id` for the path of an activity file: the file name without its extension.
+/// A run exported in several formats counts as a duplicate.
 pub fn file_id_for(path: &Path) -> AppResult<String> {
     let name = path
         .file_name()
@@ -147,19 +154,26 @@ pub fn file_id_for(path: &Path) -> AppResult<String> {
         .ok_or_else(|| AppError::Invalid(format!("invalid file name: {}", path.display())))?;
     if !is_activity_file(path) {
         return Err(AppError::Invalid(format!(
-            "not a .tcx or .gpx file: {name}"
+            "not a .tcx, .gpx or .fit file: {name}"
         )));
     }
     Ok(name[..name.len() - 4].to_string())
 }
 
-/// The TCX document for an activity file: the file itself, or a GPX file converted to TCX.
-/// The second value is the original GPX, archived next to the TCX.
-fn read_as_tcx(path: &Path) -> AppResult<(String, Option<String>)> {
+/// The file a TCX was converted from: its extension and content.
+type Original = (&'static str, Vec<u8>);
+
+/// The TCX document for an activity file: the file itself, or a GPX or FIT file converted to TCX.
+/// The second value is that original, archived next to the TCX.
+fn read_as_tcx(path: &Path) -> AppResult<(String, Option<Original>)> {
+    if has_extension(path, "fit") {
+        let bytes = std::fs::read(path)?;
+        return Ok((tcx::write(&fit::parse(&bytes)?), Some(("fit", bytes))));
+    }
     let text = std::fs::read_to_string(path)?;
-    if is_gpx(path) {
+    if has_extension(path, "gpx") {
         let tcx = tcx::write(&gpx::parse(&text)?);
-        Ok((tcx, Some(text)))
+        Ok((tcx, Some(("gpx", text.into_bytes()))))
     } else {
         Ok((text, None))
     }
@@ -175,7 +189,7 @@ fn activity_by_file_id(conn: &Connection, file_id: &str) -> AppResult<Option<i64
         .optional()?)
 }
 
-/// Imports one TCX or GPX file: stores the activity and archives the file in `imports_dir`.
+/// Imports one TCX, GPX or FIT file: stores the activity and archives the file in `imports_dir`.
 /// The source file is left in place. A file with times but no GPS at all is kept in
 /// `imports/pending` instead, until its route is drawn.
 pub fn import_file(
@@ -188,18 +202,9 @@ pub fn import_file(
     if let Some(activity_id) = activity_by_file_id(conn, &file_id)? {
         return Ok((ImportOutcome::Duplicate { activity_id }, None));
     }
-    let (xml, gpx) = read_as_tcx(path)?;
-    let activity = tcx::parse(&xml)?;
-    if pending::needs_route(&activity) {
-        let start = activity.samples[0].time.timestamp();
-        if sources::was_deleted(conn, &Origin::of_file(&file_id), start)? {
-            return Ok((ImportOutcome::Deleted, None));
-        }
-        pending::keep(imports_dir, &file_id, &xml)?;
-        return Ok((ImportOutcome::NeedsRoute { file_id }, None));
-    }
-    let original = gpx.map(|gpx| (format!("{file_id}.gpx"), gpx));
-    import_tcx(
+    let (xml, original) = read_as_tcx(path)?;
+    let original = original.map(|(extension, bytes)| (format!("{file_id}.{extension}"), bytes));
+    import_document(
         conn,
         &file_id,
         &xml,
@@ -209,6 +214,99 @@ pub fn import_file(
     )
 }
 
+/// Imports a TCX document not known by its name; without any GPS it is kept for a drawn route.
+fn import_document(
+    conn: &mut Connection,
+    file_id: &str,
+    xml: &str,
+    extra: &[(String, Vec<u8>)],
+    imports_dir: &Path,
+    language: &str,
+) -> AppResult<(ImportOutcome, Option<WeatherPoint>)> {
+    let activity = tcx::parse(xml)?;
+    // Before it waits: a drawn route would not help.
+    view_of(file_id, &activity.sport)?;
+    if pending::needs_route(&activity) {
+        let start = activity.samples[0].time.timestamp();
+        if sources::was_deleted(conn, &Origin::of_file(file_id), start)? {
+            return Ok((ImportOutcome::Deleted, None));
+        }
+        pending::keep(imports_dir, file_id, xml, extra)?;
+        let file_id = file_id.to_string();
+        return Ok((ImportOutcome::NeedsRoute { file_id }, None));
+    }
+    import_tcx(conn, file_id, xml, extra, imports_dir, language)
+}
+
+/// What became of an activity the iPhone sent.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Received {
+    /// Not here before: what the import made of it.
+    New(ImportOutcome),
+    /// Changed on the iPhone after the last change here, so its version replaced ours.
+    Replaced { activity_id: i64 },
+    /// Here already, and not older.
+    Unchanged,
+}
+
+/// Takes an activity from the iPhone, last changed there at `changed` (Unix seconds). A new one
+/// goes through the import with its duplicate check. For one stored under the same origin the
+/// last change wins; title, comment and equipment stay, unless another sport can't use that
+/// equipment ([`activities::move_to_view`]). A version without GPS never replaces one that has a
+/// route.
+pub fn receive(
+    conn: &mut Connection,
+    origin: &Origin,
+    xml: &str,
+    changed: i64,
+    imports_dir: &Path,
+    language: &str,
+) -> AppResult<(Received, Option<WeatherPoint>)> {
+    // The iPhone's clock may be ahead; nothing changed in the future.
+    let changed = changed.min(chrono::Utc::now().timestamp());
+    let activity = tcx::parse(xml)?;
+    let start = activity
+        .samples
+        .first()
+        .ok_or_else(|| AppError::Invalid("no times in this file".into()))?
+        .time;
+    if let Some(activity_id) = sources::by_origin(conn, origin)? {
+        let newer = changed > activities::changed_at(conn, activity_id)?
+            // Another recording under the same file name.
+            && sources::same_start(conn, activity_id, start.timestamp())?
+            && !pending::needs_route(&activity);
+        if !newer {
+            return Ok((Received::Unchanged, None));
+        }
+        let weather = replace_archive(conn, activity_id, xml, imports_dir, language)?;
+        activities::set_changed_at(conn, activity_id, changed)?;
+        return Ok((Received::Replaced { activity_id }, weather));
+    }
+    // Left out before as a copy.
+    if let Some(activity_id) = sources::by_origin_or_copy(conn, origin)?
+        && sources::same_start(conn, activity_id, start.timestamp())?
+    {
+        return Ok((Received::New(ImportOutcome::Similar { activity_id }), None));
+    }
+    let day = start.with_timezone(&chrono::Local).format("%Y-%m-%d");
+    let file_id = origin.file_id(&day.to_string())?;
+    let (outcome, weather) = import_document(conn, &file_id, xml, &[], imports_dir, language)?;
+    if let ImportOutcome::Imported { activity_id } = outcome {
+        activities::set_changed_at(conn, activity_id, changed)?;
+    }
+    Ok((Received::New(outcome), weather))
+}
+
+/// The archived TCX document of an activity.
+pub fn archived_tcx(conn: &Connection, activity_id: i64, imports_dir: &Path) -> AppResult<String> {
+    let file_id = archived_file_id(conn, activity_id)?;
+    let path = archive::archive_path(imports_dir, &file_id);
+    if !path.exists() {
+        return Err(AppError::NotFound(format!("archived TCX file {file_id}")));
+    }
+    archive::read(&path)
+}
+
 /// Stores a new activity from a TCX document and archives it with `extra` files, unless it was
 /// deleted before or an activity on the same day with about the same distance exists. A skipped
 /// copy from the same time is remembered with that one, so deleting it covers both.
@@ -216,7 +314,7 @@ fn import_tcx(
     conn: &mut Connection,
     file_id: &str,
     xml: &str,
-    extra: &[(String, String)],
+    extra: &[(String, Vec<u8>)],
     imports_dir: &Path,
     language: &str,
 ) -> AppResult<(ImportOutcome, Option<WeatherPoint>)> {
@@ -232,7 +330,12 @@ fn import_tcx(
         .with_timezone(&chrono::Local)
         .format("%Y-%m-%d")
         .to_string();
-    if let Some(activity_id) = similar_activity(conn, &day, processed.metrics.distance, start)? {
+    let mut same = similar_activity(conn, &day, processed.metrics.distance, start)?;
+    if same.is_none() && sources::is_from_iphone(file_id) {
+        let m = &processed.metrics;
+        same = sources::copied_from_elsewhere(conn, None, start, m.distance, m.duration)?;
+    }
+    if let Some(activity_id) = same {
         sources::remember_skipped(conn, activity_id, origin, start)?;
         return Ok((ImportOutcome::Similar { activity_id }, None));
     }
@@ -278,11 +381,16 @@ pub fn similar_activity(
     Ok(first)
 }
 
-/// Start of a TCX or GPX file, read from its first trackpoint time without parsing the whole
-/// document (a GPX `<metadata>` time may differ, so the search starts at the first `<trkpt`).
+/// Start of an activity file. That of a TCX or GPX file is read from its first trackpoint time
+/// without parsing the whole document (a GPX `<metadata>` time may differ, so the search starts at
+/// the first `<trkpt`).
 pub fn file_start(path: &Path) -> Option<chrono::DateTime<chrono::Utc>> {
+    if has_extension(path, "fit") {
+        let activity = fit::parse(&std::fs::read(path).ok()?).ok()?;
+        return Some(activity.samples.first()?.time);
+    }
     let xml = std::fs::read_to_string(path).ok()?;
-    let (from, open, close) = if is_gpx(path) {
+    let (from, open, close) = if has_extension(path, "gpx") {
         (xml.find("<trkpt")?, "<time>", "</time>")
     } else {
         (0, "<Time>", "</Time>")
@@ -295,7 +403,7 @@ pub fn file_start(path: &Path) -> Option<chrono::DateTime<chrono::Utc>> {
 }
 
 /// Recomputes an activity from its archived TCX. Title, comment, type detail and the assigned
-/// shoe or bike are kept (the Python re-import overwrote the title).
+/// shoe or bike are kept.
 pub fn reimport(
     conn: &mut Connection,
     activity_id: i64,
@@ -363,8 +471,7 @@ fn revertible(imports_dir: &Path, file_id: &str) -> AppResult<String> {
     Ok(xml)
 }
 
-/// Archives the track `fix` makes of an activity's track (keeping the original archive the first
-/// time) and recomputes the activity from it, like [`reimport`].
+/// Archives the track `fix` makes of an activity's track and recomputes the activity from it.
 fn rewrite_activity(
     conn: &mut Connection,
     activity_id: i64,
@@ -375,15 +482,47 @@ fn rewrite_activity(
     let file_id = archived_file_id(conn, activity_id)?;
     let path = archive::archive_path(imports_dir, &file_id);
     let fixed = fix(&tcx::parse(&archive::read(&path)?)?)?;
-    let xml = tcx::write(&fixed);
-    // Fails before anything is written when the fixed track can't be stored.
-    process(&file_id, &xml, body_weight(conn)?)?;
+    replace_archive(
+        conn,
+        activity_id,
+        &tcx::write(&fixed),
+        imports_dir,
+        language,
+    )
+}
+
+/// Puts another TCX document in place of an activity's archive (keeping the original archive the
+/// first time) and recomputes the activity from it, like [`reimport`].
+fn replace_archive(
+    conn: &mut Connection,
+    activity_id: i64,
+    xml: &str,
+    imports_dir: &Path,
+    language: &str,
+) -> AppResult<Option<WeatherPoint>> {
+    let file_id = archived_file_id(conn, activity_id)?;
+    let path = archive::archive_path(imports_dir, &file_id);
+    // Fails before anything is written when the new track can't be stored.
+    process(&file_id, xml, body_weight(conn)?)?;
     let original = archive::original_path(imports_dir, &file_id);
-    if !original.exists() {
+    if !original.exists() && path.exists() {
         std::fs::copy(&path, &original)?;
     }
-    archive::write(imports_dir, &file_id, &xml)?;
-    reimport(conn, activity_id, imports_dir, language)
+    archive::write(imports_dir, &file_id, xml)?;
+    recompute_changed(conn, activity_id, imports_dir, language)
+}
+
+/// [`reimport`] after the archive changed. The stored values may stay the same (a corrected
+/// heart rate), so the change is recorded here.
+fn recompute_changed(
+    conn: &mut Connection,
+    activity_id: i64,
+    imports_dir: &Path,
+    language: &str,
+) -> AppResult<Option<WeatherPoint>> {
+    let weather = reimport(conn, activity_id, imports_dir, language)?;
+    activities::set_changed_at(conn, activity_id, chrono::Utc::now().timestamp())?;
+    Ok(weather)
 }
 
 /// Applies drawn routes to an activity and recomputes it.
@@ -423,7 +562,7 @@ pub fn revert_fix(
     revertible(imports_dir, &file_id)?;
     let original = archive::original_path(imports_dir, &file_id);
     std::fs::rename(&original, archive::archive_path(imports_dir, &file_id))?;
-    reimport(conn, activity_id, imports_dir, language)
+    recompute_changed(conn, activity_id, imports_dir, language)
 }
 
 /// Route outline of an activity from its archived TCX.
@@ -516,8 +655,8 @@ pub fn match_segment(db: &Db, imports_dir: &Path, segment_id: i64) -> AppResult<
         if activity.points.len() < 2 {
             continue;
         }
-        let efforts =
-            segment_match::find_efforts(&shape, &Track::new(activity.points, view, weight));
+        let track = Track::of_file(&file_id, activity, view, weight);
+        let efforts = segment_match::find_efforts(&shape, &track);
         let mut conn = db.conn()?;
         let tx = conn.transaction()?;
         route_segments::store_segment_efforts(&tx, segment_id, activity_id, &efforts)?;
@@ -543,7 +682,7 @@ pub fn recompute_energy(db: &Db, imports_dir: &Path) -> AppResult<usize> {
             &format!("UPDATE {table} SET avg_power = ?1 WHERE activity_id = ?2"),
             params![processed.metrics.avg_power, activity_id],
         )?;
-        // `activity_details.activity_id` is a TEXT column in the Python schema.
+        // `activity_details.activity_id` is a TEXT column.
         for (index, segment) in processed.segments.iter().enumerate() {
             tx.execute(
                 "UPDATE activity_details SET seg_avg_power = ?1
@@ -573,7 +712,7 @@ pub fn recompute_grade_adjusted_pace(db: &Db, imports_dir: &Path) -> AppResult<u
                 activity_id
             ],
         )?;
-        // `activity_details.activity_id` is a TEXT column in the Python schema.
+        // `activity_details.activity_id` is a TEXT column.
         for (index, segment) in processed.segments.iter().enumerate() {
             tx.execute(
                 "UPDATE activity_details SET seg_avg_gap = ?1
@@ -668,6 +807,114 @@ pub fn fix_clock_jumps(
     Ok(weather)
 }
 
+/// Counts every activity whose recording was corrected (its original file is kept) as changed
+/// now. Migration 68 can't see the files and dated it to its start, so any version from the
+/// iPhone would have replaced the correction.
+fn date_corrected_files(db: &Db, imports_dir: &Path) -> AppResult<()> {
+    let mut conn = db.conn()?;
+    let tx = conn.transaction()?;
+    let activities: Vec<(i64, String)> = tx
+        .prepare("SELECT id, file_id FROM activities WHERE file_id <> ''")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    let now = chrono::Utc::now().timestamp();
+    for (activity_id, file_id) in activities {
+        if archive::original_path(imports_dir, &file_id).exists() {
+            activities::set_changed_at(&tx, activity_id, now)?;
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// Gives the activities the iPhone sent the distance that was measured where their route is far off
+/// (see [`Track::of_file`]), with speed, paces, splits, best segments and passes. One whose distance
+/// the user changed stays as it is.
+///
+/// The recordings didn't change, so the iPhone isn't told.
+fn correct_measured_distances(db: &Db, imports_dir: &Path) -> AppResult<()> {
+    let (weight, activities) = {
+        let conn = db.conn()?;
+        let activities: Vec<(i64, String)> = conn
+            .prepare("SELECT id, file_id FROM activities WHERE file_id IS NOT NULL ORDER BY id")?
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        (body_weight(&conn)?, activities)
+    };
+    for (activity_id, file_id) in activities {
+        if !sources::is_from_iphone(&file_id) {
+            continue;
+        }
+        let path = archive::archive_path(imports_dir, &file_id);
+        let Ok(p) = archive::read(&path).and_then(|xml| process(&file_id, &xml, weight)) else {
+            continue;
+        };
+        let before = Track::new(p.track.points.clone(), p.view, weight).total_km;
+        if (before - p.track.total_km).abs() < 0.01 {
+            continue;
+        }
+        let mut conn = db.conn()?;
+        let stored = activities::distance_of(&conn, activity_id)?;
+        if (stored - before).abs() > 0.02 {
+            continue;
+        }
+        let recorded = activities::changed_at(&conn, activity_id)?;
+        let tx = conn.transaction()?;
+        tx.execute(
+            "UPDATE activities SET distance = ?1, calories = ?2 WHERE id = ?3",
+            params![p.metrics.distance, p.metrics.calories, activity_id],
+        )?;
+        activities::add_to_equipment(&tx, activity_id, p.metrics.distance - stored)?;
+        store_type_row(&tx, &p, activity_id)?;
+        store_segments(&tx, activity_id, &p.segments)?;
+        store_best_segments(&tx, &p, activity_id)?;
+        route_segments::store_efforts(&tx, activity_id, &p.track)?;
+        // Over what the trigger just noted.
+        activities::set_changed_at(&tx, activity_id, recorded)?;
+        tx.commit()?;
+    }
+    Ok(())
+}
+
+/// Removes activities of the iPhone that are a second copy of one from elsewhere
+/// ([`sources::copied_from_elsewhere`]), unless the user did something with them.
+fn remove_iphone_copies(db: &Db, imports_dir: &Path) -> AppResult<()> {
+    let activities: Vec<(i64, String, i64, f64, f64)> = db
+        .conn()?
+        .prepare(
+            "SELECT id, file_id, COALESCE(file_start, CAST(date AS INTEGER)), distance, duration
+             FROM activities WHERE file_id IS NOT NULL AND distance > 0 AND duration > 0 ORDER BY id",
+        )?
+        .query_map([], |row| {
+            Ok((
+                row.get(0)?,
+                row.get(1)?,
+                row.get(2)?,
+                row.get(3)?,
+                row.get(4)?,
+            ))
+        })?
+        .collect::<Result<_, _>>()?;
+    for (id, file_id, start, distance, duration) in activities {
+        if !sources::is_from_iphone(&file_id) {
+            continue;
+        }
+        let mut conn = db.conn()?;
+        let duration = duration as i64;
+        if let Some(kept) =
+            sources::copied_from_elsewhere(&conn, Some(id), start, distance, duration)?
+            && !activities::is_used(&conn, id)?
+        {
+            activities::delete_copy(&mut conn, id, kept)?;
+            let path = archive::archive_path(imports_dir, &file_id);
+            if path.exists() {
+                std::fs::remove_file(path)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn data_fix_applied(db: &Db, name: &str) -> AppResult<bool> {
     Ok(db.conn()?.query_row(
         "SELECT EXISTS (SELECT 1 FROM data_fixes WHERE name = ?1)",
@@ -684,17 +931,71 @@ fn mark_data_fix(db: &Db, name: &str) -> AppResult<()> {
     Ok(())
 }
 
-/// Corrects what earlier versions stored, each fix once per database: activities dated by a
-/// clock jump ([`fix_clock_jumps`]), calories and power from the ACSM estimates
+/// Paces and pauses ("MM:SS") that were rounded to 60 seconds, such as "08:60", become the next
+/// minute.
+fn normalise_paces(db: &Db) -> AppResult<()> {
+    let mut conn = db.conn()?;
+    let tx = conn.transaction()?;
+    for table in ["runs", "walking", "cycling"] {
+        for column in ["avg_pace", "fastest_pace", "slowest_pace", "pause"] {
+            let seconds = format!(
+                "(CAST({column} AS INTEGER) * 60
+                    + CAST(substr({column}, instr({column}, ':') + 1) AS INTEGER))"
+            );
+            tx.execute(
+                &format!(
+                    "UPDATE {table}
+                     SET {column} = printf('%02d:%02d', {seconds} / 60, {seconds} % 60)
+                     WHERE {column} GLOB '[0-9]*:60'"
+                ),
+                [],
+            )?;
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// Clears the pair of heart rates that earlier versions stored as real values although it was only
+/// the example in the form. The triggers on `users` date that, so it reaches the iPhone, too.
+fn clear_placeholder_heart_rates(db: &Db) -> AppResult<()> {
+    db.conn()?.execute(
+        "UPDATE users SET hr_min = NULL, hr_max = NULL WHERE hr_min = 110 AND hr_max = 220",
+        [],
+    )?;
+    Ok(())
+}
+
+/// Corrects what earlier versions stored, each fix once per database: paces of 60 seconds
+/// ([`normalise_paces`]), the heart rates of the form's example
+/// ([`clear_placeholder_heart_rates`]), when corrected recordings
+/// changed ([`date_corrected_files`]), activities dated by a clock jump
+/// ([`fix_clock_jumps`]), calories and power from the ACSM estimates
 /// ([`recompute_energy`]), pauses and segment cuts ([`recompute_pauses_and_segments`]), then
 /// best segments across a clock running backwards, then the grade-adjusted pace
-/// ([`recompute_grade_adjusted_pace`]), then the start of each activity's file. Returns where to look the weather up again.
+/// ([`recompute_grade_adjusted_pace`]), then the start of each activity's file, then the
+/// distances of activities from the iPhone ([`correct_measured_distances`]), then
+/// their copies ([`remove_iphone_copies`]). Returns where to look the weather up again.
 pub fn apply_data_fixes(
     db: &Db,
     imports_dir: &Path,
     language: &str,
 ) -> AppResult<Vec<WeatherPoint>> {
     let mut weather = Vec::new();
+    // Quick, and the app shows stored paces as they are.
+    if !data_fix_applied(db, "paces-60")? {
+        normalise_paces(db)?;
+        mark_data_fix(db, "paces-60")?;
+    }
+    if !data_fix_applied(db, "heart-rate-placeholders")? {
+        clear_placeholder_heart_rates(db)?;
+        mark_data_fix(db, "heart-rate-placeholders")?;
+    }
+    // First and quick: an iPhone may already be sending its versions.
+    if !data_fix_applied(db, "corrected-files")? {
+        date_corrected_files(db, imports_dir)?;
+        mark_data_fix(db, "corrected-files")?;
+    }
     if !data_fix_applied(db, "clock-jumps")? {
         weather = fix_clock_jumps(db, imports_dir, language)?;
         mark_data_fix(db, "clock-jumps")?;
@@ -729,6 +1030,16 @@ pub fn apply_data_fixes(
         })?;
         mark_data_fix(db, "file-start")?;
     }
+    // After the start of the files, which tells copies.
+    if !data_fix_applied(db, "measured-distances")? {
+        correct_measured_distances(db, imports_dir)?;
+        mark_data_fix(db, "measured-distances")?;
+    }
+    // After the distances, which can hide a copy.
+    if !data_fix_applied(db, "iphone-copies")? {
+        remove_iphone_copies(db, imports_dir)?;
+        mark_data_fix(db, "iphone-copies")?;
+    }
     Ok(weather)
 }
 
@@ -746,8 +1057,9 @@ pub(crate) fn store(
         None => {
             tx.execute(
                 "INSERT INTO activities (distance, activity_type, comment, title, duration, date,
-                    calories, file_id, elevation_gain, edited, new, source, source_id, file_start)
-                 VALUES (?1, ?2, '', ?3, ?4, ?5, ?6, ?7, ?8, 0, 1, ?9, ?10, ?11)",
+                    calories, file_id, elevation_gain, edited, new, source, source_id, file_start,
+                    added_at)
+                 VALUES (?1, ?2, '', ?3, ?4, ?5, ?6, ?7, ?8, 0, 1, ?9, ?10, ?11, ?12)",
                 params![
                     m.distance,
                     p.sport,
@@ -759,12 +1071,14 @@ pub(crate) fn store(
                     m.elevation_gain,
                     p.origin.source,
                     p.origin.id,
-                    p.file_start
+                    p.file_start,
+                    chrono::Utc::now().timestamp()
                 ],
             )?;
             tx.last_insert_rowid()
         }
         Some(id) => {
+            activities::move_to_view(&tx, id, p.view)?;
             let previous = activities::distance_of(&tx, id)?;
             tx.execute(
                 "UPDATE activities SET distance = ?1, activity_type = ?2, duration = ?3, date = ?4,
@@ -848,7 +1162,7 @@ fn store_type_row(tx: &Transaction, p: &Processed, activity_id: i64) -> AppResul
 }
 
 fn store_segments(tx: &Transaction, activity_id: i64, segments: &[Segment]) -> AppResult<()> {
-    // `activity_details.activity_id` is a TEXT column in the Python schema.
+    // `activity_details.activity_id` is a TEXT column.
     let id = activity_id.to_string();
     tx.execute("DELETE FROM activity_details WHERE activity_id = ?1", [&id])?;
     let mut insert = tx.prepare(
@@ -878,8 +1192,8 @@ fn store_segments(tx: &Transaction, activity_id: i64, segments: &[Segment]) -> A
     Ok(())
 }
 
-/// Replaces the activity's rows in `best_performances` (Python only added rows, so re-imports
-/// produced duplicates).
+/// Replaces the activity's rows in `best_performances` so that a re-import leaves no
+/// duplicates.
 fn store_best_segments(tx: &Transaction, p: &Processed, activity_id: i64) -> AppResult<()> {
     tx.execute(
         "DELETE FROM best_performances WHERE activity_id = ?1",
@@ -907,4 +1221,4 @@ fn store_best_segments(tx: &Transaction, p: &Processed, activity_id: i64) -> App
 }
 
 #[cfg(test)]
-mod parity_tests;
+mod regression_tests;

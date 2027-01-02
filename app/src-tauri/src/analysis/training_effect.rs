@@ -5,11 +5,23 @@
 //! proprietary; this is a documented approximation of its published form
 //! (`docs/metrics/trainings-effect.md`).
 
+use chrono::NaiveDate;
+use rusqlite::Connection;
 use serde::Serialize;
 use ts_rs::TS;
 
-use super::health::Vo2maxSource;
-use crate::importer::track::{PAUSE_THRESHOLD, Track};
+use super::{
+    cardio::{Vo2max, Vo2maxSource},
+    daily::DailyKind,
+};
+use crate::{
+    db::{
+        daily_values,
+        users::{self, Gender, HeartRangeSource, RestingHeartRateSource, User},
+    },
+    error::AppResult,
+    importer::{tcx::RawPoint, track::PAUSE_THRESHOLD},
+};
 
 /// EPOC generation `GEN_RATE · (e^(GEN_EXPONENT · I) − 1)` in ml/kg/min at intensity `I`
 /// (share of the heart-rate reserve).
@@ -46,80 +58,41 @@ const RECOVERY_HOURS: f64 = 24.0;
 const RECOVERY_EXPONENT: f64 = 0.75;
 const RECOVERY_MAX_HOURS: f64 = 96.0;
 
-/// Fallbacks for a missing profile value.
-pub const DEFAULT_RESTING_HEART_RATE: i64 = 60;
-/// Maximum heart rate without profile value, zones or age: 220 − 35.
-pub const DEFAULT_MAX_HEART_RATE: i64 = 185;
-/// The reserve between rest and maximum must be at least this wide (bpm).
-const MIN_RESERVE: i64 = 20;
-/// A maximum heart rate below this is a typo rather than a maximum.
-const MIN_MAX_HEART_RATE: i64 = 100;
-
-/// Where the maximum heart rate comes from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub enum MaxHeartRateSource {
-    /// Entered in the user settings.
-    Profile,
-    /// Upper bound of zone 5.
-    Zone5,
-    /// 220 − age.
-    Age,
-    /// [`DEFAULT_MAX_HEART_RATE`].
-    Default,
-}
-
-/// Where the resting heart rate comes from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub enum RestingHeartRateSource {
-    Profile,
-    /// [`DEFAULT_RESTING_HEART_RATE`].
-    Default,
-}
-
 /// Resting and maximum heart rate the intensity is measured against.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HeartRateBasis {
     pub rest: i64,
     pub rest_source: RestingHeartRateSource,
     pub max: i64,
-    pub max_source: MaxHeartRateSource,
+    pub max_source: HeartRangeSource,
 }
 
 impl HeartRateBasis {
-    /// The profile's maximum, else the zone 5 bound, else 220 − age, else 185; the profile's
-    /// resting heart rate, else 60. Values of 0 count as missing.
+    /// That of `user` on `day`: with the age then, and what Apple Health measured last up to it.
+    pub fn on(conn: &Connection, user: Option<&User>, day: NaiveDate) -> AppResult<Self> {
+        Ok(Self::resolve(
+            user.and_then(|u| u.hr_max),
+            user.and_then(|u| u.age_on(day)),
+            user.and_then(|u| u.gender),
+            daily_values::latest(conn, DailyKind::RestingHeartRate, day)?,
+        ))
+    }
+
+    /// The maximum of [`users::heart_range`] and the resting heart rate `measured` by Apple Health,
+    /// see [`users::resting_heart_rate`].
     pub fn resolve(
         hr_max: Option<i64>,
-        zone5: Option<i64>,
         age: Option<i64>,
-        hr_min: Option<i64>,
+        gender: Option<Gender>,
+        measured: Option<f64>,
     ) -> Self {
-        let plausible = |m: &i64| *m >= MIN_MAX_HEART_RATE;
-        let (max, max_source) = if let Some(max) = hr_max.filter(plausible) {
-            (max, MaxHeartRateSource::Profile)
-        } else if let Some(max) = zone5.filter(plausible) {
-            (max, MaxHeartRateSource::Zone5)
-        } else if let Some(max) = age.filter(|a| *a > 0).map(|a| 220 - a).filter(plausible) {
-            (max, MaxHeartRateSource::Age)
-        } else {
-            (DEFAULT_MAX_HEART_RATE, MaxHeartRateSource::Default)
-        };
-        let (rest, rest_source) = match hr_min.filter(|r| *r > 0 && *r <= max - MIN_RESERVE) {
-            Some(rest) => (rest, RestingHeartRateSource::Profile),
-            None => (
-                DEFAULT_RESTING_HEART_RATE.min(max - MIN_RESERVE),
-                RestingHeartRateSource::Default,
-            ),
-        };
+        let range = users::heart_range(None, hr_max, age, gender);
+        let rest = users::resting_heart_rate(measured, range.max);
         Self {
-            rest,
-            rest_source,
-            max,
-            max_source,
+            rest: rest.bpm,
+            rest_source: rest.source,
+            max: range.max,
+            max_source: range.source,
         }
     }
 
@@ -138,24 +111,24 @@ pub struct Sample {
 
 /// Samples of a track: each point's heart rate for the time since the previous point. Gaps
 /// longer than the importer's pause threshold are pauses.
-pub fn track_samples(track: &Track) -> Vec<Sample> {
-    track
-        .points
-        .iter()
-        .zip(&track.raw_time_diff)
-        .skip(1)
-        .filter(|(_, gap)| **gap > 0.0)
-        .map(|(point, gap)| Sample {
-            heart_rate: point
-                .heart_rate
-                .filter(|hr| *hr > 0.0 && *gap <= PAUSE_THRESHOLD),
-            seconds: *gap,
+fn track_samples(points: &[RawPoint]) -> Vec<Sample> {
+    points
+        .windows(2)
+        .map(|pair| {
+            let gap = (pair[1].time - pair[0].time).as_seconds_f64();
+            Sample {
+                heart_rate: pair[1]
+                    .heart_rate
+                    .filter(|hr| *hr > 0.0 && gap <= PAUSE_THRESHOLD),
+                seconds: gap,
+            }
         })
+        .filter(|sample| sample.seconds > 0.0)
         .collect()
 }
 
 /// Samples of the splits, `(average heart rate, seconds)`, when there is no track.
-pub fn split_samples(splits: &[(f64, f64)]) -> Vec<Sample> {
+fn split_samples(splits: &[(f64, f64)]) -> Vec<Sample> {
     splits
         .iter()
         .filter(|(_, seconds)| *seconds > 0.0)
@@ -164,6 +137,18 @@ pub fn split_samples(splits: &[(f64, f64)]) -> Vec<Sample> {
             seconds: *seconds,
         })
         .collect()
+}
+
+/// What the heart rate of an activity is taken from, for the training effect as for the fitness curve:
+/// its track or, without heart rate there, its splits, `(average heart rate, seconds)`. Tells whether it
+/// is the splits.
+pub fn samples(points: Option<&[RawPoint]>, splits: &[(f64, f64)]) -> (Vec<Sample>, bool) {
+    let track = points.map(track_samples).unwrap_or_default();
+    if track.iter().any(|sample| sample.heart_rate.is_some()) {
+        (track, false)
+    } else {
+        (split_samples(splits), true)
+    }
 }
 
 /// EPOC generation (ml/kg/min) at intensity `i`.
@@ -299,7 +284,7 @@ pub struct TrainingEffect {
     /// The heart rates the intensity is measured against (bpm), and where they come from.
     #[ts(type = "number")]
     pub max_heart_rate: i64,
-    pub max_heart_rate_source: MaxHeartRateSource,
+    pub max_heart_rate_source: HeartRangeSource,
     #[ts(type = "number")]
     pub resting_heart_rate: i64,
     pub resting_heart_rate_source: RestingHeartRateSource,
@@ -314,11 +299,11 @@ pub struct TrainingEffect {
 pub fn evaluate(
     samples: &[Sample],
     basis: &HeartRateBasis,
-    vo2max: Option<(f64, Vo2maxSource)>,
+    vo2max: Option<Vo2max>,
     from_splits: bool,
 ) -> Option<TrainingEffect> {
     let total = accumulate(samples, basis)?;
-    let scale = fitness_scale(vo2max.map(|(v, _)| v));
+    let scale = fitness_scale(vo2max.map(|v| v.value));
     Some(TrainingEffect {
         aerobic: round1(aerobic_effect(total.peak_epoc, scale)),
         anaerobic: round1(anaerobic_effect(total.anaerobic_load, total.bursts)),
@@ -328,8 +313,8 @@ pub fn evaluate(
         max_heart_rate_source: basis.max_source,
         resting_heart_rate: basis.rest,
         resting_heart_rate_source: basis.rest_source,
-        vo2max: vo2max.map(|(v, _)| round1(v)),
-        vo2max_source: vo2max.map(|(_, s)| s),
+        vo2max: vo2max.map(|v| round1(v.value)),
+        vo2max_source: vo2max.map(|v| v.source),
         from_splits,
     })
 }
@@ -340,7 +325,7 @@ mod tests {
 
     /// Rest 60, max 190: a reserve of 130 bpm.
     fn basis() -> HeartRateBasis {
-        HeartRateBasis::resolve(Some(190), None, None, Some(60))
+        HeartRateBasis::resolve(Some(190), None, None, Some(60.0))
     }
 
     /// Heart rate at a share of the reserve of [`basis`].
@@ -415,11 +400,15 @@ mod tests {
     fn fitter_athletes_need_more_for_the_same_effect() {
         let samples = series(&[(0.8, 40.0)]);
         let average = evaluate(&samples, &basis(), None, false).unwrap();
-        let fit = evaluate(&samples, &basis(), Some((60.0, Vo2maxSource::Runs)), false).unwrap();
+        let vo2max = Vo2max {
+            value: 60.0,
+            source: Vo2maxSource::HeartRate,
+        };
+        let fit = evaluate(&samples, &basis(), Some(vo2max), false).unwrap();
         assert_eq!(fit.peak_epoc, average.peak_epoc);
         assert!(fit.aerobic < average.aerobic);
         assert!(fit.recovery_hours < average.recovery_hours);
-        assert_eq!(fit.vo2max_source, Some(Vo2maxSource::Runs));
+        assert_eq!(fit.vo2max_source, Some(Vo2maxSource::HeartRate));
     }
 
     #[test]
@@ -477,32 +466,28 @@ mod tests {
 
     #[test]
     fn falls_back_without_rest_or_max() {
-        let profile = basis();
-        assert_eq!(profile.max_source, MaxHeartRateSource::Profile);
-        assert_eq!(profile.rest_source, RestingHeartRateSource::Profile);
+        let known = basis();
+        assert_eq!(known.max_source, HeartRangeSource::Entered);
+        assert_eq!(known.rest_source, RestingHeartRateSource::AppleHealth);
 
-        let zone5 = HeartRateBasis::resolve(None, Some(178), Some(50), None);
+        let age = HeartRateBasis::resolve(Some(0), Some(50), Some(Gender::Male), Some(0.0));
         assert_eq!(
-            (zone5.max, zone5.max_source),
-            (178, MaxHeartRateSource::Zone5)
+            (age.max, age.max_source),
+            (173, HeartRangeSource::AgeAndSex)
         );
         assert_eq!(
-            (zone5.rest, zone5.rest_source),
+            (age.rest, age.rest_source),
             (60, RestingHeartRateSource::Default)
         );
 
-        let age = HeartRateBasis::resolve(Some(0), None, Some(50), Some(0));
-        assert_eq!((age.max, age.max_source), (170, MaxHeartRateSource::Age));
-
-        let nothing = HeartRateBasis::resolve(None, None, None, None);
+        let nothing = HeartRateBasis::resolve(None, Some(50), None, None);
         assert_eq!(
             (nothing.max, nothing.max_source),
-            (185, MaxHeartRateSource::Default)
+            (180, HeartRangeSource::Fallback)
         );
-        assert_eq!(nothing.rest, 60);
 
         // A resting heart rate too close to the maximum is not used.
-        let close = HeartRateBasis::resolve(Some(150), None, None, Some(140));
+        let close = HeartRateBasis::resolve(Some(150), None, None, Some(140.0));
         assert_eq!(close.rest_source, RestingHeartRateSource::Default);
         assert_eq!(close.intensity(60.0), 0.0);
         assert_eq!(close.intensity(200.0), 1.0);

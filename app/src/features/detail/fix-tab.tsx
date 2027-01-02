@@ -1,10 +1,10 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import type { FixEdit } from "@/bindings/FixEdit";
 import type { ViewMode } from "@/bindings/ViewMode";
+import { Choices } from "@/components/choice";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,7 +19,6 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { t, tk } from "@/i18n";
 import { api } from "@/lib/api";
-import { cn } from "@/lib/utils";
 
 import { useRecomputed } from "./fix-math";
 import { RouteFixEditor } from "./route-fix-editor";
@@ -78,54 +77,53 @@ export function FixTab({ activityId, view }: { activityId: number; view: ViewMod
       </p>
     );
   }
-  const reset = source.hasOriginal && (
-    <Button variant="outline" onClick={() => setConfirming(true)} disabled={revert.isPending}>
-      <RotateCcw />
-      {t("Reset to original")}
-    </Button>
+  const original = (
+    <>
+      {source.hasOriginal && (
+        <Button
+          size="xl"
+          variant="outline"
+          onClick={() => setConfirming(true)}
+          disabled={revert.isPending}
+        >
+          {t("Reset to original")}
+        </Button>
+      )}
+      <p className="text-[13px] leading-[19px] text-muted-foreground">
+        {t("The original file is kept.")}
+      </p>
+    </>
   );
   // Rides have no steps.
   const parts = PARTS.filter(({ part }) => part !== "steps" || view !== "Cycling");
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3">
-      {/* Buttons rather than nested tabs, which would take the page navigation's vertical layout. */}
-      <div role="tablist" className="flex w-fit gap-1 rounded-lg bg-muted p-[3px]">
-        {parts.map(({ part: value, label }) => (
-          <Button
-            key={value}
-            role="tab"
-            size="sm"
-            variant={part === value ? "secondary" : "ghost"}
-            aria-selected={part === value}
-            className={cn("h-7", part === value && "bg-background shadow-sm hover:bg-background")}
-            onClick={() => part !== value && guard(() => setPart(value))}
-          >
-            {t(label)}
-          </Button>
-        ))}
-      </div>
-      <div className="min-h-0 flex-1">
-        {part === "route" ? (
-          <RouteFixEditor
-            // A fresh editor once the saved fix comes back from the backend.
-            key={dataUpdatedAt}
-            source={source}
-            saving={save.isPending}
-            onSave={(edits) => save.mutateAsync(edits)}
-            hideMap={confirming}
-            extraActions={reset}
-          />
-        ) : (
-          <SampleFixEditor
-            key={`${part}-${dataUpdatedAt}`}
-            source={source}
-            channel={part}
-            saving={saveSamples.isPending}
-            onSave={(edits) => saveSamples.mutateAsync(edits)}
-            extraActions={reset}
-          />
-        )}
-      </div>
+    <div className="grid gap-[18px]">
+      <Choices
+        label={t("What to fix")}
+        options={parts.map(({ part: value, label }) => ({ value, label: t(label) }))}
+        value={part}
+        onChange={(value) => part !== value && guard(() => setPart(value))}
+      />
+      {part === "route" ? (
+        <RouteFixEditor
+          // A fresh editor once the saved fix comes back from the backend.
+          key={dataUpdatedAt}
+          source={source}
+          saving={save.isPending}
+          onSave={(edits) => save.mutateAsync(edits)}
+          hideMap={confirming}
+          extraActions={original}
+        />
+      ) : (
+        <SampleFixEditor
+          key={`${part}-${dataUpdatedAt}`}
+          source={source}
+          channel={part}
+          saving={saveSamples.isPending}
+          onSave={(edits) => saveSamples.mutateAsync(edits)}
+          extraActions={original}
+        />
+      )}
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
           <AlertDialogHeader>

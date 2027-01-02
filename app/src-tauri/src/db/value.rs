@@ -1,5 +1,5 @@
-//! Column readers that tolerate SQLite's loose typing. The Python app wrote numbers as TEXT in
-//! some columns (e.g. `activities.elevation_gain` was a TEXT column before migration 44), so
+//! Column readers that tolerate SQLite's loose typing. Earlier versions wrote numbers as TEXT
+//! in some columns (e.g. `activities.elevation_gain` was a TEXT column before migration 44), so
 //! numeric reads accept integers, reals and numeric strings alike.
 
 use rusqlite::{Row, types::ValueRef};

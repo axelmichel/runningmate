@@ -20,3 +20,18 @@ export const PersonRunning = createLucideIcon("person-running", [
   ["path", { d: "M11 13l3.5 2.5-.5 5", key: "front-leg" }],
   ["path", { d: "m11 13-2.5 4H4.5", key: "back-leg" }],
 ]);
+
+/** A gauge standing on a line, for the fitness page. */
+export const GaugeOnLine = createLucideIcon("gauge-on-line", [
+  ["path", { d: "M22 12h-2M4 12H2M12 2v2M19 5l-1.5 1.5M5 5l1.5 1.5", key: "marks" }],
+  ["path", { d: "m12 14 4-4", key: "needle" }],
+  ["path", { d: "M4 16a8.5 8.5 0 1 1 16 0Z", key: "dial" }],
+  ["path", { d: "M4 20h16", key: "line" }],
+]);
+
+/** A line over bars, for comparing activities. */
+export const ChartLines = createLucideIcon("chart-lines", [
+  ["path", { d: "M3 3v18h18", key: "axes" }],
+  ["path", { d: "m7 16 4-6 4 3 5-8", key: "line" }],
+  ["path", { d: "M7 20v-2M12 20v-4M17 20v-3", key: "bars" }],
+]);

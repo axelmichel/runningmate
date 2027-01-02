@@ -1,9 +1,5 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useState } from "react";
-
 import type { RankedEffort } from "@/bindings/RankedEffort";
 import type { ViewMode } from "@/bindings/ViewMode";
-import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -16,11 +12,10 @@ import { t } from "@/i18n";
 import { formatDate, formatDuration, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+import { Pager } from "./passes";
 import { formatEffortSpeed } from "./segment-math";
 import { RankTrophy } from "./trophy";
-
-/** Passes per page. */
-const PAGE_SIZE = 20;
+import { usePasses } from "./use-passes";
 
 /**
  * Every pass over a segment, fastest first, a page at a time; rows open the activity when
@@ -42,14 +37,7 @@ export function Leaderboard({
   highlight?: number;
   onOpen?: (activityId: number) => void;
 }) {
-  const pageCount = Math.max(1, Math.ceil(efforts.length / PAGE_SIZE));
-  const [page, setPage] = useState(() => {
-    const index = efforts.findIndex((e) => e.activityId === highlight);
-    return index < 0 ? 0 : Math.floor(index / PAGE_SIZE);
-  });
-  // Passes can go away (an activity deleted) while the dialog is open.
-  const current = Math.min(page, pageCount - 1);
-  const shown = efforts.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
+  const { shown, pager } = usePasses(efforts, highlight);
   const head = "text-right";
   const cell = "text-right tabular-nums";
   return (
@@ -111,39 +99,7 @@ export function Leaderboard({
           </TableBody>
         </Table>
       </div>
-      {pageCount > 1 && (
-        <div className="flex items-center justify-end gap-2 pt-3 text-sm text-muted-foreground">
-          <span className="tabular-nums">
-            {t("Page {{page}} / {{pages}} · {{from}}–{{to}} of {{total}}", {
-              page: current + 1,
-              pages: pageCount,
-              from: current * PAGE_SIZE + 1,
-              to: Math.min(efforts.length, (current + 1) * PAGE_SIZE),
-              total: efforts.length,
-            })}
-          </span>
-          <Button
-            variant="outline"
-            size="icon-sm"
-            aria-label={t("Previous page")}
-            title={t("Previous page")}
-            disabled={current === 0}
-            onClick={() => setPage(current - 1)}
-          >
-            <ChevronLeft />
-          </Button>
-          <Button
-            variant="outline"
-            size="icon-sm"
-            aria-label={t("Next page")}
-            title={t("Next page")}
-            disabled={current + 1 >= pageCount}
-            onClick={() => setPage(current + 1)}
-          >
-            <ChevronRight />
-          </Button>
-        </div>
-      )}
+      <Pager {...pager} />
     </div>
   );
 }

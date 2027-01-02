@@ -21,6 +21,6 @@ value: number,
  */
 activities: number, 
 /**
- * Start of the activity that reached the target.
+ * Start of the activity that reached the target, or of the day with the steps that did.
  */
 achievedAt: number | null, achievedActivityId: number | null, };

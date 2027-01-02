@@ -1,7 +1,7 @@
 //! Route fix editor: samples and problems of an activity, applying drawn routes and reverting;
 //! and files without GPS, which become activities once their route is drawn.
 
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, State};
 
 use super::{ai, import::fetch_weather_later, locations};
 use crate::{
@@ -21,9 +21,18 @@ pub fn activity_fix_source(db: State<'_, Db>, id: i64) -> AppResult<FixSource> {
     importer::fix_source(&*db.conn()?, id, &paths::imports_dir()?)
 }
 
+/// Tells every window that the track of an activity changed, with its ID.
+const TRACK_CHANGED_EVENT: &str = "track://changed";
+
 /// Like `reimport_activity` afterwards: the old summary, weather and place name were for the old
 /// track.
-fn recomputed(app: &AppHandle, db: &Db, id: i64, point: Option<WeatherPoint>) -> AppResult<()> {
+pub(crate) fn recomputed(
+    app: &AppHandle,
+    db: &Db,
+    id: i64,
+    point: Option<WeatherPoint>,
+) -> AppResult<()> {
+    let _ = app.emit(TRACK_CHANGED_EVENT, id);
     ai_summaries::delete(&*db.conn()?, id)?;
     if let Some(point) = point {
         fetch_weather_later(app, point);

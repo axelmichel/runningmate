@@ -4,7 +4,12 @@ import type { GoalActivity } from "./GoalActivity";
 import type { GoalStatus } from "./GoalStatus";
 import type { GoalWindow } from "./GoalWindow";
 
-export type GoalProgress = { goal: Goal, status: GoalStatus, 
+export type GoalProgress = { goal: Goal, 
+/**
+ * Goals for steps: when the iPhone read the steps that count here (Unix timestamp), `None` if
+ * they aren't known and only the iPhone can say how the goal stands. `None` for all others, too.
+ */
+asOf: number | null, status: GoalStatus, 
 /**
  * The running window, or the last one once the goal is over.
  */

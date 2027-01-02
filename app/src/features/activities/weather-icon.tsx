@@ -11,7 +11,7 @@ import {
   ThermometerSun,
 } from "lucide-react";
 
-/** Icon groups follow `weather_code_icon` in `utils/translations.py`. */
+/** Icon for a WMO weather code; similar codes share one. */
 export function WeatherIcon({ code, className }: { code: number | null; className?: string }) {
   if (code == null) return <ThermometerSun className={className} />;
   if (code <= 1) return <Sun className={className} />;

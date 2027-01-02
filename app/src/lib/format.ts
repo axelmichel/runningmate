@@ -58,8 +58,8 @@ export function formatHours(seconds: number): string {
 }
 
 /**
- * Pace in decimal min/km → "M:SS". Rounds to whole seconds first, so 5.999 becomes "6:00"
- * instead of the Python app's "05:60".
+ * Pace in decimal min/km → "M:SS". Rounds to whole seconds first, so 5.999 becomes "6:00",
+ * not "5:60".
  */
 export function formatPace(minutesPerKm: number | null | undefined): string {
   if (minutesPerKm == null || !Number.isFinite(minutesPerKm) || minutesPerKm <= 0) return "–";
@@ -67,11 +67,10 @@ export function formatPace(minutesPerKm: number | null | undefined): string {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }
 
-/** Stored "MM:SS" paces/pauses → "M:SS"; repairs "08:60" style values written by Python. */
+/** Stored "MM:SS" paces/pauses → "M:SS". */
 export function formatMinSec(value: string | null | undefined): string {
   const match = value?.match(/^(\d+):(\d+)$/);
-  if (!match) return value || "–";
-  return formatPace(Number(match[1]) + Number(match[2]) / 60).replace("–", "0:00");
+  return match ? `${Number(match[1])}:${match[2]}` : value || "–";
 }
 
 /** Unix timestamp → localised date and time. */
@@ -81,6 +80,18 @@ export function formatDateTime(timestamp: number | null | undefined): string {
 
 export function formatDate(timestamp: number | null | undefined): string {
   return timestamp == null ? "–" : dateFormat.format(new Date(timestamp * 1000));
+}
+
+/** "Thu, Dec 24", with the year when it isn't that of `now`. */
+export function formatShortDay(timestamp: number | null | undefined, now: Date): string {
+  if (timestamp == null) return "–";
+  const date = new Date(timestamp * 1000);
+  return new Intl.DateTimeFormat(locale, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: date.getFullYear() === now.getFullYear() ? undefined : "numeric",
+  }).format(date);
 }
 
 /** Time of day with seconds, e.g. "14:27:05". */

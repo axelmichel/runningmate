@@ -1,9 +1,8 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceLine, XAxis, YAxis } from "recharts";
 
 import type { TrackPoint } from "@/bindings/TrackPoint";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Switch } from "@/components/choice";
 import {
   ChartContainer,
   ChartTooltip,
@@ -11,8 +10,9 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart";
 import { robustRange } from "@/features/detail/color-scale";
+import { SectionCard } from "@/features/detail/section-card";
 import { speedFromPace } from "@/features/detail/track-position";
-import { t, tk } from "@/i18n";
+import i18n, { t, tk } from "@/i18n";
 import { formatDuration, formatNumber, formatPace } from "@/lib/format";
 
 import {
@@ -53,27 +53,22 @@ function config(entries: CompareEntry[]): ChartConfig {
 
 function ChartCard({
   title,
+  aside,
   note,
-  action,
   children,
 }: {
   title: string;
+  /** Short, beside the title: the unit or what to read off. */
+  aside?: string;
   note?: string;
-  action?: React.ReactNode;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
     // Not clipped: the tooltip may reach beyond the card.
-    <Card size="sm" className="overflow-visible">
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-        <CardTitle className="text-sm">{title}</CardTitle>
-        {action}
-      </CardHeader>
-      <CardContent className="grid min-w-0 gap-2">
-        {note && <p className="text-xs text-muted-foreground">{note}</p>}
-        {children}
-      </CardContent>
-    </Card>
+    <SectionCard title={title} aside={aside} className="min-w-0 overflow-visible">
+      {note && <p className="text-xs text-muted-foreground">{note}</p>}
+      {children}
+    </SectionCard>
   );
 }
 
@@ -121,7 +116,7 @@ function LinesChart({
   }, [rows, shown, robust]);
   return (
     <>
-      <ChartContainer config={config(shown)} className="aspect-auto h-56 w-full">
+      <ChartContainer config={config(shown)} className="aspect-auto h-40 w-full">
         <LineChart data={rows} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid vertical={false} />
           <XAxis
@@ -198,6 +193,8 @@ function seriesOf(entries: CompareEntry[], stretched: boolean): Series[] {
 
 type Metric = {
   title: string;
+  /** Beside the title. */
+  aside: string;
   value: (p: TrackPoint) => number | null;
   format: (v: number) => string;
   tick: (v: number) => string;
@@ -208,26 +205,33 @@ type Metric = {
 };
 
 /**
- * Pace (or speed, see `speedMode`), GAP, heart rate, elevation and steps of every activity in
- * one chart each, over distance or time.
+ * Pace (or speed, see `speedMode`), heart rate, elevation, GAP and steps of every activity in a
+ * card each, over distance or time, two beside each other. `race` stands after elevation,
+ * `children` after all of them.
  */
 export function OverlayCharts({
   entries,
   stretched,
   onOpen,
+  race,
+  children,
 }: {
   entries: CompareEntry[];
   stretched: boolean;
   onOpen: (id: number) => void;
+  race?: ReactNode;
+  children?: ReactNode;
 }) {
   const [axis, setAxis] = useState<Axis>("distance");
   const series = useMemo(() => seriesOf(entries, stretched), [entries, stretched]);
   const mode = speedMode(entries.map((e) => e.view));
   const pace = (v: number) => `${formatPace(v)} /km`;
-  const metrics: Metric[] = [
+  const faster = t("faster at the top");
+  const main: Metric[] = [
     mode === "pace"
       ? {
-          title: t("Pace (/km)"),
+          title: t("Pace"),
+          aside: faster,
           value: (p) => p.pace,
           format: pace,
           tick: formatPace,
@@ -235,14 +239,32 @@ export function OverlayCharts({
           reversed: true,
         }
       : {
-          title: t("Speed (km/h)"),
+          title: t("Speed", { context: "metric" }),
+          aside: "km/h",
           value: (p) => speedFromPace(p.pace),
           format: (v) => `${formatNumber(v, 1)} km/h`,
           tick: (v) => formatNumber(v),
           robust: true,
         },
     {
-      title: t("GAP (/km)"),
+      title: t("Heart rate"),
+      aside: "bpm",
+      value: (p) => p.heartRate,
+      format: (v) => `${formatNumber(v)} bpm`,
+      tick: (v) => formatNumber(v),
+    },
+    {
+      title: t("Elevation", { context: "altitude" }),
+      aside: "m",
+      value: (p) => p.elevation,
+      format: (v) => `${formatNumber(v)} m`,
+      tick: (v) => formatNumber(v),
+    },
+  ];
+  const more: Metric[] = [
+    {
+      title: t("GAP"),
+      aside: faster,
       value: (p) => p.gap,
       format: pace,
       tick: formatPace,
@@ -251,76 +273,76 @@ export function OverlayCharts({
       onFoot: true,
     },
     {
-      title: t("Heart rate (bpm)"),
-      value: (p) => p.heartRate,
-      format: (v) => `${formatNumber(v)} bpm`,
-      tick: (v) => formatNumber(v),
-    },
-    {
-      title: t("Elevation (m)"),
-      value: (p) => p.elevation,
-      format: (v) => `${formatNumber(v)} m`,
-      tick: (v) => formatNumber(v),
-    },
-    {
       title: t("Steps per minute"),
+      aside: t("spm"),
       value: (p) => p.cadence,
-      format: (v) => `${formatNumber(v)} spm`,
+      format: (v) => `${formatNumber(v)} ${t("spm")}`,
       tick: (v) => formatNumber(v),
       robust: true,
       onFoot: true,
     },
   ];
-  const charts = metrics
-    .map((metric) => {
+  let count = 0;
+  const cards = (metrics: Metric[]) =>
+    metrics.map((metric) => {
       const used = metric.onFoot
         ? series.filter((s) => onFoot(entries.find((e) => e.key === s.key)?.view ?? "All"))
         : series;
-      return { metric, rows: overlayRows(used, metric.value, axis) };
-    })
-    .filter(({ rows }) => rows.length > 0);
-  if (!charts.length) return null;
-  const toggle = (
-    <div className="flex rounded-md border p-0.5">
-      {AXES.map(({ axis: value, label }) => (
-        <Button
-          key={value}
-          size="xs"
-          variant={axis === value ? "secondary" : "ghost"}
-          aria-pressed={axis === value}
-          onClick={() => setAxis(value)}
-        >
-          {t(label)}
-        </Button>
-      ))}
-    </div>
-  );
+      const rows = overlayRows(used, metric.value, axis);
+      if (!rows.length) return null;
+      count++;
+      return (
+        <ChartCard key={metric.title} title={metric.title} aside={metric.aside}>
+          <LinesChart
+            rows={rows}
+            entries={entries}
+            xKey="x"
+            formatX={axis === "distance" ? (v) => formatKm(v, 1) : formatClock}
+            formatY={metric.format}
+            formatTick={metric.tick}
+            robust={metric.robust}
+            reversed={metric.reversed}
+            onOpen={onOpen}
+          />
+        </ChartCard>
+      );
+    });
+  const first = cards(main);
+  const last = cards(more);
   return (
-    <ChartCard
-      title={axis === "distance" ? t("Over distance") : t("Over time")}
-      note={stretched ? t("On the segment, from its start.") : undefined}
-      action={toggle}
-    >
-      <div className="grid gap-6 xl:grid-cols-2 *:min-w-0">
-        {charts.map(({ metric, rows }) => (
-          <div key={metric.title} className="grid gap-1">
-            <div className="text-xs font-medium text-muted-foreground">{metric.title}</div>
-            <LinesChart
-              rows={rows}
-              entries={entries}
-              xKey="x"
-              formatX={axis === "distance" ? (v) => formatKm(v, 1) : formatClock}
-              formatY={metric.format}
-              formatTick={metric.tick}
-              robust={metric.robust}
-              reversed={metric.reversed}
-              onOpen={onOpen}
-            />
-          </div>
-        ))}
+    <>
+      {count > 0 && (
+        <div className="flex flex-wrap items-center gap-3.5">
+          <Switch
+            label={t("Over distance or time")}
+            options={AXES.map(({ axis: value, label }) => ({ value, label: t(label) }))}
+            value={axis}
+            onChange={setAxis}
+          />
+          {stretched && (
+            <p className="text-xs text-muted-foreground">{t("On the segment, from its start.")}</p>
+          )}
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-3.5 *:min-w-0">
+        {first}
+        {race}
+        {last}
+        {children}
       </div>
-    </ChartCard>
+    </>
   );
+}
+
+/** "Behind at the end: 18 s and 42 s", of all but the fastest. */
+function behindText(behind: number[]): string {
+  const times = behind.map((seconds) => {
+    const rounded = Math.round(seconds);
+    // Without the zero before single minutes.
+    return rounded < 60 ? `${rounded} s` : formatClock(rounded).replace(/^0/, "");
+  });
+  const list = new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(times);
+  return t("Behind at the end: {{times}}", { times: list });
 }
 
 /**
@@ -342,6 +364,7 @@ export function RaceChart({
   return (
     <ChartCard
       title={t("Virtual race")}
+      aside={behindText(race.behind)}
       note={t(
         "Time behind (+) or ahead (−) of the fastest, {{label}}, over the first {{distance}}, the distance all of them cover.",
         { label: leader?.label ?? "", distance: formatKm(race.distance) },

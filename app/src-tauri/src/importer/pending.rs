@@ -13,7 +13,11 @@ use super::{
     repair::{self, FixEdit, FixSource},
     tcx::{self, TcxActivity},
 };
-use crate::error::{AppError, AppResult};
+use crate::{
+    activity_type::ViewMode,
+    db::sources::{self, Origin},
+    error::{AppError, AppResult},
+};
 
 /// A file waiting for its route.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -22,6 +26,8 @@ use crate::error::{AppError, AppResult};
 pub struct PendingRoute {
     pub file_id: String,
     pub sport: String,
+    /// The view the activity will be in.
+    pub view_mode: ViewMode,
     /// Unix seconds.
     #[ts(type = "number")]
     pub start: i64,
@@ -48,9 +54,15 @@ pub fn needs_route(activity: &TcxActivity) -> bool {
     activity.points.len() < 2 && activity.samples.len() >= 2
 }
 
-pub fn keep(imports_dir: &Path, file_id: &str, xml: &str) -> AppResult<()> {
+/// Keeps the file, with the `extra` files its archive is to hold.
+pub fn keep(
+    imports_dir: &Path,
+    file_id: &str,
+    xml: &str,
+    extra: &[(String, Vec<u8>)],
+) -> AppResult<()> {
     path(imports_dir, file_id)?;
-    archive::write(&dir(imports_dir), file_id, xml)?;
+    archive::write_with(&dir(imports_dir), file_id, xml, extra)?;
     Ok(())
 }
 
@@ -69,6 +81,7 @@ fn summary(file_id: String, activity: &TcxActivity) -> Option<PendingRoute> {
     Some(PendingRoute {
         file_id,
         sport: activity.sport.clone(),
+        view_mode: ViewMode::from_activity_type(&activity.sport),
         start: first.time.timestamp(),
         duration: (last.time - first.time).num_milliseconds() as f64 / 1000.0,
         distance: activity
@@ -152,6 +165,19 @@ pub fn import(
         _ => {}
     }
     Ok(result)
+}
+
+/// Drops the waiting file of an activity deleted on the iPhone: this origin, recorded at `start`
+/// (Unix seconds).
+pub fn discard_origin(imports_dir: &Path, origin: &Origin, start: i64) -> AppResult<()> {
+    for waiting in list(imports_dir)? {
+        if Origin::of_file(&waiting.file_id) == *origin
+            && sources::starts_match(waiting.start, start)
+        {
+            discard(imports_dir, &waiting.file_id)?;
+        }
+    }
+    Ok(())
 }
 
 pub fn discard(imports_dir: &Path, file_id: &str) -> AppResult<()> {

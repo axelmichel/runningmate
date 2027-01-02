@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use crate::error::{AppError, AppResult};
 
-/// Name of the data folder in the user's home directory, shared with the Python app.
+/// Name of the data folder in the user's home directory.
 const DATA_DIR_NAME: &str = "RunningData";
 
 /// Overrides the data folder, e.g. to develop against a copy of the real data.
@@ -17,6 +17,13 @@ pub fn data_dir() -> AppResult<PathBuf> {
     dirs::home_dir()
         .map(|home| home.join(DATA_DIR_NAME))
         .ok_or(AppError::NoHomeDir)
+}
+
+/// The data folder if it is another one than usual, such as a copy to develop against.
+pub fn other_data_dir() -> AppResult<Option<PathBuf>> {
+    let dir = data_dir()?;
+    let usual = dirs::home_dir().map(|home| home.join(DATA_DIR_NAME));
+    Ok((Some(&dir) != usual.as_ref()).then_some(dir))
 }
 
 /// `settings.json` and `sync.json` live here.

@@ -3,6 +3,7 @@ import { ChartNoAxesCombined, ChevronDown, Plus, Route, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { HeadActions, HeadButton } from "@/components/page-head";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -16,7 +17,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
-import { ActivityDetailDialog } from "@/features/detail/activity-detail-dialog";
+import { ActivityPage } from "@/features/detail/activity-page";
+import { clickActivity } from "@/features/detail/open-activity";
 import { useSegmentEfforts } from "@/features/segments/use-segment-efforts";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
@@ -43,6 +45,7 @@ type Order = "fastest" | "latest";
 function Chip({
   entry,
   full,
+  onClick,
   onOpen,
   onRemove,
   onSimilar,
@@ -50,6 +53,8 @@ function Chip({
 }: {
   entry: CompareEntry;
   full: boolean;
+  onClick: () => void;
+  /** From the menu, where a second click means nothing. */
   onOpen: () => void;
   onRemove: () => void;
   onSimilar: () => void;
@@ -81,16 +86,16 @@ function Chip({
     </DropdownMenuSubContent>
   );
   return (
-    <div className="flex h-8 max-w-72 min-w-0 items-center rounded-md border bg-card text-sm">
+    <div className="flex h-11 max-w-80 min-w-0 items-center rounded-[14px] border bg-card pr-1 text-sm">
       <button
         type="button"
         title={t("Open details")}
-        className="flex h-full min-w-0 items-center gap-2 rounded-l-md pr-1 pl-2.5 hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-        onClick={onOpen}
+        className="flex h-full min-w-0 items-center gap-2.5 rounded-l-[14px] pr-1.5 pl-3.5 hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+        onClick={onClick}
       >
-        <Swatch color={entry.color} />
-        <span className="shrink-0 text-muted-foreground">{entry.label}</span>
-        <span data-private className="truncate">
+        <Swatch color={entry.color} className="size-3 rounded-[4px]" />
+        <span className="shrink-0 font-semibold">{entry.label}</span>
+        <span data-private className="truncate text-muted-foreground">
           {entry.missing ? t("Not found") : entry.detail?.title}
         </span>
       </button>
@@ -121,7 +126,6 @@ function Chip({
       <Button
         variant="ghost"
         size="icon-xs"
-        className="mr-1"
         aria-label={t("Remove")}
         title={t("Remove")}
         onClick={onRemove}
@@ -148,8 +152,9 @@ export function ComparePage({
   const queryClient = useQueryClient();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [detailId, setDetailId] = useState<number | null>(null);
+  const open = (id: number) => clickActivity(id, setDetailId);
   const [onlySegment, setOnlySegment] = useState(true);
-  // A new comparison from the segment window (opened within the detail window) closes it.
+  // A new comparison from the segment window (opened within an activity) closes it.
   const [current, setCurrent] = useState(selection);
   if (current !== selection) {
     setCurrent(selection);
@@ -212,17 +217,20 @@ export function ComparePage({
     // A scrolling block with a grid inside: grid rows are always as tall as their content, so no
     // card is squeezed into the window height and cut off.
     <div className="h-full overflow-y-auto">
-      <div className="grid min-h-full content-start gap-4 p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" disabled={full} onClick={() => setPickerOpen(true)}>
+      <div className="grid min-h-full content-start gap-[18px] px-7 pt-px pb-8">
+        <HeadActions>
+          <HeadButton isPrimary disabled={full} onClick={() => setPickerOpen(true)}>
             <Plus />
             {t("Add activity")}
-          </Button>
+          </HeadButton>
+        </HeadActions>
+        <div className="flex flex-wrap items-center gap-2 empty:hidden">
           {entries.map((entry) => (
             <Chip
               key={entry.id}
               entry={entry}
               full={full}
+              onClick={() => open(entry.id)}
               onOpen={() => setDetailId(entry.id)}
               onRemove={() => onSelectionChange(removeActivity(selection, entry.id))}
               onSimilar={() => void addSimilar(entry.id)}
@@ -231,8 +239,8 @@ export function ComparePage({
           ))}
           {ids.length > 0 && (
             <>
-              <span className="text-sm text-muted-foreground">
-                {ids.length} / {MAX_COMPARE}
+              <span className="text-[13px] text-muted-foreground">
+                {t("{{count}} of {{max}}", { count: ids.length, max: MAX_COMPARE })}
               </span>
               <Button size="sm" variant="ghost" onClick={() => onSelectionChange(EMPTY_SELECTION)}>
                 {t("Clear")}
@@ -284,9 +292,14 @@ export function ComparePage({
               </p>
             )}
             <KeyFigures entries={shown} stretched={stretched} />
-            <OverlayCharts entries={shown} stretched={stretched} onOpen={setDetailId} />
-            <RaceChart entries={shown} stretched={stretched} onOpen={setDetailId} />
-            <SplitsChart entries={shown} stretched={stretched} onOpen={setDetailId} />
+            <OverlayCharts
+              entries={shown}
+              stretched={stretched}
+              onOpen={open}
+              race={<RaceChart entries={shown} stretched={stretched} onOpen={open} />}
+            >
+              <SplitsChart entries={shown} stretched={stretched} onOpen={open} />
+            </OverlayCharts>
             <EffectFigures entries={shown} />
             <ZoneFigures entries={shown} />
           </>
@@ -298,7 +311,7 @@ export function ComparePage({
           selected={ids}
           onToggle={toggle}
         />
-        <ActivityDetailDialog
+        <ActivityPage
           activityId={detailId}
           onClose={() => setDetailId(null)}
           onPrevious={neighbour(-1)}

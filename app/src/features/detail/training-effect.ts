@@ -21,7 +21,7 @@ export function effectLabel(value: number): string {
   return t(LABELS[effectLevel(value)]);
 }
 
-/** Wording for the effect score (1–12), from `ui/widget_trainings_effect.py`. */
+/** Wording for the effect score (1–12). */
 const DESCRIPTIONS: Record<number, string> = {
   1: tk("Recovery – minimal training stimulus, good for recovery."),
   2: tk("Recovery – very light effort, maintains fitness but doesn’t improve it."),
@@ -57,29 +57,34 @@ export function basisNotes(effect: TrainingEffect): string[] {
   const rest = { bpm: effect.restingHeartRate };
   const notes = [
     {
-      profile: t("Maximum heart rate {{bpm}} bpm from your profile.", max),
-      zone5: t(
-        "Maximum heart rate {{bpm}} bpm: the upper bound of zone 5 (none in your profile).",
-        max,
-      ),
-      age: t("Maximum heart rate {{bpm}} bpm: estimated as 220 − age (none in your profile).", max),
-      default: t(
-        "Maximum heart rate {{bpm}} bpm assumed: your profile has no maximum, zones or birthday.",
+      entered: t("Maximum heart rate {{bpm}} bpm, as you entered it.", max),
+      ageAndSex: t("Maximum heart rate {{bpm}} bpm: estimated from your age and sex.", max),
+      fallback: t(
+        "Maximum heart rate {{bpm}} bpm assumed: enter it, or your birthday and sex.",
         max,
       ),
     }[effect.maxHeartRateSource],
-    effect.restingHeartRateSource === "profile"
-      ? t("Resting heart rate {{bpm}} bpm from your profile.", rest)
-      : t("Resting heart rate {{bpm}} bpm assumed (none in your profile).", rest),
+    effect.restingHeartRateSource === "appleHealth"
+      ? t("Resting heart rate {{bpm}} bpm from Apple Health.", rest)
+      : t("Resting heart rate {{bpm}} bpm assumed: no usable one from Apple Health.", rest),
   ];
   const vo2max = { value: formatNumber(effect.vo2max, 1) };
-  if (effect.vo2maxSource === "runs") {
-    notes.push(t("Rated for your VO2max of {{value}}, estimated from your runs.", vo2max));
-  } else if (effect.vo2maxSource === "profile") {
-    notes.push(t("Rated for your VO2max of {{value}} from your profile.", vo2max));
-  } else {
-    notes.push(t("Rated for an average fitness level: no VO2max from runs or your profile."));
-  }
+  notes.push(
+    effect.vo2maxSource
+      ? {
+          measured: t(
+            "Rated for your VO2max of {{value}}, the mean of Apple Health & Garmin.",
+            vo2max,
+          ),
+          appleHealth: t("Rated for your VO2max of {{value}} from Apple Health.", vo2max),
+          garmin: t("Rated for your VO2max of {{value}} from Garmin.", vo2max),
+          heartRate: t("Rated for your VO2max of {{value}}, estimated from heart rate.", vo2max),
+          profile: t("Rated for your VO2max of {{value}} from your profile.", vo2max),
+        }[effect.vo2maxSource]
+      : t(
+          "Rated for an average fitness level: no recent VO2max measured or estimated, and none in your profile.",
+        ),
+  );
   if (effect.fromSplits) {
     notes.push(t("Calculated from the split averages: the activity has no recorded track."));
   }

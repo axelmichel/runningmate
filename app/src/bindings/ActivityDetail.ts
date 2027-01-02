@@ -20,11 +20,19 @@ source: string | null,
  */
 sourceId: string | null, 
 /**
+ * Sent by the iPhone, whatever its source.
+ */
+fromIphone: boolean, 
+/**
+ * When it was added here (Unix seconds); not known of those from before this was noted.
+ */
+addedAt: number | null, 
+/**
  * Imported but not yet reviewed.
  */
 isNew: boolean, edited: boolean, 
 /**
- * Saved on the edit page, or given a comment or media (the Python app never set `edited`,
+ * Saved on the edit page, or given a comment or media (earlier versions never set `edited`,
  * so older activities only show their review through these). The detail window opens on
  * the edit page until this is true.
  */
@@ -33,6 +41,10 @@ reviewed: boolean, avgSpeed: number | null, avgPace: string | null,
  * Grade-adjusted pace, "MM:SS" like `avg_pace`; `None` for rides.
  */
 avgGap: string | null, fastestPace: string | null, slowestPace: string | null, avgHeartRate: number | null, avgPower: number | null, avgSteps: number | null, totalSteps: number | null, pause: string | null, 
+/**
+ * The effect score (1–12) the user gave it in place of the calculated one.
+ */
+effectScore: number | null, 
 /**
  * Shoe (runs, walks) or bike (rides).
  */

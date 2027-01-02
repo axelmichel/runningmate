@@ -4,16 +4,6 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import type { RouteSegment } from "@/bindings/RouteSegment";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -32,8 +22,8 @@ import { pickPasses, segmentSelection } from "@/features/compare/compare-math";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatDate, formatNumber } from "@/lib/format";
-import { cn } from "@/lib/utils";
 
+import { DeleteSegmentDialog } from "./delete-segment-dialog";
 import { Leaderboard } from "./leaderboard";
 import { formatGrade, formatSegmentDistance, invalidateSegments } from "./segment-math";
 import { SegmentHighlights } from "./segment-highlights";
@@ -159,22 +149,11 @@ function Content({
   onOpenActivity?: (activityId: number) => void;
   onClose: () => void;
 }) {
-  const queryClient = useQueryClient();
   const openCompare = useOpenCompare();
   const [confirming, setConfirming] = useState(false);
   const { data: detail } = useQuery({
     queryKey: ["routeSegment", segmentId],
     queryFn: () => api.getSegment(segmentId),
-  });
-  const remove = useMutation({
-    mutationFn: () => api.deleteSegment(segmentId),
-    onSuccess: () => {
-      toast.success(t("Segment deleted"));
-      onClose();
-      invalidateSegments(queryClient);
-    },
-    onError: (error) =>
-      toast.error(t("Could not delete the segment: {{error}}", { error: String(error) })),
   });
   if (!detail) {
     return (
@@ -270,22 +249,12 @@ function Content({
           />
         </TabsContent>
       </Tabs>
-      <AlertDialog open={confirming} onOpenChange={setConfirming}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("Delete this segment?")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("The segment and its ranking are removed; the activities stay as they are.")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => remove.mutate()}>
-              {t("Delete")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DeleteSegmentDialog
+        segmentId={segmentId}
+        open={confirming}
+        onOpenChange={setConfirming}
+        onDeleted={onClose}
+      />
     </>
   );
 }
@@ -296,7 +265,6 @@ export function SegmentDetailDialog({
   onClose,
   highlight,
   onOpenActivity,
-  covered = false,
 }: {
   segmentId: number | null;
   onClose: () => void;
@@ -304,17 +272,12 @@ export function SegmentDetailDialog({
   highlight?: number;
   /** Makes the ranking rows open their activity. */
   onOpenActivity?: (activityId: number) => void;
-  /** Another dialog is open on top: WebKit would paint the map's tiles over it. */
-  covered?: boolean;
 }) {
   return (
     <Dialog open={segmentId !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         showCloseButton={false}
-        className={cn(
-          "flex h-[85vh] max-w-5xl flex-col gap-4 sm:max-w-5xl",
-          covered && "[&_.leaflet-container]:invisible",
-        )}
+        className="flex h-[85vh] max-w-5xl flex-col gap-4 sm:max-w-5xl"
       >
         {segmentId !== null && (
           <Content

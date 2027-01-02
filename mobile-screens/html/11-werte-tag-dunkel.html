@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RunningMate – Tageswerte Tag (dunkel)</title>
+<style>
+@font-face{font-family:Geist;src:url(geist.woff2) format("woff2");font-weight:100 900}
+body{margin:0;min-height:100vh;display:flex;align-items:flex-start;justify-content:center;background:#0a0a0a}
+a{color:inherit;text-decoration:none}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<template id="vorlage">
+<div style="position: relative; width: 390px; height: 1215px; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; background: #0a0a0a; color: #fafafa; font-family: Geist, Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums">
+<div style="flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 14px; padding: 56px 16px 20px">
+<header style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 3px">
+<h1 style="margin: 0; font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.02em">Tageswerte</h1>
+<p style="margin: 0; font-size: 13px; line-height: 18px; color: #a1a1a1">Aus Apple Health · vor 4 Min.</p>
+</div>
+<a href="06-verbindungen-dunkel.html" aria-label="Apple Health neu lesen" style="width: 44px; height: 44px; border-radius: 14px; background: #171717; border: 1px solid #2e2e2e; box-sizing: border-box; display: flex; align-items: center; justify-content: center; color: #f37651">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5"></path></svg>
+</a>
+</header>
+<nav aria-label="Zeitraum" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 16px; background: #262626; flex: none">
+<a href="11-werte-tag-dunkel.html" aria-current="page" style="height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; background: #f37651; color: #35193e">Tag</a>
+<a href="12-werte-woche-dunkel.html" style="height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 500; color: #b4b4b4">Woche</a>
+<a href="13-werte-monat-dunkel.html" style="height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 500; color: #b4b4b4">Monat</a>
+</nav>
+<nav aria-label="Tag wählen" style="flex: none; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px">
+<sc-for list="{{ band }}" as="d" hint-placeholder-count="7">
+<button onClick="{{ d.pick }}" disabled="{{ d.off }}" aria-pressed="{{ d.on }}" aria-label="{{ d.label }}" style="height: 76px; border-radius: 16px; border: 1px solid {{ d.line }}; background: {{ d.bg }}; color: {{ d.fg }}; font: inherit; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px">
+<span style="font-size: 12px; line-height: 16px">{{ d.wd }}</span><span style="font-size: 17px; line-height: 22px; font-weight: 600">{{ d.n }}</span><span style="width: 6px; height: 6px; border-radius: 50%; background: {{ d.dot }}"></span>
+</button>
+</sc-for>
+</nav><section aria-label="Tagesverlauf" style="flex: none; background: #171717; border: 1px solid #2e2e2e; border-radius: 18px; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 10px"><div><h2 style="margin: 0; font-size: 13px; line-height: 18px; font-weight: 400; color: #a1a1a1">Schritte</h2><div style="font-size: 32px; line-height: 38px; font-weight: 600; letter-spacing: -0.02em">{{ steps }}</div></div><div style="text-align: right; font-size: 13px; line-height: 18px; color: #a1a1a1"><div>{{ usualText }}</div><div style="font-size: 16px; line-height: 21px; font-weight: 600; color: #fafafa">{{ usual }}</div></div></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><svg viewBox="0 0 324 112" width="324" height="112" role="img" aria-label="Schlaf, Schritte und Training über den Tag" style="display: block; overflow: visible"><path d="{{ sleepBlock }}" fill="#3d2b45"></path><path d="{{ ghost }}" stroke="#343434" stroke-width="10"></path><path d="{{ bars }}" stroke="#f37651" stroke-width="6"></path><path d="{{ run }}" fill="#e13342"></path><path d="{{ walk }}" fill="#d4762a"></path><path d="{{ bike }}" fill="#9b6cf0"></path><path d="M0 111.500H324" stroke="#2e2e2e"></path><path d="{{ now }}" stroke="#fafafa" stroke-width="1.500" stroke-dasharray="3 3"></path><text x="10" y="20" font-size="12" font-weight="600" fill="#d9cde0">{{ sleepText }}</text></svg><div style="position: relative; height: 16px; font-size: 12px; line-height: 16px; color: #a1a1a1"><span style="position: absolute; left: 0">0 Uhr</span><span style="position: absolute; left: 81.0px; transform: translateX(-50%)">6</span><span style="position: absolute; left: 162.0px; transform: translateX(-50%)">12</span><span style="position: absolute; left: 243.0px; transform: translateX(-50%)">18</span><span style="position: absolute; right: 0">24</span></div></div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; line-height: 16px; color: #a1a1a1"><span style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 3px; background: #3d2b45"></span>Schlaf</span><span style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 3px; background: #f37651"></span>Alltag</span><sc-for list="{{ acts }}" as="a" hint-placeholder-count="2"><span style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 3px; background: {{ a.color }}"></span>{{ a.name }}</span></sc-for><span style="display: flex; align-items: center; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 3px; background: #343434"></span>üblich</span></div></section><section aria-labelledby="zi" style="display: flex; flex-direction: column; gap: 8px"><div style="display: flex; align-items: center; justify-content: space-between; min-height: 24px"><h2 id="zi" style="margin: 0; font-size: 17px; font-weight: 600">Ziele</h2><a href="15-werte-ziele-dunkel.html" style="font-size: 14px; font-weight: 500; color: #f37651; padding: 12px 0; margin: -12px 0">Alle zeigen</a></div><div style="background: #171717; border: 1px solid #2e2e2e; border-radius: 18px; border-radius: 16px; padding: 14px"><div style="display: flex; flex-direction: column; gap: 8px"><div style="display: flex; align-items: center; gap: 8px"><span style="color: #f37651; display: flex"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16v-2.380C4 11.500 2.970 10.500 3 8c.030-2.720 1.490-6 4.500-6C9.370 2 10 3.800 10 5.500c0 3.110-2 5.660-2 8.680V16a2 2 0 1 1-4 0ZM20 20v-2.380c0-2.120 1.030-3.120 1-5.620-.030-2.720-1.490-6-4.500-6C14.630 6 14 7.800 14 9.500c0 3.110 2 5.660 2 8.680V20a2 2 0 1 0 4 0ZM16 17h4M4 13h4"></path></svg></span><span style="flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">10.000 Schritte am Tag</span><sc-if value="{{ gd }}" hint-placeholder-val="{{ true }}"><span role="img" aria-label="Erreicht" style="color: #f37651; display: flex"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.310 4.679a2.123 2.123 0 0 0 1.595 1.160l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.140a.53.53 0 0 1-.771.560l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.010a.53.53 0 0 1-.770-.560l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.160 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.160z"></path></svg></span></sc-if></div><div style="height: 8px; border-radius: 4px; background: #262626; overflow: hidden; display: flex"><span style="width: {{ gp }}%; background: #f37651; border-radius: 4px"></span></div><div style="display: flex; justify-content: space-between; font-size: 13px; line-height: 18px"><span><strong style="font-weight: 600">{{ steps }}</strong> <span style="color: #a1a1a1">/ 10.000</span></span><span style="color: #a1a1a1">{{ gs }}</span></div></div></div></section><section aria-labelledby="mw" style="display: flex; flex-direction: column; gap: 8px"><div style="display: flex; align-items: baseline; justify-content: space-between; min-height: 24px"><h2 id="mw" style="margin: 0; font-size: 17px; font-weight: 600">Messwerte</h2><span style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #a1a1a1"><span style="width: 18px; height: 8px; border-radius: 4px; background: #4a2d25"></span>dein üblicher Bereich</span></div>
+<sc-for list="{{ rows }}" as="m" hint-placeholder-count="5">
+<a href="14-werte-trend-dunkel.html" style="background: #171717; border: 1px solid #2e2e2e; border-radius: 18px; border-radius: 16px; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px">
+<span style="display: flex; align-items: baseline; justify-content: space-between; gap: 10px"><span style="font-size: 15px; line-height: 20px; font-weight: 600">{{ m.name }} <span style="font-size: 13px; font-weight: 400; color: #a1a1a1">{{ m.note }}</span></span><span style="font-size: 18px; line-height: 22px; font-weight: 600; white-space: nowrap">{{ m.value }} <span style="font-size: 13px; font-weight: 500">{{ m.unit }}</span></span></span>
+<span style="position: relative; height: 8px; border-radius: 4px; background: #262626; display: block"><span style="position: absolute; top: 0; height: 8px; border-radius: 4px; background: #4a2d25; left: {{ m.from }}%; width: {{ m.span }}%"></span><span style="position: absolute; top: -4px; left: {{ m.at }}%; width: 16px; height: 16px; margin-left: -8px; box-sizing: border-box; border-radius: 50%; background: #f37651; border: 3px solid #171717; box-shadow: 0 0 0 1px #2e2e2e"></span></span>
+</a></sc-for></section></div><nav aria-label="Hauptnavigation" style="flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; padding: 8px 8px 26px; background: #35193e; border-top: 1px solid #4a2c54; font-size: 12px; font-weight: 500">
+<a href="01-uebersicht-monat-dunkel.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; color: #d3c8d7"><span style="width: 60px; height: 32px; border-radius: 12px; display: flex; align-items: center; justify-content: center"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-2.5a2 2 0 0 0-1.9 1.5l-2.4 8.3a.25.25 0 0 1-.4 0L9.2 2.2a.25.25 0 0 0-.4 0l-2.4 8.3A2 2 0 0 1 4.500 12H2"></path></svg></span>Aktivitäten</a>
+<a href="11-werte-tag-dunkel.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; gap: 3px; color: #ffffff"><span style="width: 60px; height: 32px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: #701f57"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.500-1.500 3-3.200 3-5.500A5.500 5.500 0 0 0 16.500 3c-1.800 0-3 .5-4.500 2-1.500-1.500-2.700-2-4.500-2A5.500 5.500 0 0 0 2 8.500c0 2.300 1.500 4 3 5.500l7 7ZM3.200 12H9.500l.5-1 2 4.500 2-7 1.500 3.500h5.300"></path></svg></span>Tageswerte</a>
+<a href="06-verbindungen-dunkel.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; color: #d3c8d7"><span style="width: 60px; height: 32px; border-radius: 12px; display: flex; align-items: center; justify-content: center"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17H7A5 5 0 0 1 7 7h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8"></path></svg></span>Verbindungen</a>
+<a href="21-mehr-dunkel.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; color: #d3c8d7"><span style="width: 60px; height: 32px; border-radius: 12px; display: flex; align-items: center; justify-content: center"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0M18 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0M4 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0"></path></svg></span>Mehr</a>
+</nav>
+</div>
+</template>
+<script src="vorschau.js"></script>
+<script>
+
+const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const num = (v, d = 0) => v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+const hm = (m) => Math.floor(m / 60) + ' h ' + String(Math.round(m % 60)).padStart(2, '0');
+const dayName = (n) => WD[(n + 1) % 7] + ', ' + n + '. Dez.';
+const MET = {
+  st: { name: 'Schritte', unit: '', f: (v) => num(v), d: 0 },
+  rh: { name: 'Ruhepuls', unit: 'S/min', f: (v) => num(v), d: 0 },
+  hv: { name: 'HRV', unit: 'ms', f: (v) => num(v), d: 0 },
+  sl: { name: 'Schlaf', unit: 'min', f: hm, d: 0 },
+  we: { name: 'Gewicht', unit: 'kg', f: (v) => num(v, 1), d: 1 },
+  vo: { name: 'VO2max', unit: '', f: (v) => num(v, 1), d: 1 },
+};
+const D = {"al":[10039,6857,6154,7403,6081,7920,8803,8307,6981,6863,9939,8000,5997,8750,6747,8591,6098,6967,4478,7843,7818,9205,8173,4968,7204,5499,5726,8439,6452,7220,7926,7720,4320,9860,7245,7162,6917,8679,7426,8535,8810,5781,7910,7997,7955,7874,7156,8942,8424,7295,6750,5991,4907,4808,7817,7225,7220,4758,8948,8663,640],"tr":[0,8835,4940,5320,0,9880,0,0,7600,6460,0,8265,0,0,6935,0,0,10735,9120,8360,6460,8645,9405,0,0,0,0,0,9595,8265,7125,5225,8550,0,9595,4940,0,4750,0,5795,0,0,0,0,5510,0,6080,0,7020,11970,0,6650,0,0,4940,0,13585,5747,0,0,12029],"sl":[474,453,399,403,452,464,457,480,441,443,426,447,409,440,486,457,412,452,407,410,459,457,476,440,442,399,428,447,463,470,456,465,475,467,500,439,476,439,505,472,443,473,540,482,408,457,402,485,540,439,485,439,422,458,388,460,495,456,462,402,443],"rh":[53,52,52,53,53,52,52,54,53,55,53,54,53,51,52,53,51,53,51,52,52,52,54,52,53,54,53,50,53,53,52,52,52,51,53,49,52,52,52,52,53,52,53,52,52,52,49,51,53,52,51,51,52,53,52,51,52,51,50,52,49],"hv":[50,49,51,54,53,42,54,49,51,46,46,49,48,51,48,55,50,52,49,49,47,50,45,49,59,47,48,48,41,40,42,37,54,52,60,48,54,52,53,41,48,50,54,43,48,51,52,50,56,46,42,50,48,51,48,54,48,42,56,47,61],"we":[null,71.9,null,null,72.3,null,null,null,72.4,null,null,72.2,null,null,null,73.0,null,null,72.2,null,null,null,72.3,null,null,72.0,null,null,null,72.1,null,null,72.4,null,null,null,72.4,null,null,72.4,null,null,null,72.2,null,null,72.3,null,null,null,72.4,null,null,71.7,null,null,null,72.1,null,null,null],"vo":[null,47.5,47.5,47.9,null,48.1,null,null,47.9,48.0,null,48.3,null,null,47.8,null,null,48.0,48.0,48.1,48.1,48.2,48.1,null,null,null,null,null,48.4,48.3,48.2,48.1,48.4,null,48.2,48.4,null,48.3,null,48.1,null,null,null,null,48.7,null,48.7,null,null,48.5,null,48.7,null,null,48.5,null,48.5,48.5,null,null,48.7]};
+D.st = D.al.map((v, i) => v + D.tr[i]);
+const mean = (l) => l.reduce((a, b) => a + b, 0) / l.length;
+const has = (l) => l.filter((v) => v !== null);
+const pct = (l, p) => { const s = has(l).sort((a, b) => a - b); return s[Math.round((s.length - 1) * p)]; };
+const HOURS = {"21": [0, 0, 0, 0, 0, 0, 58, 191, 460, 240, 279, 285, 262, 393, 316, 204, 187, 618, 602, 320, 187, 99, 58, 0], "22": [0, 0, 0, 0, 0, 0, 277, 690, 815, 670, 479, 459, 586, 505, 376, 645, 472, 747, 1034, 516, 276, 314, 87, 0], "23": [0, 0, 0, 0, 0, 0, 196, 498, 829, 300, 625, 476, 998, 629, 248, 446, 623, 834, 757, 480, 363, 236, 126, 0], "24": [0, 0, 0, 0, 0, 0, 128, 77, 179, 256, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]};
+const USUAL = [0, 0, 0, 0, 0, 0, 147, 367, 588, 441, 367, 367, 661, 588, 367, 367, 514, 735, 735, 514, 294, 220, 73, 0];
+const CUM = [0, 0, 0, 0, 0, 0, 0, 147, 2680, 3661, 4102, 4469, 4836, 5497, 6676, 7043, 7410, 7924, 9447, 10182, 10696, 10990, 11210, 11283, 11283];
+const NIGHT = {"24": [-0.92, 6.47], "23": [-0.35, 6.35], "22": [-0.8, 6.9], "21": [-1.1, 6.5]};
+const ACT = { 24: [['r', 7.2, 7.97, 7999], ['w', 8.52, 9.13, 4030]], 23: [['b', 14.08, 15.48, 0]], 22: [], 21: [['r', 7.33, 7.9, 5747]] };
+const SP = { r: ['Laufen', '#e13342'], w: ['Gehen', '#d4762a'], b: ['Radfahren', '#9b6cf0'] };
+const NOW = 9.4;
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { sel: 24 }; }
+  renderVals() {
+    const sel = this.state.sel, i = D.st.length - 1 - (24 - sel), today = sel === 24, X = (h) => h * 13.5;
+    const band = [21, 22, 23, 24, 25, 26, 27].map((n) => { const on = n === sel, off = n > 24; return { n, wd: WD[(n + 1) % 7], on, off, label: dayName(n), pick: () => this.setState({ sel: n }),
+      bg: on ? '#f37651' : (off ? 'transparent' : '#171717'), fg: on ? '#35193e' : (off ? '#a1a1a1' : '#fafafa'), line: on ? '#f37651' : '#2e2e2e', dot: 'transparent' }; });
+    const at = today ? NOW : 24, whole = Math.floor(at), cum = CUM[whole] + (at > whole ? (CUM[whole + 1] - CUM[whole]) * (at - whole) : 0);
+    const top = 1300, bar = (l) => l.map((v, h) => v ? 'M' + (X(h) + 6.75) + ' 111V' + (111 - Math.min(1, v / top) * 96).toFixed(1) : '').join('');
+    const block = (s) => ACT[sel].filter((a) => a[0] === s).map((a) => 'M' + X(a[1]) + ' 6H' + X(Math.max(a[2], a[1] + 0.4)) + 'V111H' + X(a[1]) + 'Z').join('');
+    const n = NIGHT[sel], next = NIGHT[sel + 1];
+    const pts = []; let c = 0;
+    for (let h = 0; h < 24 && h < at; h++) { const e = Math.min(h + 1, at); pts.push([h, c]); c += HOURS[sel][h];
+      ACT[sel].forEach((a) => { const o = Math.max(0, Math.min(a[2], h + 1) - Math.max(a[1], h)); c += a[3] * o / (a[2] - a[1]); }); pts.push([e, c]); }
+    const mx = 19000, Y = (v) => 131 - v / mx * 124, last = pts[pts.length - 1];
+    const cor = CUM.map((v, h) => [X(h), Y(v * 1.28 + (v ? 350 : 0))]), cor2 = CUM.map((v, h) => [X(h), Y(v * 0.72)]).reverse();
+    const row = (k) => { const l = D[k].slice(0, i + 1); let j = i; while (l[j] === null) j--; const v = l[j], ref = D[k].slice(0, 60);
+      const lo = pct(ref, 0.1), hi = pct(ref, 0.9), pad = (hi - lo) * 0.75, a = Math.min(lo - pad, v), b = Math.max(hi + pad, v), P = (q) => (q - a) / (b - a) * 100;
+      return { name: MET[k].name, unit: k === 'sl' ? 'min' : MET[k].unit, value: MET[k].f(v), from: P(lo), span: P(hi) - P(lo), at: Math.max(3, Math.min(97, P(v))),
+        note: j < i ? 'zuletzt ' + dayName(sel - (i - j)) : (v > hi ? 'höher als üblich' : (v < lo ? 'niedriger als üblich' : 'wie üblich')) }; };
+    const sq = Math.min(1, D.sl[i] / pct(D.sl, 0.5)), mq = Math.min(1, D.st[i] / CUM[24]), strands = {};
+    for (let s = 0; s < 9; s++) { strands['l' + s] = Math.max(0, Math.min(1, sq * 9 - s)); strands['r' + s] = Math.max(0, Math.min(1, mq * 9 - s)); }
+    return { gp: Math.min(100, D.st[i] / 100), gd: D.st[i] >= 10000, gs: D.st[i] >= 10000 ? 'erreicht' : (today ? 'noch ' : 'es fehlten ') + num(10000 - D.st[i]), band, steps: num(D.st[i]), usualText: today ? 'üblich bis jetzt' : 'üblich am Tag', usual: num(Math.round(cum / 50) * 50), dayUsual: num(Math.round(CUM[24] / 100) * 100),
+      sleepText: hm(D.sl[i]), sleepUsual: hm(pct(D.sl, 0.5)), sleepBlock: 'M0 6H' + X(n[1]) + 'V111H0Z' + (next && next[0] < 0 && !today ? 'M' + X(24 + next[0]) + ' 6H324V111H' + X(24 + next[0]) + 'Z' : ''),
+      ghost: bar(USUAL), bars: bar(HOURS[sel]), run: block('r'), walk: block('w'), bike: block('b'), now: today ? 'M' + X(NOW) + ' 0V111' : '',
+      acts: ACT[sel].map((a) => ({ name: SP[a[0]][0], color: SP[a[0]][1] })),
+      corridor: 'M' + cor.concat(cor2).map((p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L') + 'Z', line: 'M' + pts.map((p) => X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join('L'), ex: X(last[0]), ey: Y(last[1]),
+      ...strands, rows: ['sl', 'rh', 'hv', 'vo', 'we'].map(row) };
+  }
+}
+starte(Component);
+</script>
+</body>
+</html>

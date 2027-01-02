@@ -4,11 +4,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Columns3,
-  EllipsisVertical,
+  Ellipsis,
   Eye,
-  RotateCcw,
-  Trash2,
-  Upload,
 } from "lucide-react";
 import { useState, type CSSProperties } from "react";
 
@@ -17,16 +14,6 @@ import type { ActivityRow } from "@/bindings/ActivityRow";
 import type { SortDirection } from "@/bindings/SortDirection";
 import type { SortField } from "@/bindings/SortField";
 import type { ViewMode } from "@/bindings/ViewMode";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -34,7 +21,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -45,10 +31,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { ActivityMenuItems, DeleteActivityDialog } from "@/features/detail/activity-actions";
+import { clickActivity, openActivityWindow } from "@/features/detail/open-activity";
 import { t } from "@/i18n";
+import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-import { OPTIONAL_COLUMNS, columnsFor, type OptionalColumn } from "./columns";
+import { OPTIONAL_COLUMNS, columnsFor, type Column, type OptionalColumn } from "./columns";
 
 export type Sort = { field: SortField; direction: SortDirection };
 
@@ -75,26 +64,27 @@ function useOptionalColumns() {
   return [shown, toggle] as const;
 }
 
-/** Data columns pinned on the left while the table scrolls sideways. */
-const PINNED_COLUMNS = 2;
+/** The column up to which they are pinned on the left while the table scrolls sideways. */
+const LAST_PINNED = "title";
 
 /** Opaque backgrounds for pinned cells, matching the row's hover and selected states. */
 const PINNED_CELL =
-  "sticky z-[1] bg-background group-hover/row:bg-[color-mix(in_oklab,var(--color-muted)_50%,var(--color-background))] group-data-[state=selected]/row:bg-muted";
-const PINNED_HEAD = "sticky z-[2] bg-background";
+  "sticky z-[1] bg-card group-hover/row:bg-[color-mix(in_oklab,var(--color-muted)_50%,var(--color-card))] group-data-[state=selected]/row:bg-muted";
+const PINNED_HEAD = "sticky z-[2] bg-card";
 
 type Pin = { left: number; width: number; last: boolean };
 
 /** Left offsets of the pinned data columns. */
-function pinsFor(widths: (number | undefined)[]): (Pin | undefined)[] {
+function pinsFor(columns: Column[]): (Pin | undefined)[] {
+  const lastPinned = columns.findIndex(({ sortField }) => sortField === LAST_PINNED);
   const pins: (Pin | undefined)[] = [];
   let left = 0;
-  widths.forEach((width, index) => {
-    if (index >= PINNED_COLUMNS || width === undefined) {
+  columns.forEach(({ width }, index) => {
+    if (index > lastPinned || width === undefined) {
       pins.push(undefined);
       return;
     }
-    pins.push({ left, width, last: index === PINNED_COLUMNS - 1 });
+    pins.push({ left, width, last: index === lastPinned });
     left += width;
   });
   return pins;
@@ -106,6 +96,8 @@ function pinStyle(pin: Pin | undefined): CSSProperties | undefined {
 
 type ActivityTableProps = {
   view: ViewMode;
+  /** The local day, "YYYY-MM-DD". */
+  today: string;
   page: ActivityPage | undefined;
   pageIndex: number;
   pageSize: number;
@@ -115,15 +107,14 @@ type ActivityTableProps = {
   /** Activity shown in the side panel. */
   activeId: number | null;
   onActivate: (id: number) => void;
-  onDelete: (row: ActivityRow) => void;
-  /** Recompute from the archived TCX file. */
-  onReimport: (row: ActivityRow) => void;
+  onDeleted: (id: number) => void;
+  /** Opens the activity in this window. */
   onOpenDetails: (row: ActivityRow) => void;
-  onUploadGarmin: (row: ActivityRow) => void;
 };
 
 export function ActivityTable({
   view,
+  today,
   page,
   pageIndex,
   pageSize,
@@ -132,18 +123,18 @@ export function ActivityTable({
   onSortChange,
   activeId,
   onActivate,
-  onDelete,
-  onReimport,
+  onDeleted,
   onOpenDetails,
-  onUploadGarmin,
 }: ActivityTableProps) {
   const [pendingDelete, setPendingDelete] = useState<ActivityRow | null>(null);
   const [optionalColumns, toggleColumn] = useOptionalColumns();
   const columns = columnsFor(view, optionalColumns);
   // One entry per data column.
-  const pins = pinsFor(columns.map((column) => column.width));
+  const pins = pinsFor(columns);
+  // All sports have few columns, which fit without scrolling.
+  const scrolls = view !== "All" || optionalColumns.length > 0;
   const pinClass = (pin: Pin | undefined, base: string) =>
-    pin && cn(base, pin.last && "shadow-[inset_-1px_0_0_var(--color-border)]");
+    pin && cn(base, scrolls && pin.last && "shadow-[inset_-1px_0_0_var(--color-border)]");
   const rows = page?.rows ?? [];
   const total = page?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
@@ -160,17 +151,18 @@ export function ActivityTable({
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border">
+      <div className="flex max-h-full min-h-0 flex-col overflow-hidden rounded-[18px] border bg-card">
         {/* The table container is the only scroll area, so the header and the pinned columns
             stay in place in both directions. */}
         <Table containerClassName="scrollbar-visible min-h-0 flex-1 overflow-auto">
-          <TableHeader className="sticky top-0 z-10 bg-background">
+          <TableHeader className="sticky top-0 z-10 bg-card">
             <TableRow>
               {columns.map((column, index) => (
                 <TableHead
                   key={column.sortField}
                   style={pinStyle(pins[index])}
                   className={cn(
+                    "text-[13px] font-normal text-muted-foreground first:pl-3",
                     column.align === "right" && "text-right",
                     pinClass(pins[index], PINNED_HEAD),
                   )}
@@ -235,21 +227,27 @@ export function ActivityTable({
                 data-state={row.id === activeId ? "selected" : undefined}
                 className="group/row cursor-pointer"
                 onClick={() => onActivate(row.id)}
-                onDoubleClick={() => onOpenDetails(row)}
+                onDoubleClick={() => openActivityWindow(row.id)}
               >
                 {columns.map((column, index) => (
                   <TableCell
                     key={column.sortField}
                     style={pinStyle(pins[index])}
                     className={cn(
+                      "first:pl-3",
                       column.align === "right" && "text-right tabular-nums",
                       pinClass(pins[index], PINNED_CELL),
                     )}
                   >
-                    {column.render(row)}
+                    {column.render(row, today, () =>
+                      clickActivity(row.id, () => onOpenDetails(row)),
+                    )}
                   </TableCell>
                 ))}
-                <TableCell onClick={(event) => event.stopPropagation()}>
+                <TableCell
+                  onClick={(event) => event.stopPropagation()}
+                  onDoubleClick={(event) => event.stopPropagation()}
+                >
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button
@@ -258,7 +256,7 @@ export function ActivityTable({
                         aria-label={t("Activity actions")}
                         className="text-muted-foreground"
                       >
-                        <EllipsisVertical />
+                        <Ellipsis />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
@@ -266,22 +264,7 @@ export function ActivityTable({
                         <Eye />
                         {t("View details")}
                       </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => onReimport(row)}>
-                        <RotateCcw />
-                        {t("Re-import from TCX")}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => onUploadGarmin(row)}>
-                        <Upload />
-                        {t("Upload to Garmin Connect")}
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        variant="destructive"
-                        onSelect={() => setPendingDelete(row)}
-                      >
-                        <Trash2 />
-                        {t("Delete…")}
-                      </DropdownMenuItem>
+                      <ActivityMenuItems id={row.id} onDelete={() => setPendingDelete(row)} />
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </TableCell>
@@ -299,65 +282,47 @@ export function ActivityTable({
             )}
           </TableBody>
         </Table>
-      </div>
-
-      <div className="flex items-center justify-end gap-4 pt-3 text-sm text-muted-foreground">
-        <div className="flex items-center gap-2">
-          <span className="tabular-nums">
-            {t("Page {{page}} / {{pages}} · {{from}}–{{to}} of {{total}}", {
-              page: pageIndex + 1,
-              pages: pageCount,
-              from: total === 0 ? 0 : pageIndex * pageSize + 1,
-              to: Math.min(total, (pageIndex + 1) * pageSize),
-              total,
+        <div className="flex min-h-12 shrink-0 items-center justify-between gap-4 border-t px-4 text-[13px] text-muted-foreground tabular-nums">
+          <span>
+            {t("{{from}}–{{to}} of {{total}}", {
+              from: formatNumber(total === 0 ? 0 : pageIndex * pageSize + 1),
+              to: formatNumber(Math.min(total, (pageIndex + 1) * pageSize)),
+              total: formatNumber(total),
             })}
           </span>
-          <Button
-            variant="outline"
-            size="icon-sm"
-            aria-label={t("Previous page")}
-            disabled={pageIndex === 0}
-            onClick={() => onPageChange(pageIndex - 1)}
-          >
-            <ChevronLeft />
-          </Button>
-          <Button
-            variant="outline"
-            size="icon-sm"
-            aria-label={t("Next page")}
-            disabled={pageIndex + 1 >= pageCount}
-            onClick={() => onPageChange(pageIndex + 1)}
-          >
-            <ChevronRight />
-          </Button>
+          <div className="flex items-center gap-2">
+            {t("Page {{page}} of {{pages}}", { page: pageIndex + 1, pages: pageCount })}
+            {pageCount > 1 && (
+              <>
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  aria-label={t("Previous page")}
+                  disabled={pageIndex === 0}
+                  onClick={() => onPageChange(pageIndex - 1)}
+                >
+                  <ChevronLeft />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="icon-sm"
+                  aria-label={t("Next page")}
+                  disabled={pageIndex + 1 >= pageCount}
+                  onClick={() => onPageChange(pageIndex + 1)}
+                >
+                  <ChevronRight />
+                </Button>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
-      <AlertDialog
-        open={pendingDelete !== null}
-        onOpenChange={(open) => !open && setPendingDelete(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("Delete activity?")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t(
-                "“{{title}}” is removed with everything that belongs to it: its file, splits, weather, best performances, segment passes and summary, and the photos and videos copied into RunningMate. Linked originals stay where they are. This can't be undone.",
-                { title: pendingDelete?.title },
-              )}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => pendingDelete && onDelete(pendingDelete)}
-            >
-              {t("Delete")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <DeleteActivityDialog
+        activity={pendingDelete}
+        onClose={() => setPendingDelete(null)}
+        onDeleted={onDeleted}
+      />
     </div>
   );
 }

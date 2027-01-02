@@ -1,4 +1,4 @@
-//! Garmin Connect sign-in and API access, ported from `garth` (used by `garminconnect`).
+//! Garmin Connect sign-in and API access.
 //!
 //! Sign-in uses Garmin's SSO web form, then trades the resulting ticket for an OAuth1 token
 //! (valid for about a year) and that for a short-lived OAuth2 bearer token for API calls.
@@ -17,7 +17,7 @@ const SSO: &str = "https://sso.garmin.com/sso";
 const SSO_EMBED: &str = "https://sso.garmin.com/sso/embed";
 const OAUTH_BASE: &str = "https://connectapi.garmin.com/oauth-service/oauth/";
 const API_BASE: &str = "https://connectapi.garmin.com";
-/// Garmin's mobile-app OAuth consumer, published by garth.
+/// Garmin's mobile-app OAuth consumer, published by the `garth` library.
 const CONSUMER_URL: &str = "https://thegarth.s3.amazonaws.com/oauth_consumer.json";
 const API_USER_AGENT: &str = "GCM-iOS-5.7.2.1";
 const OAUTH_USER_AGENT: &str = "com.garmin.android.apps.connectmobile";
@@ -275,6 +275,9 @@ pub struct ActivitySummary {
     /// Metres.
     #[serde(default)]
     pub distance: Option<f64>,
+    /// ml/kg/min, as Garmin had it after the activity; missing where Garmin worked none out.
+    #[serde(default, rename = "vO2MaxValue")]
+    pub vo2max: Option<f64>,
 }
 
 impl ActivitySummary {
@@ -537,6 +540,7 @@ mod tests {
             activity_name: None,
             distance: Some(7210.0),
             start_time_gmt: None,
+            vo2max: None,
         };
         assert_eq!(a.distance_km(), Some(7.21));
         assert_eq!(a.date(), "2025-05-06");
@@ -544,9 +548,10 @@ mod tests {
         // Garmin's own field name, and the UTC time wins over the local one.
         let listed: ActivitySummary = serde_json::from_str(
             r#"{"activityId":1,"startTimeLocal":"2025-05-06 13:18:33",
-                "startTimeGMT":"2025-05-06 03:00:00"}"#,
+                "startTimeGMT":"2025-05-06 03:00:00","vO2MaxValue":49.0}"#,
         )
         .unwrap();
+        assert_eq!((listed.vo2max, a.vo2max), (Some(49.0), None));
         assert_eq!(listed.start(), Some(1_746_500_400));
         let local = chrono::NaiveDateTime::parse_from_str("2025-05-06 13:18:33", "%F %T")
             .unwrap()

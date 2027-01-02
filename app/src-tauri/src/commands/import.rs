@@ -15,7 +15,7 @@ use super::{ai, locations};
 use crate::{
     db::{Db, ai_summaries, weather},
     error::{AppError, AppResult},
-    importer::{self, ImportOutcome, WeatherPoint, outline::RouteOutline},
+    importer::{self, ImportOutcome, WeatherPoint},
     open_meteo, paths, settings,
     sync::{self, FolderSyncStatus},
 };
@@ -189,6 +189,15 @@ pub(crate) fn apply_data_fixes(app: &AppHandle) {
     }
 }
 
+/// Looks up what a newly imported activity still needs, in the background.
+pub(crate) fn imported(app: &AppHandle, activity_id: i64, weather: Option<WeatherPoint>) {
+    if let Some(point) = weather {
+        fetch_weather_later(app, point);
+    }
+    ai::summarize_later(app, activity_id);
+    locations::locate_later(app);
+}
+
 /// Imports one file and starts its weather lookup; failures become a `Failed` outcome.
 pub(crate) fn import_one(app: &AppHandle, file: &Path) -> AppResult<ImportOutcome> {
     let imports_dir = paths::imports_dir()?;
@@ -200,12 +209,8 @@ pub(crate) fn import_one(app: &AppHandle, file: &Path) -> AppResult<ImportOutcom
     };
     Ok(match result {
         Ok((outcome, weather_point)) => {
-            if let Some(point) = weather_point {
-                fetch_weather_later(app, point);
-            }
             if let ImportOutcome::Imported { activity_id } = outcome {
-                ai::summarize_later(app, activity_id);
-                locations::locate_later(app);
+                imported(app, activity_id, weather_point);
             }
             outcome
         }
@@ -310,11 +315,6 @@ pub fn reimport_activity(app: AppHandle, db: State<'_, Db>, id: i64) -> AppResul
     Ok(())
 }
 
-#[tauri::command(async)]
-pub fn activity_route(db: State<'_, Db>, id: i64) -> AppResult<Option<RouteOutline>> {
-    importer::route_outline(&*db.conn()?, id, &paths::imports_dir()?)
-}
-
 /// Saves the route as a PNG or SVG (chosen by the file extension) for sharing or photo overlays.
 #[tauri::command(async)]
 pub fn export_route_image(db: State<'_, Db>, id: i64, path: String) -> AppResult<()> {
@@ -345,8 +345,8 @@ pub fn set_sync_folder(folder: String) -> AppResult<FolderSyncStatus> {
     sync::set_folder(&folder)
 }
 
-/// Imports the `.tcx` files changed since the last sync straight from the sync folder (Python
-/// copied them into `imports` first), newest first and within the optional range. The sync
+/// Imports the `.tcx` files changed since the last sync straight from the sync folder,
+/// newest first and within the optional range. The sync
 /// time is only recorded for a complete, unrestricted sync without failures, so nothing is
 /// skipped.
 #[tauri::command]

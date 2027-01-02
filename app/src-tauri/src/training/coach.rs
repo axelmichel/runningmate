@@ -147,8 +147,9 @@ fn week_prompt(language: &str) -> String {
          and, if last week shows a pattern (missed sessions, easy runs too hard), one hint about \
          it.\n\
          Rules: use only the facts in the JSON and never calculate new numbers. For pace a lower \
-         value is faster. Don't give medical advice. Address the athlete as \"you\".",
-        language = ai::language_name(language)
+         value is faster. Don't give medical advice. Address the athlete as {address}.",
+        language = ai::language_name(language),
+        address = ai::address(language)
     )
 }
 
@@ -163,8 +164,9 @@ fn session_prompt(language: &str) -> String {
          next time.\n\
          Rules: use only the facts in the JSON and never calculate new numbers. For pace a lower \
          value is faster; an easy run is meant to be easy, a tempo or interval run meant to hit \
-         its pace. Don't give medical advice. Address the athlete as \"you\".",
-        language = ai::language_name(language)
+         its pace. Don't give medical advice. Address the athlete as {address}.",
+        language = ai::language_name(language),
+        address = ai::address(language)
     )
 }
 
@@ -228,5 +230,14 @@ mod tests {
         let user: Value =
             serde_json::from_str(body["messages"][1]["content"].as_str().unwrap()).unwrap();
         assert_eq!(user["phase"], "build");
+    }
+
+    #[test]
+    fn says_tu_in_french() {
+        for prompt in [week_prompt("fr"), session_prompt("fr")] {
+            assert!(prompt.contains("in French"));
+            assert!(prompt.ends_with("Address the athlete as \"tu\", never as \"vous\"."));
+        }
+        assert!(week_prompt("de").ends_with("Address the athlete as \"you\"."));
     }
 }

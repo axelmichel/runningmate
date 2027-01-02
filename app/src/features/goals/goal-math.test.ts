@@ -9,16 +9,23 @@ import {
   emptyGoalForm,
   formatGoalValue,
   goalForm,
+  goalGap,
   goalHint,
   goalInput,
-  validateGoal,
+  isKnownHere,
+  spansFor,
+  stepsAsOf,
+  streakText,
   windowPercent,
+  withMetric,
   type GoalForm,
 } from "./goal-math";
 
 const form = (change: Partial<GoalForm>): GoalForm => ({
   ...emptyGoalForm(new Date(2025, 10, 3)),
-  target: "100",
+  metric: "distance",
+  target: 100,
+  span: "month",
   ...change,
 });
 
@@ -32,36 +39,53 @@ const spec = (change: Partial<GoalSpec>): GoalSpec => ({
 });
 
 describe("goal form", () => {
-  it("starts today with a repeating weekly total", () => {
-    const empty = emptyGoalForm(new Date(2025, 10, 3));
-    expect(empty).toMatchObject({ start: "2025-11-03", period: "week", repeat: true });
+  it("starts today and suggests no goal", () => {
+    expect(emptyGoalForm(new Date(2025, 10, 3))).toMatchObject({
+      start: "2025-11-03",
+      end: null,
+      metric: null,
+      target: null,
+      span: null,
+      days: null,
+    });
   });
 
-  it("reports invalid fields", () => {
-    expect(validateGoal(form({}))).toEqual({});
-    expect(Object.keys(validateGoal(form({ target: "0" })))).toEqual(["target"]);
-    expect(Object.keys(validateGoal(form({ period: "days", days: "0" })))).toEqual(["days"]);
-    expect(Object.keys(validateGoal(form({ endless: false, end: "2025-11-02" })))).toEqual(["end"]);
-    // A month from its first to its last day; a year typed with two digits is not a date yet.
-    expect(validateGoal(form({ start: "2025-11-01", endless: false, end: "2025-11-30" }))).toEqual(
-      {},
-    );
-    expect(Object.keys(validateGoal(form({ endless: false, end: "0025-11-30" })))).toEqual(["end"]);
-    expect(Object.keys(validateGoal(form({ endless: false, end: "" })))).toEqual(["end"]);
-    // Without an end date the end field doesn't count.
-    expect(validateGoal(form({ endless: true, end: "2025-11-02" }))).toEqual({});
-    expect(Object.keys(validateGoal(form({ start: "" })))).toEqual(["start"]);
-    expect(Object.keys(validateGoal(form({ perActivity: true, maxDuration: "fast" })))).toEqual([
-      "maxDuration",
-    ]);
-    // The time limit is ignored where it doesn't apply.
-    expect(validateGoal(form({ perActivity: false, maxDuration: "fast" }))).toEqual({});
+  it("says what is missing, in the order of the fields", () => {
+    const empty = emptyGoalForm(new Date(2025, 10, 3));
+    expect(goalGap(empty)).toBe("What do you want to reach?");
+    expect(goalGap({ ...empty, metric: "distance" })).toBe("Enter a target");
+    expect(goalGap({ ...empty, metric: "distance", target: 5 })).toBe("Choose a period");
+    expect(goalGap(form({}))).toBeNull();
+    expect(goalGap(form({ target: 0 }))).toBe("Enter a target");
+  });
+
+  it.each([
+    [null, false],
+    [0, false],
+    [1, true],
+    [3650, true],
+    [3651, false],
+  ])("takes %s days: %s", (days, isGoal) => {
+    expect(goalGap(form({ span: "days", days }))).toBe(isGoal ? null : "Enter 1 to 3650 days");
+    // Only that span asks for them.
+    expect(goalGap(form({ span: "week", days }))).toBeNull();
+  });
+
+  it.each([
+    ["2025-11-03", null, null],
+    ["2025-11-03", "2025-11-03", null],
+    ["2025-11-01", "2025-11-30", null],
+    ["2025-11-03", "2025-11-02", "The end can't be before the start"],
+    // A year typed with two digits is not a date yet.
+    ["2025-11-03", "0025-11-30", "Pick an end date"],
+    ["2025-11-03", "", "Pick an end date"],
+    ["", null, "Pick a start date"],
+  ])("from %s to %s: %s", (start, end, gap) => {
+    expect(goalGap(form({ start, end }))).toBe(gap);
   });
 
   it("turns the form into what the backend stores", () => {
-    expect(
-      goalInput(form({ metric: "duration", target: "1.5", period: "days", days: "10" })),
-    ).toEqual({
+    expect(goalInput(form({ metric: "duration", target: 5400, span: "days", days: 10 }))).toEqual({
       name: "1 h 30 min every 10 days",
       view: "All",
       spec: {
@@ -79,11 +103,10 @@ describe("goal form", () => {
       form({
         name: " 10 k ",
         view: "Running",
-        target: "10",
+        target: 10,
         perActivity: true,
-        maxDuration: "0:50:00",
-        period: "open",
-        endless: false,
+        maxDuration: 3000,
+        span: "open",
         end: "2025-12-31",
       }),
     );
@@ -97,17 +120,59 @@ describe("goal form", () => {
       repeat: false,
     });
     expect(fast.end).toBe("2025-12-31");
-    expect(goalInput(form({ period: "open", end: "2025-12-31" })).end).toBeNull();
-    // A number of activities is always a total.
+    // A number of activities is always a total, and only one activity can have a time limit.
+    const single = { target: 3, perActivity: true, maxDuration: 3000 };
+    const { spec: count } = goalInput(form({ metric: "count", ...single }));
+    expect([count.perActivity, count.maxDuration]).toEqual([false, undefined]);
     expect(
-      goalInput(form({ metric: "count", target: "3", perActivity: true })).spec.perActivity,
-    ).toBe(false);
+      goalInput(form({ perActivity: false, maxDuration: 3000 })).spec.maxDuration,
+    ).toBeUndefined();
+    expect(goalInput(form({ metric: "duration", ...single })).spec.maxDuration).toBeUndefined();
   });
 
-  it("round-trips a stored goal", () => {
-    const input = goalInput(form({ metric: "duration", target: "5", maxDuration: "" }));
-    const back = goalForm({ id: 1, archived: false, created: 0, ...input });
-    expect(goalInput(back)).toEqual(input);
+  it("has steps for a day, a week or a month, without sport", () => {
+    expect(spansFor("steps").map(({ span }) => span)).toEqual(["day", "week", "month"]);
+    const ride = form({ view: "Cycling", perActivity: true, maxDuration: 3600, span: "day" });
+    const steps = { ...withMetric(ride, "steps"), target: 10000 };
+    expect(goalGap(steps)).toBeNull();
+    expect(goalInput(steps)).toMatchObject({
+      name: "10,000 steps every day",
+      view: "All",
+      spec: { metric: "steps", target: 10000, perActivity: false, period: "days", days: 1 },
+    });
+    expect(goalInput(steps).spec.maxDuration).toBeUndefined();
+  });
+
+  it("forgets what was entered for another kind", () => {
+    const run = form({ span: "month", target: 10, maxDuration: 3000 });
+    expect(withMetric(run, "steps")).toMatchObject({
+      target: null,
+      maxDuration: null,
+      span: "month",
+    });
+    expect(withMetric(run, "distance")).toBe(run);
+    // Steps have no years, everything else does.
+    expect(withMetric(form({ span: "year" }), "steps").span).toBeNull();
+    expect(withMetric(form({ span: "year" }), "count").span).toBe("year");
+  });
+
+  it.each([
+    ["days", 10],
+    ["day", null],
+    ["week", null],
+  ] as const)("round-trips a stored goal per %s", (span, days) => {
+    const input = goalInput(form({ metric: "duration", target: 18000, span, days }));
+    const stored = { id: 1, archived: false, created: 0, ...input };
+    expect(goalForm(stored).span).toBe(span);
+    expect(goalInput(goalForm(stored))).toEqual(input);
+  });
+
+  it("names a changed goal anew, unless the name was typed", () => {
+    const stored = { id: 1, archived: false, created: 0, ...goalInput(form({})) };
+    const renamed = (name: string) =>
+      goalInput({ ...goalForm({ ...stored, name }), target: 120 }).name;
+    expect(renamed("100 km every month")).toBe("120 km every month");
+    expect(renamed("Autumn")).toBe("Autumn");
   });
 });
 
@@ -138,6 +203,19 @@ describe("goal texts", () => {
     expect(describeGoal(spec({ period: "days", days: 30, repeat: false }))).toBe(
       "100 km in 30 days",
     );
+  });
+});
+
+describe("a streak", () => {
+  it.each([
+    [{ period: "week" }, 2, "2 weeks"],
+    [{ period: "week" }, 1, "1 week"],
+    [{ period: "month" }, 3, "3 months"],
+    [{ period: "year" }, 0, "0 years"],
+    [{ period: "days", days: 1 }, 5, "5 days"],
+    [{ period: "days", days: 10 }, 5, "5 periods"],
+  ] as const)("in %o of %i is %s", (change, count, text) => {
+    expect(streakText(spec(change), count)).toBe(text);
   });
 });
 
@@ -176,6 +254,7 @@ describe("goal progress", () => {
         archived: false,
         created: 0,
       },
+      asOf: null,
       status: "active",
       current: window,
       history: [],
@@ -188,5 +267,17 @@ describe("goal progress", () => {
     };
     expect(goalHint(progress, 5 * 86400)).toBe("60 km to go · 2 days left");
     expect(goalHint({ ...progress, status: "missed" }, 0)).toBe("Missed");
+    // What is left of the steps is only known once the iPhone sent them.
+    const steps = spec({ metric: "steps", target: 10000 });
+    const unknown = { ...progress, goal: { ...progress.goal, spec: steps } };
+    const known = { ...unknown, asOf: 5 * 86400 };
+    expect([unknown, known, progress].map(isKnownHere)).toEqual([false, true, true]);
+    expect(goalHint(unknown, 5 * 86400)).toBe("2 days left");
+    expect(goalHint(known, 5 * 86400)).toBe("9,960 to go · 2 days left");
+    expect([unknown, known, progress].map((it) => stepsAsOf(it) !== null)).toEqual([
+      false,
+      true,
+      false,
+    ]);
   });
 });

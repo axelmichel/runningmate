@@ -1,9 +1,10 @@
-//! Activity list, detail, edit and delete — the Rust counterpart of the `fetch_*`, `update_*`
-//! and `delete_activity` methods in `database/database_handler.py`.
+//! Activity list, detail, edit and delete.
 //!
 //! Values are returned raw (Unix timestamps, seconds, km); formatting happens in the frontend.
 
-use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter, types::Value};
+use rusqlite::{
+    Connection, OptionalExtension, Row, Transaction, params, params_from_iter, types::Value,
+};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -13,6 +14,7 @@ use super::{
 };
 use crate::{
     activity_type::ViewMode,
+    analysis::{cardio, effect_score},
     error::{AppError, AppResult},
 };
 
@@ -169,13 +171,16 @@ pub struct ActivityRow {
     /// Seconds.
     #[ts(type = "number | null")]
     pub duration: Option<i64>,
+    /// Seconds without the pauses, as the iPhone counts them; known in every view.
+    #[ts(type = "number | null")]
+    pub moving_time: Option<i64>,
     /// Kilometres.
     pub distance: Option<f64>,
     /// Metres.
     pub elevation_gain: Option<f64>,
     /// km/h.
     pub avg_speed: Option<f64>,
-    /// "MM:SS" per km, as stored by the Python importer.
+    /// "MM:SS" per km, as the importer stores it.
     pub avg_pace: Option<String>,
     #[ts(type = "number | null")]
     pub avg_heart_rate: Option<i64>,
@@ -199,16 +204,20 @@ pub struct ActivityPage {
     pub total: i64,
 }
 
-/// Totals shown in the info cards above the table.
+/// What the activities of a view add up to, as the desktop app adds up those of a period: whole
+/// metres, and the time without pauses.
 #[derive(Debug, Clone, Default, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ActivitySummary {
     #[ts(type = "number")]
     pub count: i64,
+    /// Kilometres.
     pub distance: f64,
+    /// Seconds without the pauses.
     #[ts(type = "number")]
-    pub duration: i64,
+    pub moving_time: i64,
+    /// Metres.
     pub elevation_gain: f64,
 }
 
@@ -221,6 +230,29 @@ fn from_clause(view: ViewMode) -> String {
         }
         None => " FROM activities".to_string(),
     }
+}
+
+/// Joins the pause of every activity as `known_pause`, whatever its type; other sports have none.
+const JOIN_PAUSES: &str = " LEFT JOIN (
+        SELECT activity_id, MAX(pause) AS known_pause
+        FROM (SELECT activity_id, pause FROM runs
+            UNION ALL SELECT activity_id, pause FROM cycling
+            UNION ALL SELECT activity_id, pause FROM walking)
+        GROUP BY activity_id
+    ) AS pauses ON pauses.activity_id = activities.id";
+
+/// `duration` without `known_pause`. A pause as long as the whole activity can't be right, such as
+/// after the duration was edited; it is left aside then.
+fn moving_time(row: &Row) -> rusqlite::Result<Option<i64>> {
+    let pause = opt_string(row, "known_pause")?.unwrap_or_default();
+    let pause = cardio::pause_seconds(&pause).round() as i64;
+    Ok(opt_i64(row, "duration")?.map(|duration| {
+        if pause < duration {
+            duration - pause
+        } else {
+            duration
+        }
+    }))
 }
 
 fn type_column(view: ViewMode, column: &str) -> String {
@@ -267,6 +299,7 @@ fn read_row(row: &Row) -> rusqlite::Result<ActivityRow> {
         activity_type,
         display_type: opt_string(row, "display_type")?,
         duration: opt_i64(row, "duration")?,
+        moving_time: moving_time(row)?,
         distance: opt_f64(row, "distance")?,
         elevation_gain: opt_f64(row, "elevation_gain")?,
         avg_speed: opt_f64(row, "avg_speed")?,
@@ -296,8 +329,8 @@ pub fn list(conn: &Connection, query: &ActivityQuery) -> AppResult<ActivityPage>
             COALESCE(NULLIF(activities.type_detail, ''), activities.activity_type) AS display_type,
             activities.duration, activities.distance, activities.elevation_gain,
             {} AS avg_speed, {} AS avg_pace, {} AS avg_heart_rate, {} AS avg_power,
-            {} AS avg_steps, {} AS total_steps, {} AS pause
-         {} WHERE 1=1",
+            {} AS avg_steps, {} AS total_steps, {} AS pause, known_pause
+         {}{JOIN_PAUSES} WHERE 1=1",
         type_column(view, "avg_speed"),
         type_column(view, "avg_pace"),
         type_column(view, "avg_heart_rate"),
@@ -346,68 +379,25 @@ pub fn summary(
     filter: &ActivityFilter,
 ) -> AppResult<ActivitySummary> {
     let mut sql = format!(
-        "SELECT COUNT(*) AS count, SUM(activities.distance) AS distance,
-            SUM(activities.duration) AS duration, SUM(activities.elevation_gain) AS elevation_gain
-         {} WHERE 1=1",
+        "SELECT activities.distance, activities.duration, activities.elevation_gain, known_pause
+         {}{JOIN_PAUSES} WHERE 1=1",
         from_clause(view)
     );
     let mut params = Vec::new();
     filter.apply(&mut sql, &mut params);
-    Ok(conn.query_row(&sql, params_from_iter(params), |row| {
-        Ok(ActivitySummary {
-            count: row.get("count")?,
-            distance: opt_f64(row, "distance")?.unwrap_or(0.0),
-            duration: opt_i64(row, "duration")?.unwrap_or(0),
-            elevation_gain: opt_f64(row, "elevation_gain")?.unwrap_or(0.0),
-        })
-    })?)
-}
-
-/// Training time on one local calendar day, for the activity heatmap.
-#[derive(Debug, Clone, PartialEq, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct DayTotal {
-    /// Local date, "YYYY-MM-DD".
-    pub day: String,
-    /// Seconds.
-    #[ts(type = "number")]
-    pub duration: i64,
-}
-
-/// Total duration per local day between `start` and `end` (Unix timestamps, inclusive). The
-/// filter's own date range is ignored; the caller picks the window from it.
-pub fn daily_durations(
-    conn: &Connection,
-    view: ViewMode,
-    filter: &ActivityFilter,
-    start: i64,
-    end: i64,
-) -> AppResult<Vec<DayTotal>> {
-    let filter = ActivityFilter {
-        min_date: None,
-        max_date: None,
-        ..filter.clone()
-    };
-    let mut sql = format!(
-        "SELECT date(activities.date, 'unixepoch', 'localtime') AS day,
-            SUM(activities.duration) AS duration
-         {} WHERE activities.date BETWEEN ? AND ?",
-        from_clause(view)
-    );
-    let mut params = vec![Value::Integer(start), Value::Integer(end)];
-    filter.apply(&mut sql, &mut params);
-    sql.push_str(" GROUP BY day ORDER BY day");
-    let rows = conn
-        .prepare(&sql)?
-        .query_map(params_from_iter(params), |row| {
-            Ok(DayTotal {
-                day: row.get("day")?,
-                duration: opt_i64(row, "duration")?.unwrap_or(0),
-            })
-        })?
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(rows)
+    let mut stmt = conn.prepare(&sql)?;
+    let mut rows = stmt.query(params_from_iter(params))?;
+    let mut summary = ActivitySummary::default();
+    let mut metres = 0.0;
+    while let Some(row) = rows.next()? {
+        summary.count += 1;
+        // Whole metres, so the sum doesn't depend on the order.
+        metres += (opt_f64(row, "distance")?.unwrap_or(0.0) * 1000.0).round();
+        summary.moving_time += moving_time(row)?.unwrap_or(0);
+        summary.elevation_gain += opt_f64(row, "elevation_gain")?.unwrap_or(0.0);
+    }
+    summary.distance = metres / 1000.0;
+    Ok(summary)
 }
 
 /// Everything the detail window shows about one activity: the `activities` row, the metrics
@@ -438,10 +428,15 @@ pub struct ActivityDetail {
     pub source: Option<String>,
     /// The source's own ID of the activity (for a file its name without extension).
     pub source_id: Option<String>,
+    /// Sent by the iPhone, whatever its source.
+    pub from_iphone: bool,
+    /// When it was added here (Unix seconds); not known of those from before this was noted.
+    #[ts(type = "number | null")]
+    pub added_at: Option<i64>,
     /// Imported but not yet reviewed.
     pub is_new: bool,
     pub edited: bool,
-    /// Saved on the edit page, or given a comment or media (the Python app never set `edited`,
+    /// Saved on the edit page, or given a comment or media (earlier versions never set `edited`,
     /// so older activities only show their review through these). The detail window opens on
     /// the edit page until this is true.
     pub reviewed: bool,
@@ -460,6 +455,8 @@ pub struct ActivityDetail {
     #[ts(type = "number | null")]
     pub total_steps: Option<i64>,
     pub pause: Option<String>,
+    /// The effect score (1–12) the user gave it in place of the calculated one.
+    pub effect_score: Option<u8>,
     /// Shoe (runs, walks) or bike (rides).
     pub equipment: Option<AssignedEquipment>,
 }
@@ -476,7 +473,7 @@ pub struct AssignedEquipment {
 }
 
 /// Shoe or bike column and table for a view, `None` for `All`.
-fn equipment_table(view: ViewMode) -> Option<(&'static str, &'static str)> {
+pub(crate) fn equipment_table(view: ViewMode) -> Option<(&'static str, &'static str)> {
     match view {
         ViewMode::Running | ViewMode::Walking => Some(("shoe_id", "shoes")),
         ViewMode::Cycling => Some(("bike_id", "bikes")),
@@ -503,6 +500,45 @@ pub(crate) fn add_to_equipment(conn: &Connection, activity_id: i64, km: f64) -> 
     Ok(())
 }
 
+/// Moves an activity whose sport changes to `view`: out of the table of its old view, so it isn't
+/// counted in both. Runs and walks share the shoes, so the shoe goes along; otherwise the shoe or
+/// bike can't stay and gives the distance back. A type detail the new view doesn't offer is
+/// cleared. Call it before the new sport and distance are stored.
+pub(crate) fn move_to_view(tx: &Transaction, id: i64, view: ViewMode) -> AppResult<()> {
+    let old = ViewMode::from_activity_type(&activity_type_of(tx, id)?);
+    let (Some(from), Some(to)) = (old.table(), view.table()) else {
+        return Ok(());
+    };
+    if from == to {
+        return Ok(());
+    }
+    match (equipment_table(old), equipment_table(view)) {
+        (Some((column, equipment)), Some((_, other))) if equipment == other => {
+            tx.execute(
+                &format!(
+                    "INSERT INTO {to} (activity_id, elevation_gain, avg_speed, {column})
+                     SELECT activity_id, 0, 0, {column} FROM {from} WHERE activity_id = ?1 LIMIT 1"
+                ),
+                [id],
+            )?;
+        }
+        _ => add_to_equipment(tx, id, -distance_of(tx, id)?)?,
+    }
+    tx.execute(&format!("DELETE FROM {from} WHERE activity_id = ?1"), [id])?;
+    let detail: Option<String> = tx.query_row(
+        "SELECT type_detail FROM activities WHERE id = ?1",
+        [id],
+        |row| opt_string(row, "type_detail"),
+    )?;
+    if detail.is_some_and(|d| !view.type_details().contains(&d.as_str())) {
+        tx.execute(
+            "UPDATE activities SET type_detail = NULL WHERE id = ?1",
+            [id],
+        )?;
+    }
+    Ok(())
+}
+
 /// The activity's stored distance in km, 0 without one.
 pub(crate) fn distance_of(conn: &Connection, id: i64) -> AppResult<f64> {
     Ok(conn
@@ -516,7 +552,7 @@ pub(crate) fn distance_of(conn: &Connection, id: i64) -> AppResult<f64> {
         .unwrap_or(0.0))
 }
 
-fn activity_type_of(conn: &Connection, id: i64) -> AppResult<String> {
+pub(crate) fn activity_type_of(conn: &Connection, id: i64) -> AppResult<String> {
     conn.query_row(
         "SELECT activity_type FROM activities WHERE id = ?1",
         [id],
@@ -608,6 +644,8 @@ pub fn get(conn: &Connection, id: i64) -> AppResult<ActivityDetail> {
             distance: opt_f64(row, "distance")?,
             elevation_gain: opt_f64(row, "elevation_gain")?,
             calories: opt_i64(row, "calories")?,
+            from_iphone: opt_string(row, "file_id")?.is_some_and(|id| sources::is_from_iphone(&id)),
+            added_at: opt_i64(row, "added_at")?,
             file_id: opt_string(row, "file_id")?,
             source: source.clone(),
             source_id: source_id.clone(),
@@ -623,13 +661,13 @@ pub fn get(conn: &Connection, id: i64) -> AppResult<ActivityDetail> {
             avg_steps: opt_i64(row, "avg_steps")?,
             total_steps: opt_i64(row, "total_steps")?,
             pause: opt_string(row, "pause")?,
+            effect_score: row.get("effect_score")?,
             equipment,
         })
     })?)
 }
 
-/// Fields the edit page can change. Unlike the Python edit page, which only saved title,
-/// comment and type detail, every field shown is saved.
+/// Fields the edit page can change; every field shown there is saved.
 #[derive(Debug, Clone, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -645,22 +683,34 @@ pub struct ActivityUpdate {
     pub duration: i64,
     pub distance: f64,
     pub elevation_gain: f64,
+    /// 1–12; `None` for the calculated one.
+    pub effect_score: Option<u8>,
 }
 
 /// Saves the edit page and marks the activity as reviewed (`new = 0`, `edited = 1`). A changed
-/// distance is passed on to the assigned shoe or bike.
+/// distance is passed on to the assigned shoe or bike. Notes when title, comment and effect score
+/// changed, for the iPhone (`db::captions`): later than the time before, whatever the clock says.
 pub fn update(conn: &mut Connection, update: &ActivityUpdate) -> AppResult<()> {
     if update.duration < 0 || update.distance < 0.0 || update.elevation_gain < 0.0 {
         return Err(AppError::Invalid(
             "duration, distance and elevation must not be negative".into(),
         ));
     }
+    effect_score::check(update.effect_score)?;
     let tx = conn.transaction()?;
     let previous = distance_of(&tx, update.id)?;
     let changed = tx.execute(
         "UPDATE activities
          SET title = ?1, comment = ?2, type_detail = ?3, date = ?4, duration = ?5, distance = ?6,
-             elevation_gain = ?7, edited = 1, new = 0
+             elevation_gain = ?7, edited = 1, new = 0,
+             title_changed = CASE WHEN COALESCE(title, '') = ?1 THEN title_changed
+                ELSE MAX(?9, COALESCE(title_changed, 0) + 1) END,
+             title_cleared = title_cleared AND COALESCE(title, '') = ?1,
+             comment_changed = CASE WHEN COALESCE(comment, '') = ?2 THEN comment_changed
+                ELSE MAX(?9, COALESCE(comment_changed, 0) + 1) END,
+             effect_score = ?10,
+             effect_score_changed = CASE WHEN effect_score IS ?10 THEN effect_score_changed
+                ELSE MAX(?9, COALESCE(effect_score_changed, 0) + 1) END
          WHERE id = ?8",
         params![
             update.title,
@@ -670,7 +720,9 @@ pub fn update(conn: &mut Connection, update: &ActivityUpdate) -> AppResult<()> {
             update.duration,
             update.distance,
             update.elevation_gain,
-            update.id
+            update.id,
+            chrono::Utc::now().timestamp(),
+            update.effect_score
         ],
     )?;
     if changed == 0 {
@@ -682,20 +734,31 @@ pub fn update(conn: &mut Connection, update: &ActivityUpdate) -> AppResult<()> {
 }
 
 /// Assigns a shoe or bike (or none) to an activity and moves the activity's distance from the
-/// previous one to the new one, as `ui/widget_shoes.py` and `ui/widget_bikes.py` do.
+/// previous one to the new one.
 pub fn set_equipment(
     conn: &mut Connection,
     activity_id: i64,
     equipment_id: Option<i64>,
 ) -> AppResult<()> {
-    let view = ViewMode::from_activity_type(&activity_type_of(conn, activity_id)?);
+    let tx = conn.transaction()?;
+    assign_equipment(&tx, activity_id, equipment_id)?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// [`set_equipment`] within a transaction.
+pub(crate) fn assign_equipment(
+    tx: &Connection,
+    activity_id: i64,
+    equipment_id: Option<i64>,
+) -> AppResult<()> {
+    let view = ViewMode::from_activity_type(&activity_type_of(tx, activity_id)?);
     let (Some(table), Some((column, equipment))) = (view.table(), equipment_table(view)) else {
         return Err(AppError::Invalid(
             "this activity type has no shoes or bikes".into(),
         ));
     };
 
-    let tx = conn.transaction()?;
     let distance: f64 = tx
         .query_row(
             "SELECT distance FROM activities WHERE id = ?1",
@@ -738,14 +801,90 @@ pub fn set_equipment(
             params![equipment_id, activity_id],
         )?;
     }
-    tx.commit()?;
+    Ok(())
+}
+
+/// When the activity last changed (Unix seconds). Triggers record changes of the stored values
+/// (migration 68); [`set_changed_at`] is for what they can't see.
+pub fn changed_at(conn: &Connection, id: i64) -> AppResult<i64> {
+    Ok(conn.query_row(
+        "SELECT COALESCE(changed_at, 0) FROM activities WHERE id = ?1",
+        [id],
+        |row| row.get(0),
+    )?)
+}
+
+/// An activity as the iPhone is told, to see what is new.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ActivityStamp {
+    pub source: String,
+    /// The source's own ID.
+    pub id: String,
+    /// Unix seconds.
+    pub start: i64,
+    pub sport: String,
+    /// Kilometres.
+    pub distance: f64,
+    /// Seconds without the pauses, as those of Apple Health.
+    pub duration: i64,
+    /// Last change, Unix seconds.
+    pub changed: i64,
+}
+
+/// Source and ID by which the iPhone knows the activity of a row with `source`, `source_id` and
+/// `file_id`.
+pub(crate) fn origin_of(row: &Row) -> rusqlite::Result<(String, String)> {
+    Ok(
+        match (opt_string(row, "source")?, opt_string(row, "source_id")?) {
+            (Some(source), Some(id)) => (source, id),
+            // Rows without a source, see `sources::origin`.
+            _ => {
+                let origin = sources::Origin::of_file(&row.get::<_, String>("file_id")?);
+                (origin.source, origin.id.unwrap_or_default())
+            }
+        },
+    )
+}
+
+/// Every activity with an archived file that changed at or after `since` (Unix seconds).
+/// Without a file there is no ID to name it by and nothing to fetch.
+pub fn changed_since(conn: &Connection, since: i64) -> AppResult<Vec<ActivityStamp>> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT source, source_id, file_id, date, activity_type, distance, duration,
+            COALESCE(changed_at, 0) AS changed, known_pause
+         FROM activities{JOIN_PAUSES}
+         WHERE COALESCE(changed_at, 0) >= ?1 AND file_id <> ''
+         ORDER BY changed, id"
+    ))?;
+    let rows = stmt.query_map([since], |row| {
+        let (source, id) = origin_of(row)?;
+        Ok(ActivityStamp {
+            source,
+            id,
+            start: opt_i64(row, "date")?.unwrap_or(0),
+            sport: opt_string(row, "activity_type")?.unwrap_or_default(),
+            distance: opt_f64(row, "distance")?.unwrap_or(0.0),
+            duration: moving_time(row)?.unwrap_or(0),
+            changed: row.get("changed")?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// Records `time` as the activity's last change: its archive was replaced, or it changed on the
+/// iPhone at that time.
+pub fn set_changed_at(conn: &Connection, id: i64, time: i64) -> AppResult<()> {
+    conn.execute(
+        "UPDATE activities SET changed_at = ?1 WHERE id = ?2",
+        params![time, id],
+    )?;
     Ok(())
 }
 
 /// Files of a deleted activity, for the caller to remove from disk.
 #[derive(Debug, Default, PartialEq)]
 pub struct DeletedFiles {
-    /// Archive name, for `{file_id}.tcx.tar.gz`, its original and the Python images.
+    /// Archive name, for `{file_id}.tcx.tar.gz`, its original and the images of earlier versions.
     pub file_id: Option<String>,
     /// Photos and videos as stored: copies in the media folder or linked originals.
     pub media: Vec<String>,
@@ -756,6 +895,34 @@ pub struct DeletedFiles {
 /// segments drawn on it stay too. The assigned shoe or bike gives the distance back. Its sources
 /// are remembered, so it isn't imported again. Returns the files to remove.
 pub fn delete(conn: &mut Connection, id: i64) -> AppResult<DeletedFiles> {
+    remove(conn, id, |tx| sources::remember_deleted(tx, id))
+}
+
+/// Like [`delete`], for a second copy of the recording kept as `kept`: its sources are remembered
+/// with that one and not as deleted, so the iPhone doesn't delete the recording.
+pub fn delete_copy(conn: &mut Connection, id: i64, kept: i64) -> AppResult<DeletedFiles> {
+    remove(conn, id, |tx| sources::move_to(tx, id, kept))
+}
+
+/// Whether the user did something with the activity that would be lost with it.
+pub fn is_used(conn: &Connection, id: i64) -> AppResult<bool> {
+    Ok(conn.query_row(
+        "SELECT edited <> 0 OR COALESCE(title_changed, comment_changed, effect_score_changed,
+                gear_changed) IS NOT NULL
+            OR EXISTS (SELECT 1 FROM media WHERE activity_id = ?1)
+            OR EXISTS (SELECT 1 FROM connector_links WHERE activity_id = ?1)
+            OR EXISTS (SELECT 1 FROM training_sessions WHERE activity_id = ?1)
+         FROM activities WHERE id = ?1",
+        [id],
+        |row| row.get(0),
+    )?)
+}
+
+fn remove(
+    conn: &mut Connection,
+    id: i64,
+    remember: impl FnOnce(&Connection) -> AppResult<()>,
+) -> AppResult<DeletedFiles> {
     let view = ViewMode::from_activity_type(&activity_type_of(conn, id)?);
     let tx = conn.transaction()?;
     let file_id: Option<String> = tx.query_row(
@@ -769,7 +936,7 @@ pub fn delete(conn: &mut Connection, id: i64) -> AppResult<DeletedFiles> {
             .collect::<rusqlite::Result<Vec<String>>>()?
     };
     add_to_equipment(&tx, id, -distance_of(&tx, id)?)?;
-    sources::remember_deleted(&tx, id)?;
+    remember(&tx)?;
     if let Some(table) = view.table() {
         tx.execute(&format!("DELETE FROM {table} WHERE activity_id = ?1"), [id])?;
     }
@@ -783,6 +950,7 @@ pub fn delete(conn: &mut Connection, id: i64) -> AppResult<DeletedFiles> {
         "ai_summaries",
         "segment_efforts",
         "activity_tracks",
+        "activity_epoc",
         "media",
     ] {
         tx.execute(&format!("DELETE FROM {table} WHERE activity_id = ?1"), [id])?;
@@ -800,7 +968,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::db::Db;
 
-    /// Inserts an activity plus its per-type row the way the Python importer does.
+    /// Inserts an activity plus its per-type row the way the importer does.
     pub(crate) fn insert_activity(
         conn: &Connection,
         id: i64,
@@ -846,6 +1014,40 @@ pub(crate) mod tests {
         db
     }
 
+    #[test]
+    fn remembers_when_an_activity_changed() {
+        let db = seeded();
+        let conn = db.conn().unwrap();
+        let now = chrono::Utc::now().timestamp();
+        let changed = || changed_at(&conn, 1).unwrap();
+        assert!((changed() - now).abs() < 60, "added just now");
+        for (column, value) in [
+            ("title", "'x'"),
+            ("comment", "'x'"),
+            ("type_detail", "'x'"),
+            ("activity_type", "'Trailrun'"),
+            ("date", "5"),
+            ("duration", "5"),
+            ("distance", "5"),
+            ("elevation_gain", "5"),
+        ] {
+            set_changed_at(&conn, 1, 7).unwrap();
+            let sql = format!("UPDATE activities SET {column} = {value} WHERE id = 1");
+            conn.execute(&sql, []).unwrap();
+            assert!((changed() - now).abs() < 60, "{column}");
+            // The same value again, or one looked up in the background, is no change.
+            set_changed_at(&conn, 1, 7).unwrap();
+            conn.execute(&sql, []).unwrap();
+            assert_eq!(changed(), 7, "{column}");
+        }
+        conn.execute(
+            "UPDATE activities SET location = 'x', calories = 1, new = 0",
+            [],
+        )
+        .unwrap();
+        assert_eq!(changed(), 7);
+    }
+
     fn query(view_mode: ViewMode) -> ActivityQuery {
         ActivityQuery {
             view_mode,
@@ -877,6 +1079,50 @@ pub(crate) mod tests {
         let rides = list(&conn, &query(ViewMode::Cycling)).unwrap();
         assert_eq!(ids(&rides), [2]);
         assert_eq!(rides.rows[0].total_steps, None);
+    }
+
+    #[test]
+    fn knows_the_time_without_pauses_in_every_view() {
+        let db = seeded();
+        let conn = db.conn().unwrap();
+        insert_activity(&conn, 5, "Walking", 1_700_400_000, 4.0, "Walk");
+        let moving = |view, id| {
+            let page = list(&conn, &query(view)).unwrap();
+            let row = page.rows.into_iter().find(|r| r.id == id).unwrap();
+            assert_eq!(row.duration, Some(3600), "{id}");
+            row.moving_time
+        };
+        for (table, view, id) in [
+            ("runs", ViewMode::Running, 1),
+            ("cycling", ViewMode::Cycling, 2),
+            ("walking", ViewMode::Walking, 5),
+        ] {
+            for (pause, expected) in [
+                (Some("05:00"), 3300),
+                (Some("59:59"), 1),
+                (Some("00:00"), 3600),
+                (Some(""), 3600),
+                (None, 3600),
+                // As long as the activity, or longer.
+                (Some("60:00"), 3600),
+                (Some("75:00"), 3600),
+            ] {
+                let sql = format!("UPDATE {table} SET pause = ?1 WHERE activity_id = ?2");
+                conn.execute(&sql, params![pause, id]).unwrap();
+                assert_eq!(moving(view, id), Some(expected), "{table} {pause:?}");
+                assert_eq!(
+                    moving(ViewMode::All, id),
+                    Some(expected),
+                    "{table} {pause:?}"
+                );
+            }
+        }
+        // Another sport has no pause.
+        assert_eq!(moving(ViewMode::All, 3), Some(3600));
+        conn.execute("UPDATE activities SET duration = NULL WHERE id = 1", [])
+            .unwrap();
+        let runs = list(&conn, &query(ViewMode::Running)).unwrap();
+        assert_eq!(runs.rows[1].moving_time, None);
     }
 
     #[test]
@@ -954,30 +1200,50 @@ pub(crate) mod tests {
         let s = summary(&conn, ViewMode::Running, &ActivityFilter::default()).unwrap();
         assert_eq!(s.count, 2);
         assert!((s.distance - 31.1).abs() < 1e-9);
-        assert_eq!(s.duration, 7200);
+        assert_eq!(s.moving_time, 7200);
         assert_eq!(s.elevation_gain, 100.0);
     }
 
     #[test]
-    fn sums_duration_per_day_ignoring_filter_dates() {
+    fn summarises_as_the_rows_add_up() {
         let db = seeded();
         let conn = db.conn().unwrap();
-        // A second activity on the same local day as activity 1.
-        insert_activity(&conn, 5, "Running", 1_700_000_600, 5.0, "Second run");
-        let filter = ActivityFilter {
-            min_date: Some(1_800_000_000),
-            ..Default::default()
-        };
-        let days = daily_durations(
-            &conn,
-            ViewMode::Running,
-            &filter,
-            1_699_900_000,
-            1_700_250_000,
+        conn.execute("UPDATE runs SET pause = '05:00' WHERE activity_id = 1", [])
+            .unwrap();
+        // As long as the activity, so it can't be right.
+        conn.execute(
+            "UPDATE cycling SET pause = '60:00' WHERE activity_id = 2",
+            [],
         )
         .unwrap();
-        assert_eq!(days.len(), 1);
-        assert_eq!(days[0].duration, 7200);
+        // Less than half a metre each, which adds up to one.
+        conn.execute("UPDATE activities SET distance = distance + 0.0004", [])
+            .unwrap();
+        // Another sport, with nothing measured.
+        insert_activity(&conn, 5, "Yoga", 1_700_400_000, 0.0, "Yoga");
+        conn.execute(
+            "UPDATE activities SET distance = NULL, duration = NULL, elevation_gain = NULL
+             WHERE id = 5",
+            [],
+        )
+        .unwrap();
+        let all = summary(&conn, ViewMode::All, &ActivityFilter::default()).unwrap();
+        assert_eq!(all.count, 5);
+        assert_eq!(all.distance, 76.6);
+        assert_eq!(all.moving_time, 4 * 3600 - 300);
+        assert_eq!(all.elevation_gain, 200.0);
+
+        let filter = ActivityFilter {
+            min_distance: Some(15.0),
+            ..Default::default()
+        };
+        let long = summary(&conn, ViewMode::All, &filter).unwrap();
+        assert_eq!((long.count, long.distance), (2, 63.1));
+        let none = ActivityFilter {
+            min_distance: Some(100.0),
+            ..Default::default()
+        };
+        assert_eq!(summary(&conn, ViewMode::All, &none).unwrap().count, 0);
     }
 
     #[test]
@@ -1032,6 +1298,7 @@ pub(crate) mod tests {
                 duration: 3500,
                 distance: 10.2,
                 elevation_gain: 60.0,
+                effect_score: None,
             },
         )
         .unwrap();
@@ -1069,6 +1336,7 @@ pub(crate) mod tests {
             duration: 3600,
             distance: 12.5,
             elevation_gain: 0.0,
+            effect_score: None,
         };
         update(&mut conn, &edit).unwrap();
         assert!((shoe(&conn) - 112.5).abs() < 1e-9);

@@ -12,10 +12,11 @@ use crate::{
         Db,
         activities::{
             self, ActivityDetail, ActivityFilter, ActivityPage, ActivityQuery, ActivitySummary,
-            ActivityUpdate, DayTotal,
+            ActivityUpdate,
         },
         locations,
         media::{self, ActivityPhoto, GalleryItem, Media},
+        new_activities,
         performances::{self, BestPerformance},
         tracks::{self, RouteHeatmap},
         weather::{self, Weather},
@@ -41,26 +42,6 @@ pub fn activity_summary(
     filter: Option<ActivityFilter>,
 ) -> AppResult<ActivitySummary> {
     activities::summary(&*db.conn()?, view_mode, &filter.unwrap_or_default())
-}
-
-/// Seconds in the 365-day heatmap window.
-const HEATMAP_SPAN: i64 = 365 * 24 * 3600;
-
-/// Daily totals for the activity heatmap. Like the Python heatmap, the window is the year up to
-/// today, or the year after the filter's start date, or the year up to its end date.
-#[tauri::command(async)]
-pub fn activity_heatmap(
-    db: State<'_, Db>,
-    view_mode: ViewMode,
-    filter: Option<ActivityFilter>,
-) -> AppResult<Vec<DayTotal>> {
-    let filter = filter.unwrap_or_default();
-    let end = match (filter.min_date, filter.max_date) {
-        (_, Some(max)) => max,
-        (Some(min), None) => min + HEATMAP_SPAN,
-        (None, None) => chrono::Local::now().timestamp(),
-    };
-    activities::daily_durations(&*db.conn()?, view_mode, &filter, end - HEATMAP_SPAN, end)
 }
 
 /// GPS tracks for the route heat map; tracks not stored yet are built from the archives once.
@@ -115,9 +96,12 @@ pub fn delete_activity(db: State<'_, Db>, id: i64) -> AppResult<()> {
 }
 
 /// Removes a deleted activity's files from the data folder: its archive and the original kept
-/// by a fix, copied photos and videos, and the images the Python app wrote. Linked originals
+/// by a fix, copied photos and videos, and the images earlier versions wrote. Linked originals
 /// stay where they are; only the link is gone. Files already missing are fine.
-fn remove_activity_files(files: &activities::DeletedFiles, data_dir: &Path) -> AppResult<()> {
+pub(crate) fn remove_activity_files(
+    files: &activities::DeletedFiles,
+    data_dir: &Path,
+) -> AppResult<()> {
     let remove = |path: &Path| match fs::remove_file(path) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
@@ -172,14 +156,28 @@ pub fn list_media(
     Ok(media)
 }
 
-/// The latest photos of all activities, for the dashboard.
+/// The activities added since the app was last opened.
+#[tauri::command(async)]
+pub fn new_activities(db: State<'_, Db>) -> AppResult<Vec<i64>> {
+    new_activities::list(&*db.conn()?)
+}
+
+/// The latest photos of a view's activities that match the filter.
 #[tauri::command(async)]
 pub fn recent_photos(
     app: tauri::AppHandle,
     db: State<'_, Db>,
     limit: usize,
+    view: ViewMode,
+    filter: Option<ActivityFilter>,
 ) -> AppResult<Vec<ActivityPhoto>> {
-    let photos = media::recent_photos(&*db.conn()?, limit, &paths::media_dir()?)?;
+    let photos = media::recent_photos(
+        &*db.conn()?,
+        limit,
+        view,
+        &filter.unwrap_or_default(),
+        &paths::media_dir()?,
+    )?;
     let media: Vec<Media> = photos.iter().map(|p| p.media.clone()).collect();
     allow_linked(&app, &media);
     Ok(photos)

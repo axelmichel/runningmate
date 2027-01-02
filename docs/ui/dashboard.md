@@ -1,83 +1,127 @@
-# Dashboard
-![Dashboard](../images/screens/dashboard_01.png)
+# Start Page
+![Start page](../images/screens/dashboard_01.png)
 
 
-The dashboard is the start page: your latest photos, goals and planned sessions, the last four weeks at a glance, your
-volume over time and a feed of your activities, with your statistics on the side. Open it from the sidebar or with ⇧⌘D.
+The app opens on the start page, **Activities** in the sidebar (⇧⌘D). It shows your activities of a day, a week, a
+month or a year, with the goals and the training of that time, or all of them as a list, and counts them as the iPhone app
+does. In a narrow window the right column of the day, the week and the month moves below the left one, see
+[Window sizes](main-window.md#window-sizes).
 
-Wherever an activity shows on the dashboard (a photo, a day in the calendar, a feed entry, a record), click it to open it
-in the [detail window](detail-window.md). Previous and next in the detail window walk through the feed, as far as it is
-loaded.
+Below the title you see when the iPhone last synced, once it has, or [what failed](sync.md#iphone) then. The button at the top right opens the
+[Connections](sync.md).
 
-## Recent photos
-The top row shows the 24 latest photos of all activities, newest first. Scroll it sideways. The row is left out while
-no activity has photos.
+- **Day**, **Week**, **Month**, **Year** and **List** switch between the views. The page stays on the day you picked, or on
+  the time shown so far. The [list](main-window.md#activities) has every activity, whatever time was shown before.
+- **All**, **Running**, **Cycling** and **Walking** at the top right choose the sport for everything on the page: the
+  activities and their sums, the photos, the goals set for that sport and the statistics. Training sessions are runs, so
+  they show with **All** and **Running**. The choice stays when you change the view.
+- A search or filter set in the [list](main-window.md#search-and-filters) applies to every view: the activities, their
+  sums, the calendars, the chart and the photos. It is named above the page; click a part to take it out, or **Reset** for
+  all of them. The goals, the training, fitness and form, and the statistics don't follow it.
 
-## Moving back in time
-Below the photos, the arrows move the dashboard four weeks back or forward, and the date field jumps to the four weeks up
-to a day you pick. The period shown is written beside them. **Back to today** returns to the current four weeks. You
-can't move past today.
+Wherever an activity shows (a photo, a card, a record), click it to [open it](detail-window.md), or double-click it
+for a window of its own. Previous and next in the open activity walk through the activities listed on the page.
 
-The goals, the training sessions, the overview boxes, the training calendar, the volume chart and the feed follow the
-chosen day. The photos and the statistics on the side always show the present.
+## Moving through time
+The arrows turn to the month, week or year before or after. In the day view they turn the week above the day. You can't move
+past the current one. Click the name of the month, week, day or year to choose a **Date**, or **Today** to come back.
+
+While the day, week or month shown isn't the current one, **Today**, **This week** or **This month** at the top right
+leads back to it with one click, as do **View → Current Period** and ⌘T. The year and the list have no such button.
+
+Everything on the page follows, except the statistics on the right: they always count up to today.
+
+## How activities are counted
+- An activity belongs to the day it started on, also if it goes on past midnight. Weeks start on Monday.
+- A day is active with any activity, also one without a distance.
+- Distances have one decimal in sums and none from 1,000 km on. Minutes that aren't full don't count there, and from 100
+  hours on only full hours show.
+- Times, in the sums and on the cards, leave out [pauses](../metrics/activity-data.md#duration-and-pauses), as on the
+  iPhone. The sums are the same in every view, also in the list and the statistics. The **Duration** of one activity in
+  the table and the open activity, and the [goals](goals.md) count the time with pauses, so theirs can be longer. The
+  pauses of other sports, such as yoga, aren't known here.
+
+## Month
+The calendar has a circle for each active day. It grows with the distance of that day and has its full size from 32 km on.
+Today has a ring. Below the calendar you see the distance, the time and the number of active days.
+
+Click a day with activities or a planned session to see only that day; click it again, or the cross beside its name, to
+see the whole month again.
+
+The marks at the days:
+
+- **Training planned**: a dashed ring, or a small dashed circle on a day that already has an activity.
+- **Training rated**: a coloured sign tells how the session went: a check as planned, a minus partly done, an arrow up
+  harder and an arrow down easier than planned, a cross missed, a double arrow skipped. A session counts for the day it
+  was run on, see [Training](training.md#matching-runs-to-sessions).
+- A red dot: an activity of that day is [new](#new-activities).
+
+In the middle are the 24 latest photos, up to the end of the month shown; scroll the row sideways. Below them are the
+activities, newest first, ten at a time; **Show more** adds the next ten. The wider the window, the more cards stand
+beside each other. Each card shows:
+
+- the title, below it the date, the time and the sport, the distance and the time without pauses,
+- **New**, a star if the activity reached a [goal](goals.md), the sign of its training session, and a trophy if it is in
+  the top 3 of a [segment](segments.md); hover them for the details,
+- the comment, and beside each other the map of the route and the photos, three in all; with more, the last one shows how
+  many are left,
+- **Pace** (**Speed** for rides), **Elevation** and **Heart rate**.
+
+## Week
+A bar for each day grows with its distance, against the longest day of the week, with the kilometres above it. The days
+have the same marks and can be clicked as in the month. In the middle are the training sessions of the week and its
+activities as short cards.
+
+## Day
+The week at the top shows which days have activities or sessions; click one to go to it. Later days open only if a
+session is planned. On the left you see the day's distance and time, and when on the day the activities were, from 6 to
+22 h or wider if one lies outside. Below that are goals for a single day that were reached and the day's training. The
+activities on the right have a larger map.
+
+## Year
+![Year](../images/screens/dashboard_02.png)
+
+At the top are the number of activities, the distance, the time and the active days of the year, out of the days gone by so
+far. Below them:
+
+- **The last 52 weeks**: a square for each day and a column for each week, Monday at the top. The longer you trained that
+  day, the stronger the colour, measured against the longest day shown. Hover a square for the date and the time. For a
+  year that is over it shows that year, day by day.
+- **Volume**: a bar for each of the last 12 months or weeks, in the colours of the sports and with the total above it.
+  Choose **Distance**, **Time** or **Elevation**, and **Months** or **Weeks**; the choice is kept. Hover a bar for the sports
+  in it. For a year that is over the bars end with it. The first weeks of a year still show some of the year before, as the
+  dates below the chart tell.
+- Fitness, form and the statistics, as beside the month.
 
 ## Goals
-A row of chips, one for each goal that is running or reached, see [Goals](goals.md). Each chip shows the goal's name with
-the sport's icon, a star once it is reached, and the progress of the current period as value / target with a bar. Below
-that, the days left and what is left to do, or the day it was reached, and the number of periods reached in a row. For a
-goal in one activity that hasn't been reached yet, the value is the **Best so far**.
+In the month and the week, a card with a star names each goal reached in just that period: the monthly goals in the
+month, the weekly ones in the week. **Open goals** lists those that are running and not reached yet, with what is done and
+the days left; it only shows for the current month and week. For a goal in one activity it shows the best so far. If only the iPhone knows how a goal
+for steps stands, it says so. **Show all**, or **Set a goal** while you have none, opens the [Goals](goals.md) page.
 
-A goal for a distance in one activity (for example 10 km, or 10 km in under 50 minutes) shows instead how often it was
-reached (**times reached**), large, and below it the **Best time**: the fastest of those activities, scaled to the goal's
-distance.
+## Training
+**Training this week** in the current month shows the sessions of this week: the kind of session, its day and pace, its
+distance, and what you ran or how it stands. The week and the day show their own sessions. **Show plan** opens the
+[Training](training.md) page.
 
-Click a chip, or the box at the end of the row (**Goals**, or **Set a goal** while you have none), to open the Goals page.
+## New activities
+Activities added since you last opened the app are marked **New**, also older ones you just imported. The marks stay
+until the next opening: starting the app, or coming back to its window after 30 minutes or more. What arrived meanwhile,
+such as from the iPhone, is new then. Nothing is marked the very first time.
 
-## Training week
-If a [training plan](training.md) has sessions in the week shown or the week after, they show in a row below the goals:
-the day, the kind of session, its distance or content, and once done or past, how it went. Today's session is
-highlighted. Click a session, or the calendar button at the start of the row, to open the Training page.
+## Fitness and form
+At the right of the month, the week and the year:
 
-## Overview
-Three boxes on the left:
-
-- **Activities in the last 4 weeks** (**Activities in these 4 weeks** when you moved back in time): the number of
-  activities of all sports, with their distance and time.
-- **Fitness**: your fitness as a share of your best so far (**of your best**) and how much it changed in the four weeks.
+- **Fitness**: your fitness as a share of your best so far (**of your best**) and how much it changed in four weeks.
 - **Form**: your form as a share of your fitness, with its zone (for example **Optimal** or **Fresh**).
 
-Click **Fitness** or **Form** to open the [Health data](health.md) page, which explains both.
+Both are as of the end of the time shown, or today. Click one to open the [Fitness](health.md) page, which explains both.
 
-### Training calendar
-Beside the boxes, the **Training calendar** shows the current week and the three before it, Monday first. A day you
-trained has a circle that grows with the time trained, measured against the longest day of the four weeks; today has a
-slightly larger dot. Hover a circle to see the day's activities with distance and time; click it to open the day's first
-activity.
+## Statistics
+Below them are the statistics of one sport. They follow the sport chosen for the page (running for **All**); the icons at
+the top show another one.
 
-Days with a planned training session get a ring: dashed in the colour of the kind of session while it is ahead, and in
-the colour of how it went once it is done or past. Hover it to see the session; click an empty ring to open the Training
-page.
-
-## Volume chart
-A bar chart of the last 12 weeks or months, stacked by sport (runs, rides and walks, each in its colour), with the total
-on top of each bar. Choose what to add up with **Distance**, **Time** or **Elevation**, and the bars with **Weekly** or
-**Monthly**; both choices are kept. Hover a bar to see the numbers per sport and the total. Other activity types are
-left out.
-
-## Activity feed
-Your activities of all sports, newest first, ten at a time; **Show more** loads the next ten. Each entry shows:
-
-- the sport's icon, the title, date and time and the type,
-- a star, a session mark or a trophy if the activity hit a [goal](goals.md), did a [training](training.md) session or is
-  in the top 3 of a [segment](segments.md) (hover them for the details),
-- the comment,
-- **Distance**, **Pace (/km)** (**Speed** for rides), **Time** and **Elevation**,
-- a map of the route and up to five photos; with more, the last one shows how many are left.
-
-## Statistics on the side
-The column on the right stays in view while you scroll. Pick the sport with the icons at the top (runs, rides or walks).
-
-- **Last 4 weeks**: activities, distance, time and elevation per week, as the average of the last four weeks.
-- **Personal records**: for each distance, the fastest stretch of that distance within any activity, with its time and
-  pace (speed for rides) and the date. Click a record to open the activity.
+- **Last 4 weeks, average per week**: activities, distance, time and elevation.
+- **Personal records**: for each distance, your fastest time for a stretch of that distance within any activity. Hover
+  one for its pace (speed for rides) and the date; click it to open the activity.
 - **This year** and **All time**: the number of activities, distance, time and elevation.

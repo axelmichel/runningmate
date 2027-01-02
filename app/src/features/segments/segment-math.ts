@@ -2,12 +2,19 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { LatLngBoundsExpression, LatLngTuple } from "leaflet";
 
 import type { ActivitySegmentEffort } from "@/bindings/ActivitySegmentEffort";
+import type { RankedEffort } from "@/bindings/RankedEffort";
+import type { RouteSegment } from "@/bindings/RouteSegment";
 import type { TrackPoint } from "@/bindings/TrackPoint";
 import type { ViewMode } from "@/bindings/ViewMode";
+import { VIEW_MODES } from "@/features/activities/view-mode";
+import i18n from "@/i18n";
 import { formatNumber, formatPace } from "@/lib/format";
 
 /** Shortest segment (km); the backend refuses anything below 100 m. */
 export const MIN_SEGMENT_KM = 0.1;
+
+/** Whether a stretch (km) can be saved, in the whole metres that are shown of it. */
+export const isLongEnough = (km: number) => Math.round(km * 1000) >= MIN_SEGMENT_KM * 1000;
 
 /** Places that earn a trophy. */
 export const TROPHY_RANKS = 3;
@@ -89,6 +96,51 @@ export function formatEffortSpeed(
 
 export function formatGrade(percent: number): string {
   return `${formatNumber(percent, 1)} %`;
+}
+
+/** With its sign, so up and down can be told: "+3.9 %". */
+export const signedGrade = (percent: number) =>
+  `${Math.round(percent * 10) > 0 ? "+" : ""}${formatGrade(percent)}`;
+
+export type SegmentGroup = { view: ViewMode; segments: RouteSegment[] };
+
+/** The segments by sport, in the order of the choices, without empty groups. */
+export const bySport = (segments: RouteSegment[]): SegmentGroup[] =>
+  VIEW_MODES.map(({ mode }) => ({
+    view: mode,
+    segments: segments.filter(({ view }) => view === mode),
+  })).filter((group) => group.segments.length > 0);
+
+/** The segment beside the list: the one `picked` as long as it is in there, else the first. */
+export function shownSegment(groups: SegmentGroup[], picked: number | null): number | null {
+  const all = groups.flatMap(({ segments }) => segments);
+  return (all.find(({ id }) => id === picked) ?? all[0])?.id ?? null;
+}
+
+/** Month of a segment's first pass, with the year unless it is this one: "October". */
+export function firstMonth(efforts: RankedEffort[], now = new Date()): string {
+  const first = new Date(Math.min(...efforts.map(({ date }) => date)) * 1000);
+  const year = first.getFullYear() === now.getFullYear() ? undefined : "numeric";
+  return new Intl.DateTimeFormat(i18n.language, { month: "long", year }).format(first);
+}
+
+/** The line of a segment in a square of `size`, as on a map with north at the top. */
+export function shapeOf(
+  points: { latitude: number; longitude: number }[],
+  size: number,
+  margin: number,
+): [number, number][] {
+  if (points.length === 0) return [];
+  const narrower = Math.cos((points[0].latitude * Math.PI) / 180);
+  const line = points.map((p) => [p.longitude * narrower, -p.latitude]);
+  const [xs, ys] = [line.map(([x]) => x), line.map(([, y]) => y)];
+  const [left, top] = [Math.min(...xs), Math.min(...ys)];
+  const [width, height] = [Math.max(...xs) - left, Math.max(...ys) - top];
+  const scale = (size - 2 * margin) / (Math.max(width, height) || 1);
+  return line.map(([x, y]) => [
+    size / 2 + (x - left - width / 2) * scale,
+    size / 2 + (y - top - height / 2) * scale,
+  ]);
 }
 
 export function formatSegmentDistance(metres: number): string {

@@ -10,7 +10,7 @@ mediaFiles: number,
  */
 mediaSize: number, 
 /**
- * Archived activity files (`{file_id}.tcx.tar.gz`, with a GPX file they were converted from).
+ * Archived activity files (`{file_id}.tcx.tar.gz`, with a GPX or FIT file they were converted from).
  */
 activityFiles: number, 
 /**

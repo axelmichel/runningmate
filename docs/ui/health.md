@@ -1,15 +1,15 @@
-# Health Data
-![Health data](../images/screens/health_01.png)
+# Fitness
+![Fitness](../images/screens/health_01.png)
 
 
-The Health data page shows how your fitness, form and heart rate develop over a period, across all your activities.
-Open it from the sidebar or with ⇧⌘H, or click **Fitness** or **Form** on the [dashboard](dashboard.md). How the values
+The Fitness page shows how your fitness, form and heart rate develop over a period, across all your activities.
+Open it from the sidebar or with ⇧⌘H, or click **Fitness** or **Form** on the [start page](dashboard.md). How the values
 are calculated is explained in [Fitness and form](../metrics/fitness.md).
 
 ## Period
-At the top, pick **1 month**, **3 months**, **6 months** or **1 year** (up to today), or set your own **From** and **To**
-dates. The page opens with the last 3 months. While a date is missing or **From** is after **To**, the page keeps showing
-the last valid period, dimmed.
+At the top, pick **1 month**, **3 months**, **6 months** or **1 year** (up to today), or **Custom period** to set your own
+**From** and **To** dates. The page opens with the last 3 months. While a date is missing or **From** is after **To**, the
+page asks for them and keeps showing the last valid period, dimmed.
 
 ## Key numbers
 Four cards for the period:
@@ -20,16 +20,22 @@ Four cards for the period:
   (**of your best**, with its date), and how much it changed during the period.
 - **Form**: your form at the end of the period as a share of your fitness, with its zone and date.
 
-Fitness and form are shown as percentages because the load points behind them have no unit of their own: compare them
+Fitness and form are shown as percentages because hardly anyone knows what the load behind them means: compare them
 over time, not with other apps.
 
 ## Cardio fitness (VO2max)
-An estimate of your VO2max in ml/kg/min, from your faster runs of 3 km or more in the period; it needs at least 3 such
-runs. With fewer, the value from your [user settings](user-settings.md) is shown, if you entered one.
+Your VO2max in ml/kg/min at the end of the period, with where it comes from:
 
-With your birthday and sex in the user settings, the value is rated **Poor**, **Fair**, **Good**, **Excellent** or
+- **Apple Health & Garmin**: the mean of the latest value of each, or only one of them. Each counts for 90 days, also if the period
+  is shorter. Apple Health needs the [daily values](sync.md#daily-values) of your iPhone, Garmin a [sync](sync.md#garmin-connect).
+- **Estimated from heart rate**, if nothing was measured in that time: from your runs of 3 km or more with heart rate.
+- **From your settings**, if there is neither: the value you entered [there](user-settings.md).
+
+See [how it is estimated](../metrics/fitness.md#estimated-from-heart-rate).
+
+With your birthday and sex in the settings, the value is rated **Poor**, **Fair**, **Good**, **Excellent** or
 **Superior** against people of your age group and sex (Cooper Institute norms, as used by Garmin), and a coloured scale
-shows where you are: the darker, the fitter.
+shows where you are.
 
 ## Form
 Your form as a share of your fitness, on a scale of five zones:
@@ -42,16 +48,16 @@ Your form as a share of your fitness, on a scale of five zones:
 | **Fresh** | 5 to 20 % | Rested and fit: a good time for a race or a test. |
 | **Transition** | above 20 % | Very rested: without training your fitness starts to drop. |
 
-## Fitness, fatigue and form
-A line chart of the three values for every day of the period. Fitness is your training load averaged over about six
-weeks, fatigue over about one week, and form is the difference. Hover the chart to read the values of a day.
+## Fitness trend
+The three values at the end of the period, and for every day of it fitness and fatigue as lines and form as bars below. Fitness is your training load averaged over about six
+weeks, fatigue over about one week, and form is the difference. The load comes from the heart rate of your activities, whatever the
+sport, and on days of rest fitness and fatigue fall. Hover the chart to read the values of a day.
 
 ## Average heart rate per activity
 One dot per activity with heart-rate data, coloured by sport (runs, rides, walks), and a grey **Trend** line: the average
-over the last 30 activities. With heart-rate zones set, dashed lines mark **Min**, **Ideal** and **Max** at the upper
-limits of zones 1, 3 and 5.
+over the last 30 activities. With heart-rate zones set, dashed lines mark where zone 2 and zone 4 begin.
 
-## Time in heart-rate zones
+## Time in zones
 How much of the period's training time you spent in each [heart-rate zone](../metrics/heart-rate-zones.md), as a bar
-with the share and the time, and the zone's heart-rate range. Set your zones in the [user settings](user-settings.md) to
+with the share and the time, and the zone's heart-rate range. Set your zones in the [settings](user-settings.md) to
 see this.

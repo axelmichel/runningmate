@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Sparkles } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
 
@@ -13,10 +14,13 @@ import { api } from "@/lib/api";
 export function CoachNote({
   planId,
   week = null,
+  isNow = true,
   sessionId = null,
 }: {
   planId: number;
   week?: number | null;
+  /** Whether `week` is the current one, rather than of a plan before its start or after its end. */
+  isNow?: boolean;
   sessionId?: number | null;
 }) {
   const queryClient = useQueryClient();
@@ -37,21 +41,32 @@ export function CoachNote({
   if (!enabled || isPending) return null;
 
   return (
-    <div className="grid gap-1.5 rounded-md bg-muted/50 p-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-1.5 text-sm font-medium">
-          <Sparkles className="size-4" />
-          {sessionId === null ? t("This week") : t("Coach comment")}
-        </span>
+    <Card className="gap-3 rounded-[18px] px-4 py-3.5">
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[17px] leading-6 font-semibold">
+            {week === null
+              ? t("Coach comment")
+              : isNow
+                ? t("This week explained")
+                : t("Week {{week}} explained", { week: week + 1 })}
+          </h2>
+          {week !== null && (
+            <p className="text-[13px] leading-[19px] text-muted-foreground">
+              {t("A model on your Mac explains what week {{week}} is about.", { week: week + 1 })}
+            </p>
+          )}
+        </div>
         <Button
           type="button"
-          variant="ghost"
-          size="sm"
+          size="xl"
+          variant="outline"
+          className="text-sm text-primary"
           disabled={generate.isPending}
           onClick={() => generate.mutate()}
         >
           {generate.isPending && <Loader2 className="animate-spin" />}
-          {note ? t("Rewrite") : sessionId === null ? t("Explain") : t("Comment")}
+          {note ? t("Rewrite") : week === null ? t("Comment") : t("Explain")}
         </Button>
       </div>
       {note ? (
@@ -64,6 +79,6 @@ export function CoachNote({
       ) : (
         generate.isPending && <p className="text-sm text-muted-foreground">{t("Writing…")}</p>
       )}
-    </div>
+    </Card>
   );
 }

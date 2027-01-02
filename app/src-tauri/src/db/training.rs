@@ -1,6 +1,8 @@
 //! Training plans (`training_plans`) and their sessions (`training_sessions`). The plan and its
 //! sessions are stored; which run did which session is worked out on read (`training::matching`).
 
+use std::path::Path;
+
 use chrono::{Days, Local, NaiveDate, TimeZone};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
@@ -136,6 +138,8 @@ pub struct WeekSummary {
     /// "YYYY-MM-DD".
     pub start: String,
     pub phase: Phase,
+    /// Planned lighter than the week before to recover.
+    pub easier: bool,
     pub planned_km: f64,
     pub done_km: f64,
 }
@@ -185,11 +189,13 @@ pub struct PlanDetail {
     pub weeks: Vec<WeekSummary>,
     /// Paces from the plan's baseline, or from the target time without one.
     pub paces: Option<Paces>,
+    /// The pace aimed for in the race, as its sessions have it; `None` for other targets.
+    pub race_pace: Option<PaceRange>,
     /// The matching goal, while it exists.
     pub goal: Option<PlanGoal>,
 }
 
-/// A session of a plan, for the dashboard and the activity panel.
+/// A session of a plan, for the start page and the activity panel.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -212,20 +218,66 @@ pub struct SessionInput {
     pub note: String,
 }
 
-fn enum_name<T: Serialize>(value: &T) -> AppResult<String> {
+/// Which run is to count for a session: the one linked by hand, none at all, or else the one that is
+/// matched automatically.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RunChoice {
+    #[ts(type = "number | null")]
+    pub activity_id: Option<i64>,
+    /// No run is matched automatically.
+    pub unlinked: bool,
+}
+
+/// What changes in a session; `None` stays as it is.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SessionChange {
+    /// Makes it a session that was changed by hand.
+    pub task: Option<SessionInput>,
+    /// Means that the session isn't skipped.
+    pub run: Option<RunChoice>,
+    /// A skipped session has no linked run.
+    pub skipped: Option<bool>,
+}
+
+/// A run that can be linked to a session.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LinkableRun {
+    pub run: MatchedRun,
+    /// "YYYY-MM-DD", the day of the session of the plan it did so far.
+    pub done_for: Option<String>,
+}
+
+/// The runs to choose from for a session.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RunChoices {
+    /// The one that is matched if none is linked.
+    pub automatic: Option<MatchedRun>,
+    /// The others around its day, oldest first.
+    pub others: Vec<LinkableRun>,
+}
+
+pub(super) fn enum_name<T: Serialize>(value: &T) -> AppResult<String> {
     Ok(serde_json::to_value(value)?
         .as_str()
         .unwrap_or_default()
         .to_string())
 }
 
-fn parse_enum<T: for<'de> Deserialize<'de>>(name: &str) -> rusqlite::Result<T> {
+pub(super) fn parse_enum<T: for<'de> Deserialize<'de>>(name: &str) -> rusqlite::Result<T> {
     serde_json::from_value(serde_json::Value::String(name.into())).map_err(|e| {
         rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(e))
     })
 }
 
-fn parse_json<T: for<'de> Deserialize<'de>>(text: &str) -> rusqlite::Result<T> {
+pub(super) fn parse_json<T: for<'de> Deserialize<'de>>(text: &str) -> rusqlite::Result<T> {
     serde_json::from_str(text).map_err(|e| {
         rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(e))
     })
@@ -264,9 +316,12 @@ fn plan_from_row(row: &Row) -> rusqlite::Result<TrainingPlan> {
     })
 }
 
+/// Newest first. The iPhone goes through them in the same order, so a run two plans could take is that
+/// of the same one on both.
 fn plans(conn: &Connection) -> AppResult<Vec<TrainingPlan>> {
     let mut stmt = conn.prepare(&format!(
-        "SELECT {PLAN_COLUMNS} FROM training_plans ORDER BY start_date DESC, id DESC"
+        "SELECT {PLAN_COLUMNS} FROM training_plans
+            ORDER BY start_date DESC, created DESC, uid"
     ))?;
     Ok(stmt
         .query_map([], plan_from_row)?
@@ -286,7 +341,7 @@ pub fn get(conn: &Connection, id: i64) -> AppResult<TrainingPlan> {
 const SESSION_COLUMNS: &str = "id, plan_id, date, week, phase, kind, distance, pace_fast, \
     pace_slow, structure, note, edited, skipped, activity_id, unlinked";
 
-fn session_from_row(row: &Row) -> rusqlite::Result<TrainingSession> {
+pub(super) fn session_from_row(row: &Row) -> rusqlite::Result<TrainingSession> {
     let fast: Option<f64> = row.get("pace_fast")?;
     let slow: Option<f64> = row.get("pace_slow")?;
     let structure: Option<String> = row.get("structure")?;
@@ -308,9 +363,11 @@ fn session_from_row(row: &Row) -> rusqlite::Result<TrainingSession> {
     })
 }
 
+/// By day. Two on one day are in the order of the ID they share with the iPhone, as the first one takes
+/// its run first (`matching::assign`).
 fn sessions(conn: &Connection, plan_id: i64) -> AppResult<Vec<TrainingSession>> {
     let mut stmt = conn.prepare(&format!(
-        "SELECT {SESSION_COLUMNS} FROM training_sessions WHERE plan_id = ?1 ORDER BY date, id"
+        "SELECT {SESSION_COLUMNS} FROM training_sessions WHERE plan_id = ?1 ORDER BY date, uid"
     ))?;
     Ok(stmt
         .query_map([plan_id], session_from_row)?
@@ -351,13 +408,18 @@ fn insert_session(conn: &Connection, plan_id: i64, draft: &SessionDraft) -> AppR
 }
 
 /// Where a plan would start from now.
-pub fn current_baseline(conn: &Connection, now: i64) -> AppResult<Baseline> {
-    baseline::baseline(conn, now)
+pub fn current_baseline(conn: &Connection, imports_dir: &Path, now: i64) -> AppResult<Baseline> {
+    baseline::baseline(conn, imports_dir, now)
 }
 
 /// The plan `input` would get, without saving it.
-pub fn preview(conn: &Connection, input: &PlanInput, now: i64) -> AppResult<Preview> {
-    generator::generate(&current_baseline(conn, now)?, input, None)
+pub fn preview(
+    conn: &Connection,
+    imports_dir: &Path,
+    input: &PlanInput,
+    now: i64,
+) -> AppResult<Preview> {
+    generator::generate(&current_baseline(conn, imports_dir, now)?, input, None)
 }
 
 /// The goal made along with a plan: the race distance in one run by the race day, or the
@@ -366,25 +428,22 @@ fn matching_goal(plan: &TrainingPlan, preview: &Preview) -> GoalInput {
     let spec = match plan.target {
         TrainingTarget::Race => GoalSpec {
             metric: GoalMetric::Distance,
-            target: plan.distance.unwrap_or(5.0),
+            target: preview.goal_km,
             per_activity: true,
             max_duration: plan.target_time,
             period: GoalPeriod::Open,
             days: None,
             repeat: false,
         },
-        TrainingTarget::Shape | TrainingTarget::Fitness => {
-            let km: f64 = preview.sessions.iter().map(|s| s.distance).sum();
-            GoalSpec {
-                metric: GoalMetric::Distance,
-                target: (km / f64::from(plan.weeks.max(1))).round().max(1.0),
-                per_activity: false,
-                max_duration: None,
-                period: GoalPeriod::Week,
-                days: None,
-                repeat: true,
-            }
-        }
+        TrainingTarget::Shape | TrainingTarget::Fitness => GoalSpec {
+            metric: GoalMetric::Distance,
+            target: preview.goal_km,
+            per_activity: false,
+            max_duration: None,
+            period: GoalPeriod::Week,
+            days: None,
+            repeat: true,
+        },
     };
     GoalInput {
         name: plan.name.clone(),
@@ -397,11 +456,12 @@ fn matching_goal(plan: &TrainingPlan, preview: &Preview) -> GoalInput {
 
 pub fn create(
     conn: &Connection,
+    imports_dir: &Path,
     input: &PlanInput,
     create_goal: bool,
     now: i64,
 ) -> AppResult<TrainingPlan> {
-    let baseline = current_baseline(conn, now)?;
+    let baseline = current_baseline(conn, imports_dir, now)?;
     let preview = generator::generate(&baseline, input, None)?;
     let tx = conn.unchecked_transaction()?;
     tx.execute(
@@ -459,10 +519,16 @@ pub fn set_archived(conn: &Connection, id: i64, archived: bool) -> AppResult<Tra
 /// Deletes the plan with its sessions and notes; a matching goal stays.
 pub fn delete(conn: &Connection, id: i64) -> AppResult<()> {
     let tx = conn.unchecked_transaction()?;
-    tx.execute("DELETE FROM training_sessions WHERE plan_id = ?1", [id])?;
-    tx.execute("DELETE FROM training_notes WHERE plan_id = ?1", [id])?;
-    tx.execute("DELETE FROM training_plans WHERE id = ?1", [id])?;
+    delete_rows(&tx, id)?;
     tx.commit()?;
+    Ok(())
+}
+
+/// As [`delete`], within the transaction of the caller.
+pub(super) fn delete_rows(conn: &Connection, id: i64) -> AppResult<()> {
+    conn.execute("DELETE FROM training_sessions WHERE plan_id = ?1", [id])?;
+    conn.execute("DELETE FROM training_notes WHERE plan_id = ?1", [id])?;
+    conn.execute("DELETE FROM training_plans WHERE id = ?1", [id])?;
     Ok(())
 }
 
@@ -489,15 +555,8 @@ fn statuses<Tz: TimeZone>(
     ) else {
         return Ok(Vec::new());
     };
-    let from = midnight(tz, first - Days::new(1));
-    let to = midnight(tz, last + Days::new(2));
-    let mut runs = matching::load_runs(conn, tz, from, to)?;
-    // A run linked by hand may lie outside the window.
-    for id in sessions.iter().filter_map(|s| s.activity_id) {
-        if !runs.iter().any(|r| r.id == id) {
-            runs.extend(linked_run(conn, tz, id)?);
-        }
-    }
+    let linked = sessions.iter().filter_map(|s| s.activity_id);
+    let runs = runs_between(conn, tz, first - Days::new(1), last + Days::new(1), linked)?;
     let assigned = matching::assign(&planned, &runs);
     sessions
         .into_iter()
@@ -519,6 +578,24 @@ fn statuses<Tz: TimeZone>(
             })
         })
         .collect()
+}
+
+/// The runs from `first` to `last`, and those `linked` by hand, which may lie outside.
+fn runs_between<Tz: TimeZone>(
+    conn: &Connection,
+    tz: &Tz,
+    first: NaiveDate,
+    last: NaiveDate,
+    linked: impl Iterator<Item = i64>,
+) -> AppResult<Vec<MatchedRun>> {
+    let to = midnight(tz, last + Days::new(1));
+    let mut runs = matching::load_runs(conn, tz, midnight(tz, first), to)?;
+    for id in linked {
+        if !runs.iter().any(|r| r.id == id) {
+            runs.extend(linked_run(conn, tz, id)?);
+        }
+    }
+    Ok(runs)
 }
 
 fn linked_run<Tz: TimeZone>(conn: &Connection, tz: &Tz, id: i64) -> AppResult<Option<MatchedRun>> {
@@ -600,25 +677,31 @@ fn detail_in<Tz: TimeZone>(conn: &Connection, tz: &Tz, id: i64, now: i64) -> App
     let today = today_in(tz, now);
     let statuses = statuses(conn, tz, sessions(conn, id)?, today, zone_two(conn)?)?;
     let start = parse_date(&plan.start)?;
-    let weeks = (0..plan.weeks)
-        .map(|week| {
-            let of_week: Vec<&SessionStatus> =
-                statuses.iter().filter(|s| s.session.week == week).collect();
-            WeekSummary {
-                week,
-                start: format_date(start + Days::new(u64::from(week) * 7)),
-                phase: of_week.first().map_or(Phase::Base, |s| s.session.phase),
-                planned_km: of_week.iter().map(|s| s.session.distance).sum(),
-                done_km: of_week
-                    .iter()
-                    .filter_map(|s| s.run.as_ref())
-                    .map(|r| r.distance)
-                    .sum(),
-            }
+    let planned = statuses
+        .iter()
+        .map(|s| (s.session.week, s.session.phase, s.session.distance));
+    let weeks = (0..)
+        .zip(generator::weeks_of(plan.target, plan.weeks, planned))
+        .map(|(week, planned)| WeekSummary {
+            week,
+            start: format_date(start + Days::new(u64::from(week) * 7)),
+            phase: planned.phase,
+            easier: planned.easier,
+            planned_km: planned.planned_km,
+            done_km: statuses
+                .iter()
+                .filter(|s| s.session.week == week)
+                .filter_map(|s| s.run.as_ref())
+                .map(|r| r.distance)
+                .sum(),
         })
         .collect();
-    let paces = generator::generate(&plan.baseline, &plan.input(), None)
-        .ok()
+    let preview = generator::generate(&plan.baseline, &plan.input(), None).ok();
+    let race_pace = preview
+        .as_ref()
+        .and_then(|p| p.race_pace)
+        .map(generator::race_range);
+    let paces = preview
         .and_then(|p| p.paces)
         .or_else(|| plan.baseline.vdot.map(paces::paces));
     let goal = plan
@@ -633,6 +716,7 @@ fn detail_in<Tz: TimeZone>(conn: &Connection, tz: &Tz, id: i64, now: i64) -> App
         sessions: statuses,
         weeks,
         paces,
+        race_pace,
         goal,
     })
 }
@@ -643,7 +727,13 @@ pub fn detail(conn: &Connection, id: i64, now: i64) -> AppResult<PlanDetail> {
 
 /// Rebuilds the sessions from today on that weren't changed, linked or skipped by hand, from
 /// the runs of the last weeks and the plan's phases. Sessions before today stay.
-fn adapt_in<Tz: TimeZone>(conn: &Connection, tz: &Tz, id: i64, now: i64) -> AppResult<PlanDetail> {
+fn adapt_in<Tz: TimeZone>(
+    conn: &Connection,
+    tz: &Tz,
+    imports_dir: &Path,
+    id: i64,
+    now: i64,
+) -> AppResult<PlanDetail> {
     let plan = get(conn, id)?;
     let today = today_in(tz, now);
     let start = parse_date(&plan.start)?;
@@ -662,7 +752,7 @@ fn adapt_in<Tz: TimeZone>(conn: &Connection, tz: &Tz, id: i64, now: i64) -> AppR
         .filter(|s| s.week == week)
         .map(|s| s.distance)
         .sum();
-    let current = current_baseline(conn, now)?;
+    let current = current_baseline(conn, imports_dir, now)?;
     let recent: f64 = matching::load_runs(conn, tz, now - ADAPT_WEEKS * WEEK, now)?
         .iter()
         .map(|r| r.distance)
@@ -698,8 +788,8 @@ fn adapt_in<Tz: TimeZone>(conn: &Connection, tz: &Tz, id: i64, now: i64) -> AppR
     detail_in(conn, tz, id, now)
 }
 
-pub fn adapt(conn: &Connection, id: i64, now: i64) -> AppResult<PlanDetail> {
-    adapt_in(conn, &Local, id, now)
+pub fn adapt(conn: &Connection, imports_dir: &Path, id: i64, now: i64) -> AppResult<PlanDetail> {
+    adapt_in(conn, &Local, imports_dir, id, now)
 }
 
 /// Checks a session input; returns its week in `plan`.
@@ -825,23 +915,120 @@ pub fn link_session(
     get_session(conn, id)
 }
 
-fn link_candidates_in<Tz: TimeZone>(
+/// Changes the task of a session, its run and whether it is skipped in one go, by the rules of
+/// `SessionForm.changes` in `mobile/lib/training/session_form.dart`.
+pub fn change_session(
+    conn: &Connection,
+    id: i64,
+    change: &SessionChange,
+) -> AppResult<TrainingSession> {
+    let tx = conn.unchecked_transaction()?;
+    if let Some(task) = &change.task {
+        update_session(&tx, id, task)?;
+    }
+    if let Some(run) = change.run {
+        link_session(&tx, id, run.activity_id, run.unlinked)?;
+        skip_session(&tx, id, false)?;
+    }
+    if let Some(skipped) = change.skipped {
+        skip_session(&tx, id, skipped)?;
+        if skipped {
+            tx.execute(
+                "UPDATE training_sessions SET activity_id = NULL WHERE id = ?1",
+                [id],
+            )?;
+        }
+    }
+    let session = get_session(&tx, id)?;
+    tx.commit()?;
+    Ok(session)
+}
+
+/// Mirrors `RunChoices.of` in `mobile/lib/training/session_form.dart`.
+fn run_choices_in<Tz: TimeZone>(
     conn: &Connection,
     tz: &Tz,
     id: i64,
-) -> AppResult<Vec<MatchedRun>> {
-    let day = parse_date(&get_session(conn, id)?.date)?;
-    matching::load_runs(
+    date: &str,
+    distance: f64,
+    chosen: Option<i64>,
+) -> AppResult<RunChoices> {
+    let day = parse_date(date)?;
+    let plan_id = get_session(conn, id)?.plan_id;
+    let stored = sessions(conn, plan_id)?;
+    // The session as it is entered, without a run of its own, in the order `sessions` would have.
+    let ids: Vec<i64> = conn
+        .prepare(
+            "SELECT id FROM training_sessions WHERE plan_id = ?1
+             ORDER BY CASE id WHEN ?2 THEN ?3 ELSE date END, uid",
+        )?
+        .query_map(params![plan_id, id, date], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut wanted = stored.clone();
+    wanted.sort_by_key(|s| ids.iter().position(|id| *id == s.id));
+    for session in wanted.iter_mut().filter(|s| s.id == id) {
+        date.clone_into(&mut session.date);
+        session.distance = distance;
+        session.activity_id = None;
+        session.unlinked = false;
+        session.skipped = false;
+    }
+
+    let planned = |sessions: &[TrainingSession]| -> AppResult<Vec<Planned>> {
+        sessions.iter().map(TrainingSession::planned).collect()
+    };
+    let (before, after) = (planned(&stored)?, planned(&wanted)?);
+    let days = || before.iter().chain(&after).map(|p| p.day);
+    let first = days().min().map_or(day, |d| d - Days::new(1));
+    let last = days().max().map_or(day, |d| d + Days::new(1));
+    let mut runs = runs_between(
         conn,
         tz,
-        midnight(tz, day - Days::new(LINK_DAYS)),
-        midnight(tz, day + Days::new(LINK_DAYS + 1)),
-    )
+        first.min(day - Days::new(LINK_DAYS)),
+        last.max(day + Days::new(LINK_DAYS)),
+        chosen.into_iter(),
+    )?;
+    runs.sort_by_key(|r| (r.date, r.id));
+
+    let automatic = matching::assign(&after, &runs)
+        .into_iter()
+        .zip(&wanted)
+        .find(|(_, s)| s.id == id)
+        .and_then(|(run, _)| run);
+    let taken = matching::assign(&before, &runs);
+    let others = runs
+        .iter()
+        .enumerate()
+        .filter(|(i, run)| {
+            Some(run.id) == chosen
+                || automatic != Some(*i)
+                    && (run.local_day - day).num_days().unsigned_abs() <= LINK_DAYS
+        })
+        .map(|(i, run)| LinkableRun {
+            run: run.clone(),
+            done_for: stored
+                .iter()
+                .zip(&taken)
+                .find(|(s, taken)| s.id != id && **taken == Some(i))
+                .map(|(s, _)| s.date.clone()),
+        })
+        .collect();
+    Ok(RunChoices {
+        automatic: automatic.map(|i| runs[i].clone()),
+        others,
+    })
 }
 
-/// Runs a few days around the session, to link one by hand.
-pub fn link_candidates(conn: &Connection, id: i64) -> AppResult<Vec<MatchedRun>> {
-    link_candidates_in(conn, &Local, id)
+/// The runs to choose from for a session if it were on `date` with `distance` km, with the one
+/// `chosen` wherever it is.
+pub fn run_choices(
+    conn: &Connection,
+    id: i64,
+    date: &str,
+    distance: f64,
+    chosen: Option<i64>,
+) -> AppResult<RunChoices> {
+    run_choices_in(conn, &Local, id, date, distance, chosen)
 }
 
 /// Statuses of the sessions of every plan that isn't archived, with `pick` choosing which.
@@ -993,7 +1180,7 @@ pub fn session_coach_facts(
     conn: &Connection,
     session_id: i64,
     now: i64,
-    imports_dir: &std::path::Path,
+    imports_dir: &Path,
     period_weeks: u8,
 ) -> AppResult<(i64, SessionCoachFacts)> {
     let session = get_session(conn, session_id)?;
@@ -1062,9 +1249,15 @@ mod tests {
                     "Run",
                 );
             }
-            create(&conn, &input(), true, at("2026-11-01", 12))
-                .unwrap()
-                .id
+            create(
+                &conn,
+                Path::new("/nonexistent"),
+                &input(),
+                true,
+                at("2026-11-01", 12),
+            )
+            .unwrap()
+            .id
         };
         (db, id)
     }
@@ -1117,6 +1310,58 @@ mod tests {
     }
 
     #[test]
+    fn sessions_of_one_day_take_their_run_in_the_order_of_the_shared_id() {
+        let (db, id) = seeded();
+        let conn = db.conn().unwrap();
+        let first = sessions(&conn, id).unwrap()[0].clone();
+        conn.execute(
+            "INSERT INTO training_sessions (plan_id, date, week, phase, kind, distance)
+             VALUES (?1, ?2, 0, 'base', 'easy', 5)",
+            params![id, first.date],
+        )
+        .unwrap();
+        let second = conn.last_insert_rowid();
+        insert_activity(&conn, 100, "Running", at("2026-11-03", 7), 6.0, "Tuesday");
+        for (uids, taker) in [(["a", "b"], first.id), (["d", "c"], second)] {
+            for (session, uid) in [first.id, second].into_iter().zip(uids) {
+                conn.execute(
+                    "UPDATE training_sessions SET uid = ?2 WHERE id = ?1",
+                    params![session, uid],
+                )
+                .unwrap();
+            }
+            let found = activity_session(&conn, 100, at("2026-11-07", 12)).unwrap();
+            assert_eq!(found.unwrap().status.session.id, taker);
+        }
+    }
+
+    #[test]
+    fn plans_of_one_start_go_by_their_creation_then_the_shared_id() {
+        let (db, _) = seeded();
+        let conn = db.conn().unwrap();
+        conn.execute("DELETE FROM training_plans", []).unwrap();
+        for (uid, start, created) in [
+            ("newer", "2026-11-02", 2),
+            ("b", "2026-11-02", 1),
+            ("a", "2026-11-02", 1),
+            ("later", "2026-11-09", 0),
+        ] {
+            conn.execute(
+                "INSERT INTO training_plans (name, target, start_date, weeks, days, long_day,
+                    baseline, archived, created)
+                 VALUES (?1, 'shape', ?2, 1, '[]', 0, '{}', 0, ?3)",
+                params![uid, start, created],
+            )
+            .unwrap();
+            // A new one gets an ID of its own first.
+            conn.execute("UPDATE training_plans SET uid = ?1 WHERE name = ?1", [uid])
+                .unwrap();
+        }
+        let names: Vec<_> = plans(&conn).unwrap().into_iter().map(|p| p.name).collect();
+        assert_eq!(names, ["later", "newer", "a", "b"]);
+    }
+
+    #[test]
     fn adapt_keeps_past_and_edited_sessions() {
         let (db, id) = seeded();
         let conn = db.conn().unwrap();
@@ -1137,7 +1382,14 @@ mod tests {
             },
         )
         .unwrap();
-        adapt_in(&conn, &Utc, id, at("2026-11-20", 12)).unwrap();
+        adapt_in(
+            &conn,
+            &Utc,
+            Path::new("/nonexistent"),
+            id,
+            at("2026-11-20", 12),
+        )
+        .unwrap();
         let after = sessions(&conn, id).unwrap();
         assert!(after.contains(&past));
         let kept = after.iter().find(|s| s.id == edited.id).unwrap();
@@ -1156,8 +1408,8 @@ mod tests {
         link_session(&conn, first.id, None, true).unwrap();
         let now = at("2026-11-04", 12);
         assert!(detail_at(&conn, id, now).sessions[0].run.is_none());
-        let candidates = link_candidates_in(&conn, &Utc, first.id).unwrap();
-        assert_eq!(candidates.len(), 1);
+        let choices = run_choices_in(&conn, &Utc, first.id, &first.date, 6.0, None).unwrap();
+        assert_eq!(choices.automatic.unwrap().id, 100);
         link_session(&conn, first.id, Some(100), false).unwrap();
         assert_eq!(
             detail_at(&conn, id, now).sessions[0]
@@ -1172,6 +1424,203 @@ mod tests {
         assert!(sessions(&conn, id).unwrap().is_empty());
         // The goal stays.
         assert_eq!(goals::list(&conn).unwrap().len(), 1);
+    }
+
+    /// The runs to choose from as `(automatic, [(other, day it was for)])`.
+    fn choices(
+        conn: &Connection,
+        session: &TrainingSession,
+        date: &str,
+        chosen: Option<i64>,
+    ) -> (Option<i64>, Vec<(i64, Option<String>)>) {
+        let RunChoices { automatic, others } =
+            run_choices_in(conn, &Utc, session.id, date, session.distance, chosen).unwrap();
+        let others = others.into_iter().map(|o| (o.run.id, o.done_for));
+        (automatic.map(|r| r.id), others.collect())
+    }
+
+    #[test]
+    fn offers_the_runs_around_the_day_of_a_session() {
+        let (db, id) = seeded();
+        let conn = db.conn().unwrap();
+        // Tuesday 3, Thursday 5 and Sunday 8 November.
+        let all = sessions(&conn, id).unwrap();
+        let (tuesday, thursday) = (&all[0], &all[1]);
+        assert_eq!(choices(&conn, thursday, "2026-11-05", None), (None, vec![]));
+        for (run, day) in [
+            (100, "2026-11-03"),
+            (101, "2026-11-08"),
+            (102, "2026-11-09"),
+        ] {
+            insert_activity(&conn, run, "Running", at(day, 7), 6.0, "Run");
+        }
+        let on = |day: &str| Some(day.to_string());
+        // Three days apart still counts, four don't; a run of another session says so.
+        assert_eq!(
+            choices(&conn, thursday, "2026-11-05", None),
+            (None, vec![(100, on("2026-11-03")), (101, on("2026-11-08"))])
+        );
+        // On another day another run would be matched.
+        assert_eq!(
+            choices(&conn, thursday, "2026-11-09", None),
+            (Some(102), vec![(101, on("2026-11-08"))])
+        );
+        // What is linked, unlinked or skipped now doesn't change what would be matched, and the run
+        // that is chosen is always there.
+        link_session(&conn, tuesday.id, None, true).unwrap();
+        skip_session(&conn, tuesday.id, true).unwrap();
+        assert_eq!(
+            choices(&conn, tuesday, "2026-11-03", Some(100)),
+            (Some(100), vec![(100, None)])
+        );
+        assert_eq!(
+            choices(&conn, tuesday, "2026-11-03", Some(102)).1,
+            [(102, on("2026-11-10"))]
+        );
+    }
+
+    #[test]
+    fn matches_a_session_as_it_is_entered() {
+        let (db, id) = seeded();
+        let conn = db.conn().unwrap();
+        // Tuesday 3 and Thursday 5 November, and the last one on Sunday 27 December.
+        let all = sessions(&conn, id).unwrap();
+        let (tuesday, thursday, last) = (&all[0], &all[1], all.last().unwrap());
+        for (run, day, km) in [
+            (100, "2026-11-03", 5.0),
+            (101, "2026-11-03", 12.0),
+            (102, "2026-11-01", 6.0),
+            (103, "2026-12-30", 6.0),
+            (104, "2027-03-01", 6.0),
+        ] {
+            insert_activity(&conn, run, "Running", at(day, 7), km, "Run");
+        }
+        let automatic = |distance| {
+            let day = "2026-11-03";
+            let found = run_choices_in(&conn, &Utc, tuesday.id, day, distance, None).unwrap();
+            found.automatic.unwrap().id
+        };
+        assert_eq!((automatic(5.0), automatic(12.0)), (100, 101));
+        // Those before the first and after the last day of the plan are there, too.
+        let others = |session: &TrainingSession, chosen| -> Vec<i64> {
+            let others = choices(&conn, session, &session.date, chosen).1;
+            others.into_iter().map(|(run, _)| run).collect()
+        };
+        assert!(others(tuesday, None).contains(&102));
+        assert_eq!(others(last, None), [103]);
+        // One further away only once it is chosen, in the order of their days.
+        assert_eq!(others(last, Some(104)), [103, 104]);
+        assert_eq!(others(tuesday, Some(1))[0], 1);
+
+        // Its own run isn't said to be of another session, and doesn't count as matched.
+        link_session(&conn, thursday.id, Some(102), false).unwrap();
+        let (matched, others) = choices(&conn, thursday, "2026-11-05", Some(102));
+        assert_eq!((matched, others[0].clone()), (None, (102, None)));
+        // On the day of another one they are in the order the iPhone has them in, too.
+        conn.execute("DELETE FROM activities WHERE id = 101", [])
+            .unwrap();
+        for (uid, matched) in [("0", Some(100)), ("z", None)] {
+            conn.execute(
+                "UPDATE training_sessions SET uid = ?1 WHERE id = ?2",
+                params![uid, thursday.id],
+            )
+            .unwrap();
+            assert_eq!(choices(&conn, thursday, "2026-11-03", None).0, matched);
+        }
+    }
+
+    #[test]
+    fn has_its_weeks_as_they_were_planned() {
+        let (db, id) = seeded();
+        let conn = db.conn().unwrap();
+        let now = at("2026-11-01", 12);
+        let planned = preview(&conn, Path::new("/nonexistent"), &input(), now)
+            .unwrap()
+            .weeks;
+        assert!(planned.iter().any(|week| week.easier));
+        let weeks = detail_at(&conn, id, now).weeks.into_iter();
+        let weeks: Vec<_> = weeks
+            .map(|w| (w.phase, w.easier, w.planned_km, w.done_km))
+            .collect();
+        let expected: Vec<_> = planned
+            .iter()
+            .map(|w| (w.phase, w.easier, w.planned_km, 0.0))
+            .collect();
+        assert_eq!(weeks, expected);
+    }
+
+    #[test]
+    fn changes_only_what_is_given_and_never_skips_a_run_that_was_chosen() {
+        let (db, id) = seeded();
+        let conn = db.conn().unwrap();
+        let first = sessions(&conn, id).unwrap()[0].clone();
+        let change = |change: SessionChange| {
+            let s = change_session(&conn, first.id, &change).unwrap();
+            (s.edited, s.skipped, s.activity_id, s.unlinked)
+        };
+        let run = |activity_id, unlinked| SessionChange {
+            run: Some(RunChoice {
+                activity_id,
+                unlinked,
+            }),
+            ..SessionChange::default()
+        };
+        let skipped = |skipped| SessionChange {
+            skipped: Some(skipped),
+            ..SessionChange::default()
+        };
+        assert_eq!(
+            change(SessionChange::default()),
+            (false, false, None, false)
+        );
+        assert_eq!(change(skipped(true)), (false, true, None, false));
+        assert_eq!(
+            change(run(Some(100), false)),
+            (false, false, Some(100), false)
+        );
+        // A skipped one has no run.
+        assert_eq!(change(skipped(true)), (false, true, None, false));
+        assert_eq!(change(skipped(false)), (false, false, None, false));
+        assert_eq!(change(run(None, true)), (false, false, None, true));
+
+        let task = |distance| SessionChange {
+            task: Some(SessionInput {
+                date: first.date.clone(),
+                kind: SessionKind::Easy,
+                distance,
+                pace: None,
+                structure: None,
+                note: String::new(),
+            }),
+            ..skipped(true)
+        };
+        // Nothing is stored if a part of it can't be.
+        assert!(change_session(&conn, first.id, &task(0.0)).is_err());
+        assert!(!get_session(&conn, first.id).unwrap().skipped);
+        assert_eq!(change(task(4.0)), (true, true, None, true));
+    }
+
+    #[test]
+    fn tells_the_pace_of_a_race_only() {
+        let (db, id) = seeded();
+        let conn = db.conn().unwrap();
+        let now = at("2026-11-01", 12);
+        conn.execute("UPDATE training_plans SET target_time = 2700", [])
+            .unwrap();
+        let race = detail_at(&conn, id, now).race_pace;
+        assert_eq!(race, Some(PaceRange::around(270.0, 3.0)));
+        let shape = PlanInput {
+            target: TrainingTarget::Shape,
+            distance: None,
+            ..input()
+        };
+        let km = preview(&conn, Path::new("/nonexistent"), &shape, now)
+            .unwrap()
+            .goal_km;
+        let shape = create(&conn, Path::new("/nonexistent"), &shape, true, now).unwrap();
+        let goal = goals::get(&conn, shape.goal_id.unwrap()).unwrap();
+        assert_eq!((goal.spec.target, goal.spec.period), (km, GoalPeriod::Week));
+        assert_eq!(detail_at(&conn, shape.id, now).race_pace, None);
     }
 
     #[test]
@@ -1215,10 +1664,13 @@ mod real_database {
     #[ignore = "needs RUNNINGMATE_TEST_DB pointing at a copy of running_data.db"]
     fn plans_from_a_real_database() {
         let path = std::env::var("RUNNINGMATE_TEST_DB").expect("RUNNINGMATE_TEST_DB");
-        let db = Db::open(std::path::Path::new(&path)).unwrap();
+        let db = Db::open(Path::new(&path)).unwrap();
         let conn = db.conn().unwrap();
         let now = chrono::Utc::now().timestamp();
-        println!("{:#?}", current_baseline(&conn, now).unwrap());
+        println!(
+            "{:#?}",
+            current_baseline(&conn, Path::new("/nonexistent"), now).unwrap()
+        );
 
         // A 10k plan over 8 weeks that started 6 weeks ago, so past runs get matched.
         let start = today_in(&Local, now) - Days::new(42);
@@ -1233,9 +1685,9 @@ mod real_database {
             days: vec![1, 3, 6],
             long_day: 6,
         };
-        let preview = preview(&conn, &input, now).unwrap();
+        let preview = preview(&conn, Path::new("/nonexistent"), &input, now).unwrap();
         println!("warnings {:?}, paces {:?}", preview.warnings, preview.paces);
-        let plan = create(&conn, &input, false, now).unwrap();
+        let plan = create(&conn, Path::new("/nonexistent"), &input, false, now).unwrap();
         for status in detail(&conn, plan.id, now).unwrap().sessions {
             let s = &status.session;
             println!(
@@ -1253,7 +1705,7 @@ mod real_database {
                     .map(|r| (r.day, r.distance, r.pace.map(coach::pace_text))),
             );
         }
-        let adapted = adapt(&conn, plan.id, now).unwrap();
+        let adapted = adapt(&conn, Path::new("/nonexistent"), plan.id, now).unwrap();
         println!("after adapting: {} sessions", adapted.sessions.len());
         delete(&conn, plan.id).unwrap();
     }

@@ -40,6 +40,7 @@ function track(km: number, pace: number, extra: Partial<TrackPoint> = {}): Track
     pace,
     gap: pace,
     cadence: 170,
+    power: null,
     ...extra,
   }));
 }
@@ -235,6 +236,12 @@ describe("series", () => {
     expect(race?.rows.map((r) => Math.round(r.slow))).toEqual([0, 60, 120, 180, 240]);
     expect(race?.rows.every((r) => r.fast === 0)).toBe(true);
     expect(raceGaps([{ key: "alone", points: track(4, 5) }])).toBeNull();
+    // How far all but the fastest are behind at the end, in their order.
+    expect(race?.behind.map(Math.round)).toEqual([240]);
+    const three = [7, 5, 6].map((pace) => ({ key: `p${pace}`, points: track(4, pace) }));
+    expect(raceGaps(three, 4)?.behind.map(Math.round)).toEqual([480, 240]);
+    const equal = ["a", "b"].map((key) => ({ key, points: track(4, 5) }));
+    expect(raceGaps(equal, 4)?.behind).toEqual([0]);
   });
 
   it("cuts a stretch out and counts from its start", () => {

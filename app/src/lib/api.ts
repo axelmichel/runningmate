@@ -12,8 +12,10 @@ import type { AiSummary } from "@/bindings/AiSummary";
 import type { Baseline } from "@/bindings/Baseline";
 import type { BestPerformance } from "@/bindings/BestPerformance";
 import type { ConnectorLink } from "@/bindings/ConnectorLink";
+import type { DailyKind } from "@/bindings/DailyKind";
+import type { DailyValuesInfo } from "@/bindings/DailyValuesInfo";
 import type { DateRange } from "@/bindings/DateRange";
-import type { DayTotal } from "@/bindings/DayTotal";
+import type { DayView } from "@/bindings/DayView";
 import type { EffectScore } from "@/bindings/EffectScore";
 import type { Equipment } from "@/bindings/Equipment";
 import type { EquipmentKind } from "@/bindings/EquipmentKind";
@@ -30,12 +32,14 @@ import type { GoalHit } from "@/bindings/GoalHit";
 import type { GoalInput } from "@/bindings/GoalInput";
 import type { GoalProgress } from "@/bindings/GoalProgress";
 import type { HealthReport } from "@/bindings/HealthReport";
+import type { HeartRatesInput } from "@/bindings/HeartRatesInput";
 import type { HeartRateTrend } from "@/bindings/HeartRateTrend";
 import type { ImportOutcome } from "@/bindings/ImportOutcome";
 import type { ImportSummary } from "@/bindings/ImportSummary";
+import type { IphoneStatus } from "@/bindings/IphoneStatus";
 import type { LibraryAsset } from "@/bindings/LibraryAsset";
-import type { MatchedRun } from "@/bindings/MatchedRun";
 import type { Media } from "@/bindings/Media";
+import type { MonthView } from "@/bindings/MonthView";
 import type { PendingRoute } from "@/bindings/PendingRoute";
 import type { PhotosAccess } from "@/bindings/PhotosAccess";
 import type { PlanDetail } from "@/bindings/PlanDetail";
@@ -44,11 +48,12 @@ import type { PlanSession } from "@/bindings/PlanSession";
 import type { PlanSummary } from "@/bindings/PlanSummary";
 import type { Preview } from "@/bindings/Preview";
 import type { RouteHeatmap } from "@/bindings/RouteHeatmap";
-import type { RouteOutline } from "@/bindings/RouteOutline";
 import type { RouteSegment } from "@/bindings/RouteSegment";
+import type { RunChoices } from "@/bindings/RunChoices";
 import type { SampleEdit } from "@/bindings/SampleEdit";
 import type { SegmentDetail } from "@/bindings/SegmentDetail";
 import type { SegmentRow } from "@/bindings/SegmentRow";
+import type { SessionChange } from "@/bindings/SessionChange";
 import type { SessionInput } from "@/bindings/SessionInput";
 import type { ShrinkPreview } from "@/bindings/ShrinkPreview";
 import type { ShrinkSummary } from "@/bindings/ShrinkSummary";
@@ -59,13 +64,16 @@ import type { TrainingEffect } from "@/bindings/TrainingEffect";
 import type { TrainingPlan } from "@/bindings/TrainingPlan";
 import type { TrainingNote } from "@/bindings/TrainingNote";
 import type { TrainingSession } from "@/bindings/TrainingSession";
+import type { TrendSpan } from "@/bindings/TrendSpan";
+import type { TrendView } from "@/bindings/TrendView";
 import type { User } from "@/bindings/User";
 import type { UserInput } from "@/bindings/UserInput";
 import type { ViewMode } from "@/bindings/ViewMode";
 import type { Weather } from "@/bindings/Weather";
-import type { ZoneBounds } from "@/bindings/ZoneBounds";
+import type { WeekView } from "@/bindings/WeekView";
 import type { ZoneMethod } from "@/bindings/ZoneMethod";
 import type { ZonesInput } from "@/bindings/ZonesInput";
+import type { ZonesPreview } from "@/bindings/ZonesPreview";
 import type { ZoneTime } from "@/bindings/ZoneTime";
 
 export type AppInfo = {
@@ -79,10 +87,10 @@ export const api = {
 
   // Activities
   listActivities: (query: ActivityQuery) => invoke<ActivityPage>("list_activities", { query }),
+  /** The ids of the activities added since the app was last opened. */
+  newActivities: () => invoke<number[]>("new_activities"),
   activitySummary: (viewMode: ViewMode, filter?: ActivityFilter) =>
     invoke<ActivitySummary>("activity_summary", { viewMode, filter }),
-  activityHeatmap: (viewMode: ViewMode, filter?: ActivityFilter) =>
-    invoke<DayTotal[]>("activity_heatmap", { viewMode, filter }),
   routeHeatmap: (viewMode: ViewMode, filter?: ActivityFilter) =>
     invoke<RouteHeatmap>("route_heatmap", { viewMode, filter }),
   getActivity: (id: number) => invoke<ActivityDetail>("get_activity", { id }),
@@ -116,7 +124,7 @@ export const api = {
     invoke<TrainingEffect | null>("activity_training_effect", { id }),
   fitnessTrend: (id: number) => invoke<FitnessDay[]>("fitness_trend", { id }),
   heartRateTrend: (id: number) => invoke<HeartRateTrend>("heart_rate_trend", { id }),
-  /** Fitness and heart rate between two Unix times (the Health data page). */
+  /** Fitness and heart rate between two Unix times (the Fitness page). */
   healthReport: (from: number, to: number) => invoke<HealthReport>("health_report", { from, to }),
 
   // Import and folder sync (progress arrives as `import://progress` events)
@@ -124,7 +132,6 @@ export const api = {
   importFiles: (paths: string[], range?: DateRange) =>
     invoke<ImportSummary>("import_files", { paths, range }),
   reimportActivity: (id: number) => invoke<void>("reimport_activity", { id }),
-  activityRoute: (id: number) => invoke<RouteOutline | null>("activity_route", { id }),
   /** Samples and detected GPS problems, for the route fix editor. */
   activityFixSource: (id: number) => invoke<FixSource>("activity_fix_source", { id }),
   /** Replaces stretches with drawn routes and recomputes the activity. */
@@ -162,14 +169,35 @@ export const api = {
     invoke<ExportCandidate[]>("garmin_export_candidates", { since }),
   /** Uploads activities; progress arrives as `import://progress` events. */
   garminUpload: (ids: number[]) => invoke<ImportSummary>("garmin_upload", { ids }),
+  iphoneStatus: () => invoke<IphoneStatus>("iphone_status"),
+  iphoneSwitch: (on: boolean) => invoke<void>("iphone_switch", { on }),
+  /** Begins once the app is open on the iPhone. */
+  iphoneRequestSync: () => invoke<void>("iphone_request_sync"),
+  /** The code the iPhone shows, for its pairing request `request`. */
+  iphoneEnterCode: (request: string, code: string) =>
+    invoke<void>("iphone_enter_code", { request, code }),
+  iphoneDisconnect: (deleteDailyValues: boolean) =>
+    invoke<void>("iphone_disconnect", { deleteDailyValues }),
+  /** How many days the iPhone sent the daily values of. */
+  dailyValuesInfo: () => invoke<DailyValuesInfo>("daily_values_info"),
+  // The daily values of the iPhone; `null` as long as it sent none. Days are "YYYY-MM-DD".
+  dailyValuesDay: (day: string) => invoke<DayView | null>("daily_values_day", { day }),
+  /** The week or month `day` is in. */
+  dailyValuesWeek: (day: string) => invoke<WeekView | null>("daily_values_week", { day }),
+  dailyValuesMonth: (kind: DailyKind, day: string) =>
+    invoke<MonthView | null>("daily_values_month", { kind, day }),
+  dailyValuesTrend: (kind: DailyKind, span: TrendSpan) =>
+    invoke<TrendView | null>("daily_values_trend", { kind, span }),
+  deleteDailyValues: () => invoke<void>("delete_daily_values"),
   activityLinks: (id: number) => invoke<ConnectorLink[]>("activity_links", { id }),
 
   // Media, weather, best performances
   listMedia: (activityId: number) => invoke<Media[]>("list_media", { activityId }),
-  /** The latest photos of all activities, newest activity first. */
   /** Every photo and video with its activity, newest activity first. */
   galleryMedia: () => invoke<GalleryItem[]>("gallery_media"),
-  recentPhotos: (limit: number) => invoke<ActivityPhoto[]>("recent_photos", { limit }),
+  /** The latest photos of a view's activities that match the filter, newest activity first. */
+  recentPhotos: (limit: number, view: ViewMode, filter: ActivityFilter) =>
+    invoke<ActivityPhoto[]>("recent_photos", { limit, view, filter }),
   /** Copies the file into the media folder, or links to it when `link` is set. */
   addMedia: (activityId: number, sourcePath: string, link: boolean) =>
     invoke<Media>("add_media", { activityId, sourcePath, link }),
@@ -231,17 +259,15 @@ export const api = {
   archiveTrainingPlan: (id: number, archived: boolean) =>
     invoke<TrainingPlan>("archive_training_plan", { id, archived }),
   deleteTrainingPlan: (id: number) => invoke<void>("delete_training_plan", { id }),
-  updateTrainingSession: (id: number, input: SessionInput) =>
-    invoke<TrainingSession>("update_training_session", { id, input }),
+  /** Changes the task of a session, its run and whether it is skipped; `null` stays as it is. */
+  changeTrainingSession: (id: number, change: SessionChange) =>
+    invoke<TrainingSession>("change_training_session", { id, change }),
   addTrainingSession: (planId: number, input: SessionInput) =>
     invoke<TrainingSession>("add_training_session", { planId, input }),
   deleteTrainingSession: (id: number) => invoke<void>("delete_training_session", { id }),
-  skipTrainingSession: (id: number, skipped: boolean) =>
-    invoke<TrainingSession>("skip_training_session", { id, skipped }),
-  /** Links a run by hand; `null` goes back to automatic matching unless `unlinked`. */
-  linkTrainingSession: (id: number, activityId: number | null, unlinked: boolean) =>
-    invoke<TrainingSession>("link_training_session", { id, activityId, unlinked }),
-  trainingLinkCandidates: (id: number) => invoke<MatchedRun[]>("training_link_candidates", { id }),
+  /** The runs to choose from for a session if it were on `date` with `distance` km. */
+  trainingRunChoices: (id: number, date: string, distance: number, chosen: number | null) =>
+    invoke<RunChoices>("training_run_choices", { id, date, distance, chosen }),
   /** Sessions from `from` to `to` ("YYYY-MM-DD", both included) of the plans in use. */
   trainingSessionsBetween: (from: string, to: string) =>
     invoke<PlanSession[]>("training_sessions_between", { from, to }),
@@ -252,18 +278,30 @@ export const api = {
   getUser: () => invoke<User | null>("get_user"),
   saveUser: (input: UserInput) => invoke<User>("save_user", { input }),
   saveHeartRateZones: (input: ZonesInput) => invoke<User>("save_heart_rate_zones", { input }),
-  suggestedHeartRateZones: () =>
-    invoke<[number, number, number, number, number]>("suggested_heart_rate_zones"),
-  /** The zones `method` would give with the saved profile; `null` while it lacks its inputs. */
-  previewHeartRateZones: (method: ZoneMethod) =>
-    invoke<ZoneBounds | null>("preview_heart_rate_zones", { method }),
+  /** Saves the heart rates and VO2max, and leaves the zones as they are set. */
+  saveHeartRates: (input: HeartRatesInput) => invoke<User>("save_heart_rates", { input }),
+  /** What `method` would give with these heart rates and custom bounds, `null` for none. */
+  previewHeartRateZones: (
+    method: ZoneMethod,
+    hrMin: number | null,
+    hrMax: number | null,
+    zones: number[] | null,
+  ) => invoke<ZonesPreview>("preview_heart_rate_zones", { method, hrMin, hrMax, zones }),
   listEquipment: (kind: EquipmentKind) => invoke<Equipment[]>("list_equipment", { kind }),
   addEquipment: (kind: EquipmentKind, name: string, weight: number | null, inUse: boolean) =>
     invoke<Equipment[]>("add_equipment", { kind, name, weight, inUse }),
-  setEquipmentInUse: (kind: EquipmentKind, id: number, inUse: boolean) =>
-    invoke<Equipment[]>("set_equipment_in_use", { kind, id, inUse }),
+  updateEquipment: (
+    kind: EquipmentKind,
+    id: number,
+    name: string,
+    weight: number | null,
+    inUse: boolean,
+  ) => invoke<Equipment[]>("update_equipment", { kind, id, name, weight, inUse }),
   deleteEquipment: (kind: EquipmentKind, id: number) =>
     invoke<Equipment[]>("delete_equipment", { kind, id }),
+
+  /** Opens an activity in a window of its own, or brings that to the front. */
+  openActivityWindow: (id: number) => invoke<void>("open_activity_window", { id }),
 
   // AI summaries (a local Ollama server; a finished summary also emits `activity://updated`)
   /** Models installed on the Ollama server; fails when it can't be reached. */

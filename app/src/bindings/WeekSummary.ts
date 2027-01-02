@@ -5,4 +5,8 @@ export type WeekSummary = { week: number,
 /**
  * "YYYY-MM-DD".
  */
-start: string, phase: Phase, plannedKm: number, doneKm: number, };
+start: string, phase: Phase, 
+/**
+ * Planned lighter than the week before to recover.
+ */
+easier: boolean, plannedKm: number, doneKm: number, };

@@ -1,9 +1,80 @@
 //! SQLite schema migrations.
 //!
-//! Versions 1–55 are copied verbatim from the Python app (`database/migrations.py`, generated
-//! from the source rather than retyped) so both apps can open the same `running_data.db`.
-//! Applied versions are recorded in `schema_version`, exactly as the Python app does. New
-//! migrations go at the end with a higher version number and must only add to the schema.
+//! Versions 1–55 are the history existing databases went through, so they stay word for word as
+//! they are. Applied versions are recorded in `schema_version`. New migrations go at the end with
+//! a higher version number and must only add to the schema, so that an older version of the app
+//! can still open the database.
+//!
+//! Number 67 was given twice, here and on the branch `fix/ai-coach`, which cleans up after the first
+//! version with it. The one here keeps the number, as released databases have it, and
+//! `db::migrate` adds it to a database that has the other one. That one has to go to the end when the
+//! branches come together, and must not fail where it already ran.
+
+/// Gives a table what its entries need to be synced with the iPhone (`db::synced`): `uid`, the same
+/// on both devices, and `changed_at`, Unix seconds. `$made` is when an entry from before was made.
+/// Triggers keep both, so every writer is covered. A change is always later than the one
+/// before it, even if the clock was set back. `$column`s are what counts as one.
+macro_rules! synced {
+    ($table:literal, $made:literal, $($column:literal),+) => {
+        concat!(
+            "ALTER TABLE ", $table, " ADD COLUMN uid TEXT;
+ALTER TABLE ", $table, " ADD COLUMN changed_at INTEGER;
+UPDATE ", $table, " SET uid = lower(hex(randomblob(16))), changed_at = COALESCE(", $made, ", 0);
+CREATE UNIQUE INDEX ", $table, "_uid ON ", $table, " (uid);
+CREATE TRIGGER ", $table, "_added AFTER INSERT ON ", $table, "
+BEGIN
+    UPDATE ", $table, " SET uid = lower(hex(randomblob(16))),
+        changed_at = CAST(strftime('%s', 'now') AS INTEGER) WHERE id = NEW.id;
+END;
+CREATE TRIGGER ", $table, "_changed AFTER UPDATE ON ", $table, "
+WHEN 0", $(" OR OLD.", $column, " IS NOT NEW.", $column),+, "
+BEGIN
+    UPDATE ", $table, " SET changed_at =
+        MAX(CAST(strftime('%s', 'now') AS INTEGER), OLD.changed_at + 1) WHERE id = NEW.id;
+END;
+CREATE TRIGGER ", $table, "_deleted AFTER DELETE ON ", $table, "
+BEGIN
+    INSERT OR IGNORE INTO deleted_entries (kind, uid) VALUES ('", $table, "', OLD.uid);
+END;"
+        )
+    };
+}
+
+/// Notes when the `$column` of an activity in `$table` is chosen. It is no choice if it goes because
+/// its row in `$gear` is gone.
+macro_rules! gear_chosen {
+    ($table:literal, $column:literal, $gear:literal) => {
+        concat!(
+            "CREATE TRIGGER ",
+            $table,
+            "_gear_chosen AFTER UPDATE OF ",
+            $column,
+            " ON ",
+            $table,
+            "
+WHEN OLD.",
+            $column,
+            " IS NOT NEW.",
+            $column,
+            " AND (NEW.",
+            $column,
+            " IS NOT NULL
+    OR EXISTS (SELECT 1 FROM ",
+            $gear,
+            " WHERE id = OLD.",
+            $column,
+            "))
+BEGIN
+    UPDATE activities SET gear_changed =
+        MAX(CAST(strftime('%s', 'now') AS INTEGER), COALESCE(gear_changed, 0) + 1)
+    WHERE id = NEW.activity_id;
+END"
+        )
+    };
+}
+
+/// The migration that adds where the activities come from.
+pub const SOURCES: i64 = 67;
 
 /// `(version, statements)`, applied in order for every version above the current one.
 pub const MIGRATIONS: &[(i64, &[&str])] = &[
@@ -502,8 +573,7 @@ SET elevation_gain = (
     result TEXT NOT NULL
 )"#],
     ),
-    // Rust-only migrations from here on. They only add to the schema, so the Python app
-    // (which stops at 55) can still open the database.
+    // From here on migrations only add to the schema, see above.
     (
         56,
         &[r#"CREATE TABLE IF NOT EXISTS connector_links (
@@ -663,7 +733,7 @@ SET elevation_gain = (
     // Garmin downloads carry their ID in the file name (`garmin_activity_{date}_{id}`);
     // everything else came from a file. See `db::sources`.
     (
-        67,
+        SOURCES,
         &[
             r#"ALTER TABLE activities ADD COLUMN source TEXT"#,
             r#"ALTER TABLE activities ADD COLUMN source_id TEXT"#,
@@ -692,6 +762,315 @@ WHERE source IS NULL"#,
     start INTEGER NOT NULL,
     PRIMARY KEY (activity_id, source, source_id, start)
 )"#,
+        ],
+    ),
+    // When each activity last changed (Unix seconds), so the iPhone is told what is new and the
+    // last change wins (`iphone`). Triggers keep it, so every writer is covered. Activities
+    // from before count as changed when they took place, those edited by hand as changed now: when
+    // that was isn't known, and an older version must not undo it. Corrected recordings only show
+    // in their files (data fix "corrected-files").
+    (
+        68,
+        &[
+            r#"ALTER TABLE activities ADD COLUMN changed_at INTEGER"#,
+            r#"UPDATE activities SET changed_at = CASE WHEN edited <> 0
+    THEN CAST(strftime('%s', 'now') AS INTEGER) ELSE COALESCE(CAST(date AS INTEGER), 0) END"#,
+            r#"CREATE TRIGGER activities_added AFTER INSERT ON activities
+BEGIN
+    UPDATE activities SET changed_at = CAST(strftime('%s', 'now') AS INTEGER) WHERE id = NEW.id;
+END"#,
+            r#"CREATE TRIGGER activities_changed
+AFTER UPDATE OF title, comment, type_detail, activity_type, date, duration, distance,
+    elevation_gain ON activities
+WHEN OLD.title IS NOT NEW.title OR OLD.comment IS NOT NEW.comment
+    OR OLD.type_detail IS NOT NEW.type_detail OR OLD.activity_type IS NOT NEW.activity_type
+    OR OLD.date IS NOT NEW.date OR OLD.duration IS NOT NEW.duration
+    OR OLD.distance IS NOT NEW.distance OR OLD.elevation_gain IS NOT NEW.elevation_gain
+BEGIN
+    UPDATE activities SET changed_at = CAST(strftime('%s', 'now') AS INTEGER) WHERE id = NEW.id;
+END"#,
+        ],
+    ),
+    // When each of the user's details last changed (Unix seconds), also when it was removed, so
+    // the iPhone can match them (`db::details`). NULL: not since this migration. Triggers keep it,
+    // so every writer is covered. The zones are one: method and own bounds.
+    (
+        69,
+        &[
+            "ALTER TABLE users ADD COLUMN birthday_changed INTEGER",
+            "ALTER TABLE users ADD COLUMN gender_changed INTEGER",
+            "ALTER TABLE users ADD COLUMN weight_changed INTEGER",
+            "ALTER TABLE users ADD COLUMN hr_max_changed INTEGER",
+            "ALTER TABLE users ADD COLUMN hr_min_changed INTEGER",
+            "ALTER TABLE users ADD COLUMN zones_changed INTEGER",
+            r#"CREATE TRIGGER users_added AFTER INSERT ON users
+BEGIN
+    UPDATE users SET
+        birthday_changed = CASE WHEN NEW.birthday IS NOT NULL THEN CAST(strftime('%s', 'now') AS INTEGER) END,
+        gender_changed = CASE WHEN NEW.gender IS NOT NULL THEN CAST(strftime('%s', 'now') AS INTEGER) END,
+        weight_changed = CASE WHEN NEW.weight IS NOT NULL THEN CAST(strftime('%s', 'now') AS INTEGER) END,
+        hr_max_changed = CASE WHEN NEW.hr_max IS NOT NULL THEN CAST(strftime('%s', 'now') AS INTEGER) END,
+        hr_min_changed = CASE WHEN NEW.hr_min IS NOT NULL THEN CAST(strftime('%s', 'now') AS INTEGER) END,
+        zones_changed = CASE WHEN NEW.zone_method <> 'custom' OR NEW.zone1 IS NOT NULL
+            THEN CAST(strftime('%s', 'now') AS INTEGER) END
+    WHERE id = NEW.id;
+END"#,
+            r#"CREATE TRIGGER users_changed
+AFTER UPDATE OF birthday, gender, weight, hr_max, hr_min, zone_method, zone1, zone2, zone3, zone4,
+    zone5 ON users
+BEGIN
+    UPDATE users SET
+        birthday_changed = CASE WHEN OLD.birthday IS NOT NEW.birthday
+            THEN CAST(strftime('%s', 'now') AS INTEGER) ELSE birthday_changed END,
+        gender_changed = CASE WHEN OLD.gender IS NOT NEW.gender
+            THEN CAST(strftime('%s', 'now') AS INTEGER) ELSE gender_changed END,
+        weight_changed = CASE WHEN OLD.weight IS NOT NEW.weight
+            THEN CAST(strftime('%s', 'now') AS INTEGER) ELSE weight_changed END,
+        hr_max_changed = CASE WHEN OLD.hr_max IS NOT NEW.hr_max
+            THEN CAST(strftime('%s', 'now') AS INTEGER) ELSE hr_max_changed END,
+        hr_min_changed = CASE WHEN OLD.hr_min IS NOT NEW.hr_min
+            THEN CAST(strftime('%s', 'now') AS INTEGER) ELSE hr_min_changed END,
+        zones_changed = CASE WHEN OLD.zone_method IS NOT NEW.zone_method
+            OR OLD.zone1 IS NOT NEW.zone1 OR OLD.zone2 IS NOT NEW.zone2
+            OR OLD.zone3 IS NOT NEW.zone3 OR OLD.zone4 IS NOT NEW.zone4
+            OR OLD.zone5 IS NOT NEW.zone5
+            THEN CAST(strftime('%s', 'now') AS INTEGER) ELSE zones_changed END
+    WHERE id = NEW.id;
+END"#,
+        ],
+    ),
+    // An ID that is the same on Mac and iPhone, the last change and the deletions of everything
+    // that is kept on both (ADR-0015). The km of shoes and bikes come from the activities.
+    (
+        70,
+        &[
+            r#"CREATE TABLE deleted_entries (
+    kind TEXT NOT NULL, -- the table it was in
+    uid TEXT NOT NULL,
+    PRIMARY KEY (kind, uid)
+)"#,
+            synced!(
+                "goals",
+                "created",
+                "name",
+                "activity_types",
+                "parameters",
+                "archived"
+            ),
+            synced!(
+                "training_plans",
+                "created",
+                "name",
+                "target",
+                "distance",
+                "target_time",
+                "start_date",
+                "weeks",
+                "days",
+                "long_day",
+                "baseline",
+                "goal_id",
+                "archived"
+            ),
+            synced!(
+                "training_sessions",
+                "(SELECT created FROM training_plans WHERE id = plan_id)",
+                "plan_id",
+                "date",
+                "week",
+                "phase",
+                "kind",
+                "distance",
+                "pace_fast",
+                "pace_slow",
+                "structure",
+                "note",
+                "edited",
+                "skipped",
+                "activity_id",
+                "unlinked"
+            ),
+            synced!("shoes", "0", "name", "status"),
+            synced!("bikes", "0", "name", "weight", "status"),
+        ],
+    ),
+    // When the shoe or bike of each activity was last chosen or taken off (Unix seconds), so that
+    // the last choice wins between Mac and iPhone (`db::gear`). NULL: never; those from before
+    // count as chosen at 0. A deleted shoe or bike, and one another sport can't use, is no choice.
+    (
+        71,
+        &[
+            "ALTER TABLE activities ADD COLUMN gear_changed INTEGER",
+            "UPDATE activities SET gear_changed = 0 WHERE id IN (
+    SELECT activity_id FROM runs WHERE shoe_id IS NOT NULL
+    UNION SELECT activity_id FROM walking WHERE shoe_id IS NOT NULL
+    UNION SELECT activity_id FROM cycling WHERE bike_id IS NOT NULL)",
+            gear_chosen!("runs", "shoe_id", "shoes"),
+            gear_chosen!("walking", "shoe_id", "shoes"),
+            gear_chosen!("cycling", "bike_id", "bikes"),
+        ],
+    ),
+    // The daily values of the iPhone (`db::daily_values`), a row for each day it told about, also
+    // without any value. Only the iPhone writes them, and the user can delete them.
+    (
+        72,
+        &[
+            r#"CREATE TABLE daily_values (
+    day TEXT PRIMARY KEY, -- YYYY-MM-DD, by the clock of the iPhone
+    read_at INTEGER NOT NULL, -- when the iPhone read it, Unix seconds
+    steps INTEGER,
+    sleep_ms INTEGER,
+    sleep_periods TEXT, -- JSON: [[from, to]], Unix seconds
+    resting_heart_rate REAL,
+    hrv_ms REAL,
+    weight_kg REAL,
+    vo2max REAL
+)"#,
+            r#"CREATE TABLE daily_steps (
+    day TEXT NOT NULL,
+    start INTEGER NOT NULL, -- of the hour, Unix seconds
+    steps INTEGER NOT NULL,
+    PRIMARY KEY (day, start)
+)"#,
+        ],
+    ),
+    // The activities added since the app was last opened (`db::new_activities`), whoever
+    // wrote them. An id can be given again after its activity was deleted.
+    (
+        73,
+        &[
+            r#"CREATE TABLE new_activities (
+    activity_id INTEGER PRIMARY KEY,
+    seen INTEGER NOT NULL DEFAULT 0 -- 1: it was there when the app was left
+)"#,
+            r#"CREATE TABLE app_openings (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    marks INTEGER NOT NULL, -- whether added activities are noted as new
+    left_at INTEGER -- Unix seconds; NULL: in use
+)"#,
+            "INSERT INTO app_openings (id, marks) VALUES (1, 0)",
+            r#"CREATE TRIGGER activity_is_new AFTER INSERT ON activities
+WHEN (SELECT marks FROM app_openings)
+BEGIN
+    INSERT OR REPLACE INTO new_activities (activity_id) VALUES (NEW.id);
+END"#,
+            r#"CREATE TRIGGER new_activity_deleted AFTER DELETE ON activities
+BEGIN
+    DELETE FROM new_activities WHERE activity_id = OLD.id;
+END"#,
+        ],
+    ),
+    // The steps of a day during activities, which only the iPhone can tell.
+    (
+        74,
+        &[
+            // JSON: [[start of the hour, steps]], Unix seconds; NULL: not known
+            "ALTER TABLE daily_values ADD COLUMN training_steps TEXT",
+        ],
+    ),
+    // When an activity was added; NULL: before this was noted. When it was uploaded isn't known any
+    // more either: each sync wrote its own time over that of the upload.
+    (
+        75,
+        &[
+            "ALTER TABLE activities ADD COLUMN added_at INTEGER",
+            "UPDATE connector_links SET linked_at = 0 WHERE direction = 'export'",
+        ],
+    ),
+    // Pictures and a map that were stored as paths or HTML; nothing reads them any more.
+    (
+        76,
+        &[
+            "ALTER TABLE runs DROP COLUMN track_img",
+            "ALTER TABLE runs DROP COLUMN elevation_img",
+            "ALTER TABLE runs DROP COLUMN map_html",
+            "ALTER TABLE walking DROP COLUMN track_img",
+            "ALTER TABLE walking DROP COLUMN elevation_img",
+            "ALTER TABLE walking DROP COLUMN map_html",
+            "ALTER TABLE cycling DROP COLUMN track_img",
+            "ALTER TABLE cycling DROP COLUMN elevation_img",
+            "ALTER TABLE cycling DROP COLUMN map_html",
+        ],
+    ),
+    // The birthday from "DD.MM.YYYY" (day and month also with one digit) to "YYYY-MM-DD". What
+    // is no day stays. It is the same birthday, so the time it last changed stays too; else it
+    // would win over a change on the iPhone (`db::details`).
+    (
+        77,
+        &[
+            "CREATE TEMP TABLE birthday_stamps AS SELECT id, birthday_changed FROM users",
+            r#"WITH parts AS (
+    SELECT id, substr(day, 1, instr(day, '.') - 1) AS d,
+        substr(day, instr(day, '.') + 1) AS rest
+    FROM (SELECT id, trim(birthday) AS day FROM users)
+    WHERE day GLOB '[0-9].[0-9].[0-9][0-9][0-9][0-9]'
+        OR day GLOB '[0-9].[0-9][0-9].[0-9][0-9][0-9][0-9]'
+        OR day GLOB '[0-9][0-9].[0-9].[0-9][0-9][0-9][0-9]'
+        OR day GLOB '[0-9][0-9].[0-9][0-9].[0-9][0-9][0-9][0-9]'
+), iso AS (
+    SELECT id, printf('%s-%02d-%02d', substr(rest, instr(rest, '.') + 1),
+        CAST(substr(rest, 1, instr(rest, '.') - 1) AS INTEGER), CAST(d AS INTEGER)) AS day
+    FROM parts
+)
+UPDATE users SET birthday = iso.day FROM iso
+WHERE users.id = iso.id AND date(iso.day, '+0 days') = iso.day"#,
+            "UPDATE users SET birthday_changed =
+    (SELECT birthday_changed FROM birthday_stamps s WHERE s.id = users.id)",
+            "DROP TABLE birthday_stamps",
+        ],
+    ),
+    // When the user last changed title and comment of each activity (Unix seconds), so that the last
+    // change wins between Mac and iPhone (`db::captions`). NULL: never; what was entered before
+    // counts as changed at 0. A title made up on import is none of the user, nor is the one that
+    // took the place of a cleared one. `edited` doesn't tell them apart: earlier versions never set it.
+    (
+        78,
+        &[
+            "ALTER TABLE activities ADD COLUMN title_changed INTEGER",
+            "ALTER TABLE activities ADD COLUMN title_cleared BOOLEAN NOT NULL DEFAULT 0",
+            "ALTER TABLE activities ADD COLUMN comment_changed INTEGER",
+            "UPDATE activities SET comment_changed = 0 WHERE trim(comment) <> ''",
+            r#"WITH labels (language, label) AS (VALUES
+    ('en', 'Run'), ('en', 'Ride'), ('en', 'Walk'), ('en', 'Activity'),
+    ('de', 'Lauf'), ('de', 'Radfahrt'), ('de', 'Spaziergang'), ('de', 'Activity'),
+    ('fr', 'Course'), ('fr', 'Sortie à vélo'), ('fr', 'Marche'), ('fr', 'Activité')
+), times (language, time) AS (VALUES
+    ('en', 'in the Morning'), ('en', 'in the Afternoon'), ('en', 'in the Evening'), ('en', 'at Night'),
+    ('de', 'am Morgen'), ('de', 'am Nachmittag'), ('de', 'am Abend'), ('de', 'in der Nacht'),
+    ('fr', 'du matin'), ('fr', 'de l’après-midi'), ('fr', 'du soir'), ('fr', 'de nuit')
+)
+UPDATE activities SET title_changed = 0
+WHERE trim(title) <> ''
+    AND title NOT IN (SELECT label || ' ' || time FROM labels JOIN times USING (language))
+    -- As migration 13 made them up, from days like 2025.02.01.
+    AND title NOT GLOB activity_type || ' - [0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]'"#,
+        ],
+    ),
+    // The VO2max Garmin had after each activity (`db::garmin_vo2max`, ADR-0020). NULL: not read yet;
+    // 0: Garmin has none.
+    (
+        79,
+        &["ALTER TABLE activities ADD COLUMN garmin_vo2max REAL"],
+    ),
+    // The peak EPOC of each activity for the fitness curve and what it was calculated from
+    // (`analysis::epoc`, ADR-0021). To be emptied when the EPOC model changes.
+    (
+        80,
+        &[r#"CREATE TABLE activity_epoc (
+    activity_id INTEGER PRIMARY KEY,
+    archived INTEGER NOT NULL, -- when its archive was written, nanoseconds since 1970
+    resting INTEGER NOT NULL, -- bpm
+    maximum INTEGER NOT NULL, -- bpm
+    peak REAL -- ml/kg; NULL: no heart rate
+)"#],
+    ),
+    // The effect score the user gave an activity in place of the calculated one, and when they last
+    // changed or cleared it (`db::captions`, ADR-0022). NULL: none, and never.
+    (
+        81,
+        &[
+            "ALTER TABLE activities ADD COLUMN effect_score INTEGER",
+            "ALTER TABLE activities ADD COLUMN effect_score_changed INTEGER",
         ],
     ),
 ];

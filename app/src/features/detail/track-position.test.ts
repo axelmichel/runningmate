@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { SegmentRow } from "@/bindings/SegmentRow";
 import type { TrackPoint } from "@/bindings/TrackPoint";
 
-import { createHoverStore, indexAtKm, speedFromPace, splitEnds } from "./track-position";
+import { createPlaceStore, indexAtKm, speedFromPace, splitEnds } from "./track-position";
 
 const row = (index: number, distance: number | null): SegmentRow => ({
   index,
@@ -30,6 +30,7 @@ const points = [0, 0.4, 1, 1.6, 2.05].map((distance): TrackPoint => ({
   pace: null,
   gap: null,
   cadence: null,
+  power: null,
 }));
 
 describe("track position", () => {
@@ -49,13 +50,13 @@ describe("track position", () => {
     expect(speedFromPace(null)).toBeNull();
   });
 
-  it("tells subscribers about a new hover only", () => {
-    const store = createHoverStore();
+  it("tells subscribers about a new place only", () => {
+    const store = createPlaceStore();
     let calls = 0;
     const stop = store.subscribe(() => calls++);
-    store.set(3);
-    store.set(3);
-    store.set(null);
+    store.set(0.3);
+    store.set(0.3);
+    store.set(0);
     stop();
     store.set(1);
     expect(calls).toBe(2);

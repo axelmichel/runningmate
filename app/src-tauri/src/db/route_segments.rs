@@ -8,6 +8,7 @@ use rusqlite::{Connection, OptionalExtension, Row, Transaction, params, params_f
 use serde::Serialize;
 use ts_rs::TS;
 
+use super::{activities, value::opt_string};
 use crate::{
     activity_type::ViewMode,
     error::{AppError, AppResult},
@@ -128,6 +129,47 @@ pub struct ActivitySegmentEffort {
     pub rank: i64,
     #[ts(type = "number")]
     pub tries: i64,
+}
+
+/// A segment as the iPhone gets it (`docs/adr/0015-sync-in-both-directions.md`), with every pass.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HandedOver {
+    id: i64,
+    title: String,
+    view: String,
+    created: i64,
+    /// m.
+    distance: f64,
+    elevation_gain: f64,
+    elevation_loss: f64,
+    /// %.
+    avg_grade: f64,
+    max_grade: f64,
+    /// m.
+    min_elevation: f64,
+    max_elevation: f64,
+    /// `[latitude, longitude, elevation, distance from the start]` each, in m.
+    points: Vec<ShapePoint>,
+    /// Fastest first.
+    efforts: Vec<HandedOverEffort>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HandedOverEffort {
+    /// Origin of the activity; `None` for one without a file, which the iPhone can't know.
+    source: Option<String>,
+    id: Option<String>,
+    /// Start of the pass, Unix seconds.
+    date: i64,
+    /// s.
+    elapsed: f64,
+    avg_heart_rate: Option<f64>,
+    /// Position within the activity, km.
+    start_km: f64,
+    end_km: f64,
+    rank: i64,
 }
 
 pub(crate) fn view_name(view: ViewMode) -> String {
@@ -473,6 +515,64 @@ pub fn list(conn: &Connection, view: ViewMode, search: &str) -> AppResult<Vec<Ro
             Ok(segment)
         })
         .collect()
+}
+
+/// Every segment by title with every pass, as the iPhone shows them. The ranks go along, so that
+/// both say the same.
+pub fn hand_over(conn: &Connection) -> AppResult<Vec<HandedOver>> {
+    let mut efforts: HashMap<i64, Vec<HandedOverEffort>> = HashMap::new();
+    let mut stmt = conn.prepare(&format!(
+        "{RANKED} SELECT r.segment_id, r.date, r.elapsed, r.avg_heart_rate, r.start_km, r.end_km,
+            r.rank, a.source, a.source_id, a.file_id
+         FROM ranked r JOIN activities a ON a.id = r.activity_id
+         ORDER BY r.segment_id, r.rank, r.date"
+    ))?;
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+        let has_file = opt_string(row, "file_id")?.is_some_and(|file| !file.is_empty());
+        let (source, id) = if has_file {
+            let (source, id) = activities::origin_of(row)?;
+            (Some(source), Some(id))
+        } else {
+            (None, None)
+        };
+        efforts
+            .entry(row.get("segment_id")?)
+            .or_default()
+            .push(HandedOverEffort {
+                source,
+                id,
+                date: row.get("date")?,
+                elapsed: row.get("elapsed")?,
+                avg_heart_rate: row.get("avg_heart_rate")?,
+                start_km: row.get("start_km")?,
+                end_km: row.get("end_km")?,
+                rank: row.get("rank")?,
+            });
+    }
+    let mut stmt =
+        conn.prepare("SELECT * FROM route_segments ORDER BY title COLLATE NOCASE, id")?;
+    let mut rows = stmt.query([])?;
+    let mut segments = Vec::new();
+    while let Some(row) = rows.next()? {
+        let id = row.get("id")?;
+        segments.push(HandedOver {
+            id,
+            title: row.get("title")?,
+            view: row.get("view")?,
+            created: row.get("created")?,
+            distance: row.get("distance")?,
+            elevation_gain: row.get("elevation_gain")?,
+            elevation_loss: row.get("elevation_loss")?,
+            avg_grade: row.get("avg_grade")?,
+            max_grade: row.get("max_grade")?,
+            min_elevation: row.get("min_elevation")?,
+            max_elevation: row.get("max_elevation")?,
+            points: points_from_json(&row.get::<_, String>("points")?)?,
+            efforts: efforts.remove(&id).unwrap_or_default(),
+        });
+    }
+    Ok(segments)
 }
 
 /// One segment with every pass, fastest first.

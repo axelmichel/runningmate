@@ -4,12 +4,13 @@ import { useState } from "react";
 import type { ActivitySummary } from "@/bindings/ActivitySummary";
 import type { BestPerformance } from "@/bindings/BestPerformance";
 import type { ViewMode } from "@/bindings/ViewMode";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { VIEW_MODES } from "@/features/activities/view-mode";
+import { Card } from "@/components/ui/card";
+import { SPORT_COLORS, VIEW_MODES, sportName } from "@/features/activities/view-mode";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
-import { formatDate, formatDuration, formatHours, formatNumber, formatPace } from "@/lib/format";
+import { clock, totalDistance, totalTime } from "@/features/calendar/period-texts";
+import { formatDate, formatNumber, formatPace } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 import { perWeek, periodStart, yearStart } from "./dashboard";
 import { useToday } from "./use-today";
@@ -29,18 +30,19 @@ function Row({
 }) {
   const content = (
     <>
-      <span className="text-muted-foreground">
-        {label}
-        {hint && <span className="block text-xs">{hint}</span>}
-      </span>
+      <span className="text-muted-foreground">{label}</span>
       <span className="font-semibold tabular-nums">{value}</span>
     </>
   );
-  const className = "flex items-baseline justify-between gap-3 py-1.5 text-sm";
+  const className = "flex min-h-[38px] items-center justify-between gap-3 py-1.5 text-sm";
   return onClick ? (
     <button
       type="button"
-      className={`${className} w-full rounded-sm text-left hover:bg-muted/50`}
+      title={hint}
+      className={cn(
+        className,
+        "w-full text-left outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50",
+      )}
       onClick={onClick}
     >
       {content}
@@ -52,28 +54,22 @@ function Row({
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <Card size="sm">
-      <CardHeader>
-        <CardTitle className="text-sm">{title}</CardTitle>
-      </CardHeader>
-      <CardContent className="grid divide-y">{children}</CardContent>
-    </Card>
+    <section>
+      <h3 className="pt-3 text-[15px] leading-[22px] font-semibold">{title}</h3>
+      <div className="grid divide-y">{children}</div>
+    </section>
   );
 }
 
-/** Activities, distance, time and elevation; `weekly` labels them as per-week averages. */
+/** Activities, distance, time and elevation; `weekly` as averages per week. */
 function Totals({ summary, weekly }: { summary?: ActivitySummary; weekly?: boolean }) {
   const s = summary && (weekly ? perWeek(summary) : summary);
-  const suffix = weekly ? ` / ${t("week")}` : "";
   return (
     <>
-      <Row label={`${t("Activities")}${suffix}`} value={formatNumber(s?.count, weekly ? 1 : 0)} />
-      <Row label={`${t("Distance")}${suffix}`} value={`${formatNumber(s?.distance, 1)} km`} />
-      <Row
-        label={`${t("Time")}${suffix}`}
-        value={s ? (weekly ? formatDuration(s.duration) : formatHours(s.duration)) : "–"}
-      />
-      <Row label={`${t("Elevation")}${suffix}`} value={`${formatNumber(s?.elevationGain)} m`} />
+      <Row label={t("Activities")} value={formatNumber(s?.count, weekly ? 1 : 0)} />
+      <Row label={t("Distance")} value={s ? `${totalDistance(s.distance * 1000)} km` : "–"} />
+      <Row label={t("Time")} value={s ? `${totalTime(s.movingTime)} ${t("h")}` : "–"} />
+      <Row label={t("Elevation")} value={s ? `${formatNumber(s.elevationGain)} m` : "–"} />
     </>
   );
 }
@@ -95,57 +91,82 @@ function recordDate(start: string | null): string {
 
 /**
  * Strava's profile sidebar for one sport: the last four weeks per week, personal records, and
- * the totals of this year and of all time.
+ * the totals of this year and of all time. They always count up to today.
  */
-export function SideStats({ onOpen }: { onOpen: (id: number) => void }) {
-  const [sport, setSport] = useState<ViewMode>("Running");
+export function SideStats({
+  sport: chosen = "Running",
+  onOpen,
+}: {
+  /** The sport chosen for the page; all of them can't be shown together. */
+  sport?: ViewMode;
+  onOpen: (id: number) => void;
+}) {
+  const follow = chosen === "All" ? "Running" : chosen;
+  const [sport, setSport] = useState<ViewMode>(follow);
+  const [followed, setFollowed] = useState(follow);
+  if (followed !== follow) {
+    setFollowed(follow);
+    setSport(follow);
+  }
   const now = useToday();
   const summary = (key: string, minDate?: number) => ({
-    queryKey: ["activities", "summary", sport, "dashboard", key, minDate],
+    queryKey: ["activities", "summary", sport, "statistics", key, minDate],
     queryFn: () => api.activitySummary(sport, minDate === undefined ? {} : { minDate }),
   });
   const recent = useQuery(summary("weeks", periodStart(now)));
   const year = useQuery(summary("year", yearStart(now)));
   const allTime = useQuery(summary("all"));
-  const { data: performances = [] } = useQuery({
+  const { data: performances } = useQuery({
     queryKey: ["bestPerformances", "top", sport],
     queryFn: () => api.topBestPerformances(sport),
   });
-  const cycling = sport === "Cycling";
+  const best = records(performances ?? []);
 
   return (
-    <div className="grid gap-3">
-      <Tabs value={sport} onValueChange={(value) => setSport(value as ViewMode)}>
-        <TabsList className="w-full">
-          {SPORTS.map(({ mode, label, icon: Icon }) => (
-            <TabsTrigger key={mode} value={mode} aria-label={t(label)} title={t(label)}>
-              <Icon />
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
-      <Section title={t("Last 4 weeks")}>
+    <Card className="gap-0 rounded-[18px] px-4 pt-3.5 pb-2">
+      <div
+        role="group"
+        aria-label={t("Sport")}
+        className="grid grid-cols-3 gap-1 rounded-[13px] bg-muted p-1"
+      >
+        {SPORTS.map(({ mode, icon: Icon }) => (
+          <button
+            key={mode}
+            type="button"
+            aria-label={sportName(mode)}
+            title={sportName(mode)}
+            aria-pressed={mode === sport}
+            className="flex h-9 items-center justify-center rounded-[10px] outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-card"
+            style={{ color: SPORT_COLORS[mode] }}
+            onClick={() => setSport(mode)}
+          >
+            <Icon className="size-5" />
+          </button>
+        ))}
+      </div>
+      <Section title={t("Last 4 weeks, average per week")}>
         <Totals summary={recent.data} weekly />
       </Section>
       <Section title={t("Personal records")}>
-        {records(performances).map((p) => (
+        {best.map((p) => (
           <Row
             key={p.distance}
-            label={`${formatNumber(p.distance)} km`}
-            value={`${formatDuration(p.pace * p.distance * 60)} · ${
-              cycling ? `${formatNumber(60 / p.pace, 1)} km/h` : `${formatPace(p.pace)} /km`
-            }`}
-            hint={recordDate(p.startTime)}
+            label={`${formatNumber(p.distance, p.distance % 1 === 0 ? 0 : 1)} km`}
+            value={clock(p.pace * p.distance * 60)}
+            hint={[
+              sport === "Cycling"
+                ? `${formatNumber(60 / p.pace, 1)} km/h`
+                : `${formatPace(p.pace)} /km`,
+              recordDate(p.startTime),
+              t("Fastest stretch of the distance within an activity."),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
             onClick={() => onOpen(p.activityId)}
           />
         ))}
-        {records(performances).length === 0 && (
-          <p className="py-1.5 text-sm text-muted-foreground">{t("No records yet.")}</p>
-        )}
-        {performances.length > 0 && (
-          <p className="pt-1.5 text-xs text-muted-foreground">
-            {t("Fastest stretch of the distance within an activity.")}
-          </p>
+        {performances && best.length === 0 && (
+          <p className="py-2 text-sm text-muted-foreground">{t("No records yet.")}</p>
         )}
       </Section>
       <Section title={t("This year")}>
@@ -154,6 +175,6 @@ export function SideStats({ onOpen }: { onOpen: (id: number) => void }) {
       <Section title={t("All time")}>
         <Totals summary={allTime.data} />
       </Section>
-    </div>
+    </Card>
   );
 }

@@ -1,9 +1,8 @@
-//! Time spent in each heart-rate zone, after `ui/widget_heart_rate_zones.py`.
+//! Time spent in each heart-rate zone.
 //!
 //! The bounds come from `users::resolve_zones` for the user's zone method. They are upper
-//! bounds, as the settings page and the zone labels present them. (The Python classifier used them as lower bounds, so a
-//! heart rate was shown one zone too high.) Python also only looked at per-km segment averages;
-//! this uses every trackpoint when the archived TCX file is available.
+//! bounds, as the settings page and the zone labels present them. Every
+//! trackpoint counts when the archived TCX file is available, otherwise the segment averages.
 
 use serde::Serialize;
 use ts_rs::TS;
@@ -81,7 +80,7 @@ pub fn from_track(track: &Track, bounds: &ZoneBounds) -> Vec<ZoneTime> {
     summarise(bounds, seconds)
 }
 
-/// Fallback without a TCX file: `(average heart rate, seconds)` per segment, as in Python.
+/// Fallback without a TCX file: `(average heart rate, seconds)` per segment.
 pub fn from_segments(segments: &[(f64, f64)], bounds: &ZoneBounds) -> Vec<ZoneTime> {
     let mut seconds = [0.0; 5];
     for (hr, duration) in segments {

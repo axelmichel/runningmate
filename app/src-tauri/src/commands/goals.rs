@@ -12,7 +12,7 @@ fn now() -> i64 {
     chrono::Utc::now().timestamp()
 }
 
-/// Progress now, or as it stood at `at` (Unix timestamp), for the dashboard looking back.
+/// Progress now, or as it stood at `at` (Unix timestamp), for a page looking back.
 #[tauri::command(async)]
 pub fn goal_progress(
     db: State<'_, Db>,

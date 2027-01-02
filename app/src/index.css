@@ -16,6 +16,10 @@
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-page: var(--page);
+  --color-success: var(--success);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
@@ -50,11 +54,15 @@
 
 :root {
   /*
-   * Height of the title bar (components/title-bar.tsx). On macOS the traffic lights are centred
-   * on it via trafficLightPosition.y in src-tauri/tauri.macos.conf.json: y = height / 2 + 2
-   * (measured in the running app: y = 22 puts the button centres 20px from the top).
+   * Height of the strip at the top of the sidebar (components/app-sidebar.tsx). On macOS the
+   * traffic lights are centred on it via trafficLightPosition.y in
+   * src-tauri/tauri.macos.conf.json: y = height / 2 + 2 (measured in the running app: y = 22 puts
+   * the button centres 20px from the top).
    */
-  --titlebar-height: 40px;
+  --titlebar-height: 48px;
+  /* Behind the cards. */
+  --page: oklch(0.985 0 0);
+  --success: #05966a;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -82,21 +90,78 @@
   --sport-running: #e13342;
   --sport-cycling: #7c4ddb;
   --sport-walking: #e8802f;
-  /* Compare page (features/compare): one colour per activity slot, in this order. Checked as a
-     set (colour-blind separation of neighbours) against the light surface; the bars and lines
-     always come with a legend naming the activity. */
-  --compare-1: #2a78d6;
-  --compare-2: #eb6834;
-  --compare-3: #1baf7a;
-  --compare-4: #eda100;
-  --compare-5: #e87ba4;
-  --compare-6: #008300;
-  --compare-7: #6250d6;
-  --compare-8: #e34948;
-  --compare-9: #0e95b5;
-  --compare-10: #9c6b00;
+  /* Behind the icon of a sport. */
+  --tile-running: #fce9eb;
+  --tile-cycling: #f0eafb;
+  --tile-walking: #fdf0e6;
+  /* Activities added since the app was last opened, as on the iPhone. */
+  --new-label: #ad1759;
+  --on-new-label: #ffffff;
+  --new-dot: #e13342;
+  /* How a training session went, as on the iPhone. */
+  /* The levels of a scale, from the lowest to the highest. */
+  --level-1: #35193e;
+  --level-2: #701f57;
+  --level-3: #ad1759;
+  --level-4: #e13342;
+  --level-5: #f37651;
+  /* The zones of the form. */
+  --form-risk: #ad1759;
+  --form-optimal: #701f57;
+  --form-grey: #c9c9c9;
+  --form-fresh: #f37651;
+  --form-transition: #e3cfdd;
+  --fatigue: #f37651;
+  --verdict-done: #05966a;
+  --verdict-partial: #b4530a;
+  --verdict-harder: #c2410d;
+  --verdict-easier: #0284c8;
+  --verdict-none: #737373;
+  --on-verdict: #ffffff;
+  /* Daily values (features/daily-values), as on the iPhone. */
+  --sleep: #ddd0e1;
+  --on-sleep: #35193d;
+  --usual-range: #e3cfdd;
+  --usual-steps: #e6e6e6;
+  --single-days: #b9a3b3;
+  /* Compare page (features/compare): one colour per activity slot, in this order; the first
+     three are those of the design. The activities are named above the figures and below the
+     charts. */
+  --compare-1: #701f57;
+  --compare-2: #f37651;
+  --compare-3: #3f7fbf;
+  --compare-4: #1baf7a;
+  --compare-5: #eda100;
+  --compare-6: #e87ba4;
+  --compare-7: #008300;
+  --compare-8: #6250d6;
+  --compare-9: #e34948;
+  --compare-10: #0e95b5;
+  /* Heart-rate zones 1 to 5. */
+  --zone-1: #35193e;
+  --zone-2: #701f57;
+  --zone-3: #ad1759;
+  --zone-4: #e13342;
+  --zone-5: #f37651;
+  /* Curves of an activity: one alone, and those behind or beside another. */
+  --curve: #ad1759;
+  --curve-behind: #a1a1a1;
+  --curve-beside: #f37651;
+  --pass: #f37651;
+  /* On the maps of an activity (features/detail/map-frame.tsx): the track and what lies on it. */
+  --track: #701f57;
+  --map-casing: #ffffff;
+  --map-mark: #ffffff;
+  --on-map-mark: #0a0a0a;
+  --map-arrow: #ffffff;
+  /* What is being marked or drawn, on maps and in charts, and what is wrong with a recording. */
+  --selection: #3f7fbf;
+  --problem: #e13342;
   --radius: 0.625rem;
   --sidebar: oklch(0.985 0 0);
+  --sidebar-muted: #5e5e5e;
+  /* The entry of the page shown; white text on it. */
+  --sidebar-active: #701f57;
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: #701f57;
   --sidebar-primary-foreground: #ffffff;
@@ -107,6 +172,37 @@
 }
 
 .dark {
+  --tile-running: #35191c;
+  --tile-cycling: #271d38;
+  --tile-walking: #302217;
+  --new-label: #f6b48f;
+  --on-new-label: #35193e;
+  /* The levels of a scale, from the lowest to the highest. */
+  --level-1: #ad1759;
+  --level-2: #e13342;
+  --level-3: #f37651;
+  --level-4: #f6b48f;
+  --level-5: #fde3d4;
+  /* The zones of the form. */
+  --form-risk: #f37651;
+  --form-optimal: #e13342;
+  --form-grey: #4a4a4a;
+  --form-fresh: #fde3d4;
+  --form-transition: #4a2d25;
+  --fatigue: #fde3d4;
+  --verdict-done: #34d39a;
+  --verdict-partial: #fbbf25;
+  --verdict-harder: #fb923d;
+  --verdict-easier: #38bdf9;
+  --verdict-none: #a1a1a1;
+  --on-verdict: #171717;
+  --sleep: #3d2b45;
+  --on-sleep: #d9cde0;
+  --usual-range: #4a2d25;
+  --usual-steps: #343434;
+  --single-days: #7a6058;
+  --page: var(--background);
+  --success: #34d39a;
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.205 0 0);
@@ -134,18 +230,33 @@
   --sport-running: #e13342;
   --sport-cycling: #9b6cf0;
   --sport-walking: #d4762a;
-  /* The same slots in steps checked against the dark card. */
-  --compare-1: #3987e5;
-  --compare-2: #d95926;
-  --compare-3: #199e70;
-  --compare-4: #c98500;
-  --compare-5: #d55181;
-  --compare-6: #008300;
-  --compare-7: #9085e9;
-  --compare-8: #e66767;
-  --compare-9: #159fbf;
-  --compare-10: #a87510;
+  /* The same slots against the dark card. */
+  --compare-1: #f37651;
+  --compare-2: #fde3d4;
+  --compare-3: #3f7fbf;
+  --compare-4: #199e70;
+  --compare-5: #c98500;
+  --compare-6: #d55181;
+  --compare-7: #008300;
+  --compare-8: #9085e9;
+  --compare-9: #e66767;
+  --compare-10: #159fbf;
+  --zone-1: #ad1759;
+  --zone-2: #e13342;
+  --zone-3: #f37651;
+  --zone-4: #f6b48f;
+  --zone-5: #fde8dc;
+  --curve: #f6b48f;
+  --curve-behind: #8a8a8a;
+  --curve-beside: #fde8dc;
+  --pass: #fde8dc;
+  --track: #f37651;
+  --map-casing: #0a0a0a;
+  --map-mark: #484848;
+  --on-map-mark: #fafafa;
+  --map-arrow: #35193e;
   --sidebar: #35193e;
+  --sidebar-muted: #d3c8d7;
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: #f37651;
   --sidebar-primary-foreground: #35193e;
@@ -219,15 +330,84 @@
   }
 }
 
-/* Direction of travel along the track (features/detail/route-segments-tab.tsx). */
-.leaflet-marker-icon.direction-arrow {
+/* Marks on the maps of an activity (features/detail/map-frame.tsx). */
+.leaflet-marker-icon.map-still {
   pointer-events: none;
+}
+.map-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: var(--map-mark);
+  color: var(--on-map-mark);
+  font: 600 13px/1 var(--font-sans);
+}
+.map-mark.map-pass {
+  background: var(--pass);
+  color: #35193e;
+}
+.map-mark.map-position {
+  border: 2px solid var(--map-casing);
+  background: var(--foreground);
+}
+.map-mark.map-handle {
+  border: 4px solid var(--selection);
+  background: var(--card);
+}
+.map-mark.map-filled {
+  border-color: var(--card);
+  background: var(--selection);
+}
+.map-mark.map-grab {
+  border: 3px solid #fff;
+  background: var(--selection);
+  cursor: grab;
 }
 .direction-arrow svg {
   display: block;
+  stroke: var(--map-arrow);
 }
 
-/* Kilometre numbers drawn inside the map markers (features/detail/map-tab.tsx). */
+/* Its button is the browser's own, which is black otherwise. */
+.dark input[type="date"] {
+  color-scheme: dark;
+}
+
+/* The zoom buttons in the look of the other buttons. */
+.map-frame .leaflet-control-zoom {
+  margin: 14px 0 0 14px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  background-clip: border-box;
+}
+.map-frame .leaflet-control-zoom a {
+  width: 42px;
+  height: 42px;
+  border-radius: 0;
+  border-color: var(--border);
+  background: var(--card);
+  color: var(--card-foreground);
+  font: 400 24px/40px var(--font-sans);
+}
+.map-frame .leaflet-control-zoom a:hover {
+  background: var(--muted);
+}
+.map-frame .leaflet-control-zoom a.leaflet-disabled {
+  color: var(--muted-foreground);
+}
+
+/* WebKit paints the tiles of a map above a dialog and its blurred backdrop, whatever the z-index:
+   those of an open activity (features/detail/activity-view.tsx) aren't needed behind it. */
+body:has([data-slot="dialog-content"], [data-slot="alert-dialog-content"])
+  [data-slot="activity-content"]
+  .leaflet-container {
+  visibility: hidden;
+}
+
+/* Numbers drawn inside the marks of a small map (features/dashboard/route-map.tsx). */
 .leaflet-tooltip.km-label {
   border: 0;
   padding: 0;
@@ -237,19 +417,13 @@
   font-size: 10px;
   font-weight: 600;
 }
+/* On the passes over segments, which are light. */
+.leaflet-tooltip.pass-label {
+  color: #35193e;
+  font-size: 13px;
+}
 .leaflet-tooltip.km-label::before {
   display: none;
-}
-
-/* While a dialog is open, the title bar's toggles and title are greyed out; they can't be used
-   then anyway. The dialog backdrop covers the bar too and blurs it (components/title-bar.tsx). */
-[data-slot="titlebar"] > * {
-  transition: opacity 100ms;
-}
-body:has([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"])
-  [data-slot="titlebar"]
-  > * {
-  opacity: 0.4;
 }
 
 /* Privacy mode for screenshots (see main.tsx): activity titles and comments are unreadable. */

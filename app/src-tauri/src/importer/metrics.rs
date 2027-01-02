@@ -1,5 +1,4 @@
-//! Activity totals and averages, ported from `TcxFileImporter.compute_data` and
-//! `processing/data_processing.py` (`calculate_pace`, `detect_pauses`, `calculate_steps`).
+//! Totals and averages of an activity: distance, pace, pauses, heart rate, power and steps.
 
 use chrono::{DateTime, Local, Timelike, Utc};
 
@@ -35,7 +34,7 @@ pub struct ActivityMetrics {
     pub total_steps: i64,
 }
 
-/// Python's `round()`: halves go to the even neighbour.
+/// Rounds to `decimals` places; halves go to the even neighbour.
 fn round_even(value: f64, decimals: i32) -> f64 {
     let factor = 10f64.powi(decimals);
     (value * factor).round_ties_even() / factor
@@ -45,10 +44,10 @@ fn mean(values: impl Iterator<Item = f64>) -> Option<f64> {
     let (sum, count) = values
         .filter(|v| !v.is_nan())
         .fold((0.0, 0usize), |(s, c), v| (s + v, c + 1));
-    (count > 0).then(|| sum / count as f64)
+    (count > 0).then_some(sum / count as f64)
 }
 
-/// numpy/pandas `quantile(q, interpolation="nearest")` over the non-NaN values.
+/// The value nearest to the quantile `q` of the non-NaN values.
 fn quantile_nearest(values: &[f64], q: f64) -> f64 {
     let mut sorted: Vec<f64> = values.iter().copied().filter(|v| !v.is_nan()).collect();
     if sorted.is_empty() {
@@ -73,7 +72,7 @@ fn flat_ratio(track: &Track) -> Option<f64> {
                     f + track.geodesic[i] * track.grade_factor[i],
                 )
             });
-    (flat > 0.0).then(|| distance / flat)
+    (flat > 0.0).then_some(distance / flat)
 }
 
 pub fn compute(track: &Track) -> ActivityMetrics {
@@ -81,7 +80,7 @@ pub fn compute(track: &Track) -> ActivityMetrics {
     let start = points.first().map_or(DateTime::UNIX_EPOCH, |p| p.time);
     let end = points.last().map_or(start, |p| p.time);
     let duration = (end - start).num_seconds();
-    let total_distance = track.distance_km.last().copied().unwrap_or(0.0);
+    let total_distance = track.total_km;
     let avg_speed = if duration > 0 {
         total_distance / (duration as f64 / 3600.0)
     } else {
@@ -93,8 +92,8 @@ pub fn compute(track: &Track) -> ActivityMetrics {
         .map(|w| (w[1].elevation - w[0].elevation).max(0.0))
         .sum();
 
-    // Pauses use the raw gaps. Python used the smoothed ones, which spread a pause in 1 s
-    // recordings over 5 points so it rarely crossed the threshold.
+    // Pauses use the raw gaps. The smoothed ones spread a pause in 1 s recordings over 5
+    // points, so it would rarely cross the threshold.
     let pause_seconds: f64 = track
         .raw_time_diff
         .iter()
@@ -145,8 +144,8 @@ pub fn compute(track: &Track) -> ActivityMetrics {
     }
 }
 
-/// Minutes → "MM:SS", as stored in the per-type tables. Seconds are rounded first, so the
-/// Python app's "08:60" can't occur.
+/// Minutes → "MM:SS", as stored in the per-type tables. Seconds are rounded first, so
+/// "08:60" can't occur.
 pub fn format_min_sec(minutes: f64) -> String {
     if !minutes.is_finite() || minutes < 0.0 {
         return "00:00".into();
@@ -155,29 +154,35 @@ pub fn format_min_sec(minutes: f64) -> String {
     format!("{:02}:{:02}", total / 60, total % 60)
 }
 
-/// "Run in the Afternoon" and friends, from `generate_activity_title`, in the app language.
-/// Uses the local hour of the start (Python used UTC).
+/// "Run in the Afternoon" and friends, in the app language, by the local hour of the start.
 pub fn activity_title(view: ViewMode, start: DateTime<Utc>, language: &str) -> String {
     let hour = start.with_timezone(&Local).hour();
-    let german = language == "de";
-    let time_of_day = match (hour, german) {
-        (5..=11, false) => "in the Morning",
-        (12..=16, false) => "in the Afternoon",
-        (17..=20, false) => "in the Evening",
-        (_, false) => "at Night",
-        (5..=11, true) => "am Morgen",
-        (12..=16, true) => "am Nachmittag",
-        (17..=20, true) => "am Abend",
-        (_, true) => "in der Nacht",
+    let [morning, afternoon, evening, night] = match language {
+        "de" => ["am Morgen", "am Nachmittag", "am Abend", "in der Nacht"],
+        "fr" => ["du matin", "de l’après-midi", "du soir", "de nuit"],
+        _ => [
+            "in the Morning",
+            "in the Afternoon",
+            "in the Evening",
+            "at Night",
+        ],
     };
-    let label = match (view, german) {
-        (ViewMode::Running, false) => "Run",
-        (ViewMode::Cycling, false) => "Ride",
-        (ViewMode::Walking, false) => "Walk",
-        (ViewMode::Running, true) => "Lauf",
-        (ViewMode::Cycling, true) => "Radfahrt",
-        (ViewMode::Walking, true) => "Spaziergang",
-        (ViewMode::All, _) => "Activity",
+    let time_of_day = match hour {
+        5..=11 => morning,
+        12..=16 => afternoon,
+        17..=20 => evening,
+        _ => night,
+    };
+    let [run, ride, walk, activity] = match language {
+        "de" => ["Lauf", "Radfahrt", "Spaziergang", "Activity"],
+        "fr" => ["Course", "Sortie à vélo", "Marche", "Activité"],
+        _ => ["Run", "Ride", "Walk", "Activity"],
+    };
+    let label = match view {
+        ViewMode::Running => run,
+        ViewMode::Cycling => ride,
+        ViewMode::Walking => walk,
+        ViewMode::All => activity,
     };
     format!("{label} {time_of_day}")
 }
@@ -187,11 +192,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn quantile_matches_numpy_nearest() {
+    fn quantile_takes_the_nearest_value() {
         let values = [5.0, f64::NAN, 1.0, 3.0, 2.0, 4.0];
         assert_eq!(quantile_nearest(&values, 0.05), 1.0);
         assert_eq!(quantile_nearest(&values, 0.95), 5.0);
-        // 0.5 * 4 = 2 → third value; ties round to even like numpy.
+        // 0.5 * 4 = 2 → third value; ties round to even.
         assert_eq!(quantile_nearest(&[1.0, 2.0, 3.0, 4.0], 0.5), 3.0);
     }
 
@@ -231,5 +236,15 @@ mod tests {
             activity_title(ViewMode::Cycling, start, "de"),
             "Radfahrt am Nachmittag"
         );
+        for (hour, view, title) in [
+            (4, ViewMode::Running, "Course de nuit"),
+            (5, ViewMode::Running, "Course du matin"),
+            (12, ViewMode::Cycling, "Sortie à vélo de l’après-midi"),
+            (17, ViewMode::Walking, "Marche du soir"),
+            (21, ViewMode::All, "Activité de nuit"),
+        ] {
+            let start = Local::now().with_hour(hour).unwrap().with_timezone(&Utc);
+            assert_eq!(activity_title(view, start, "fr"), title);
+        }
     }
 }

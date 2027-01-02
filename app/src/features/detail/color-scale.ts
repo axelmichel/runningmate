@@ -1,34 +1,62 @@
-/** Colour ramps for the pace and heart-rate maps (after the folium/branca maps in Python). */
+/** How the route on the map is coloured by a value along it, as in the iPhone app. */
 
-type Rgb = [number, number, number];
+import { ZONE_COLORS } from "./zone-gradient";
 
-const hex = (value: string): Rgb => [
-  parseInt(value.slice(1, 3), 16),
-  parseInt(value.slice(3, 5), 16),
-  parseInt(value.slice(5, 7), 16),
-];
+/** Into how many colours a scale is divided, on the route and beside it. */
+export const COLOR_STEPS = 12;
 
-/** Fast → slow: yellow to purple (reversed "plasma", as in `track_map.py`). */
-export const PACE_RAMP = ["#f0f921", "#f89540", "#cc4778", "#7e03a8", "#0d0887"].map(hex);
-/** Low → high heart rate: blue to red (reversed "Spectral"). */
-export const HEART_RATE_RAMP = ["#2b83ba", "#abdda4", "#fdae61", "#d7191c"].map(hex);
+/** The values at the first and the last colour; for a pace the first is the slower one. */
+export type Scale = { low: number; high: number };
 
-/** Colour at `t` (0–1, clamped) along a ramp, as `rgb(r g b)`. */
-export function rampColor(ramp: Rgb[], t: number): string {
-  const clamped = Math.min(1, Math.max(0, Number.isFinite(t) ? t : 0));
-  const position = clamped * (ramp.length - 1);
-  const index = Math.min(ramp.length - 2, Math.floor(position));
-  const f = position - index;
-  const [a, b] = [ramp[index], ramp[index + 1]];
-  const mix = (i: number) => Math.round(a[i] + (b[i] - a[i]) * f);
-  return `rgb(${mix(0)} ${mix(1)} ${mix(2)})`;
+/** The value in the middle of the lowest and highest 5 %, so single outliers don't count. */
+function percentiles(values: number[]): [number, number] | null {
+  const sorted = values.filter(Number.isFinite).sort((x, y) => x - y);
+  if (sorted.length === 0) return null;
+  const at = (q: number) => sorted[Math.round(q * (sorted.length - 1))];
+  return [at(0.05), at(0.95)];
 }
 
 /** 5th–95th percentile range, so single outliers don't flatten the colours. */
 export function robustRange(values: number[]): [number, number] {
-  const sorted = values.filter(Number.isFinite).sort((x, y) => x - y);
-  if (sorted.length === 0) return [0, 1];
-  const at = (q: number) => sorted[Math.round(q * (sorted.length - 1))];
-  const [low, high] = [at(0.05), at(0.95)];
+  const [low, high] = percentiles(values) ?? [0, 1];
   return low === high ? [low - 1, high + 1] : [low, high];
+}
+
+/** The scale of what was recorded, with `isReversed` from high to low; `null` without values. */
+export function scaleOf(values: (number | null)[], isReversed = false): Scale | null {
+  const range = percentiles(values.filter((value) => value !== null));
+  if (!range) return null;
+  const [low, high] = isReversed ? [range[1], range[0]] : range;
+  return { low, high };
+}
+
+/** Which colour a value has; beyond the scale that of its end, and `null` without a value. */
+export function stepOf({ low, high }: Scale, value: number | null): number | null {
+  if (value === null) return null;
+  // All the same: neither low nor high.
+  const share = low === high ? 0.5 : (value - low) / (high - low);
+  return Math.round(Math.min(1, Math.max(0, share)) * (COLOR_STEPS - 1));
+}
+
+/** The colour of a step, between those of the heart-rate zones; without a value a plain grey. */
+export function stepColor(step: number | null): string {
+  if (step === null) return "var(--curve-behind)";
+  const place = (step / (COLOR_STEPS - 1)) * (ZONE_COLORS.length - 1);
+  const before = Math.min(Math.floor(place), ZONE_COLORS.length - 2);
+  const share = Math.round((1 - (place - before)) * 100);
+  return `color-mix(in srgb, ${ZONE_COLORS[before]} ${share}%, ${ZONE_COLORS[before + 1]})`;
+}
+
+/** Points of the same colour in a row: the way from the first to the last. */
+export type Run = { from: number; to: number; step: number | null };
+
+/** Cuts a way where its colour changes; each run begins where the one before ended. */
+export function runsOf(steps: (number | null)[]): Run[] {
+  const runs: Run[] = [];
+  for (let i = 1; i < steps.length; i++) {
+    const last = runs.at(-1);
+    if (last && last.step === steps[i]) last.to = i;
+    else runs.push({ from: i - 1, to: i, step: steps[i] });
+  }
+  return runs;
 }

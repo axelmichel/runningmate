@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { customFloor, zoneRanges } from "./zones";
+import { zoneRanges } from "./zones";
 
 describe("zoneRanges", () => {
   it("starts each zone above the previous bound", () => {
@@ -10,13 +10,6 @@ describe("zoneRanges", () => {
       [145, 158],
       [159, 171],
       [172, 185],
-    ]);
-  });
-
-  it("starts custom zones at half of the zone 5 bound", () => {
-    expect(customFloor([98, 114, 131, 147, 165])).toBe(82);
-    expect(zoneRanges(customFloor([98, 114, 131, 147, 164]), [98, 114, 131, 147, 164])[0]).toEqual([
-      82, 98,
     ]);
   });
 });

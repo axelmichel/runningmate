@@ -3,21 +3,20 @@ import { createElement, type FunctionComponent } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const heatmapEnds: Date[] = [];
+const heatmapEnds: string[] = [];
 vi.mock("@/features/activities/activity-heatmap", () => ({
-  ActivityHeatmap: ({ end }: { end: Date }) => {
-    heatmapEnds.push(end);
+  ActivityHeatmap: ({ days }: { days: { last: string } }) => {
+    heatmapEnds.push(days.last);
     return null;
   },
 }));
 // Only the pages' own queries matter; the rest needs a window.
-vi.mock("@/features/activities/activity-panel", () => ({ ActivityPanel: () => null }));
-vi.mock("@/features/activities/activity-table", () => ({ ActivityTable: () => null }));
-vi.mock("@/features/activities/info-cards", () => ({ InfoCards: () => null }));
-vi.mock("@/features/detail/activity-detail-dialog", () => ({ ActivityDetailDialog: () => null }));
-vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
+vi.mock("@/features/calendar/period-head", () => ({ PeriodHead: () => null }));
+vi.mock("@/features/dashboard/fitness-and-form", () => ({ FitnessAndForm: () => null }));
+vi.mock("@/features/dashboard/volume-chart", () => ({ VolumeChart: () => null }));
+vi.mock("@/features/detail/activity-page", () => ({ ActivityPage: () => null }));
 
-const { ActivitiesPage } = await import("@/features/activities/activities-page");
+const { YearView } = await import("@/features/calendar/year-view");
 const { SideStats } = await import("./side-stats");
 
 /** Renders against one client, and loads "today" again as a data change does. */
@@ -60,22 +59,24 @@ describe("after midnight, once the data is loaded again", () => {
     expect(starts()).toContain(unix(new Date(2027, 0, 1, 7, 0, 0)) - fourWeeks);
   });
 
-  it("the activity list's calendar ends on the new day", async () => {
+  it("the calendar of the year ends on the new day", async () => {
     vi.useFakeTimers({ now: new Date(2026, 9, 18, 8, 0, 0) });
-    const { render, reload } = open(ActivitiesPage, {
+    const { render, reload } = open(YearView, {
+      toolbar: null,
+      shown: { kind: "year", day: null, picked: null },
+      onShownChange: () => {},
       view: "All",
-      searchOpen: false,
-      onSearchOpenChange: () => {},
-      detailsOpen: false,
+      filter: {},
+      onHealth: () => {},
     });
-    const end = () => heatmapEnds.at(-1)!.getDate();
+    const end = () => heatmapEnds.at(-1);
 
     render();
     vi.setSystemTime(new Date(2026, 9, 19, 7, 0, 0));
     render();
-    expect(end()).toBe(18);
+    expect(end()).toBe("2026-10-18");
     await reload();
     render();
-    expect(end()).toBe(19);
+    expect(end()).toBe("2026-10-19");
   });
 });

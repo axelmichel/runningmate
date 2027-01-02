@@ -6,6 +6,6 @@ export type HeartRatePoint = {
  */
 date: number, avgHeartRate: number, 
 /**
- * Rolling mean over the last 30 activities, as in Python.
+ * Rolling mean over the last 30 activities.
  */
 trend: number, };

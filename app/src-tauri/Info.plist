@@ -4,5 +4,11 @@
 <dict>
   <key>NSPhotoLibraryUsageDescription</key>
   <string>RunningMate shows the photos and videos you took during an activity so you can add them to it.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>RunningMate lets your iPhone find this Mac in the local Wi-Fi to exchange activities, once you allow it under Sync.</string>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_runningmate._tcp</string>
+  </array>
 </dict>
 </plist>

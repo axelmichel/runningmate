@@ -1,8 +1,25 @@
 # Heart rate zones
 Heart rate zones sort the intensity of your training by heart rate, from easy recovery to all-out efforts.
-RunningMate uses five zones. In the user settings you choose how they are set: you enter them yourself, or they are
-worked out from your maximum heart rate or from your heart-rate reserve. Until zones are set, the detail view and the
-Health page show no time in zones.
+RunningMate uses five zones. In the settings you choose how they are set: you enter them yourself, or they are
+worked out from your maximum heart rate or from your heart-rate reserve. Until you have saved a profile or your iPhone has
+sent your details, the detail view and the Health page show no time in zones.
+
+## Your heart rates
+The zones are based on up to three heart rates:
+
+- The **maximum heart rate** is the one you entered. Without one it is estimated from your age and sex: for men
+  \( HR_{max} = 208 - 0.7 \times \text{age} \) (Tanaka), for women \( HR_{max} = 206 - 0.88 \times \text{age} \) (Gulati),
+  rounded to whole beats and kept between 120 and 230 bpm. If your birthday or your sex is missing, too, it is 180 bpm, a
+  cautious value.
+- The **minimum heart rate** is where zone 1 starts. It is the one you entered, or half of the maximum, rounded down. It
+  isn't your resting heart rate, but the lowest one that you want to count as training.
+- The **resting heart rate** comes from Apple Health: the latest one your iPhone sent. Without one, or if it is less than
+  20 bpm below the maximum, it is 60 bpm. Only the Karvonen method uses it.
+
+**Example:** at 41 years the formula gives a man \( 208 - 0.7 \times 41 = 179.3 \), so 179 bpm, and a minimum of 89 bpm. It
+gives a woman of the same age \( 206 - 0.88 \times 41 \approx 169.9 \), so 170 bpm, and a minimum of 85 bpm.
+
+The formulas are averages: your own maximum can easily be 10 bpm higher or lower. Enter it if you know it.
 
 ## The zones
 Each zone is given by its **upper bound** in beats per minute. Each zone starts one beat above the previous one.
@@ -24,34 +41,33 @@ check of easy runs in a training plan and the facts for the AI summary.
 ## Methods
 ### Custom
 You enter the five upper bounds yourself, for example from a lab test or your watch. Each bound must be a whole number
-between 40 and 240 bpm and higher than the one before. Zone 1 starts at half of the zone 5 bound.
+between 40 and 240 bpm and higher than the one before. Zone 1 starts at your minimum heart rate.
 
 Before you save bounds, the form suggests some at **60, 70, 80, 90 and 100 %** of your maximum heart rate, rounded
-down:
+down.
 
-- the maximum heart rate from your profile, if you have entered one;
-- otherwise the age-predicted maximum \( HR_{max} = 220 - \text{age} \), with your age taken from your birthday.
+**Example:** with a maximum heart rate of 185 bpm the suggestion is 111, 129, 148, 166 and 185 bpm. Without a minimum,
+zone 1 then runs from 92 (half of 185, rounded down) to 111 bpm, zone 2 from 112 to 129 bpm, and so on.
 
-**Example:** with a maximum heart rate of 185 bpm the suggestion is 111, 129, 148, 166 and 185 bpm. Zone 1 then runs
-from 92 (half of 185, rounded down) to 111 bpm, zone 2 from 112 to 129 bpm, and so on. Without a maximum heart rate,
-at 56 years the formula gives \( 220 - 56 = 164 \) bpm and the bounds 98, 114, 131, 147 and 164.
-
-Custom bounds stay as they are when you change your profile.
+Custom bounds stay as they are when your maximum heart rate changes.
 
 ### Percent of maximum heart rate
-The zones end at **60, 70, 80, 90 and 100 %** of the maximum heart rate from your profile, and zone 1 starts at 50 %.
-Each bound is \( p \times HR_{max} \), rounded down, with \( p \) = 0.6, 0.7, 0.8, 0.9 and 1.0 (0.5 for the start of
-zone 1). These are the bounds of the suggestion above, but they follow your profile: a new maximum heart rate moves
-the zones with it. The age formula isn't used here; the method needs a maximum heart rate in the profile.
+The zones end at **60, 70, 80, 90 and 100 %** of your maximum heart rate, and zone 1 starts at the minimum. Each bound
+is \( p \times HR_{max} \), rounded down, with \( p \) = 0.6, 0.7, 0.8, 0.9 and 1.0. These are the bounds of the suggestion
+above, but they follow your maximum heart rate: a new one moves the zones with it.
 
-**Example:** at 185 bpm the zones end at 111, 129, 148, 166 and 185 bpm and zone 1 starts at 92 bpm.
+**Example:** with a minimum of 70 and a maximum of 185 bpm zone 1 runs from 70 to 111 bpm, and the other zones end at 129,
+148, 166 and 185 bpm.
+
+If your minimum is higher than the end of zone 1, the other zones stay as they are and zone 1 only starts at its own end.
+This also holds for custom bounds.
 
 ### Karvonen (heart-rate reserve)
 The Karvonen method takes the same shares of your **heart-rate reserve**, the range between resting and maximum heart
 rate, and adds them to the resting heart rate. Each bound is \( HR_{rest} + p \times (HR_{max} - HR_{rest}) \),
-rounded down, with the same \( p \) as above. Since the resting heart rate is part of it, the zones sit higher than
-with a plain percentage of the maximum, most of all in the lower zones. The method needs both heart rates in the
-profile, and the resting one must be below the maximum.
+rounded down, with the same \( p \) as above, and zone 1 starts at \( p \) = 0.5; your minimum isn't used. Since the
+resting heart rate is part of it, the zones sit higher than with a plain percentage of the maximum, most of all in the
+lower zones. They move a little whenever Apple Health has a new resting heart rate.
 
 **Example:** with a resting heart rate of 50 and a maximum of 185 bpm the reserve is 135 bpm. Zone 1 starts at
 \( 50 + 0.5 \times 135 = 117 \) bpm and the zones end at 131, 144, 158, 171 and 185 bpm.

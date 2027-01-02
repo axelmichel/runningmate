@@ -1,8 +1,10 @@
 import type { ZoneTime } from "@/bindings/ZoneTime";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CardGrid } from "@/components/page";
+import { SectionCard } from "@/features/detail/section-card";
 import { formatRecovery } from "@/features/detail/training-effect";
 import { ZONE_COLORS } from "@/features/detail/zone-gradient";
-import { t, tk } from "@/i18n";
+import { useColumns } from "@/hooks/use-frame";
+import { t, tk, withLabel } from "@/i18n";
 import { formatDuration, formatNumber, formatPace } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -66,8 +68,9 @@ export function EntryLegend({
 export type BarValue = { entry: CompareEntry; value: number | null };
 
 /**
- * One metric as a row per activity: its colour, date, a bar against the largest value (or
- * `max`) and the value. Activities without the metric show a dash.
+ * One metric as a row per activity: a bar in its colour against the largest value (or `max`) and
+ * the value; which colour is which is said above the figures. Activities without the metric show
+ * a dash.
  */
 export function MetricBars({
   title,
@@ -82,32 +85,27 @@ export function MetricBars({
 }) {
   const top = max ?? Math.max(0, ...values.map((v) => v.value ?? 0));
   return (
-    <div className="grid content-start gap-1.5">
-      <div className="text-xs font-medium text-muted-foreground">{title}</div>
-      <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1 text-xs">
-        {values.map(({ entry, value }) => (
-          <div key={entry.id} className="contents">
-            <span className="flex items-center gap-1.5 whitespace-nowrap text-muted-foreground">
-              <Swatch color={entry.color} />
-              {entry.label}
-            </span>
-            <div className="h-2 overflow-hidden rounded-full bg-muted">
-              {value != null && top > 0 && (
-                <div
-                  className="h-full rounded-full"
-                  style={{
-                    width: `${Math.min(100, (value / top) * 100)}%`,
-                    backgroundColor: entry.color,
-                  }}
-                />
-              )}
-            </div>
-            <span className="text-right whitespace-nowrap tabular-nums">
-              {value == null ? "–" : format(value)}
-            </span>
-          </div>
-        ))}
-      </div>
+    <div className="grid content-start">
+      <div className="pb-1 text-[13px] leading-[18px] text-muted-foreground">{title}</div>
+      {values.map(({ entry, value }) => (
+        <div key={entry.id} title={entry.label} className="flex h-6 items-center gap-2.5">
+          <span className="sr-only">{entry.label}</span>
+          <span aria-hidden className="flex flex-1">
+            {value != null && top > 0 && (
+              <span
+                className="h-2 rounded-[4px]"
+                style={{
+                  width: `${Math.min(100, (value / top) * 100)}%`,
+                  backgroundColor: entry.color,
+                }}
+              />
+            )}
+          </span>
+          <span className="min-w-[74px] text-right text-sm font-semibold whitespace-nowrap tabular-nums">
+            {value == null ? "–" : format(value)}
+          </span>
+        </div>
+      ))}
     </div>
   );
 }
@@ -121,21 +119,28 @@ const FIGURES: Record<FigureKey, { label: string; format: (value: number) => str
   heartRate: { label: tk("Average heart rate"), format: (v) => `${formatNumber(v)} bpm` },
   elevationGain: { label: tk("Elevation gain"), format: (v) => `${formatNumber(v)} m` },
   calories: { label: tk("Calories"), format: (v) => `${formatNumber(v)} kcal` },
-  cadence: { label: tk("Steps per minute"), format: (v) => `${formatNumber(v)} spm` },
+  cadence: { label: tk("Steps per minute"), format: (v) => `${formatNumber(v)} ${t("spm")}` },
 };
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <Card size="sm" className="overflow-visible">
-      <CardHeader>
-        <CardTitle className="text-sm">{title}</CardTitle>
-      </CardHeader>
-      <CardContent className="grid gap-4">{children}</CardContent>
-    </Card>
+    <SectionCard title={title}>
+      <div className="grid gap-4">{children}</div>
+    </SectionCard>
   );
 }
 
-const GRID = "grid gap-x-8 gap-y-5 md:grid-cols-2 xl:grid-cols-3";
+/** Metrics beside each other: four in a wide window, else two. */
+function MetricGrid({ children }: { children: React.ReactNode }) {
+  const columns = useColumns();
+  return (
+    <CardGrid
+      className={cn("gap-x-7 gap-y-[18px]", columns === 3 && "grid-cols-[repeat(4,minmax(0,1fr))]")}
+    >
+      {children}
+    </CardGrid>
+  );
+}
 
 /**
  * Distance, time, pace or speed, GAP, heart rate, climb, calories and steps side by side; on a
@@ -162,7 +167,7 @@ export function KeyFigures({
   if (!keys.length) return null;
   return (
     <Section title={stretched ? t("Key figures on the segment") : t("Key figures")}>
-      <div className={GRID}>
+      <MetricGrid>
         {keys.map((key) => (
           <MetricBars
             key={key}
@@ -171,7 +176,7 @@ export function KeyFigures({
             format={FIGURES[key].format}
           />
         ))}
-      </div>
+      </MetricGrid>
     </Section>
   );
 }
@@ -184,7 +189,7 @@ export function EffectFigures({ entries }: { entries: CompareEntry[] }) {
   const one = (v: number) => formatNumber(v, 1);
   return (
     <Section title={t("Training effect")}>
-      <div className={GRID}>
+      <MetricGrid>
         <MetricBars title={t("Aerobic")} values={effect((e) => e.aerobic)} format={one} max={5} />
         <MetricBars
           title={t("Anaerobic")}
@@ -208,7 +213,7 @@ export function EffectFigures({ entries }: { entries: CompareEntry[] }) {
           format={(v) => `${v} / 12`}
           max={12}
         />
-      </div>
+      </MetricGrid>
       {entries.some((e) => e.effect === null) && (
         <p className="text-xs text-muted-foreground">
           {t("Activities without a recorded heart rate have no training effect.")}
@@ -227,7 +232,10 @@ function ZoneStack({ zones }: { zones: ZoneTime[] }) {
           <div
             key={zone.zone}
             className="h-full first:rounded-l-full last:rounded-r-full"
-            title={`${t("Zone {{zone}}", { zone: zone.zone })}: ${formatNumber(zone.percent)} % · ${formatDuration(zone.seconds)}`}
+            title={withLabel(
+              t("Zone {{zone}}", { zone: zone.zone }),
+              `${formatNumber(zone.percent)} % · ${formatDuration(zone.seconds)}`,
+            )}
             style={{ flexGrow: zone.percent, backgroundColor: ZONE_COLORS[zone.zone - 1] }}
           />
         ))}
@@ -243,7 +251,7 @@ export function ZoneFigures({ entries }: { entries: CompareEntry[] }) {
     <Section title={t("Time in heart-rate zones")}>
       {!any ? (
         <p className="text-sm text-muted-foreground">
-          {t("No heart-rate zones: set them in the user settings, and record a heart rate.")}
+          {t("No heart-rate zones: set them in the settings, and record a heart rate.")}
         </p>
       ) : (
         <>

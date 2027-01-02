@@ -4,14 +4,15 @@ use crate::{
     db::{
         Db,
         training::{
-            self, PlanDetail, PlanSession, PlanSummary, SessionInput, TrainingPlan, TrainingSession,
+            self, PlanDetail, PlanSession, PlanSummary, RunChoices, SessionChange, SessionInput,
+            TrainingPlan, TrainingSession,
         },
     },
     error::AppResult,
+    paths,
     training::{
         baseline::Baseline,
         generator::{PlanInput, Preview},
-        matching::MatchedRun,
     },
 };
 
@@ -21,12 +22,12 @@ fn now() -> i64 {
 
 #[tauri::command(async)]
 pub fn training_baseline(db: State<'_, Db>) -> AppResult<Baseline> {
-    training::current_baseline(&*db.conn()?, now())
+    training::current_baseline(&*db.conn()?, &paths::imports_dir()?, now())
 }
 
 #[tauri::command(async)]
 pub fn preview_training_plan(db: State<'_, Db>, input: PlanInput) -> AppResult<Preview> {
-    training::preview(&*db.conn()?, &input, now())
+    training::preview(&*db.conn()?, &paths::imports_dir()?, &input, now())
 }
 
 #[tauri::command(async)]
@@ -35,7 +36,13 @@ pub fn create_training_plan(
     input: PlanInput,
     create_goal: bool,
 ) -> AppResult<TrainingPlan> {
-    training::create(&*db.conn()?, &input, create_goal, now())
+    training::create(
+        &*db.conn()?,
+        &paths::imports_dir()?,
+        &input,
+        create_goal,
+        now(),
+    )
 }
 
 #[tauri::command(async)]
@@ -55,7 +62,7 @@ pub fn rename_training_plan(db: State<'_, Db>, id: i64, name: String) -> AppResu
 
 #[tauri::command(async)]
 pub fn adapt_training_plan(db: State<'_, Db>, id: i64) -> AppResult<PlanDetail> {
-    training::adapt(&*db.conn()?, id, now())
+    training::adapt(&*db.conn()?, &paths::imports_dir()?, id, now())
 }
 
 #[tauri::command(async)]
@@ -72,13 +79,14 @@ pub fn delete_training_plan(db: State<'_, Db>, id: i64) -> AppResult<()> {
     training::delete(&*db.conn()?, id)
 }
 
+/// Changes the task of a session, its run and whether it is skipped.
 #[tauri::command(async)]
-pub fn update_training_session(
+pub fn change_training_session(
     db: State<'_, Db>,
     id: i64,
-    input: SessionInput,
+    change: SessionChange,
 ) -> AppResult<TrainingSession> {
-    training::update_session(&*db.conn()?, id, &input)
+    training::change_session(&*db.conn()?, id, &change)
 }
 
 #[tauri::command(async)]
@@ -95,31 +103,19 @@ pub fn delete_training_session(db: State<'_, Db>, id: i64) -> AppResult<()> {
     training::delete_session(&*db.conn()?, id)
 }
 
+/// The runs to choose from for a session, as it is entered.
 #[tauri::command(async)]
-pub fn skip_training_session(
+pub fn training_run_choices(
     db: State<'_, Db>,
     id: i64,
-    skipped: bool,
-) -> AppResult<TrainingSession> {
-    training::skip_session(&*db.conn()?, id, skipped)
+    date: String,
+    distance: f64,
+    chosen: Option<i64>,
+) -> AppResult<RunChoices> {
+    training::run_choices(&*db.conn()?, id, &date, distance, chosen)
 }
 
-#[tauri::command(async)]
-pub fn link_training_session(
-    db: State<'_, Db>,
-    id: i64,
-    activity_id: Option<i64>,
-    unlinked: bool,
-) -> AppResult<TrainingSession> {
-    training::link_session(&*db.conn()?, id, activity_id, unlinked)
-}
-
-#[tauri::command(async)]
-pub fn training_link_candidates(db: State<'_, Db>, id: i64) -> AppResult<Vec<MatchedRun>> {
-    training::link_candidates(&*db.conn()?, id)
-}
-
-/// Sessions from `from` to `to` ("YYYY-MM-DD", both included), for the dashboard.
+/// Sessions from `from` to `to` ("YYYY-MM-DD", both included), for the start page.
 #[tauri::command(async)]
 pub fn training_sessions_between(
     db: State<'_, Db>,

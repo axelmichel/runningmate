@@ -1,8 +1,7 @@
-import { useMemo } from "react";
-
-import type { DayTotal } from "@/bindings/DayTotal";
-import { t } from "@/i18n";
-import { formatDuration } from "@/lib/format";
+import type { ActivityRow } from "@/bindings/ActivityRow";
+import type { Days } from "@/features/calendar/period";
+import { clock, dayTitle } from "@/features/calendar/period-texts";
+import { t, withLabel } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 import { heatmapWeeks } from "./heatmap";
@@ -15,31 +14,45 @@ const LEVEL_CLASSES = [
   "bg-primary",
 ] as const;
 
-/** 52-week calendar of training time, the counterpart of `processing/plot_heatmap.py`. */
-export function ActivityHeatmap({ days, end }: { days: DayTotal[]; end: Date }) {
-  const weeks = useMemo(() => heatmapWeeks(days, end), [days, end]);
+/** A square per day and a column per week; the longer the training, the stronger the colour. */
+export function ActivityHeatmap({
+  rows,
+  days,
+  today,
+}: {
+  rows: ActivityRow[];
+  days: Days;
+  today: string;
+}) {
+  const weeks = heatmapWeeks(rows, days);
   return (
-    <div className="overflow-x-auto">
-      <div className="flex w-max gap-[3px]" role="img" aria-label={t("Training time per day")}>
-        {weeks.map((week) => (
-          <div key={week[0].day} className="flex flex-col gap-[3px]">
-            {week.map((cell) => (
-              <div
-                key={cell.day}
-                title={
-                  cell.outside
-                    ? undefined
-                    : `${cell.day}: ${cell.duration ? formatDuration(cell.duration) : t("no activity")}`
-                }
-                className={cn(
-                  "size-2.5 rounded-[2px]",
-                  cell.outside ? "bg-transparent" : LEVEL_CLASSES[cell.level],
-                )}
-              />
-            ))}
-          </div>
-        ))}
-      </div>
+    <div
+      role="img"
+      aria-label={t("Training time per day")}
+      className="grid gap-1"
+      style={{ gridTemplateColumns: `repeat(${weeks.length}, minmax(0, 1fr))` }}
+    >
+      {weeks.map((week) => (
+        <div key={week[0].day} className="grid gap-1">
+          {week.map((cell) => (
+            <div
+              key={cell.day}
+              title={
+                cell.outside
+                  ? undefined
+                  : withLabel(
+                      dayTitle(cell.day, today),
+                      cell.seconds ? clock(cell.seconds) : t("no activity"),
+                    )
+              }
+              className={cn(
+                "h-[15px] rounded-[4px]",
+                cell.outside ? "bg-transparent" : LEVEL_CLASSES[cell.level],
+              )}
+            />
+          ))}
+        </div>
+      ))}
     </div>
   );
 }

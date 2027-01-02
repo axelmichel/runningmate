@@ -24,4 +24,8 @@ gap: number | null,
 /**
  * Steps per minute (both feet), `None` without cadence or when standing still.
  */
-cadence: number | null, };
+cadence: number | null, 
+/**
+ * Watts, `None` without a power meter.
+ */
+power: number | null, };

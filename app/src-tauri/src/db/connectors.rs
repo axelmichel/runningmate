@@ -29,9 +29,9 @@ impl Direction {
     }
 }
 
-/// Links an activity to its copy in a service. Without an ID the known one stays, unless the
-/// direction changes: an import link's ID may be another activity's (up to version 1.0.0) and
-/// must not pass for the upload's.
+/// Links an activity to its copy in a service, imported or uploaded just now. Without an ID the
+/// known one stays, unless the direction changes: an import link's ID may be another activity's
+/// (up to version 1.0.0) and must not pass for the upload's.
 pub fn link(
     conn: &Connection,
     activity_id: i64,
@@ -39,19 +39,46 @@ pub fn link(
     remote_id: Option<&str>,
     direction: Direction,
 ) -> AppResult<()> {
+    let now = chrono::Utc::now().timestamp();
+    write_link(conn, activity_id, connector, remote_id, direction, now)
+}
+
+/// [`link`] for a copy the service already had. The time stays that of the import or upload, or
+/// unknown if there was none in this direction.
+pub fn link_known(
+    conn: &Connection,
+    activity_id: i64,
+    connector: &str,
+    remote_id: Option<&str>,
+    direction: Direction,
+) -> AppResult<()> {
+    write_link(conn, activity_id, connector, remote_id, direction, 0)
+}
+
+/// `linked_at` is 0 where it isn't known.
+fn write_link(
+    conn: &Connection,
+    activity_id: i64,
+    connector: &str,
+    remote_id: Option<&str>,
+    direction: Direction,
+    linked_at: i64,
+) -> AppResult<()> {
     conn.execute(
         "INSERT INTO connector_links (activity_id, connector, remote_id, direction, linked_at)
          VALUES (?1, ?2, ?3, ?4, ?5)
          ON CONFLICT (activity_id, connector) DO UPDATE SET
             remote_id = CASE WHEN excluded.direction = direction
                 THEN COALESCE(excluded.remote_id, remote_id) ELSE excluded.remote_id END,
-            direction = excluded.direction, linked_at = excluded.linked_at",
+            linked_at = CASE WHEN excluded.direction = direction AND excluded.linked_at = 0
+                THEN linked_at ELSE excluded.linked_at END,
+            direction = excluded.direction",
         params![
             activity_id,
             connector,
             remote_id,
             direction.as_str(),
-            chrono::Utc::now().timestamp()
+            linked_at
         ],
     )?;
     Ok(())
@@ -65,11 +92,15 @@ pub struct ConnectorLink {
     pub connector: String,
     pub remote_id: Option<String>,
     pub direction: Direction,
+    /// When it was imported or uploaded (Unix seconds); `None` where that isn't known, such as
+    /// for one the service already had.
+    #[ts(type = "number | null")]
+    pub linked_at: Option<i64>,
 }
 
 pub fn links(conn: &Connection, activity_id: i64) -> AppResult<Vec<ConnectorLink>> {
     let mut stmt = conn.prepare(
-        "SELECT connector, remote_id, direction FROM connector_links
+        "SELECT connector, remote_id, direction, linked_at FROM connector_links
          WHERE activity_id = ?1 ORDER BY connector",
     )?;
     let rows = stmt.query_map([activity_id], |row| {
@@ -82,6 +113,8 @@ pub fn links(conn: &Connection, activity_id: i64) -> AppResult<Vec<ConnectorLink
             } else {
                 Direction::Export
             },
+            // 0 where it isn't known.
+            linked_at: opt_i64(row, "linked_at")?.filter(|at| *at > 0),
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
@@ -101,8 +134,8 @@ pub struct ExportCandidate {
 }
 
 /// Activities since `since` (Unix timestamp) with an archived file that aren't linked to the
-/// connector yet. Files downloaded from Garmin by the Python app (`garmin_activity_…`) count as
-/// linked even though that app recorded no link.
+/// connector yet. Files downloaded from Garmin (`garmin_activity_…`) count as linked to it even
+/// without a recorded link, which earlier versions didn't write.
 pub fn export_candidates(
     conn: &Connection,
     connector: &str,
@@ -146,6 +179,27 @@ mod tests {
     }
 
     #[test]
+    fn a_copy_the_service_already_had_keeps_the_time_of_the_upload() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn().unwrap();
+        let linked_at = || links(&conn, 1).unwrap()[0].linked_at;
+        link_known(&conn, 1, GARMIN, Some("555"), Direction::Export).unwrap();
+        assert_eq!(linked_at(), None);
+        link(&conn, 1, GARMIN, Some("555"), Direction::Export).unwrap();
+        assert!(linked_at().is_some());
+        conn.execute("UPDATE connector_links SET linked_at = 1746600000", [])
+            .unwrap();
+        link_known(&conn, 1, GARMIN, Some("555"), Direction::Export).unwrap();
+        assert_eq!(linked_at(), Some(1_746_600_000));
+        // Uploaded once more, after it was deleted there.
+        link(&conn, 1, GARMIN, Some("556"), Direction::Export).unwrap();
+        assert!(linked_at() > Some(1_746_600_000));
+        // The time of an upload isn't that of an import, nor the other way round.
+        link_known(&conn, 1, GARMIN, Some("556"), Direction::Import).unwrap();
+        assert_eq!(linked_at(), None);
+    }
+
+    #[test]
     fn candidates_skip_linked_and_garmin_files() {
         let db = Db::open_in_memory().unwrap();
         let conn = db.conn().unwrap();
@@ -162,6 +216,13 @@ mod tests {
             .unwrap();
         }
         link(&conn, 3, GARMIN, Some("555"), Direction::Export).unwrap();
+        let linked_at = |at: i64| {
+            conn.execute("UPDATE connector_links SET linked_at = ?1", [at])
+                .unwrap();
+            links(&conn, 3).unwrap().remove(0).linked_at
+        };
+        assert_eq!(linked_at(0), None);
+        assert_eq!(linked_at(1_746_600_000), Some(1_746_600_000));
         let ids: Vec<i64> = export_candidates(&conn, GARMIN, 0)
             .unwrap()
             .iter()
@@ -174,6 +235,7 @@ mod tests {
                 connector: GARMIN.into(),
                 remote_id: Some("555".into()),
                 direction: Direction::Export,
+                linked_at: Some(1_746_600_000),
             }]
         );
         // Newer than all activities: nothing to upload.

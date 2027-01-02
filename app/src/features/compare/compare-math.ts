@@ -217,7 +217,13 @@ export type RaceRow = { distance: number } & Record<string, number>;
 export function raceGaps(
   series: Series[],
   steps = 200,
-): { rows: RaceRow[]; leader: string; distance: number } | null {
+): {
+  rows: RaceRow[];
+  leader: string;
+  distance: number;
+  /** Seconds behind the fastest at the end, of all the others in their order. */
+  behind: number[];
+} | null {
   const usable = series.filter((s) => s.points.length > 1);
   if (usable.length < 2) return null;
   const distance = commonDistance(usable.map((s) => s.points));
@@ -236,7 +242,9 @@ export function raceGaps(
     }
     rows.push(row);
   }
-  return { rows, leader: leader.key, distance };
+  const best = Math.min(...finish);
+  const behind = finish.filter((_, i) => usable[i] !== leader).map((time) => time - best);
+  return { rows, leader: leader.key, distance, behind };
 }
 
 export type OverlayRow = { x: number } & Record<string, number>;

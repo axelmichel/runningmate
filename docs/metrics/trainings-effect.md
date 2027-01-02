@@ -23,10 +23,12 @@ over from the first version of the app. It compares the activity with your train
 - The **heart rate** of every trackpoint of the archived activity file. Each point's heart rate counts for the time
   since the previous point. Without a recorded track, the [splits](activity-data.md#splits) are used instead: each
   split's average heart rate for its duration. Without any heart rate there is no training effect.
-- Your **maximum** and **resting heart rate** from the [user settings](../ui/user-settings.md). When one is missing,
-  a fallback is used (see [Fallbacks](#fallbacks)); the Effect tab says which.
-- Your **VO2max** for the fitness level: estimated from your runs of the 90 days up to the activity, as on the
-  [Health page](../ui/health.md), or the value from your profile when there are not enough runs.
+- Your **maximum heart rate** from the [settings](../ui/user-settings.md#heart-rate-zones) and your **resting heart
+  rate** from Apple Health, the latest one up to the day of the activity. When one is missing, a fallback is used (see
+  [Fallbacks](#fallbacks)); the Effect tab says which. The minimum heart rate of the zones isn't used.
+- Your **VO2max** for the fitness level, as of the day of the activity: measured by Apple Health and Garmin, else estimated from
+  the heart rate of your runs, else the value from your profile, see
+  [Cardio fitness](fitness.md#cardio-fitness-vo2max).
 
 ## Intensity
 The intensity is the share of the heart-rate reserve, the range between resting and maximum heart rate (as in the
@@ -122,8 +124,8 @@ at most 96 hours. An activity at the threshold of effect 3 needs a day. Above 24
 ## Fallbacks
 | Missing | Used instead |
 |---------|--------------|
-| Maximum heart rate | the upper bound of zone 5; else \( 220 - \text{age} \) from your birthday on the day of the activity; else 185 bpm |
-| Resting heart rate | 60 bpm (also when the entered value is less than 20 bpm below the maximum) |
+| Maximum heart rate | estimated from your [age and sex](heart-rate-zones.md#your-heart-rates), with your age on the day of the activity; else 180 bpm |
+| Resting heart rate | 60 bpm (also when the measured value is less than 20 bpm below the maximum) |
 | VO2max | an average fitness level, \( s = 1 \) |
 | Track | the split averages |
 
@@ -131,8 +133,8 @@ A maximum heart rate set too low makes every activity look harder, a resting hea
 Effect tab lists the heart rates and the VO2max it used and where they come from.
 
 ## Example
-You run 50 minutes at a steady 150 bpm. Your profile has a resting heart rate of 55 and a maximum of 185, and your
-runs give a VO2max of 50.
+You run 50 minutes at a steady 150 bpm. Your maximum heart rate is 185, Apple Health has a resting one of 55 and a
+VO2max of 50.
 
 - Intensity: \( I = \frac{150 - 55}{185 - 55} \approx 0.73 \).
 - Generation: \( g = 0.015 \times (e^{6.5 \times 0.73} - 1) \approx 1.72 \) ml/kg/min; time constant
@@ -158,9 +160,10 @@ Some more examples for an average fitness level (VO2max 45):
 - The training effect is based on heart rate only. A heart rate that runs high from heat, caffeine, illness or a
   slipping chest strap raises it; one that lags behind short sprints lowers the anaerobic effect.
 - The aerobic effect depends on your fitness level, so the same run rates lower as your VO2max rises.
-- Your heart rate zones aren't used, except for the zone 5 bound as a fallback for the maximum heart rate; they are
-  only used for the [time in zones](heart-rate-zones.md).
-- The fitness, fatigue and form chart on the same tab is described under [Fitness and form](fitness.md).
+- Your heart rate zones aren't used, not even the end of zone 5 when you set your own; they are only used for the
+  [time in zones](heart-rate-zones.md).
+- The peak EPOC is also the activity's load in the chart of fitness, fatigue and form on the same tab, see
+  [Fitness and form](fitness.md).
 
 ## The effect score (1–12)
 The effect score is a simpler rating that doesn't need your maximum or resting heart rate. It compares how hard the
@@ -193,6 +196,11 @@ from about 8 hours for 1 to 5 days for 12.
 | 8–9 | Threshold |
 | 10–11 | VO2max |
 | 12 | Anaerobic |
+
+**Correction.** If the score doesn't match how the activity felt, you can set another one from 1 to 12: on the Mac on
+the [Edit page](../ui/detail-window.md#edit), on the iPhone with the pencil below the score, also for an activity
+without heart rate. It takes the place of the calculated score, is marked as **Edited**, and the suggested rest follows
+it. Choose **Calculated** to go back. The training effect and the fitness trend don't change with it.
 
 Because the score is relative to your own recent training, the same run scores lower after a block of hard weeks than
 after a quiet month. Unlike the training effect, it doesn't know your heart-rate reserve or fitness, and as the load uses

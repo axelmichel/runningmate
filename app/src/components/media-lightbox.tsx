@@ -27,16 +27,24 @@ export function MediaLightbox({
   index,
   onIndexChange,
   onOpenActivity,
+  startsPlaying = false,
 }: {
   items: LightboxItem[];
   index: number | null;
   onIndexChange: (index: number | null) => void;
   /** Shows a button that opens the item's activity. */
   onOpenActivity?: (activityId: number) => void;
+  /** Whether the slideshow runs from the moment it opens. */
+  startsPlaying?: boolean;
 }) {
   const [playing, setPlaying] = useState(false);
   const strip = useRef<HTMLDivElement>(null);
   const open = index !== null && items.length > 0;
+  const [wasOpen, setWasOpen] = useState(false);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) setPlaying(startsPlaying);
+  }
   const current = open ? items[Math.min(index, items.length - 1)] : null;
   const count = items.length;
   const go = (step: number) => {

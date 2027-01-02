@@ -4,13 +4,10 @@ import type { Vo2maxSource } from "./Vo2maxSource";
 
 export type CardioFitness = { 
 /**
- * ml/kg/min; `None` without enough runs and without a value in the profile.
+ * ml/kg/min at the end of the period, see [`cardio::current`]; the period can be shorter than the
+ * days that count for it.
  */
 vo2max: number | null, source: Vo2maxSource | null, 
-/**
- * Runs of at least 3 km in the period that the estimate is based on.
- */
-runs: number, 
 /**
  * Age at the end of the period.
  */

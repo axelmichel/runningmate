@@ -2,15 +2,24 @@
 //! by one activity or as the total over a week, month, year, a number of days or an open stretch,
 //! once or repeating. Progress and the activities that hit a goal are computed on read, so
 //! importing, editing or deleting an activity leaves nothing to update.
+//!
+//! The iPhone app calculates the same in `mobile/lib/goals/goals.dart`: a change here belongs there,
+//! too.
 
 use chrono::{DateTime, Datelike, Days, Local, Months, NaiveDate, TimeZone};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use ts_rs::TS;
 
 use crate::{
     activity_type::ViewMode,
-    db::route_segments::{parse_view, view_name},
+    db::{
+        daily_values::{self, KnownSteps},
+        route_segments::{parse_view, view_name},
+        synced::Synced,
+        value::{opt_f64, opt_i64, opt_string},
+    },
     error::{AppError, AppResult},
 };
 
@@ -33,6 +42,9 @@ pub enum GoalMetric {
     Elevation,
     /// Number of activities.
     Count,
+    /// Steps a day, week or month, without a sport. They come from the iPhone (`db::daily_values`), so
+    /// such a goal stands here as it did there when it last sent them.
+    Steps,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -120,7 +132,7 @@ pub struct GoalWindow {
     /// Activities of the goal's sport in the window.
     #[ts(type = "number")]
     pub activities: i64,
-    /// Start of the activity that reached the target.
+    /// Start of the activity that reached the target, or of the day with the steps that did.
     #[ts(type = "number | null")]
     pub achieved_at: Option<i64>,
     #[ts(type = "number | null")]
@@ -138,7 +150,8 @@ pub enum GoalStatus {
     Achieved,
     /// A one-time goal whose window is over without reaching it.
     Missed,
-    /// A repeating goal past its end date.
+    /// A repeating goal past its end date, or one for steps that is over without being known here:
+    /// whether that was reached is only known on the iPhone.
     Ended,
 }
 
@@ -159,6 +172,10 @@ pub struct GoalActivity {
 #[ts(export)]
 pub struct GoalProgress {
     pub goal: Goal,
+    /// Goals for steps: when the iPhone read the steps that count here (Unix timestamp), `None` if
+    /// they aren't known and only the iPhone can say how the goal stands. `None` for all others, too.
+    #[ts(type = "number | null")]
+    pub as_of: Option<i64>,
     pub status: GoalStatus,
     /// The running window, or the last one once the goal is over.
     pub current: GoalWindow,
@@ -232,6 +249,19 @@ fn validate(input: &GoalInput) -> AppResult<(NaiveDate, Option<NaiveDate>)> {
     if spec.period == GoalPeriod::Open && spec.repeat {
         return invalid("a goal without a period can't repeat");
     }
+    if spec.metric == GoalMetric::Steps {
+        if input.view != ViewMode::All || spec.per_activity {
+            return invalid("steps have no sport and no activity");
+        }
+        let is_short = match spec.period {
+            GoalPeriod::Week | GoalPeriod::Month => true,
+            GoalPeriod::Days => spec.days == Some(1),
+            GoalPeriod::Year | GoalPeriod::Open => false,
+        };
+        if !is_short {
+            return invalid("a goal for steps is for a day, a week or a month");
+        }
+    }
     let start = parse_date(&input.start)?;
     let end = input.end.as_deref().map(parse_date).transpose()?;
     if end.is_some_and(|end| end < start) {
@@ -240,22 +270,38 @@ fn validate(input: &GoalInput) -> AppResult<(NaiveDate, Option<NaiveDate>)> {
     Ok((start, end))
 }
 
+/// The sport as it is stored, also one this version doesn't know.
+fn view_of(row: &Row) -> rusqlite::Result<String> {
+    let view: Option<String> = row.get("activity_types")?;
+    Ok(view.unwrap_or_else(|| view_name(ViewMode::All)))
+}
+
+/// The goal of a row; `None` for one this version can't use: written by an earlier one, or of a kind
+/// only a newer iPhone app knows. Those stay as they are and are left out everywhere.
 fn goal_from_row(row: &Row) -> rusqlite::Result<Option<Goal>> {
     let parameters: String = row.get("parameters")?;
-    // Rows written by anything else than this module are left out.
     let Ok(parameters) = serde_json::from_str::<Parameters>(&parameters) else {
         return Ok(None);
     };
-    Ok(Some(Goal {
-        id: row.get("id")?,
+    let name = view_of(row)?;
+    let view = parse_view(&name);
+    let input = GoalInput {
         name: row.get("name")?,
-        view: parse_view(
-            &row.get::<_, Option<String>>("activity_types")?
-                .unwrap_or_default(),
-        ),
+        view,
         spec: parameters.spec,
         start: parameters.start,
         end: parameters.end,
+    };
+    if view_name(view) != name || validate(&input).is_err() {
+        return Ok(None);
+    }
+    Ok(Some(Goal {
+        id: row.get("id")?,
+        name: input.name,
+        view,
+        spec: input.spec,
+        start: input.start,
+        end: input.end,
         archived: row.get::<_, Option<bool>>("archived")?.unwrap_or(false),
         created: row.get::<_, Option<i64>>("created")?.unwrap_or(0),
     }))
@@ -283,13 +329,14 @@ pub fn get(conn: &Connection, id: i64) -> AppResult<Goal> {
     .ok_or_else(|| AppError::NotFound(format!("goal {id}")))
 }
 
+/// What `goals.goal_type` holds.
+fn goal_type(per_activity: bool) -> &'static str {
+    if per_activity { "activity" } else { "total" }
+}
+
 fn stored(input: &GoalInput) -> AppResult<(&'static str, String, String)> {
     validate(input)?;
-    let goal_type = if input.spec.per_activity {
-        "activity"
-    } else {
-        "total"
-    };
+    let goal_type = goal_type(input.spec.per_activity);
     let parameters = serde_json::to_string(&Parameters {
         spec: input.spec.clone(),
         start: input.start.clone(),
@@ -334,14 +381,108 @@ pub fn delete(conn: &Connection, id: i64) -> AppResult<()> {
     Ok(())
 }
 
+/// A goal as the iPhone and the Mac exchange it. Sport and spec are not read here, so that a kind
+/// only the iPhone knows is kept.
+#[derive(Serialize, Deserialize)]
+struct Exchanged {
+    name: String,
+    view: String,
+    spec: Map<String, Value>,
+    start: String,
+    end: Option<String>,
+    archived: bool,
+    created: i64,
+}
+
+pub struct Goals;
+
+impl Synced for Goals {
+    fn table(&self) -> &'static str {
+        "goals"
+    }
+
+    fn value(&self, _: &Connection, row: &Row) -> AppResult<Option<Value>> {
+        // As `Parameters`, for any kind. Rows of earlier versions have no start.
+        let parameters: String = row.get("parameters")?;
+        let Ok(mut spec) = serde_json::from_str::<Map<String, Value>>(&parameters) else {
+            return Ok(None);
+        };
+        let Some(Value::String(start)) = spec.remove("start") else {
+            return Ok(None);
+        };
+        let end = match spec.remove("end") {
+            Some(Value::String(end)) => Some(end),
+            _ => None,
+        };
+        Ok(Some(serde_json::to_value(Exchanged {
+            name: row.get("name")?,
+            view: view_of(row)?,
+            spec,
+            start,
+            end,
+            archived: row.get::<_, Option<bool>>("archived")?.unwrap_or(false),
+            created: row.get::<_, Option<i64>>("created")?.unwrap_or(0),
+        })?))
+    }
+
+    fn store(&self, conn: &Connection, id: Option<i64>, value: Value) -> AppResult<i64> {
+        let goal: Exchanged = serde_json::from_value(value)
+            .map_err(|e| AppError::Invalid(format!("not a goal: {e}")))?;
+        let goal_type = goal_type(goal.spec.get("perActivity") == Some(&Value::Bool(true)));
+        let mut parameters = goal.spec;
+        parameters.insert("start".into(), goal.start.into());
+        parameters.insert("end".into(), goal.end.into());
+        let parameters = Value::Object(parameters).to_string();
+        let Some(id) = id else {
+            conn.execute(
+                "INSERT INTO goals (name, goal_type, activity_types, parameters, archived, created)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    goal.name,
+                    goal_type,
+                    goal.view,
+                    parameters,
+                    goal.archived,
+                    goal.created
+                ],
+            )?;
+            return Ok(conn.last_insert_rowid());
+        };
+        conn.execute(
+            "UPDATE goals SET name = ?2, goal_type = ?3, activity_types = ?4, parameters = ?5,
+                archived = ?6 WHERE id = ?1",
+            params![
+                id,
+                goal.name,
+                goal_type,
+                goal.view,
+                parameters,
+                goal.archived
+            ],
+        )?;
+        Ok(id)
+    }
+
+    fn delete(&self, conn: &Connection, id: i64) -> AppResult<()> {
+        delete(conn, id)
+    }
+}
+
 /// The activity fields goals look at.
-struct Activity {
+#[derive(Debug, Serialize)]
+pub struct Activity {
+    #[serde(skip)]
     id: i64,
     view: ViewMode,
+    /// Unix timestamp.
     date: i64,
+    /// km.
     distance: f64,
+    /// s.
     duration: i64,
+    /// m climbed.
     elevation: f64,
+    #[serde(skip)]
     title: Option<String>,
 }
 
@@ -352,11 +493,13 @@ impl Activity {
             GoalMetric::Duration => self.duration as f64,
             GoalMetric::Elevation => self.elevation,
             GoalMetric::Count => 1.0,
+            GoalMetric::Steps => 0.0,
         }
     }
 }
 
-/// Every activity, oldest first.
+/// Every activity, oldest first. Earlier versions left numbers of other types in some rows, see
+/// `db::value`; one without a usable time counts for no goal.
 fn load_activities(conn: &Connection) -> AppResult<Vec<Activity>> {
     let mut stmt = conn.prepare(
         "SELECT id, activity_type, date, distance, duration, elevation_gain, title
@@ -364,18 +507,22 @@ fn load_activities(conn: &Connection) -> AppResult<Vec<Activity>> {
     )?;
     let activities = stmt
         .query_map([], |row| {
-            Ok(Activity {
+            let Some(date) = opt_i64(row, "date")? else {
+                return Ok(None);
+            };
+            Ok(Some(Activity {
                 id: row.get(0)?,
                 view: ViewMode::from_activity_type(
-                    &row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                    &opt_string(row, "activity_type")?.unwrap_or_default(),
                 ),
-                date: row.get(2)?,
-                distance: row.get::<_, Option<f64>>(3)?.unwrap_or(0.0),
-                duration: row.get::<_, Option<i64>>(4)?.unwrap_or(0),
-                elevation: row.get::<_, Option<f64>>(5)?.unwrap_or(0.0),
-                title: row.get(6)?,
-            })
+                date,
+                distance: opt_f64(row, "distance")?.unwrap_or(0.0),
+                duration: opt_i64(row, "duration")?.unwrap_or(0),
+                elevation: opt_f64(row, "elevation_gain")?.unwrap_or(0.0),
+                title: opt_string(row, "title")?,
+            }))
         })?
+        .filter_map(Result::transpose)
         .collect::<rusqlite::Result<_>>()?;
     Ok(activities)
 }
@@ -440,9 +587,17 @@ struct Evaluation {
     hits: Vec<usize>,
 }
 
+/// What counts for the goals, oldest first.
+#[derive(Default)]
+struct Numbers {
+    activities: Vec<Activity>,
+    /// The start of each day and its steps, for the goals for steps.
+    steps: Vec<(i64, i64)>,
+}
+
 fn evaluate<Tz: TimeZone>(
     goal: &Goal,
-    activities: &[Activity],
+    Numbers { activities, steps }: &Numbers,
     tz: &Tz,
     today: NaiveDate,
 ) -> AppResult<Evaluation> {
@@ -467,6 +622,19 @@ fn evaluate<Tz: TimeZone>(
                 achieved_at: None,
                 achieved_activity_id: None,
             };
+            if spec.metric == GoalMetric::Steps {
+                let from = steps.partition_point(|(day, _)| *day < start);
+                for (day, steps) in steps[from..]
+                    .iter()
+                    .take_while(|(day, _)| end.is_none_or(|end| *day < end))
+                {
+                    window.value += *steps as f64;
+                    if window.achieved_at.is_none() && window.value + EPSILON >= spec.target {
+                        window.achieved_at = Some(*day);
+                    }
+                }
+                return window;
+            }
             for (index, activity) in activities[from..to]
                 .iter()
                 .enumerate()
@@ -509,13 +677,68 @@ pub(crate) fn today_in<Tz: TimeZone>(tz: &Tz, now: i64) -> NaiveDate {
         .date_naive()
 }
 
+/// How a goal for steps stood when the iPhone last read them, or at `now` if that was before; what it
+/// did since isn't known. `None` if the running window isn't known.
+fn steps_progress<Tz: TimeZone>(
+    goal: &Goal,
+    known: &KnownSteps,
+    tz: &Tz,
+    now: i64,
+) -> AppResult<Option<GoalProgress>> {
+    let seen = now.min(known.as_of);
+    let start = midnight(tz, parse_date(&goal.start)?);
+    // The goal began, but not for all the iPhone said.
+    if seen < start && start <= now {
+        return Ok(None);
+    }
+    let numbers = Numbers {
+        steps: known
+            .days
+            .iter()
+            .map(|(day, steps)| (midnight(tz, *day), *steps))
+            .take_while(|(day, _)| *day <= seen)
+            .collect(),
+        ..Numbers::default()
+    };
+    let mut evaluation = evaluate(goal, &numbers, tz, today_in(tz, seen))?;
+    // Earlier windows would look like missed ones, as would those with days missing.
+    let first = midnight(tz, known.first);
+    evaluation.windows.retain(|window| window.start >= first);
+    if evaluation.windows.is_empty() {
+        return Ok(None);
+    }
+    let progress = progress_of(goal.clone(), evaluation, &numbers, tz, seen)?;
+    Ok(Some(GoalProgress {
+        as_of: Some(known.as_of),
+        ..progress
+    }))
+}
+
+/// The same without knowing any steps: only which window runs and whether the goal is over.
+fn unknown_progress<Tz: TimeZone>(goal: Goal, tz: &Tz, now: i64) -> AppResult<GoalProgress> {
+    let numbers = Numbers::default();
+    let mut evaluation = evaluate(&goal, &numbers, tz, today_in(tz, now))?;
+    let earlier = evaluation.windows.len().saturating_sub(1);
+    evaluation.windows.drain(..earlier);
+    let progress = progress_of(goal, evaluation, &numbers, tz, now)?;
+    Ok(GoalProgress {
+        // The window that is over isn't a missed one.
+        windows: 0,
+        status: match progress.status {
+            GoalStatus::Missed => GoalStatus::Ended,
+            status => status,
+        },
+        ..progress
+    })
+}
+
 fn progress_of<Tz: TimeZone>(
     goal: Goal,
-    activities: &[Activity],
+    Evaluation { mut windows, hits }: Evaluation,
+    Numbers { activities, .. }: &Numbers,
     tz: &Tz,
     now: i64,
 ) -> AppResult<GoalProgress> {
-    let Evaluation { mut windows, hits } = evaluate(&goal, activities, tz, today_in(tz, now))?;
     let is_over = |window: &GoalWindow| window.end.is_some_and(|end| end <= now);
     let reached = |window: &GoalWindow| window.achieved_at.is_some();
     let achieved = windows.iter().filter(|w| reached(w)).count() as i64;
@@ -570,6 +793,7 @@ fn progress_of<Tz: TimeZone>(
         .flatten();
     Ok(GoalProgress {
         goal,
+        as_of: None,
         status,
         current,
         history: windows.into_iter().rev().take(HISTORY_SHOWN).collect(),
@@ -591,11 +815,48 @@ fn progress_in<Tz: TimeZone>(
     // Looking back from an earlier moment, later activities don't count yet.
     let mut activities = load_activities(conn)?;
     activities.retain(|a| a.date <= now);
+    let numbers = Numbers {
+        activities,
+        ..Numbers::default()
+    };
+    let steps = daily_values::steps(conn)?;
     list(conn)?
         .into_iter()
         .filter(|goal| include_archived || !goal.archived)
-        .map(|goal| progress_of(goal, &activities, tz, now))
+        .map(|goal| {
+            if goal.spec.metric != GoalMetric::Steps {
+                let evaluation = evaluate(&goal, &numbers, tz, today_in(tz, now))?;
+                return progress_of(goal, evaluation, &numbers, tz, now);
+            }
+            let known = match &steps {
+                Some(steps) => steps_progress(&goal, steps, tz, now)?,
+                None => None,
+            };
+            known.map_or_else(|| unknown_progress(goal, tz, now), Ok)
+        })
         .collect()
+}
+
+/// What the iPhone calculates the progress from. It gets the numbers of the Mac, as its own of the
+/// same activities can differ. The goals are for iPhone apps from before [`Goals`] were exchanged.
+/// These stop at a kind they don't know, so those for steps are left out (ADR-0015).
+#[derive(Debug, Serialize)]
+pub struct Basis {
+    /// Oldest first, without archived ones.
+    goals: Vec<Goal>,
+    /// Oldest first; none without one of these goals.
+    activities: Vec<Activity>,
+}
+
+pub fn basis(conn: &Connection) -> AppResult<Basis> {
+    let mut goals = list(conn)?;
+    goals.retain(|goal| !goal.archived && goal.spec.metric != GoalMetric::Steps);
+    let activities = if goals.is_empty() {
+        Vec::new()
+    } else {
+        load_activities(conn)?
+    };
+    Ok(Basis { goals, activities })
 }
 
 /// Progress of every goal, oldest goal first, as it stood at `now` in local time.
@@ -613,7 +874,11 @@ fn activity_hits_in<Tz: TimeZone>(
     now: i64,
     activity_id: i64,
 ) -> AppResult<Vec<GoalHit>> {
-    let activities = load_activities(conn)?;
+    let numbers = Numbers {
+        activities: load_activities(conn)?,
+        ..Numbers::default()
+    };
+    let activities = &numbers.activities;
     let Some(index) = activities.iter().position(|a| a.id == activity_id) else {
         return Ok(Vec::new());
     };
@@ -623,10 +888,7 @@ fn activity_hits_in<Tz: TimeZone>(
         if goal.view != ViewMode::All && goal.view != activities[index].view {
             continue;
         }
-        if evaluate(&goal, &activities, tz, today)?
-            .hits
-            .contains(&index)
-        {
+        if evaluate(&goal, &numbers, tz, today)?.hits.contains(&index) {
             hit.push(GoalHit {
                 goal_id: goal.id,
                 name: goal.name,
@@ -643,10 +905,37 @@ pub fn activity_hits(conn: &Connection, now: i64, activity_id: i64) -> AppResult
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
+    use chrono::{FixedOffset, MappedLocalTime, NaiveDateTime, TimeDelta, Utc};
+    use serde_json::json;
 
     use super::*;
-    use crate::db::{Db, activities::tests::insert_activity};
+    use crate::db::{Db, activities::tests::insert_activity, daily_values::tests::store};
+
+    /// Two hours ahead of UTC until 01:00 UTC on 26 October 2025, then one.
+    #[derive(Clone, Copy)]
+    struct ClockChange;
+
+    impl TimeZone for ClockChange {
+        type Offset = FixedOffset;
+
+        fn from_offset(_: &FixedOffset) -> Self {
+            Self
+        }
+        fn offset_from_local_date(&self, day: &NaiveDate) -> MappedLocalTime<FixedOffset> {
+            self.offset_from_local_datetime(&day.and_hms_opt(0, 0, 0).unwrap())
+        }
+        fn offset_from_local_datetime(&self, time: &NaiveDateTime) -> MappedLocalTime<FixedOffset> {
+            // The hour that comes twice isn't asked for.
+            MappedLocalTime::Single(self.offset_from_utc_datetime(&(*time - TimeDelta::hours(2))))
+        }
+        fn offset_from_utc_date(&self, day: &NaiveDate) -> FixedOffset {
+            self.offset_from_utc_datetime(&day.and_hms_opt(0, 0, 0).unwrap())
+        }
+        fn offset_from_utc_datetime(&self, time: &NaiveDateTime) -> FixedOffset {
+            let is_summer = time.and_utc().timestamp() < at("2025-10-26", 1);
+            FixedOffset::east_opt(if is_summer { 7200 } else { 3600 }).unwrap()
+        }
+    }
 
     /// Unix timestamp of `day` at `hour`:00 UTC.
     fn at(day: &str, hour: u32) -> i64 {
@@ -766,6 +1055,32 @@ mod tests {
     }
 
     #[test]
+    fn values_of_other_types_keep_no_activity_from_being_counted() {
+        let db = seeded();
+        let conn = db.conn().unwrap();
+        conn.execute_batch(
+            "UPDATE activities SET duration = '01:00:00', distance = '' WHERE id = 1;
+             UPDATE activities SET date = date + 0.25, duration = 2900.25 WHERE id = 3;
+             UPDATE activities SET date = 'yesterday' WHERE id = 5;",
+        )
+        .unwrap();
+        let loaded: Vec<_> = load_activities(&conn)
+            .unwrap()
+            .iter()
+            .map(|a| (a.id, a.date, a.distance, a.duration))
+            .collect();
+        assert_eq!(
+            loaded,
+            [
+                (1, at("2025-11-03", 7), 0.0, 0),
+                (2, at("2025-11-04", 17), 40.0, 3600),
+                (3, at("2025-11-05", 7), 10.0, 2900),
+                (4, at("2025-11-09", 9), 21.1, 7200),
+            ]
+        );
+    }
+
+    #[test]
     fn a_week_window_starts_on_monday_in_local_time() {
         let tz = chrono::FixedOffset::east_opt(2 * 3600).unwrap();
         let goal = Goal {
@@ -778,7 +1093,13 @@ mod tests {
             archived: false,
             created: 0,
         };
-        let evaluation = evaluate(&goal, &[], &tz, parse_date("2025-11-05").unwrap()).unwrap();
+        let evaluation = evaluate(
+            &goal,
+            &Numbers::default(),
+            &tz,
+            parse_date("2025-11-05").unwrap(),
+        )
+        .unwrap();
         assert_eq!(evaluation.windows[0].start, at("2025-11-02", 22));
     }
 
@@ -1022,6 +1343,259 @@ mod tests {
             ..total
         };
         refused(GoalInput { spec: open, ..base });
+    }
+
+    #[test]
+    fn steps_are_for_a_day_week_or_month_without_sport() {
+        let db = seeded();
+        let conn = db.conn().unwrap();
+        let steps = |period, days, repeat| GoalSpec {
+            days,
+            repeat,
+            ..spec(GoalMetric::Steps, 10_000.0, false, period)
+        };
+        let all = |spec| input(ViewMode::All, spec, "2025-11-03");
+        for refused in [
+            all(steps(GoalPeriod::Year, None, true)),
+            all(steps(GoalPeriod::Open, None, false)),
+            all(steps(GoalPeriod::Days, Some(2), true)),
+            input(
+                ViewMode::Running,
+                steps(GoalPeriod::Week, None, true),
+                "2025-11-03",
+            ),
+            all(GoalSpec {
+                per_activity: true,
+                ..steps(GoalPeriod::Week, None, true)
+            }),
+        ] {
+            assert!(matches!(
+                create(&conn, &refused, 0),
+                Err(AppError::Invalid(_))
+            ));
+        }
+
+        create(&conn, &all(steps(GoalPeriod::Days, Some(1), true)), 0).unwrap();
+        create(&conn, &all(steps(GoalPeriod::Week, None, false)), 0).unwrap();
+        create(&conn, &all(steps(GoalPeriod::Month, None, true)), 0).unwrap();
+        // Nothing is said that only the iPhone knows, and no activity gets a star.
+        let now = at("2025-11-20", 12);
+        let progress = progress_at(&conn, now);
+        let status: Vec<_> = progress.iter().map(|p| p.status).collect();
+        assert_eq!(
+            status,
+            [GoalStatus::Active, GoalStatus::Ended, GoalStatus::Active]
+        );
+        for progress in progress {
+            assert_eq!(progress.as_of, None);
+            assert!(progress.history.is_empty());
+            assert_eq!(
+                (progress.current.activities, progress.current.value),
+                (0, 0.0)
+            );
+            assert_eq!(
+                (progress.windows, progress.streak, progress.hits),
+                (0, 0, 0)
+            );
+        }
+        assert!((1..=5).all(|id| hits(&conn, now, id).is_empty()));
+        // An older iPhone app would stop at them.
+        let basis = basis(&conn).unwrap();
+        assert!(basis.goals.is_empty() && basis.activities.is_empty());
+    }
+
+    /// Goals for steps from 3 November on, by target and period.
+    fn step_goals(conn: &Connection, goals: &[(f64, GoalPeriod, bool)]) {
+        for (target, period, repeat) in goals {
+            let spec = GoalSpec {
+                days: (*period == GoalPeriod::Days).then_some(1),
+                repeat: *repeat,
+                ..spec(GoalMetric::Steps, *target, false, *period)
+            };
+            create(conn, &input(ViewMode::All, spec, "2025-11-03"), 0).unwrap();
+        }
+    }
+
+    /// The iPhone tells about `days` of November, `steps` thousand each.
+    fn sent(conn: &mut Connection, read_at: i64, days: &[(u32, Option<i64>)]) {
+        let days = days.iter().map(|(day, steps)| {
+            json!({ "day": format!("2025-11-{day:02}"), "steps": steps.map(|s| s * 1000) })
+        });
+        store(conn, read_at, days.collect()).unwrap();
+    }
+
+    #[test]
+    fn steps_count_by_the_day_as_on_the_iphone() {
+        let db = seeded();
+        let mut conn = db.conn().unwrap();
+        // The example of `mobile/test/goals_test.dart`.
+        step_goals(
+            &conn,
+            &[
+                (11_000.0, GoalPeriod::Days, true),
+                (42_000.0, GoalPeriod::Week, true),
+            ],
+        );
+        let read_at = at("2025-11-12", 15);
+        let days: Vec<_> = (3..=12).map(|day| (day, Some(i64::from(day)))).collect();
+        sent(&mut conn, read_at, &days);
+
+        let progress = progress_at(&conn, read_at);
+        let [daily, weekly] = &progress[..] else {
+            panic!("{progress:?}")
+        };
+        assert_eq!(
+            (daily.current.value, daily.current.achieved_at),
+            (12_000.0, Some(at("2025-11-12", 0)))
+        );
+        assert_eq!((daily.achieved, daily.windows, daily.streak), (2, 10, 2));
+        assert_eq!((daily.as_of, daily.hits), (Some(read_at), 0));
+        assert_eq!(
+            (weekly.current.value, weekly.current.achieved_at),
+            (33_000.0, None)
+        );
+        assert_eq!(
+            weekly.history[0].achieved_at,
+            Some(at("2025-11-09", 0)),
+            "42,000 with Sunday"
+        );
+        assert_eq!((weekly.achieved, weekly.windows, weekly.streak), (1, 1, 1));
+        assert!((1..=5).all(|id| hits(&conn, read_at, id).is_empty()));
+
+        // Looking back, later days don't count yet.
+        let earlier = progress_at(&conn, at("2025-11-10", 23));
+        assert_eq!(
+            (earlier[0].current.value, earlier[0].achieved),
+            (10_000.0, 0)
+        );
+        assert_eq!(earlier[1].current.value, 10_000.0);
+    }
+
+    #[test]
+    fn steps_stand_as_the_iphone_last_read_them() {
+        let db = seeded();
+        let mut conn = db.conn().unwrap();
+        step_goals(
+            &conn,
+            &[
+                (5_000.0, GoalPeriod::Days, true),
+                (60_000.0, GoalPeriod::Week, false),
+            ],
+        );
+        // On Thursday morning; nothing was heard since.
+        let read_at = at("2025-11-06", 9);
+        sent(
+            &mut conn,
+            read_at,
+            &[(3, Some(6)), (4, None), (5, Some(7)), (6, Some(1))],
+        );
+        let progress = progress_at(&conn, at("2025-11-20", 12));
+        assert_eq!(progress[0].as_of, Some(read_at));
+        assert_eq!(progress[0].current.start, at("2025-11-06", 0));
+        // Wednesday's still counts, and the day without steps was missed.
+        assert_eq!(
+            (
+                progress[0].achieved,
+                progress[0].windows,
+                progress[0].streak
+            ),
+            (2, 3, 1)
+        );
+        // Whether the week was missed isn't known.
+        assert_eq!(progress[1].status, GoalStatus::Active);
+        assert_eq!(progress[1].current.value, 14_000.0);
+    }
+
+    #[test]
+    fn steps_from_before_the_first_day_known_are_not_missed_ones() {
+        let db = seeded();
+        let mut conn = db.conn().unwrap();
+        step_goals(
+            &conn,
+            &[
+                (5_000.0, GoalPeriod::Days, true),
+                (60_000.0, GoalPeriod::Month, true),
+                (60_000.0, GoalPeriod::Week, false),
+            ],
+        );
+        let now = at("2025-11-12", 12);
+        sent(&mut conn, now, &[(11, Some(6)), (12, Some(8))]);
+        let progress = progress_at(&conn, now);
+        assert_eq!((progress[0].achieved, progress[0].windows), (2, 2));
+        // The month and that week began before.
+        for (progress, status) in progress[1..]
+            .iter()
+            .zip([GoalStatus::Active, GoalStatus::Ended])
+        {
+            assert_eq!((progress.as_of, progress.status), (None, status));
+            assert_eq!((progress.current.value, progress.windows), (0.0, 0));
+        }
+
+        // An earlier day with a gap after it doesn't make the days between missed ones.
+        sent(&mut conn, now, &[(4, Some(9))]);
+        let progress = progress_at(&conn, now);
+        assert_eq!(
+            (
+                progress[0].achieved,
+                progress[0].windows,
+                progress[0].streak
+            ),
+            (2, 2, 2)
+        );
+
+        // A goal that began after the iPhone was last heard of, and one still to come.
+        for start in ["2025-11-13", "2025-12-01"] {
+            let mut goal = input(
+                ViewMode::All,
+                GoalSpec {
+                    days: Some(1),
+                    ..spec(GoalMetric::Steps, 1.0, false, GoalPeriod::Days)
+                },
+                start,
+            );
+            goal.name = start.into();
+            create(&conn, &goal, 0).unwrap();
+        }
+        let progress = progress_at(&conn, at("2025-11-13", 8));
+        assert_eq!(
+            (progress[3].as_of, progress[3].status),
+            (None, GoalStatus::Active)
+        );
+        assert_eq!(progress[4].status, GoalStatus::Upcoming);
+    }
+
+    #[test]
+    fn steps_of_a_day_with_a_clock_change_count_for_that_day() {
+        // The clocks were set back on 26 October 2025; the day has 25 hours.
+        let tz = ClockChange;
+        let known = KnownSteps {
+            first: parse_date("2025-10-25").unwrap(),
+            as_of: midnight(&tz, parse_date("2025-10-27").unwrap()) + 3600,
+            days: [("2025-10-25", 1), ("2025-10-26", 2), ("2025-10-27", 4)]
+                .map(|(day, steps)| (parse_date(day).unwrap(), steps))
+                .to_vec(),
+        };
+        let goal = Goal {
+            id: 1,
+            name: "Goal".into(),
+            view: ViewMode::All,
+            spec: GoalSpec {
+                days: Some(1),
+                repeat: true,
+                ..spec(GoalMetric::Steps, 2.0, false, GoalPeriod::Days)
+            },
+            start: "2025-10-25".into(),
+            end: None,
+            archived: false,
+            created: 0,
+        };
+        let progress = steps_progress(&goal, &known, &tz, known.as_of)
+            .unwrap()
+            .unwrap();
+        let day = &progress.history[0];
+        assert_eq!(day.end.unwrap() - day.start, 25 * 3600);
+        assert_eq!((progress.current.value, day.value), (4.0, 2.0));
+        assert_eq!((progress.achieved, progress.streak), (2, 2));
     }
 
     #[test]

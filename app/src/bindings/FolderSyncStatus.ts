@@ -6,6 +6,6 @@ export type FolderSyncStatus = { folder: string | null,
  */
 lastSync: number | null, 
 /**
- * `.tcx` files changed since the last sync.
+ * Activity files changed since the last sync.
  */
 newFiles: Array<string>, };

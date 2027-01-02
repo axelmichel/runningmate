@@ -1,18 +1,20 @@
-//! Per-trackpoint derived values, ported from `processing/tcx_file_parser.py` and
-//! `processing/data_processing.py`. Missing values are `NaN`, as in the pandas original, so the
-//! formulas read the same.
+//! Values derived for each trackpoint: distance, time, speed, pace, climb and power. Missing
+//! values are `NaN`, which the formulas carry along.
 
 use geographiclib_rs::{Geodesic, InverseGeodesic};
 
-use super::{grade, tcx::RawPoint};
-use crate::activity_type::ViewMode;
+use super::{
+    grade,
+    tcx::{RawPoint, TcxActivity},
+};
+use crate::{activity_type::ViewMode, db::sources::is_from_iphone};
 
 const GRAVITY: f64 = 9.81;
-/// Python's `16.6667`: s/m → min/km.
+/// s/m → min/km.
 const PACE_FACTOR: f64 = 16.6667;
 /// Body weight (kg) when the profile has none.
 pub const DEFAULT_BODY_WEIGHT: f64 = 70.0;
-/// Bike parameters of `TcxFileParser`, used to estimate missing cycling power.
+/// Bike parameters, used to estimate missing cycling power.
 const BIKE_WEIGHT: f64 = 8.0;
 const ROLLING_RESISTANCE: f64 = 0.004;
 const AIR_DENSITY: f64 = 1.225;
@@ -73,13 +75,78 @@ pub struct Track {
     pub gap: Vec<f64>,
     /// Cumulative km over UTM-projected coordinates.
     pub distance_km: Vec<f64>,
+    /// km of the whole activity: along the route, or as measured if the route is far off
+    /// ([`is_far_off`]).
+    pub total_km: f64,
     /// kcal since the previous point.
     pub calories: Vec<f64>,
+}
+
+/// Whether a route of this length can't be the way of an activity measured as `measured` long (both
+/// in metres): Apple Health can have several recordings of one activity, which a sync mixed into one
+/// route that jumps between them, a route with gaps, or one with bad GPS.
+fn is_far_off(route: f64, measured: f64) -> bool {
+    let off = (route - measured).abs();
+    off > 0.1 * measured && off > 200.0
+}
+
+/// m/s that nobody moves at: a step this fast is a jump of the recording.
+fn jump_speed(view: ViewMode) -> f64 {
+    match view {
+        ViewMode::Running => 10.0,
+        ViewMode::Walking => 5.0,
+        _ => 30.0,
+    }
+}
+
+/// The steps (metres) of a route that is far too long, adding up to `measured`: without the jumps,
+/// and the others changed evenly. If the jumps leave hardly anything, all are shortened evenly.
+fn corrected(steps: &[f64], seconds: &[f64], view: ViewMode, measured: f64) -> Vec<f64> {
+    let fastest = jump_speed(view);
+    let without_jumps: Vec<f64> = steps
+        .iter()
+        .zip(seconds)
+        // Also for the first one, whose time is unknown and which has no length.
+        .map(|(step, time)| if *step > fastest * time { 0.0 } else { *step })
+        .collect();
+    let left: f64 = without_jumps.iter().sum();
+    let (kept, length) = if left >= 0.5 * measured {
+        (without_jumps, left)
+    } else {
+        (steps.to_vec(), steps.iter().sum())
+    };
+    kept.iter().map(|step| step * measured / length).collect()
+}
+
+fn cumulative(steps: &[f64]) -> impl Iterator<Item = f64> + '_ {
+    steps.iter().scan(0.0, |total, step| {
+        *total += step;
+        Some(*total)
+    })
 }
 
 impl Track {
     /// `weight` is the body weight in kg.
     pub fn new(points: Vec<RawPoint>, view: ViewMode, weight: f64) -> Self {
+        Self::with_measured(points, view, weight, None)
+    }
+
+    /// The track of the archived file `file_id`. What the iPhone sent names the distance that was
+    /// measured, which counts if the route is far off.
+    pub fn of_file(file_id: &str, activity: TcxActivity, view: ViewMode, weight: f64) -> Self {
+        let measured = activity.measured.filter(|_| is_from_iphone(file_id));
+        Self::with_measured(activity.points, view, weight, measured)
+    }
+
+    /// If the route is far longer than `measured` (metres), its steps are corrected to it
+    /// ([`corrected`]), so that speed, splits and best times are right, too. One that is far shorter
+    /// has gaps: its steps stay, as longer ones would make up a speed nobody ran.
+    fn with_measured(
+        points: Vec<RawPoint>,
+        view: ViewMode,
+        weight: f64,
+        measured: Option<f64>,
+    ) -> Self {
         let n = points.len();
         let raw_time_diff: Vec<f64> = (0..n)
             .map(|i| {
@@ -92,7 +159,7 @@ impl Track {
             .collect();
 
         let one_second = raw_time_diff.iter().filter(|d| **d == 1.0).count();
-        // Smoothed over 5 points when more than 80 % of the gaps are exactly 1 s, as in Python.
+        // Smoothed over 5 points when more than 80 % of the gaps are exactly 1 s.
         // Speed, pace and power use this; pauses, steps and calories use the raw gaps.
         let time_diff = if one_second as f64 > n as f64 * 0.8 {
             rolling_mean(&raw_time_diff, 5)
@@ -101,7 +168,7 @@ impl Track {
         };
 
         let geodesic_model = Geodesic::wgs84();
-        let geodesic: Vec<f64> = (0..n)
+        let mut geodesic: Vec<f64> = (0..n)
             .map(|i| {
                 if i == 0 {
                     0.0
@@ -111,7 +178,13 @@ impl Track {
                 }
             })
             .collect();
-        // Zeros interpolated, as pandas' `replace(0, NaN).interpolate()` does, for speed and pace.
+        let route: f64 = geodesic.iter().sum();
+        let measured = measured.filter(|measured| is_far_off(route, *measured));
+        let is_corrected = measured.is_some_and(|measured| route > measured);
+        if let Some(measured) = measured.filter(|_| is_corrected) {
+            geodesic = corrected(&geodesic, &raw_time_diff, view, measured);
+        }
+        // Steps of zero (standing still) are interpolated for speed and pace.
         let dist_diff = interpolate(
             &geodesic
                 .iter()
@@ -162,15 +235,17 @@ impl Track {
             })
             .collect();
 
-        let distance_km = utm_cumulative_km(&points);
+        let distance_km = if is_corrected {
+            cumulative(&geodesic).map(|m| m / 1000.0).collect()
+        } else {
+            utm_cumulative_km(&points)
+        };
+        let total_km = measured.map_or_else(
+            || distance_km.last().copied().unwrap_or(0.0),
+            |measured| measured / 1000.0,
+        );
 
-        let along: Vec<f64> = geodesic
-            .iter()
-            .scan(0.0, |total, d| {
-                *total += d;
-                Some(*total)
-            })
-            .collect();
+        let along: Vec<f64> = cumulative(&geodesic).collect();
         let elevation: Vec<f64> = points.iter().map(|p| p.elevation).collect();
         let grade_factor: Vec<f64> = grade::gradients(&along, &elevation)
             .into_iter()
@@ -217,6 +292,7 @@ impl Track {
             grade_factor,
             gap,
             distance_km,
+            total_km,
             calories,
         }
     }
@@ -226,11 +302,9 @@ impl Track {
     }
 }
 
-/// Watts from speed (m/s) and climb rate (m/s). Cycling uses rolling resistance and drag, as
-/// `TcxFileParser.estimate_power`. Running and walking take the energy above resting from the
-/// ACSM equations and [`FOOT_EFFICIENCY`] of it; Python's model (2 % of body weight against
-/// speed, like a cart) came out about five times too low. An unknown speed gives zero rather
-/// than `NaN`, as Python's `max(0.0, nan)` did.
+/// Watts from speed (m/s) and climb rate (m/s). Cycling uses rolling resistance and drag.
+/// Running and walking take the energy above resting from the ACSM equations and
+/// [`FOOT_EFFICIENCY`] of it. An unknown speed gives zero rather than `NaN`.
 fn estimate_power(view: ViewMode, weight: f64, v: f64, climb_rate: f64) -> f64 {
     let climb_rate = if climb_rate.is_finite() {
         climb_rate
@@ -251,7 +325,7 @@ fn estimate_power(view: ViewMode, weight: f64, v: f64, climb_rate: f64) -> f64 {
     if watts > 0.0 { watts } else { 0.0 }
 }
 
-/// pandas `rolling(window, min_periods=1).mean()`: mean of the non-NaN values in the window.
+/// Mean of the non-NaN values among the last `window` ones, for each value.
 fn rolling_mean(values: &[f64], window: usize) -> Vec<f64> {
     (0..values.len())
         .map(|i| {
@@ -270,8 +344,8 @@ fn rolling_mean(values: &[f64], window: usize) -> Vec<f64> {
         .collect()
 }
 
-/// pandas `interpolate()` (linear): fills interior gaps linearly and trailing gaps with the last
-/// value; leading gaps stay `NaN`.
+/// Fills interior gaps linearly and trailing gaps with the last value; leading gaps
+/// stay `NaN`.
 fn interpolate(values: &[f64]) -> Vec<f64> {
     let mut out = values.to_vec();
     let mut last: Option<usize> = None;
@@ -342,7 +416,7 @@ mod tests {
     }
 
     #[test]
-    fn interpolates_like_pandas() {
+    fn interpolates_gaps_but_not_the_start() {
         let nan = f64::NAN;
         let out = interpolate(&[nan, 1.0, nan, nan, 4.0, nan]);
         assert!(same(&out, &[nan, 1.0, 2.0, 3.0, 4.0, 4.0]));

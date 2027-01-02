@@ -1,14 +1,16 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main window",
+  "description": "Capability for the main window and those of activities",
   "windows": [
-    "main"
+    "main",
+    "activity-*"
   ],
   "permissions": [
     "core:default",
     "opener:default",
     "core:window:allow-start-dragging",
+    "core:window:allow-destroy",
     "dialog:default",
     {
       "identifier": "opener:allow-open-url",

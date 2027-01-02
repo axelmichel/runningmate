@@ -11,21 +11,21 @@ The app does not store any of your data outside your computer. Everything lives 
 `RunningData` folder in your home directory: a [SQLite](https://www.sqlite.org/) database, the
 archived activity files (`imports`) and your photos and videos (`media`).
 
-![Dashboard](docs/images/screens/dashboard_01.png)
+![Start page](docs/images/screens/dashboard_01.png)
 
 ## Documentation
 The documentation can be found [here](https://axelmichel.github.io/runningmate).
 
 ## Features
-- **Sync** activities in from TCX and GPX files, a watched folder (e.g. an iCloud export of RunGap
+- **Sync** activities in from TCX, GPX and FIT files, a watched folder (e.g. an iCloud export of RunGap
   or HealthFit) or **Garmin Connect**. Garmin works both ways: new Garmin activities are imported,
   activities recorded elsewhere can be uploaded. Duplicates are recognised; files without GPS wait
   for their route to be drawn.
-- A **dashboard** with your latest photos, the last four weeks, goals, the training week, a volume
-  chart, an activity feed and personal records; it can look back in time.
-- Activity lists per sport with search (by title, comment, place or distance like `>21` or `10km`),
-  filters and a heatmap of training time over the last year; a panel with the key figures, whose
-  boxes you choose per sport. Places are named from OpenStreetMap (can be switched off).
+- A **start page** with your activities by day, week, month and year, with goals, training, photos,
+  personal records and a calendar of training time over the last year; what was added since you last opened the app is marked as new.
+- A list of activities with search (by title, comment, place or distance like `>21` or `10km`) and
+  filters that apply to every view of the start page; a panel with the key figures, whose boxes you
+  choose per sport. Places are named from OpenStreetMap (can be switched off).
 - A **detail view** per activity: route, pace and heart-rate maps, elevation, heart-rate, speed and
   steps charts, grade-adjusted pace (GAP) for runs and walks, splits, best segments, heart-rate zones, EPOC-based aerobic and anaerobic training effect beside
   the 1–12 effect score, weather from
@@ -35,18 +35,20 @@ The documentation can be found [here](https://axelmichel.github.io/runningmate).
   heart rate and steps corrected per stretch or per split, with missing and implausible values
   found for you and a missing stretch estimated from your pace; the original file is kept.
 - **Segments**: mark a stretch once, and every pass over it in past and new activities is ranked.
-- **Goals** for distance, time, climb or number of activities, once or repeating, and **training
+- **Goals** for distance, time, climb, number of activities or steps, once or repeating, and **training
   plans** for a race or for fitness, built from your recent runs.
-- **Health data**: fitness, fatigue and form, a cardio-fitness (VO2max) estimate, heart rate and
+- **Fitness**: fitness, fatigue and form, cardio fitness (VO2max), heart rate and
   time in zones over a period.
-- A **heat map** of all GPS tracks and a **gallery** of all photos and videos.
+- A **heatmap** of all GPS tracks and a **gallery** of all photos and videos.
+- **Daily values** from the iPhone, if you allow that: steps, sleep, resting heart rate, HRV, weight and VO2max by day, week
+  and month, with your usual range and trends.
 - **Compare** up to ten activities in charts: key figures, pace and heart rate over distance, a
   virtual race, splits, training effect and zones, also limited to the passes of a segment.
 - **Social share**: an image of an activity for Instagram, stories, X or Facebook, with the route
   and the figures placed freely.
 - Photos and videos per activity, picked from the Photos library on macOS, dropped onto the app or
   linked from disk; copied photos are scaled down to a size you choose to save space.
-- English and German.
+- English, German and French, on the desktop and on the iPhone.
 
 ## Installation
 Download the latest release from the

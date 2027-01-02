@@ -1,8 +1,8 @@
-//! Weather from Open-Meteo, ported from `processing/weather.py`.
+//! Weather from Open-Meteo.
 //!
-//! Python used the archive API for any past date and a current-conditions snapshot for today.
-//! The archive lags a few days behind and returns empty values for recent dates, so dates within
-//! the last 60 days use the forecast API's daily values instead (it covers recent past days).
+//! Past dates come from the archive API. It lags a few days behind and returns empty values
+//! for recent dates, so dates within the last 60 days use the forecast API's daily values instead
+//! (it covers recent past days).
 
 use std::time::Duration;
 
@@ -55,8 +55,8 @@ fn parse(body: &str) -> Option<Weather> {
     (weather.max_temp.is_some() || weather.weather_code.is_some()).then_some(weather)
 }
 
-/// Daily weather at a place on a date, or `None` if it can't be fetched. Retries with backoff
-/// like the Python service.
+/// Daily weather at a place on a date, or `None` if it can't be fetched. Retries with
+/// backoff.
 pub async fn fetch(latitude: f64, longitude: f64, date: &str) -> Option<Weather> {
     let day = NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()?;
     let url = endpoint(day, Local::now().date_naive());

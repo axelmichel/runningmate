@@ -1,4 +1,4 @@
-//! Garmin Connect sync, the replacement for `importer/garmin/garmin.py`: downloads TCX files of
+//! Garmin Connect sync: downloads TCX files of
 //! new activities and imports them like any other file.
 
 pub mod client;
@@ -12,11 +12,11 @@ use chrono::{Local, NaiveDate};
 use self::client::{ActivitySummary, Api, OAuth1Token, SignIn};
 use crate::error::{AppError, AppResult};
 
-/// Key in `sync.json`, as written by the Python app ("YYYY-MM-DD").
+/// Key in `sync.json` of the last synced day ("YYYY-MM-DD").
 pub const LAST_SYNC_KEY: &str = "last_garmin_sync";
 
-/// File name (without `.tcx`) of a downloaded activity, as the Python app named them, so
-/// activities imported by either app are recognised as duplicates.
+/// File name (without `.tcx`) of a downloaded activity. It must not change, so that
+/// activities already imported are recognised as duplicates.
 pub fn file_id(activity: &ActivitySummary) -> String {
     format!(
         "garmin_activity_{}_{}",
@@ -63,7 +63,7 @@ pub async fn sign_in(username: &str, password: &str) -> AppResult<SignIn> {
     Ok(result)
 }
 
-/// An API session from the stored token, or from a password the Python app stored.
+/// An API session from the stored token, or from a password an earlier version stored.
 pub async fn connect() -> AppResult<Api> {
     if let Some(token) = credentials::token()? {
         return Api::connect(&token).await;
@@ -102,13 +102,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn names_files_like_python() {
+    fn names_files_by_day_and_id() {
         let activity = ActivitySummary {
             activity_id: 18_412_345_678,
             start_time_local: "2025-05-06 13:18:33".into(),
             activity_name: Some("Lunch run".into()),
             distance: None,
             start_time_gmt: None,
+            vo2max: None,
         };
         assert_eq!(file_id(&activity), "garmin_activity_2025-05-06_18412345678");
     }

@@ -41,6 +41,13 @@ url = "2.5.8"
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
 tiny-skia = "0.12.0"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
+mdns-sd = { version = "0.23.1", default-features = false }
+axum = { version = "0.8.9", default-features = false, features = ["json", "query", "tokio", "http1"] }
+axum-server = { version = "0.9.2", features = ["tls-rustls-no-provider"] }
+rcgen = { version = "0.14.12", default-features = false, features = ["crypto", "ring"] }
+aws-lc-rs = { version = "1.19", default-features = false, features = ["alloc", "aws-lc-sys"] }
+aws-lc-sys = "0.47"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
@@ -66,6 +73,7 @@ opt-level = 3
 
 [dev-dependencies]
 tempfile = "3.27.0"
+tower = { version = "0.5", features = ["util"] }
 
 # The mock app of the tests. Not on Windows, where test binaries linking it may not start
 # for lack of an application manifest.

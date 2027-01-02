@@ -5,6 +5,8 @@ import { toast } from "sonner";
 
 import type { PhotoSize } from "@/bindings/PhotoSize";
 import type { ShrinkProgress } from "@/bindings/ShrinkProgress";
+import { DIALOG_BUTTON } from "@/components/dialog-frame";
+import { RadioRows } from "@/components/form-parts";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,9 +18,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
+import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { t, tk } from "@/i18n";
 import { api } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
@@ -26,27 +27,23 @@ import { formatNumber } from "@/lib/format";
 import { formatBytes } from "./validation";
 
 /** The presets with what they are good for; sizes measured on 12-megapixel phone photos. */
-const PHOTO_SIZES: [PhotoSize, string, string][] = [
-  [
-    "recommended",
-    tk("Recommended · 2560 px, quality 85"),
-    tk(
-      "Sharp full screen on a Retina laptop, good for the gallery and for sharing. About 0.7–2.5 MB per photo.",
-    ),
-  ],
-  [
-    "large",
-    tk("Large · 3840 px, quality 90"),
-    tk("Sharp full screen on a 4K or 5K display. About 2–5.5 MB per photo."),
-  ],
-  [
-    "small",
-    tk("Small · 1920 px, quality 80"),
-    tk(
-      "Enough for a Full HD screen and the gallery, takes the least space. About 0.4–1.3 MB per photo.",
-    ),
-  ],
-  ["original", tk("Original"), tk("Kept exactly as they are. About 2–8 MB per photo.")],
+const PHOTO_SIZES: { value: PhotoSize; label: string; detail: string }[] = [
+  {
+    value: "recommended",
+    label: tk("Recommended"),
+    detail: tk("2560 px, quality 85, sharp on a Retina laptop · about 0.7 to 2.5 MB per photo"),
+  },
+  {
+    value: "large",
+    label: tk("Large"),
+    detail: tk("3840 px, quality 90, for 4K and 5K displays · about 2 to 5.5 MB"),
+  },
+  {
+    value: "small",
+    label: tk("Small"),
+    detail: tk("1920 px, quality 80, takes the least space · about 0.4 to 1.3 MB"),
+  },
+  { value: "original", label: tk("Original"), detail: tk("unchanged · about 2 to 8 MB") },
 ];
 
 /** How far photos copied into RunningMate are scaled down (`photo_size` in settings.json). */
@@ -58,25 +55,22 @@ export function PhotoSizeSetting({
   onChange: (size: PhotoSize) => void;
 }) {
   return (
-    <div className="grid gap-2">
-      <Label>{t("Photo size")}</Label>
-      <RadioGroup value={value} onValueChange={(size) => onChange(size as PhotoSize)}>
-        {PHOTO_SIZES.map(([size, label, hint]) => (
-          <div key={size} className="flex items-start gap-2">
-            <RadioGroupItem value={size} id={`photo-size-${size}`} className="mt-0.5" />
-            <Label htmlFor={`photo-size-${size}`} className="grid gap-0.5 font-normal">
-              <span>{t(label)}</span>
-              <span className="text-xs text-muted-foreground">{t(hint)}</span>
-            </Label>
-          </div>
-        ))}
-      </RadioGroup>
-      <p className="text-xs text-muted-foreground">
-        {t(
-          "Photos copied into RunningMate are scaled down to this size and saved as JPEG. Linked photos and videos are never changed.",
-        )}
+    <Card className="gap-1 rounded-[18px] px-4 pt-3.5 pb-0">
+      <h3 className="text-[15px] leading-5 font-semibold">{t("Photo size")}</h3>
+      <p className="text-[13px] leading-[18px] text-muted-foreground">
+        {t("Photos copied into RunningMate are scaled down to this size and saved as JPEG.")}
       </p>
-    </div>
+      <RadioRows
+        label={t("Photo size")}
+        options={PHOTO_SIZES.map(({ value, label, detail }) => ({
+          value,
+          label: t(label),
+          detail: t(detail),
+        }))}
+        value={value}
+        onChange={onChange}
+      />
+    </Card>
   );
 }
 
@@ -136,42 +130,42 @@ export function ShrinkPhotos({ size }: { size: PhotoSize }) {
   const count = preview.data?.photos ?? 0;
 
   return (
-    <div className="grid gap-2">
-      <Label>{t("Stored photos")}</Label>
-      {running ? (
-        <div className="grid gap-1.5">
-          <Progress value={progress ? (progress.done / progress.total) * 100 : 0} />
-          <p className="text-xs text-muted-foreground">
-            {progress
-              ? t("{{done}} of {{total}} photos · {{size}} saved", {
-                  done: formatNumber(progress.done),
-                  total: formatNumber(progress.total),
-                  size: formatBytes(progress.saved),
-                })
-              : t("Shrinking photos…")}
+    <Card className="flex-row items-center gap-4 rounded-[18px] px-4 py-3.5">
+      <div className="grid min-w-0 flex-1 gap-0.5">
+        <h3 className="text-base leading-[21px] font-medium">{t("Shrink stored photos")}</h3>
+        {running ? (
+          <div className="grid gap-1.5 pt-1">
+            <Progress value={progress ? (progress.done / progress.total) * 100 : 0} />
+            <p className="text-[13px] leading-[18px] text-muted-foreground">
+              {progress
+                ? t("{{done}} of {{total}} photos · {{size}} saved", {
+                    done: formatNumber(progress.done),
+                    total: formatNumber(progress.total),
+                    size: formatBytes(progress.saved),
+                  })
+                : t("Shrinking photos…")}
+            </p>
+          </div>
+        ) : preview.data ? (
+          <p className="text-[13px] leading-[18px] text-muted-foreground">
+            {count === 0
+              ? t("All stored photos fit this size.")
+              : t("{{count}} stored photos are larger than this size ({{size}} together).", {
+                  count,
+                  photos: formatNumber(count),
+                  size: formatBytes(preview.data.bytes),
+                })}
           </p>
-        </div>
-      ) : preview.data ? (
-        <p className="text-sm text-muted-foreground">
-          {count === 0
-            ? t("All stored photos fit this size.")
-            : t("{{count}} stored photos are larger than this size ({{size}} together).", {
-                count,
-                photos: formatNumber(count),
-                size: formatBytes(preview.data.bytes),
-              })}
-        </p>
-      ) : null}
-      <div>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={running || count === 0}
-          onClick={() => setConfirming(true)}
-        >
-          {t("Shrink stored photos…")}
-        </Button>
+        ) : null}
       </div>
+      <Button
+        variant="outline"
+        className={DIALOG_BUTTON}
+        disabled={running || count === 0}
+        onClick={() => setConfirming(true)}
+      >
+        {t("Shrink…")}
+      </Button>
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -191,6 +185,6 @@ export function ShrinkPhotos({ size }: { size: PhotoSize }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </Card>
   );
 }

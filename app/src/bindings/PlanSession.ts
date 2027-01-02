@@ -2,6 +2,6 @@
 import type { SessionStatus } from "./SessionStatus";
 
 /**
- * A session of a plan, for the dashboard and the activity panel.
+ * A session of a plan, for the start page and the activity panel.
  */
 export type PlanSession = { planId: number, planName: string, status: SessionStatus, };

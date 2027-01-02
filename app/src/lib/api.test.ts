@@ -65,11 +65,16 @@ describe("api", () => {
       createGoal: true,
     });
 
-    await api.linkTrainingSession(5, null, true);
-    expect(invoke).toHaveBeenLastCalledWith("link_training_session", {
+    const change = { task: null, run: { activityId: null, unlinked: true }, skipped: null };
+    await api.changeTrainingSession(5, change);
+    expect(invoke).toHaveBeenLastCalledWith("change_training_session", { id: 5, change });
+
+    await api.trainingRunChoices(5, "2026-11-16", 8, null);
+    expect(invoke).toHaveBeenLastCalledWith("training_run_choices", {
       id: 5,
-      activityId: null,
-      unlinked: true,
+      date: "2026-11-16",
+      distance: 8,
+      chosen: null,
     });
 
     await api.trainingSessionsBetween("2026-11-16", "2026-11-29");

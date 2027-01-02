@@ -13,16 +13,20 @@ weight: number | null,
  */
 height: number | null, 
 /**
- * "DD.MM.YYYY".
+ * "YYYY-MM-DD"; `None` for what isn't a day in this format.
  */
-birthday: string | null, age: number | null, hrMin: number | null, hrMax: number | null, vo2max: number | null, gender: Gender | null, zoneMethod: ZoneMethod, 
+birthday: string | null, 
+/**
+ * As entered; see [`heart_range`] for the ones in effect.
+ */
+hrMin: number | null, hrMax: number | null, vo2max: number | null, gender: Gender | null, zoneMethod: ZoneMethod, 
 /**
  * The user's own upper bounds (bpm) of zones 1–5; `None` until they have been saved.
  * Kept when another method is chosen, so switching back restores them.
  */
 customZones: [number, number, number, number, number] | null, 
 /**
- * The zones in effect for `zone_method` (see [`resolve_zones`]); `None` while the method
- * lacks what it needs: saved custom bounds, a maximum or (Karvonen) a resting heart rate.
+ * The zones in effect for `zone_method` (see [`resolve_zones`]); `None` for `custom` without
+ * saved bounds.
  */
 zones: ZoneBounds | null, };

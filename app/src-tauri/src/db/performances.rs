@@ -1,5 +1,5 @@
-//! Best segment paces (`best_performances` table), ported from the read side of
-//! `processing/best_performances.py`. `best_time` holds the average pace in min/km.
+//! Best segment paces, read from the `best_performances` table. Its `best_time` holds the
+//! average pace in min/km.
 
 use rusqlite::Connection;
 use serde::Serialize;
@@ -8,7 +8,7 @@ use ts_rs::TS;
 use super::value::{opt_f64, opt_i64, opt_string};
 use crate::{activity_type::ViewMode, error::AppResult, importer::track::pace_limits};
 
-/// Segment distances (km) checked per view, from `BestSegmentFinder.SEGMENT_DISTANCES`.
+/// Segment distances (km) checked per view.
 pub fn segment_distances(view: ViewMode) -> &'static [f64] {
     match view {
         ViewMode::Running => &[1.0, 5.0, 10.0, 21.0, 42.0],

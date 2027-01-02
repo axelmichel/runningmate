@@ -1,0 +1,234 @@
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState, type ReactNode } from "react";
+import { toast } from "sonner";
+
+import type { ActivityFilter } from "@/bindings/ActivityFilter";
+import type { ViewMode } from "@/bindings/ViewMode";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { localDay } from "@/features/dashboard/dashboard";
+import { useToday } from "@/features/dashboard/use-today";
+import { ActivityPage } from "@/features/detail/activity-page";
+import type { SidePanel } from "@/hooks/use-frame";
+import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
+
+import { ActivityPanel } from "./activity-panel";
+import { ActivityTable, type Sort } from "./activity-table";
+import { InfoCards } from "./info-cards";
+import { SearchBar } from "./search-bar";
+import { withSearch } from "./search-query";
+import { useSummary } from "./use-summary";
+
+const PAGE_SIZE = 25;
+const DEFAULT_SORT: Sort = { field: "date", direction: "desc" };
+
+/** The list of the activities, with search, filter, sums and the details of one beside it. */
+export function ActivityList({
+  toolbar,
+  view,
+  filter,
+  onFilterChange,
+  isSearching,
+  onSearched,
+  details,
+  dataDir,
+}: {
+  toolbar?: ReactNode;
+  view: ViewMode;
+  filter: ActivityFilter;
+  onFilterChange: (filter: ActivityFilter) => void;
+  /** Whether the cursor is to go into the search field, which `onSearched` takes back. */
+  isSearching: boolean;
+  onSearched: () => void;
+  /** The details panel at the right: the third column, or over the table where there is none. */
+  details: SidePanel;
+  dataDir?: string;
+}) {
+  const queryClient = useQueryClient();
+  const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [activeId, setActiveId] = useState<number | null>(null);
+  const [detailId, setDetailId] = useState<number | null>(null);
+
+  // Switching view keeps the filter but starts over on page one.
+  const [shownView, setShownView] = useState(view);
+  if (shownView !== view) {
+    setShownView(view);
+    setPageIndex(0);
+    setActiveId(null);
+    setSort(DEFAULT_SORT);
+  }
+
+  // So does another filter, wherever it was set.
+  const [shownFilter, setShownFilter] = useState(filter);
+  if (shownFilter !== filter) {
+    setShownFilter(filter);
+    setPageIndex(0);
+  }
+
+  // What's queried: the search box's distance shortcuts taken out of the text.
+  const query = useMemo(() => withSearch(filter), [filter]);
+
+  const page = useQuery({
+    queryKey: ["activities", view, query, sort, pageIndex],
+    queryFn: () =>
+      api.listActivities({
+        viewMode: view,
+        offset: pageIndex * PAGE_SIZE,
+        limit: PAGE_SIZE,
+        sortField: sort.field,
+        sortDirection: sort.direction,
+        filter: query,
+      }),
+    placeholderData: keepPreviousData,
+  });
+  const summary = useSummary(view, filter);
+  // Without a selection the panel shows the latest activity of the view.
+  const latest = useQuery({
+    queryKey: ["activities", "latest", view],
+    queryFn: () =>
+      api.listActivities({
+        viewMode: view,
+        offset: 0,
+        limit: 1,
+        sortField: "date",
+        sortDirection: "desc",
+        filter: {},
+      }),
+  });
+
+  // Previous/next in the open activity follow the table order across pages: within the page
+  // the neighbour is at hand, at a page edge it's fetched and the table turns the page too.
+  const rows = page.data?.rows ?? [];
+  const total = page.data?.total ?? 0;
+  const onPage = rows.some((row) => row.id === detailId);
+  // A reload can push the open activity off the loaded page. It's then looked for around where
+  // it was last seen, so previous and next keep working.
+  const [seenAt, setSeenAt] = useState<number | null>(null);
+  const lost = !onPage && detailId !== null && seenAt !== null;
+  const around = useQuery({
+    // Not keyed by `seenAt`: positions from several cached windows could disagree and send the
+    // state update below back and forth for good.
+    queryKey: ["activities", "around", view, query, sort],
+    queryFn: async () => {
+      const offset = Math.max(0, seenAt! - PAGE_SIZE);
+      const found = await api.listActivities({
+        viewMode: view,
+        offset,
+        limit: 2 * PAGE_SIZE + 1,
+        sortField: sort.field,
+        sortDirection: sort.direction,
+        filter: query,
+      });
+      return { offset, rows: found.rows };
+    },
+    enabled: lost,
+  });
+  const near = onPage ? { offset: pageIndex * PAGE_SIZE, rows } : lost ? around.data : undefined;
+  const detailIndex = near?.rows.findIndex((row) => row.id === detailId) ?? -1;
+  const detailPosition = detailIndex < 0 ? -1 : near!.offset + detailIndex;
+  // A window still loading may be an old one, which would move the search to the wrong place.
+  if (detailPosition >= 0 && detailPosition !== seenAt && !around.isFetching) {
+    setSeenAt(detailPosition);
+  }
+  const showActivity = (id: number) => {
+    setDetailId(id);
+    setActiveId(id);
+  };
+  const step = async (delta: -1 | 1) => {
+    const position = detailPosition + delta;
+    const neighbour = near?.rows[detailIndex + delta];
+    if (neighbour) {
+      setPageIndex(Math.floor(position / PAGE_SIZE));
+      showActivity(neighbour.id);
+      return;
+    }
+    try {
+      const found = await queryClient.fetchQuery({
+        queryKey: ["activities", "at", view, query, sort, position],
+        queryFn: () =>
+          api.listActivities({
+            viewMode: view,
+            offset: position,
+            limit: 1,
+            sortField: sort.field,
+            sortDirection: sort.direction,
+            filter: query,
+          }),
+      });
+      const next = found.rows[0];
+      if (!next) return;
+      setPageIndex(Math.floor(position / PAGE_SIZE));
+      showActivity(next.id);
+    } catch (error) {
+      toast.error(String(error));
+    }
+  };
+  const onDeleted = (id: number) => {
+    if (activeId === id) setActiveId(null);
+  };
+  const canStep = (delta: -1 | 1) =>
+    detailPosition >= 0 && detailPosition + delta >= 0 && detailPosition + delta < total;
+
+  const today = localDay(useToday());
+  const panelId = activeId ?? latest.data?.rows[0]?.id;
+
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="flex h-full min-h-[640px] flex-col gap-[18px] px-7 pt-px pb-8">
+        {toolbar}
+        <SearchBar
+          view={view}
+          filter={filter}
+          today={today}
+          onFilterChange={onFilterChange}
+          isSearching={isSearching}
+          onSearched={onSearched}
+          details={details}
+        />
+        <InfoCards summary={summary} isFiltered={Object.keys(filter).length > 0} />
+        <div className="relative flex min-h-0 flex-1">
+          <ActivityTable
+            view={view}
+            today={today}
+            page={page.data}
+            pageIndex={pageIndex}
+            pageSize={PAGE_SIZE}
+            onPageChange={setPageIndex}
+            sort={sort}
+            onSortChange={(next) => {
+              setSort(next);
+              setPageIndex(0);
+            }}
+            activeId={panelId ?? null}
+            onActivate={setActiveId}
+            onDeleted={onDeleted}
+            onOpenDetails={(row) => showActivity(row.id)}
+          />
+          {/* Slides in and out like the sidebar; the inner width stays fixed while animating. */}
+          <aside
+            aria-hidden={!details.open}
+            inert={!details.open}
+            className={cn(
+              "shrink-0 overflow-hidden transition-[width] duration-200 ease-linear",
+              details.open ? "w-[382px]" : "w-0",
+              details.floats && "absolute inset-y-0 right-0 z-20 bg-page shadow-xl",
+            )}
+          >
+            <ScrollArea className="h-full w-[382px] pl-6">
+              <ActivityPanel activityId={panelId} dataDir={dataDir} onOpenDetails={showActivity} />
+            </ScrollArea>
+          </aside>
+        </div>
+      </div>
+      <ActivityPage
+        activityId={detailId}
+        onClose={() => setDetailId(null)}
+        onPrevious={canStep(-1) ? () => void step(-1) : undefined}
+        onNext={canStep(1) ? () => void step(1) : undefined}
+        onDeleted={onDeleted}
+        dataDir={dataDir}
+      />
+    </div>
+  );
+}

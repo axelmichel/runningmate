@@ -42,4 +42,8 @@ location_lookup: boolean,
 /**
  * How far photos copied into the media folder are scaled down.
  */
-photo_size: PhotoSize, };
+photo_size: PhotoSize, 
+/**
+ * Syncs Garmin Connect and the sync folder whenever the app is opened.
+ */
+keep_in_sync: boolean, };

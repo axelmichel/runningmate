@@ -27,13 +27,38 @@ use crate::{
 /// Files that vanish or move on their own and must always be copied: temporary files (photos
 /// dragged out of the Photos app, picker results) and files inside a Photos library package.
 pub fn must_copy(path: &Path) -> bool {
-    let temp = fs::canonicalize(std::env::temp_dir()).unwrap_or_else(|_| std::env::temp_dir());
     let file = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    file.starts_with(&temp)
-        || file.starts_with("/private/var/folders")
+    temp_roots()
+        .iter()
+        .any(|t| file.starts_with(fs::canonicalize(t).unwrap_or_else(|_| t.clone())))
         || file
             .components()
             .any(|c| c.as_os_str().to_string_lossy().ends_with(".photoslibrary"))
+}
+
+/// Where temporary files live: the temp directory, and on macOS the per-user folders under
+/// `/private/var/folders`.
+fn system_temp_roots() -> Vec<PathBuf> {
+    vec![std::env::temp_dir(), PathBuf::from("/private/var/folders")]
+}
+
+#[cfg(not(test))]
+fn temp_roots() -> Vec<PathBuf> {
+    system_temp_roots()
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Tests put their "temporary" files in a folder of their own, so that a second temp folder
+    /// can stand for a place where linking is allowed; no test touches real paths.
+    static TEMP_ROOTS: std::cell::RefCell<Option<Vec<PathBuf>>> = const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+fn temp_roots() -> Vec<PathBuf> {
+    TEMP_ROOTS
+        .with(|r| r.borrow().clone())
+        .unwrap_or_else(system_temp_roots)
 }
 
 /// `dir/name`, or `dir/stem-N.ext` if that file already exists.
@@ -315,12 +340,20 @@ mod tests {
     use super::*;
     use crate::db::Db;
 
+    /// A folder where linking is allowed. It is a temp folder too, so nothing is written to real
+    /// paths; for the code under test only `_temp`, also returned, counts as temporary.
+    fn outside_temp() -> (tempfile::TempDir, tempfile::TempDir) {
+        let originals = tempfile::tempdir().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        TEMP_ROOTS.with(|r| *r.borrow_mut() = Some(vec![temp.path().to_path_buf()]));
+        (originals, temp)
+    }
+
     #[test]
     fn copies_or_links() {
         let db = Db::open_in_memory().unwrap();
         // Outside the temp directory, so linking is allowed.
-        let home = dirs::home_dir().unwrap();
-        let originals = tempfile::tempdir_in(&home).unwrap();
+        let (originals, _temp) = outside_temp();
         let media_dir = tempfile::tempdir().unwrap();
         let photo = originals.path().join("run.jpg");
         fs::write(&photo, b"jpg").unwrap();
@@ -370,8 +403,7 @@ mod tests {
     #[test]
     fn copied_photos_are_shrunk_and_linked_ones_left_alone() {
         let db = Db::open_in_memory().unwrap();
-        let home = dirs::home_dir().unwrap();
-        let originals = tempfile::tempdir_in(&home).unwrap();
+        let (originals, _temp) = outside_temp();
         let media_dir = tempfile::tempdir().unwrap();
         let source = large_png(originals.path(), "summit.png");
         let before = fs::read(&source).unwrap();
@@ -406,8 +438,7 @@ mod tests {
     #[test]
     fn stored_copies_are_shrunk_in_place_and_renamed_in_the_database() {
         let db = Db::open_in_memory().unwrap();
-        let home = dirs::home_dir().unwrap();
-        let originals = tempfile::tempdir_in(&home).unwrap();
+        let (originals, _temp) = outside_temp();
         let media_dir = tempfile::tempdir().unwrap();
         let source = large_png(originals.path(), "finish.png");
         let original_bytes = fs::read(&source).unwrap();

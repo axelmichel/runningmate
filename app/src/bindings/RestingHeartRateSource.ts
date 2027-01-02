@@ -3,4 +3,4 @@
 /**
  * Where the resting heart rate comes from.
  */
-export type RestingHeartRateSource = "profile" | "default";
+export type RestingHeartRateSource = "appleHealth" | "default";

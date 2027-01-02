@@ -1,5 +1,6 @@
-//! Notices committed changes to activities through SQLite's hooks, so every writer (imports,
-//! syncs, background lookups, edits) is covered without reporting on its own.
+//! Notices committed changes to activities, goals, shoes, bikes and the user's details through SQLite's
+//! hooks, so every writer (imports, syncs, background lookups, edits) is covered without reporting
+//! on its own.
 
 use std::{
     sync::{
@@ -15,9 +16,10 @@ use rusqlite::Connection;
 
 use crate::error::AppResult;
 
-/// Tables holding activities and what belongs to them. A table of daily values belongs here
-/// too. Derived caches (e.g. `activity_tracks`, written while reading) must stay out, or the
-/// reload would trigger the next one.
+/// Tables holding activities and what belongs to them, and the user's details, goals, shoes and bikes,
+/// which the iPhone can change (`iphone`), and its daily values. Derived caches (e.g.
+/// `activity_tracks`, written while reading) must stay out, or the reload would trigger the next
+/// one.
 const TABLES: &[&str] = &[
     "activities",
     "runs",
@@ -26,6 +28,11 @@ const TABLES: &[&str] = &[
     "activity_details",
     "best_performances",
     "media",
+    "users",
+    "goals",
+    "shoes",
+    "bikes",
+    "daily_values",
 ];
 
 /// Calls `changed` whenever a transaction touching [`TABLES`] is committed. It runs while the
@@ -78,7 +85,7 @@ mod tests {
     use std::sync::atomic::AtomicUsize;
 
     use super::*;
-    use crate::db::{Db, activities::tests::insert_activity};
+    use crate::db::{Db, activities::tests::insert_activity, daily_values};
 
     fn counting() -> (Arc<AtomicUsize>, impl Fn() + Send + 'static) {
         let count = Arc::new(AtomicUsize::new(0));
@@ -89,7 +96,7 @@ mod tests {
     }
 
     #[test]
-    fn reports_committed_changes_to_activities_only() {
+    fn reports_committed_changes_to_what_the_iphone_can_change_only() {
         let db = Db::open_in_memory().unwrap();
         let mut conn = db.conn().unwrap();
         let (count, changed) = counting();
@@ -117,6 +124,37 @@ mod tests {
         }
         tx.commit().unwrap();
         assert_eq!(seen(), added + 3);
+        conn.execute("INSERT INTO users (weight) VALUES (70)", [])
+            .unwrap();
+        let added = added + 1;
+        assert_eq!(seen(), added + 3);
+        conn.execute(
+            "INSERT INTO goals (name, goal_type, parameters) VALUES ('x', 'total', '{}')",
+            [],
+        )
+        .unwrap();
+        let added = added + 1;
+        assert_eq!(seen(), added + 3);
+
+        for table in ["shoes", "bikes"] {
+            let before = seen();
+            conn.execute(&format!("INSERT INTO {table} (name) VALUES ('x')"), [])
+                .unwrap();
+            assert_eq!(seen(), before + 1, "{table}");
+        }
+        let added = added + 2;
+
+        // Also when all daily values are deleted at once.
+        let before = seen();
+        conn.execute(
+            "INSERT INTO daily_values (day, read_at) VALUES ('2025-01-01', 1)",
+            [],
+        )
+        .unwrap();
+        assert_eq!(seen(), before + 1);
+        daily_values::delete(&mut conn).unwrap();
+        assert_eq!(seen(), before + 2);
+        let added = added + 2;
 
         // Nor does a change to other tables report, right after one or after a rollback.
         let other = |conn: &Connection| {

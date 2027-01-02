@@ -1,254 +1,326 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link2, Link2Off, SkipForward, Trash2, Undo2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
-import type { SessionInput } from "@/bindings/SessionInput";
-import type { SessionKind } from "@/bindings/SessionKind";
+import type { RunChoice } from "@/bindings/RunChoice";
 import type { SessionStatus } from "@/bindings/SessionStatus";
-import type { Structure } from "@/bindings/Structure";
-import { Button } from "@/components/ui/button";
+import { Choices } from "@/components/choice";
+import { DIALOG_BUTTON, DialogFrame } from "@/components/dialog-frame";
+import { FormSection } from "@/components/form-parts";
+import { numberFormat, TIME_FORMAT } from "@/components/stepper-format";
+import { StepperRow } from "@/components/stepper-row";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
+import { dateInYear, dayTitle, weekdayAndDate } from "@/features/calendar/period-texts";
+import { localDay, parseLocalDay } from "@/features/dashboard/dashboard";
 import { t } from "@/i18n";
 import { api } from "@/lib/api";
-import { formatDateTime, formatNumber, parseDuration } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { formatNumber } from "@/lib/format";
 
 import { CoachNote } from "./coach-note";
+import { RunComparison, VerdictLabel } from "./run-comparison";
+import {
+  LONGEST_SESSION,
+  isTimed,
+  sessionChange,
+  sessionForm,
+  sessionGap,
+  sessionInput,
+  type SessionForm,
+} from "./session-form";
 import {
   KINDS,
-  KIND_LABELS,
-  VERDICT_COLORS,
-  checkText,
+  KIND_CHOICES,
+  daysBetween,
   formatPaceSeconds,
+  hasWork,
   invalidateTraining,
+  phaseText,
 } from "./training-math";
+import { useTrainingPlan } from "./use-training";
 
-function Field({
+type Set = (change: Partial<SessionForm>) => void;
+
+const AUTOMATIC: RunChoice = { activityId: null, unlinked: false };
+const NO_RUN: RunChoice = { activityId: null, unlinked: true };
+const valueOf = ({ activityId, unlinked }: RunChoice) =>
+  activityId !== null ? String(activityId) : unlinked ? "none" : "automatic";
+
+/** Which run did the session: the one matched, another one around its day, or none. */
+function Runs({
   id,
-  label,
-  error,
-  children,
+  form,
+  today,
+  set,
 }: {
-  id: string;
-  label: string;
-  error?: string;
-  children: ReactNode;
+  id: number;
+  form: SessionForm;
+  today: string;
+  set: Set;
 }) {
-  return (
-    <div className="grid content-start gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      {children}
-      {error && <p className="text-xs text-destructive">{error}</p>}
-    </div>
-  );
-}
-
-type SessionForm = {
-  date: string;
-  kind: SessionKind;
-  distance: string;
-  paceFast: string;
-  paceSlow: string;
-  reps: string;
-  /** m for distance reps, min for timed ones. */
-  each: string;
-  timed: boolean;
-  rest: string;
-  note: string;
-};
-
-const hasWork = (kind: SessionKind) => kind === "tempo" || kind === "intervals";
-
-function sessionForm(status: SessionStatus | null, date: string): SessionForm {
-  const session = status?.session;
-  const structure = session?.structure;
-  return {
-    date: session?.date ?? date,
-    kind: session?.kind ?? "easy",
-    distance: session ? String(session.distance) : "",
-    paceFast: session?.pace ? formatPaceSeconds(session.pace.fast) : "",
-    paceSlow: session?.pace ? formatPaceSeconds(session.pace.slow) : "",
-    reps: String(structure?.reps ?? 4),
-    each:
-      structure?.seconds != null
-        ? String(structure.seconds / 60)
-        : String(structure?.metres ?? 1000),
-    timed: structure?.seconds != null,
-    rest: String(structure?.rest ?? 120),
-    note: session?.note ?? "",
-  };
-}
-
-/** The input, or the error of the first field that is wrong. */
-function sessionInput(form: SessionForm): SessionInput | string {
-  const distance = Number(form.distance.replace(",", "."));
-  if (!(distance > 0)) return t("Enter a distance above zero");
-  const fast = form.paceFast.trim() ? parseDuration(form.paceFast) : null;
-  const slow = form.paceSlow.trim() ? parseDuration(form.paceSlow) : null;
-  if ((form.paceFast.trim() && !fast) || (form.paceSlow.trim() && !slow)) {
-    return t("Enter paces as M:SS");
-  }
-  const pace = fast && slow ? { fast: Math.min(fast, slow), slow: Math.max(fast, slow) } : null;
-  let structure: Structure | null = null;
-  if (hasWork(form.kind)) {
-    const reps = Number(form.reps);
-    const each = Number(form.each.replace(",", "."));
-    const rest = Number(form.rest);
-    if (!(Number.isInteger(reps) && reps > 0 && each > 0 && rest >= 0)) {
-      return t("Enter the repetitions as numbers");
-    }
-    structure = form.timed
-      ? { reps, seconds: Math.round(each * 60), rest }
-      : { reps, metres: Math.round(each), rest };
-  }
-  return { date: form.date, kind: form.kind, distance, pace, structure, note: form.note };
-}
-
-/** Runs around the session to link one by hand. */
-function LinkRuns({ status, onDone }: { status: SessionStatus; onDone: () => void }) {
-  const queryClient = useQueryClient();
-  const { session, run } = status;
-  const { data: runs = [] } = useQuery({
-    queryKey: ["training", "candidates", session.id],
-    queryFn: () => api.trainingLinkCandidates(session.id),
+  const { date, distance, run: chosen } = form;
+  const { data: runs } = useQuery({
+    queryKey: ["training", "runs", id, date, distance, chosen.activityId],
+    // Without a distance the nearest run in time is matched.
+    queryFn: () => api.trainingRunChoices(id, date, distance ?? 0, chosen.activityId),
+    enabled: parseLocalDay(date) !== null,
+    placeholderData: (previous) => previous,
   });
-  const link = useMutation({
-    mutationFn: ({ activityId, unlinked }: { activityId: number | null; unlinked: boolean }) =>
-      api.linkTrainingSession(session.id, activityId, unlinked),
-    onSuccess: () => {
-      invalidateTraining(queryClient);
-      onDone();
+  if (!runs) return null;
+  const km = (value: number) => `${formatNumber(value, 2)} km`;
+  const { automatic, others } = runs;
+  const rows = [
+    {
+      choice: AUTOMATIC,
+      label: t("Match automatically"),
+      detail: automatic
+        ? t("Run of {{day}}, {{distance}}", {
+            day: dateInYear(automatic.day, today),
+            distance: km(automatic.distance),
+          })
+        : t("No matching run"),
     },
-    onError: (error) => toast.error(t("Could not save: {{error}}", { error: String(error) })),
-  });
-
+    ...others.map(({ run, doneFor }) => ({
+      choice: { activityId: run.id, unlinked: false },
+      label: `${dayTitle(run.day, today)} · ${km(run.distance)}`,
+      title: run.title,
+      detail:
+        doneFor !== null
+          ? t("Already belongs to {{day}}", { day: dayTitle(doneFor, today) })
+          : run.pace !== null && `${formatPaceSeconds(run.pace)} /km`,
+    })),
+    {
+      choice: NO_RUN,
+      label: t("No run for this session"),
+      detail: date < today ? t("Then counts as missed") : t("Counts as missed after its day"),
+    },
+  ];
   return (
-    <div className="grid gap-2">
-      <div className="text-sm font-medium">{t("Run")}</div>
-      {run ? (
-        <div className={cn("text-xs", VERDICT_COLORS[status.check.verdict])}>
-          {checkText(status)}
-        </div>
-      ) : (
-        <div className="text-xs text-muted-foreground">
-          {session.unlinked
-            ? t("No run is matched automatically.")
-            : t(
-                "No run matched yet. Runs on the day or a day before or after are matched automatically.",
-              )}
-        </div>
-      )}
-      {runs.length > 0 && (
-        <div className="grid gap-1">
-          {runs.map((candidate) => {
-            const current = candidate.id === run?.id;
-            return (
-              <button
-                key={candidate.id}
-                type="button"
-                disabled={current || link.isPending}
-                className={cn(
-                  "flex items-center gap-2 rounded-md border px-2 py-1.5 text-left text-xs transition-colors hover:bg-muted/50 disabled:opacity-100",
-                  current && "border-primary bg-primary/5",
+    <FormSection title={t("Run")}>
+      <Card className="rounded-[18px] px-4 py-0">
+        <RadioGroup
+          className="gap-0 divide-y"
+          aria-label={t("Run")}
+          value={valueOf(chosen)}
+          onValueChange={(value) =>
+            set({ run: rows.find(({ choice }) => valueOf(choice) === value)!.choice })
+          }
+        >
+          {rows.map(({ choice, label, detail, ...row }) => (
+            <Label
+              key={valueOf(choice)}
+              className="flex min-h-14 cursor-pointer items-center gap-3 py-2"
+              title={("title" in row && row.title) || undefined}
+            >
+              <span className="grid min-w-0 flex-1 gap-px">
+                <span className="text-[15px] leading-5 font-medium">{label}</span>
+                {detail && (
+                  <span className="text-[13px] leading-[18px] font-normal text-muted-foreground">
+                    {detail}
+                  </span>
                 )}
-                onClick={() => link.mutate({ activityId: candidate.id, unlinked: false })}
-              >
-                <Link2 className="size-3.5 shrink-0" />
-                <span data-private className="min-w-0 flex-1 truncate">
-                  {candidate.title || t("Activity")} · {formatDateTime(candidate.date)}
-                </span>
-                <span className="tabular-nums">
-                  {formatNumber(candidate.distance, 1)} km · {formatPaceSeconds(candidate.pace)} /km
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-      <div className="flex flex-wrap gap-2">
-        {(session.activityId !== null || session.unlinked) && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={link.isPending}
-            onClick={() => link.mutate({ activityId: null, unlinked: false })}
-          >
-            <Undo2 />
-            {t("Match automatically")}
-          </Button>
-        )}
-        {!session.unlinked && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={link.isPending}
-            onClick={() => link.mutate({ activityId: null, unlinked: true })}
-          >
-            <Link2Off />
-            {t("No run for this session")}
-          </Button>
-        )}
-      </div>
-    </div>
+              </span>
+              <RadioGroupItem value={valueOf(choice)} className="size-[22px]" />
+            </Label>
+          ))}
+        </RadioGroup>
+      </Card>
+    </FormSection>
   );
 }
 
-function SessionFormView({
+/** When, how far and how fast; `days` are the first and last one of the plan. */
+function Task({ form, days, set }: { form: SessionForm; days?: [string, string]; set: Set }) {
+  const { fast, slow, distance } = form;
+  const missing = (value: number | null) => (value === null ? t("Still missing") : undefined);
+  const pace = { step: 1, unit: "/km", format: TIME_FORMAT, isInCard: true };
+  const isOutside = sessionGap(form, days) === "date";
+  return (
+    <FormSection title={t("Task")}>
+      <Card className="gap-0 divide-y rounded-[18px] py-0 pr-3.5 pl-4">
+        <div className="flex min-h-15 items-center justify-between gap-3 py-2">
+          <Label htmlFor="session-date" className="grid gap-px text-base font-medium">
+            {t("Date")}
+            {isOutside && (
+              <span className="text-[13px] leading-[18px] font-normal text-destructive">
+                {t("Must lie within the plan")}
+              </span>
+            )}
+          </Label>
+          <Input
+            id="session-date"
+            type="date"
+            min={days?.[0]}
+            max={days?.[1]}
+            value={form.date}
+            aria-invalid={isOutside}
+            className="h-11 w-40 rounded-[13px] px-3 text-[15px] md:text-[15px]"
+            onChange={(event) => set({ date: event.target.value })}
+          />
+        </div>
+        <StepperRow
+          name={t("Distance")}
+          detail={
+            (distance ?? 0) > LONGEST_SESSION
+              ? t("At most {{km}} km", { km: LONGEST_SESSION })
+              : missing(distance)
+          }
+          value={distance}
+          step={0.5}
+          first={5}
+          most={LONGEST_SESSION}
+          unit="km"
+          isInCard
+          // A half marathon has 21.0975 km.
+          format={numberFormat(4)}
+          onChange={(value) => set({ distance: value })}
+        />
+        <StepperRow
+          {...pace}
+          name={t("Pace from")}
+          detail={slow === null ? undefined : missing(fast)}
+          value={fast}
+          first={slow ?? 360}
+          most={slow ?? undefined}
+          onChange={(value) => set({ fast: value })}
+        />
+        <StepperRow
+          {...pace}
+          name={t("Pace to")}
+          detail={fast === null ? undefined : missing(slow)}
+          value={slow}
+          first={fast ?? 360}
+          least={fast ?? undefined}
+          onChange={(value) => set({ slow: value })}
+        />
+      </Card>
+    </FormSection>
+  );
+}
+
+const whole = (value: number | null) => (value === null ? null : Math.round(value));
+
+/** The fast parts of a tempo or interval run. */
+function Work({ form, set }: { form: SessionForm; set: Set }) {
+  const timed = isTimed(form);
+  const row = (value: number | null) => ({
+    value,
+    detail: value === null ? t("Still missing") : undefined,
+    isInCard: true,
+  });
+  return (
+    <FormSection title={t("Structure")}>
+      <Choices
+        label={t("Structure")}
+        options={[
+          { value: "time", label: t("By time") },
+          { value: "distance", label: t("By distance") },
+        ]}
+        value={timed ? "time" : "distance"}
+        onChange={(by) => set({ timed: by === "time" })}
+      />
+      <Card className="gap-0 divide-y rounded-[18px] py-0 pr-3.5 pl-4">
+        <StepperRow
+          {...row(form.reps)}
+          name={t("Repetitions")}
+          step={1}
+          unit="×"
+          format={numberFormat()}
+          onChange={(reps) => set({ reps: whole(reps) })}
+        />
+        {timed ? (
+          <StepperRow
+            key="time"
+            {...row(form.minutes)}
+            name={t("Time each")}
+            step={1}
+            unit="min"
+            format={numberFormat(2)}
+            onChange={(minutes) => set({ minutes })}
+          />
+        ) : (
+          <StepperRow
+            key="distance"
+            {...row(form.metres)}
+            name={t("Distance each")}
+            step={100}
+            unit="m"
+            format={numberFormat()}
+            onChange={(metres) => set({ metres: whole(metres) })}
+          />
+        )}
+        <StepperRow
+          isInCard
+          name={t("Rest")}
+          value={form.rest || null}
+          step={15}
+          unit="s"
+          empty="0"
+          format={numberFormat()}
+          onChange={(rest) => set({ rest: whole(rest) })}
+        />
+      </Card>
+    </FormSection>
+  );
+}
+
+function Session({
   status,
   planId,
   date,
-  onDone,
+  onClose,
 }: {
   status: SessionStatus | null;
   planId: number;
   date: string;
-  onDone: () => void;
+  onClose: () => void;
 }) {
   const queryClient = useQueryClient();
-  const [form, setForm] = useState(() => sessionForm(status, date));
-  const [error, setError] = useState<string | null>(null);
-  const set = (change: Partial<SessionForm>) => setForm((current) => ({ ...current, ...change }));
   const session = status?.session;
+  const [today] = useState(() => localDay(new Date()));
+  const [form, setForm] = useState(() => sessionForm(session, date));
+  const [isDeleting, setDeleting] = useState(false);
+  const { data: detail } = useTrainingPlan(planId);
+  const set: Set = (change) => setForm((current) => ({ ...current, ...change }));
+
+  const plan = detail?.summary.plan;
+  const gap = sessionGap(form, plan && [plan.start, plan.end]);
+  const week =
+    detail?.weeks[
+      parseLocalDay(form.date) ? Math.floor(daysBetween(detail.weeks[0].start, form.date) / 7) : -1
+    ];
+  const stand =
+    week &&
+    `${t("Week {{week}} of {{weeks}}", { week: week.week + 1, weeks: detail.weeks.length })} · ${phaseText(week)}`;
+
   const onError = (e: unknown) => toast.error(t("Could not save: {{error}}", { error: String(e) }));
   const done = () => {
     invalidateTraining(queryClient);
-    onDone();
+    onClose();
   };
-
   const save = useMutation({
-    mutationFn: (input: SessionInput) =>
+    mutationFn: (skipped: boolean | null) =>
       session
-        ? api.updateTrainingSession(session.id, input)
-        : api.addTrainingSession(planId, input),
+        ? api.changeTrainingSession(session.id, sessionChange(session, form, skipped))
+        : api.addTrainingSession(planId, sessionInput(form)),
     onSuccess: () => {
       toast.success(t("Session saved"));
       done();
     },
-    onError,
-  });
-  const skip = useMutation({
-    mutationFn: () => api.skipTrainingSession(session!.id, !session!.skipped),
-    onSuccess: done,
     onError,
   });
   const remove = useMutation({
@@ -256,149 +328,103 @@ function SessionFormView({
     onSuccess: done,
     onError,
   });
+  const isPending = save.isPending || remove.isPending;
+  const canSave = gap === null && !isPending;
 
   return (
-    <form
-      className="grid gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const input = sessionInput(form);
-        if (typeof input === "string") setError(input);
-        else save.mutate(input);
-      }}
-    >
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field id="session-kind" label={t("Kind")}>
-          <Select value={form.kind} onValueChange={(kind) => set({ kind: kind as SessionKind })}>
-            <SelectTrigger id="session-kind" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {KINDS.map((kind) => (
-                <SelectItem key={kind} value={kind}>
-                  {t(KIND_LABELS[kind])}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field id="session-date" label={t("Date")}>
-          <Input
-            id="session-date"
-            type="date"
-            value={form.date}
-            onChange={(event) => set({ date: event.target.value })}
-          />
-        </Field>
-        <Field id="session-distance" label={`${t("Distance")} (km)`}>
-          <Input
-            id="session-distance"
-            inputMode="decimal"
-            value={form.distance}
-            onChange={(event) => set({ distance: event.target.value })}
-          />
-        </Field>
-        <Field id="session-pace" label={`${t("Pace")} (M:SS /km)`}>
-          <div className="flex items-center gap-2">
-            <Input
-              id="session-pace"
-              placeholder="5:10"
-              value={form.paceFast}
-              onChange={(event) => set({ paceFast: event.target.value })}
-            />
-            –
-            <Input
-              aria-label={t("Slowest pace")}
-              placeholder="5:40"
-              value={form.paceSlow}
-              onChange={(event) => set({ paceSlow: event.target.value })}
-            />
-          </div>
-        </Field>
-        {hasWork(form.kind) && (
-          <div className="grid grid-cols-[1fr_1fr_auto_1fr] items-end gap-2 sm:col-span-2">
-            <Field id="session-reps" label={t("Repetitions")}>
-              <Input
-                id="session-reps"
-                inputMode="numeric"
-                value={form.reps}
-                onChange={(event) => set({ reps: event.target.value })}
-              />
-            </Field>
-            <Field id="session-each" label={form.timed ? t("Minutes each") : t("Metres each")}>
-              <Input
-                id="session-each"
-                inputMode="decimal"
-                value={form.each}
-                onChange={(event) => set({ each: event.target.value })}
-              />
-            </Field>
+    <DialogFrame
+      open
+      onClose={onClose}
+      title={
+        session
+          ? parseLocalDay(form.date)
+            ? weekdayAndDate(form.date)
+            : t("Training")
+          : t("New session")
+      }
+      description={stand}
+      onSubmit={() => canSave && save.mutate(null)}
+      actions={
+        <>
+          {session && (
             <Button
               type="button"
               variant="outline"
-              onClick={() => set({ timed: !form.timed, each: form.timed ? "1000" : "10" })}
+              className={DIALOG_BUTTON}
+              disabled={!canSave}
+              onClick={() => save.mutate(!session.skipped)}
             >
-              {form.timed ? "min" : "m"}
+              {session.skipped ? t("Not skipped") : t("Skip")}
             </Button>
-            <Field id="session-rest" label={t("Rest (s)")}>
-              <Input
-                id="session-rest"
-                inputMode="numeric"
-                value={form.rest}
-                onChange={(event) => set({ rest: event.target.value })}
-              />
-            </Field>
-          </div>
-        )}
-        <div className="sm:col-span-2">
-          <Field id="session-note" label={t("Note")}>
-            <Textarea
-              id="session-note"
-              rows={2}
-              value={form.note}
-              onChange={(event) => set({ note: event.target.value })}
-            />
-          </Field>
-        </div>
-      </div>
-      {error && <p className="text-xs text-destructive">{error}</p>}
-      {status && <LinkRuns status={status} onDone={onDone} />}
-      {status?.run && <CoachNote planId={planId} sessionId={status.session.id} />}
-      <DialogFooter className="sm:justify-between">
-        <div className="flex gap-2">
-          {session && (
-            <>
-              <Button type="button" variant="outline" onClick={() => skip.mutate()}>
-                {session.skipped ? <Undo2 /> : <SkipForward />}
-                {session.skipped ? t("Not skipped") : t("Skip")}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                title={t("Delete")}
-                aria-label={t("Delete")}
-                onClick={() => remove.mutate()}
-              >
-                <Trash2 />
-              </Button>
-            </>
           )}
-        </div>
-        <div className="flex gap-2">
-          <Button type="button" variant="outline" onClick={onDone}>
-            {t("Cancel")}
+          <Button type="submit" className={`${DIALOG_BUTTON} ml-auto`} disabled={!canSave}>
+            {session ? t("Save") : t("Add session")}
           </Button>
-          <Button type="submit" disabled={save.isPending}>
-            {t("Save")}
+        </>
+      }
+    >
+      <div className="grid gap-4">
+        {status?.run && (
+          <Card className="gap-1.5 rounded-[18px] px-4 pt-3.5 pb-2">
+            <VerdictLabel verdict={status.check.verdict} />
+            <RunComparison status={status} />
+          </Card>
+        )}
+        {status?.run && <CoachNote planId={planId} sessionId={status.session.id} />}
+        {session && <Runs id={session.id} form={form} today={today} set={set} />}
+        <FormSection title={t("Kind")}>
+          <Choices
+            label={t("Kind")}
+            options={KINDS.map((kind) => ({ value: kind, label: t(KIND_CHOICES[kind]) }))}
+            value={form.kind}
+            onChange={(kind) => set({ kind })}
+          />
+        </FormSection>
+        <Task form={form} days={plan && [plan.start, plan.end]} set={set} />
+        {hasWork(form.kind) && <Work form={form} set={set} />}
+        <FormSection title={t("Note")}>
+          <Textarea
+            aria-label={t("Note")}
+            rows={2}
+            placeholder={t("For example: a lap in the park")}
+            className="rounded-[13px] bg-card"
+            value={form.note}
+            onChange={(event) => set({ note: event.target.value })}
+          />
+        </FormSection>
+        {session && (
+          <Button
+            type="button"
+            variant="ghost"
+            className={`${DIALOG_BUTTON} justify-self-center text-(--new-label)`}
+            disabled={isPending}
+            onClick={() => setDeleting(true)}
+          >
+            {t("Delete session")}
           </Button>
-        </div>
-      </DialogFooter>
-    </form>
+        )}
+      </div>
+      <AlertDialog open={isDeleting} onOpenChange={setDeleting}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("Delete session?")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("It disappears from the plan. Your runs stay.")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => remove.mutate()}>
+              {t("Delete")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </DialogFrame>
   );
 }
 
-/** Edits a session, links a run to it, or with `status` null adds one on `date`. */
+/** A session with its run and what it asks for, to change it, or with `status` null a new one. */
 export function SessionDialog({
   open,
   status,
@@ -409,30 +435,9 @@ export function SessionDialog({
   open: boolean;
   status: SessionStatus | null;
   planId: number;
+  /** Of a new one. */
   date: string;
   onClose: () => void;
 }) {
-  return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>
-            {status ? t(KIND_LABELS[status.session.kind]) : t("New session")}
-          </DialogTitle>
-          <DialogDescription>
-            {t("Changed sessions stay as they are when the plan is adapted.")}
-          </DialogDescription>
-        </DialogHeader>
-        {open && (
-          <SessionFormView
-            key={status?.session.id ?? `new-${date}`}
-            status={status}
-            planId={planId}
-            date={date}
-            onDone={onClose}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
-  );
+  return open ? <Session status={status} planId={planId} date={date} onClose={onClose} /> : null;
 }

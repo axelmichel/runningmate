@@ -16,7 +16,7 @@ type ProfilePoint = { distance: number; elevation: number; grade: number };
 
 const chartConfig = () =>
   ({
-    elevation: { label: t("Elevation (m)"), color: "var(--chart-2)" },
+    elevation: { label: t("Elevation (m)", { context: "altitude" }), color: "var(--chart-2)" },
     grade: { label: t("Grade (%)"), color: "var(--chart-4)" },
   }) satisfies ChartConfig;
 

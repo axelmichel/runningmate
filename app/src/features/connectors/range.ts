@@ -1,4 +1,7 @@
 import type { DateRange } from "@/bindings/DateRange";
+import { parseLocalDay } from "@/features/dashboard/dashboard";
+import { t } from "@/i18n";
+import { formatDate } from "@/lib/format";
 
 /** "YYYY-MM-DD" values of the date inputs; empty means open-ended. */
 export type RangeInput = { from: string; to: string };
@@ -19,4 +22,17 @@ export function toDateRange(range: RangeInput): DateRange {
   if (from !== undefined) result.from = from;
   if (to !== undefined) result.to = to;
   return result;
+}
+
+/** "YYYY-MM-DD" written out; as it is while it is no real day, as a year being typed. */
+export function dayText(day: string): string {
+  const date = parseLocalDay(day);
+  return date ? formatDate(date.getTime() / 1000) : day;
+}
+
+/** "Dec 1, 2026 – Dec 24, 2026", "from Dec 1, 2026" or "until Dec 24, 2026"; `null` for any time. */
+export function rangeText({ from, to }: RangeInput): string | null {
+  if (from && to) return `${dayText(from)} – ${dayText(to)}`;
+  if (from) return t("from {{date}}", { date: dayText(from) });
+  return to ? t("until {{date}}", { date: dayText(to) }) : null;
 }
