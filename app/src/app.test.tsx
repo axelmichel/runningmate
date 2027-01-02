@@ -80,6 +80,19 @@ vi.mock("@/features/route-heatmap/route-heatmap-page", page("RouteHeatmap"));
 vi.mock("@/features/segments/segments-page", page("Segments"));
 vi.mock("@/features/settings/settings-page", page("Settings"));
 vi.mock("@/features/training/training-page", page("Training"));
+// Rendered at once: the pages the app loads when first shown are the ones above.
+vi.mock("@/lazy-pages", async () => ({
+  ...(await import("@/features/compare/compare-page")),
+  ...(await import("@/features/connectors/connections-page")),
+  ...(await import("@/features/daily-values/daily-values-page")),
+  ...(await import("@/features/gallery/gallery-page")),
+  ...(await import("@/features/goals/goals-page")),
+  ...(await import("@/features/health/health-page")),
+  ...(await import("@/features/route-heatmap/route-heatmap-page")),
+  ...(await import("@/features/segments/segments-page")),
+  ...(await import("@/features/settings/settings-page")),
+  ...(await import("@/features/training/training-page")),
+}));
 vi.mock("@/features/about-dialog", () => ({ AboutDialog: () => null }));
 
 const { default: App } = await import("./App");

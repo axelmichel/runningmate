@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { listen } from "@tauri-apps/api/event";
 import { RefreshCw } from "lucide-react";
 import {
+  Suspense,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -23,26 +24,16 @@ import type { ActivityFilter } from "@/bindings/ActivityFilter";
 import type { ViewMode } from "@/features/activities/view-mode";
 import { CalendarPage } from "@/features/calendar/calendar-page";
 import { THIS_MONTH, type Shown } from "@/features/calendar/period";
-import { ConnectionsPage } from "@/features/connectors/connections-page";
 import { SyncOnOpen } from "@/features/connectors/sync-on-open";
 import { useSyncState } from "@/features/connectors/sync-state";
 import { OpenCompareContext } from "@/features/compare/compare-context";
 import { parseSelection, type CompareSelection } from "@/features/compare/compare-math";
-import { ComparePage } from "@/features/compare/compare-page";
-import { DailyValuesPage } from "@/features/daily-values/daily-values-page";
 import { useDailyValuesInfo } from "@/features/daily-values/use-daily-values";
 import { sourceText } from "@/features/daily-values/value-texts";
 import { ActivitySlotContext } from "@/features/detail/activity-slot";
 import { useGuard } from "@/features/detail/use-unsaved-guard";
-import { GalleryPage } from "@/features/gallery/gallery-page";
-import { GoalsPage } from "@/features/goals/goals-page";
-import { HealthPage } from "@/features/health/health-page";
 import { ImportRunsProvider } from "@/features/import/import-runs-provider";
-import { RouteHeatmapPage } from "@/features/route-heatmap/route-heatmap-page";
-import { SegmentsPage } from "@/features/segments/segments-page";
 import { useSegments } from "@/features/segments/use-segments";
-import { SettingsPage } from "@/features/settings/settings-page";
-import { TrainingPage } from "@/features/training/training-page";
 import { useBackendEvents } from "@/hooks/use-backend-events";
 import { ColumnsContext, useFrame } from "@/hooks/use-frame";
 import { useNow } from "@/hooks/use-now";
@@ -50,6 +41,18 @@ import { t, tk } from "@/i18n";
 import { api } from "@/lib/api";
 import { SIDEBAR_WIDTH, SIDEBAR_WIDTH_COLLAPSED } from "@/lib/frame";
 import { cn } from "@/lib/utils";
+import {
+  ComparePage,
+  ConnectionsPage,
+  DailyValuesPage,
+  GalleryPage,
+  GoalsPage,
+  HealthPage,
+  RouteHeatmapPage,
+  SegmentsPage,
+  SettingsPage,
+  TrainingPage,
+} from "@/lazy-pages";
 
 const COMPARE_STORAGE_KEY = "runningmate-compare";
 
@@ -209,53 +212,55 @@ function App() {
                   <HeadSlotContext value={headSlot}>
                     <ActivitySlotContext value={activitySlot}>
                       <ColumnsContext value={frame.columns}>
-                        {page === "calendar" ? (
-                          <CalendarPage
-                            shown={shown}
-                            onShownChange={setShown}
-                            isList={isList}
-                            onListChange={setList}
-                            view={viewMode}
-                            onViewChange={setViewMode}
-                            filter={filter}
-                            onFilterChange={setFilter}
-                            isSearching={isSearching}
-                            onSearched={() => setSearching(false)}
-                            details={frame.details}
-                            dataDir={info?.dataDir}
-                            onHealth={() => setPage("health")}
-                            onGoals={() => setPage("goals")}
-                            onTraining={() => setPage("training")}
-                          />
-                        ) : page === "daily-values" ? (
-                          <DailyValuesPage
-                            isPaired={sync?.isPaired}
-                            onConnect={() => open("sync")}
-                            onGoals={() => setPage("goals")}
-                          />
-                        ) : page === "health" ? (
-                          <HealthPage />
-                        ) : page === "segments" ? (
-                          <SegmentsPage dataDir={info?.dataDir} />
-                        ) : page === "goals" ? (
-                          <GoalsPage dataDir={info?.dataDir} />
-                        ) : page === "training" ? (
-                          <TrainingPage dataDir={info?.dataDir} />
-                        ) : page === "heatmap" ? (
-                          <RouteHeatmapPage />
-                        ) : page === "gallery" ? (
-                          <GalleryPage dataDir={info?.dataDir} />
-                        ) : page === "sync" ? (
-                          <ConnectionsPage />
-                        ) : page === "settings" ? (
-                          <SettingsPage />
-                        ) : (
-                          <ComparePage
-                            selection={comparison}
-                            onSelectionChange={changeComparison}
-                            dataDir={info?.dataDir}
-                          />
-                        )}
+                        <Suspense>
+                          {page === "calendar" ? (
+                            <CalendarPage
+                              shown={shown}
+                              onShownChange={setShown}
+                              isList={isList}
+                              onListChange={setList}
+                              view={viewMode}
+                              onViewChange={setViewMode}
+                              filter={filter}
+                              onFilterChange={setFilter}
+                              isSearching={isSearching}
+                              onSearched={() => setSearching(false)}
+                              details={frame.details}
+                              dataDir={info?.dataDir}
+                              onHealth={() => setPage("health")}
+                              onGoals={() => setPage("goals")}
+                              onTraining={() => setPage("training")}
+                            />
+                          ) : page === "daily-values" ? (
+                            <DailyValuesPage
+                              isPaired={sync?.isPaired}
+                              onConnect={() => open("sync")}
+                              onGoals={() => setPage("goals")}
+                            />
+                          ) : page === "health" ? (
+                            <HealthPage />
+                          ) : page === "segments" ? (
+                            <SegmentsPage dataDir={info?.dataDir} />
+                          ) : page === "goals" ? (
+                            <GoalsPage dataDir={info?.dataDir} />
+                          ) : page === "training" ? (
+                            <TrainingPage dataDir={info?.dataDir} />
+                          ) : page === "heatmap" ? (
+                            <RouteHeatmapPage />
+                          ) : page === "gallery" ? (
+                            <GalleryPage dataDir={info?.dataDir} />
+                          ) : page === "sync" ? (
+                            <ConnectionsPage />
+                          ) : page === "settings" ? (
+                            <SettingsPage />
+                          ) : (
+                            <ComparePage
+                              selection={comparison}
+                              onSelectionChange={changeComparison}
+                              dataDir={info?.dataDir}
+                            />
+                          )}
+                        </Suspense>
                       </ColumnsContext>
                     </ActivitySlotContext>
                   </HeadSlotContext>
